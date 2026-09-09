@@ -1,0 +1,39 @@
+# Agent Guide
+
+WIC is a TypeScript browser library that adds reusable structures and
+declarative reactivity to designer-authored HTML. It is built with Vite and
+Bun and uses Solid 2 only as its internal fine-grained reactive runtime.
+
+## Required context
+
+- Read `docs/design.md` before changing public markup, terminology, template
+  expansion, or reactive behavior.
+- Treat the status labels in `docs/design.md` as authoritative. Planned
+  behavior is not implemented behavior.
+
+## Engineering constraints
+
+- Do not introduce JSX or Solid-rendered application components.
+- WIC reads and enhances existing designer-authored DOM.
+- `index.html` is an exercise page, not part of the distributed product.
+- `src/index.ts` is the library entry and must auto-start in the browser.
+- `dist/wic.min.js` must remain a self-contained IIFE with Solid bundled.
+- Use Bun for dependencies and scripts.
+- Use tabs for indentation and keep code lines at or below 125 characters.
+
+## Code documentation
+
+- Give functions a description and explain every parameter and return value.
+- Public function descriptions must reference the relevant behavior section in
+  `docs/design.md`.
+- Helper functions do not need a design-document reference.
+- Comment the major steps within a function.
+- Explain non-obvious decisions and invariants instead of restating syntax.
+
+## Maintenance
+
+- Update `docs/design.md` in the same change as any public behavior or
+  terminology change.
+- Keep implemented and planned behavior in separate sections.
+- Add or update behavioral tests when a test harness covers the changed area.
+- Run `bun run typecheck` and `bun run build` after TypeScript changes.

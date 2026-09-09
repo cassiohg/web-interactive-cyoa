@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<title>WIC exercise page</title>
+		<link rel="stylesheet" href="/playground.css" />
+	</head>
+	<body>
+		<main>
+			<header class="page-header">
+				<p class="eyebrow">WIC exercise page</p>
+				<h1>Choose your supplies</h1>
+				<p>
+					This is ordinary HTML that exercises the library in
+					<code>src/index.ts</code>.
+				</p>
+			</header>
+
+			<section class="instance-area" data-common='{"selectable":{"gold":["lte",10]}}'>
+
+				<template id="wic-day">
+					<div class="choice-grid">
+						<wic-choice class="featured" data-logic='{"selected":{"gold":4}}'>
+							<replace-with name="title">
+								<place-holder name="first-title">Rope</place-holder>
+							</replace-with>
+							<replace-with name="description">
+								<place-holder name="shared-description">
+									Fifty feet of climbing rope.
+								</place-holder>
+							</replace-with>
+						</wic-choice>
+						<wic-choice>
+							<replace-with name="title">
+								<place-holder name="second-title">Lantern</place-holder>
+							</replace-with>
+							<replace-with name="description">
+								<place-holder name="shared-description">
+									No description was supplied.
+								</place-holder>
+							</replace-with>
+						</wic-choice>
+					</div>
+				</template>
+
+				<template id="wic-choice" class="choice-instance" data-logic='{"selectable":"inherit","selected":{"gold":2}}'>
+					<article class="choice-card">
+						<h2><place-holder name="title">Untitled choice</place-holder></h2>
+						<p><place-holder name="description">No description was supplied.</place-holder></p>
+					</article>
+				</template>
+
+				<div class="choice-grid">
+					<wic-choice id="rope" class="featured" data-logic='{"selected":{"gold":4}}'>
+						<replace-with name="title">Rope</replace-with>
+						<replace-with name="description">
+							Fifty feet of climbing rope.
+						</replace-with>
+					</wic-choice>
+
+					<wic-choice id="lantern">
+						<replace-with name="title">Lantern</replace-with>
+					</wic-choice>
+				</div>
+
+				<wic-day id="day1">
+					<replace-with name="first-title">Tent</replace-with>
+					<replace-with name="second-title">Firewood</replace-with>
+					<replace-with name="shared-description">Available on the first day.</replace-with>
+				</wic-day>
+
+				<wic-day id="day2">
+					<replace-with name="first-title">This value is superseded.</replace-with>
+					<replace-with name="first-title">Food</replace-with>
+					<replace-with name="second-title">Water</replace-with>
+					<replace-with name="shared-description">Available on the second day.</replace-with>
+				</wic-day>
+			</section>
+		</main>
+
+		<script type="module" src="/src/index.ts"></script>
+	</body>
+</html>
