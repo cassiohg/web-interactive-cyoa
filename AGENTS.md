@@ -11,6 +11,22 @@ Bun and uses Solid 2 only as its internal fine-grained reactive runtime.
 - Treat the status labels in `docs/design.md` as authoritative. Planned
   behavior is not implemented behavior.
 
+## Implementation approach
+
+- Treat design questions and proposals as discussion. Write code when the user
+  requests implementation; describing a feature does not itself request code.
+- Keep implementations small and direct, proportional to the format and
+  behavior being implemented.
+- Avoid unnecessary abstractions, helper layers, and infrastructure for
+  hypothetical future features.
+- Avoid excessive defensive checks and validation. Prefer a simple evaluation
+  skip and return an error when it is sufficient for the agreed behavior; do not build a validation
+  framework around the small declarative format.
+- Represent data shapes with TypeScript types. Do not add unused JSON Schema
+  definitions or runtime schema validation.
+- Discuss unresolved behavior before implementing it instead of filling gaps
+  with a large speculative implementation.
+
 ## Engineering constraints
 
 - Do not introduce JSX or Solid-rendered application components.
