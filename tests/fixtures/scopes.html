@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="UTF-8" />
+		<title>Placeholder scope test</title>
+		<script defer src="/dist/wic.min.js"></script>
+	</head>
+	<body>
+		<!-- Both templates use title; the inner template is deliberately declared first. -->
+		<template id="wic-choice">
+			<h2><place-holder name="title">Choice default</place-holder></h2>
+		</template>
+		<template id="wic-day">
+			<h1><place-holder name="title">Day default</place-holder></h1>
+			<wic-choice class="supplied">
+				<replace-with name="title">Nested choice</replace-with>
+			</wic-choice>
+			<wic-choice class="forwarded">
+				<replace-with name="title">
+					<place-holder name="choice-title">Forwarded default</place-holder>
+				</replace-with>
+			</wic-choice>
+			<wic-choice class="default"></wic-choice>
+		</template>
+
+		<wic-day id="day">
+			<replace-with name="title">Monday</replace-with>
+			<replace-with name="choice-title">Forwarded choice</replace-with>
+		</wic-day>
+		<wic-choice id="choice">
+			<replace-with name="title">Standalone choice</replace-with>
+		</wic-choice>
+		<wic-day id="default-day"></wic-day>
+		<wic-choice id="default-choice"></wic-choice>
+	</body>
+</html>

@@ -17,6 +17,34 @@ bun run dev
 The root `index.html` is an exercise page written in the same style as a page
 that would consume WIC. Library code starts at `src/index.ts`.
 
+## Tests
+
+Install the Chromium browser used by Playwright once after installing dependencies:
+
+```sh
+bun run --bun playwright install chromium
+```
+
+Run the end-to-end tests:
+
+```sh
+bun run test:e2e
+```
+
+The command rebuilds the library, starts a local test server, and opens the HTML
+fixtures in headless Chromium. The fixtures load `dist/wic.min.js` as a deferred
+script so the tests cover automatic startup and the distributed library.
+Focused feature tests run before their dependent integration tests. If a feature
+fails, dependent projects do not run, while independent branches continue.
+The [test plan](docs/testing.md) lists the hierarchy, coverage, and example
+guidelines. Test TypeScript is included in `bun run typecheck`.
+
+To run one feature together with its prerequisites:
+
+```sh
+bun run test:e2e --project=nested-scope
+```
+
 ## Build
 
 ```sh

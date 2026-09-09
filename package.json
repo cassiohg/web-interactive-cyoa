@@ -6,11 +6,13 @@
 	"scripts": {
 		"dev": "vite",
 		"build": "tsc && vite build",
-		"typecheck": "tsc"
+		"typecheck": "tsc",
+		"test:e2e": "bun run --bun playwright test"
 	},
 	"packageManager": "bun@1.4.0",
 	"license": "MIT",
 	"devDependencies": {
+		"@playwright/test": "^1.63.0",
 		"typescript": "~6.0.2",
 		"vite": "^8.2.2"
 	},

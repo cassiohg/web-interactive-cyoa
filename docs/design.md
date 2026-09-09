@@ -344,5 +344,13 @@ immediately.
   public markup.
 - `dist/wic.min.js` is generated output and must not be edited directly.
 - TypeScript changes must pass `bun run typecheck` and `bun run build`.
-- Public DOM behavior should also be checked in a browser until automated DOM
-  tests cover it.
+- `bun run test:e2e` runs Playwright tests in Chromium against HTML fixtures
+  loading the built `dist/wic.min.js`. Focused tests cover basic expansion,
+  attributes, replacements, defaults, nesting, scopes, and forwarding before
+  combined integration examples. The tests exercise automatic startup without
+  calling internal template functions.
+- `docs/testing.md` defines the feature dependency plan. Failed prerequisites
+  prevent dependent projects from running, while independent branches continue.
+  Keep fixtures focused and update their dependencies when coverage changes.
+- Public DOM behavior outside the automated coverage should also be checked
+  manually in a browser.
