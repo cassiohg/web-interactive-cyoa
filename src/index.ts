@@ -1,35 +1,40 @@
 import { createRoot } from 'solid-js';
+import { initializeLogic, readLogicAttribute, type LogicResult } from './logic';
+import { handleSelectionClick } from './selection';
 import { expandTemplates } from './templates';
 
-let disposeRuntime: (() => void) | undefined;
+export { initializeLogic } from './logic';
+export { parseQueryValue } from './queries';
+export type { BooleanOperator, ComparisonOperator, LabelComparison, QueryExpression } from './queries';
 
 /**
- * Starts a new WIC runtime for one document or subtree.
- *
- * This function implements the lifecycle described in
- * `docs/design.md#initialization-and-runtime-ownership`.
- *
- * @param root - The document or subtree containing the template declarations and instances to expand.
- * @returns Nothing.
- */
-export function initialize(root: ParentNode = document): void {
-	// Dispose the previous Solid owner so repeated initialization cannot retain reactive work from an older scan.
-	disposeRuntime?.();
-
-	// Give this initialization one owner that current expansion and future reactive behavior can share.
-	createRoot((dispose) => {
-		disposeRuntime = dispose;
-		expandTemplates(root);
-	});
-}
-
-/**
- * Starts WIC against the complete document after the document-readiness gate opens.
+ * Starts WIC once after the document-readiness gate opens.
+ * Implements `docs/design.md#initialization-and-runtime-ownership`.
  *
  * @returns Nothing.
  */
 function start(): void {
-	initialize(document);
+	// One page-lifetime owner contains the initial template expansion and logic setup.
+	createRoot(() => {
+		const instances = expandTemplates(document);
+
+		// Validate shared declarations once before checking references, since expansion returns children before parents.
+		const commonLogic = new Map<HTMLElement, LogicResult>();
+		for (const instance of instances) {
+			const common = readLogicAttribute(instance, 'data-common');
+			commonLogic.set(instance, common);
+			if (common instanceof Error) console.error(common, instance);
+		}
+
+		// Reuse the completed instance list; commonLogic membership also identifies valid WIC inheritance sources.
+		for (const instance of instances) {
+			const logic = initializeLogic(instance, commonLogic);
+			if (logic instanceof Error) console.error(logic, instance);
+		}
+
+		// Resolve the nearest selectable element when a click occurs, without registering per-instance listeners.
+		document.addEventListener('click', handleSelectionClick);
+	});
 }
 
 // Wait for designer-authored markup to finish parsing, but do not delay startup when the script loads later.

@@ -6,8 +6,12 @@ export default defineConfig({
 	// A failed feature blocks only projects listing it as a prerequisite; independent branches keep running.
 	// Feature describe blocks pass one tag to each test. See docs/testing.md for the dependency plan.
 	projects: [
+		{ name: 'queries', grep: /@queries\b/ },
 		{ name: 'expansion', grep: /@expansion\b/ },
 		{ name: 'attributes', grep: /@attributes\b/, dependencies: ['expansion'] },
+		{ name: 'selection', grep: /@selection\b(?!-)/, dependencies: ['expansion'] },
+		{ name: 'selection-nesting', grep: /@selection-nesting\b/, dependencies: ['selection', 'nesting'] },
+		{ name: 'selection-lifecycle', grep: /@selection-lifecycle\b/, dependencies: ['selection'] },
 		{ name: 'placeholder-defaults', grep: /@placeholder-defaults\b/, dependencies: ['expansion'] },
 		{ name: 'replacement', grep: /@replacement\b/, dependencies: ['expansion'] },
 		{ name: 'repeated-placeholders', grep: /@repeated-placeholders\b/, dependencies: ['replacement'] },

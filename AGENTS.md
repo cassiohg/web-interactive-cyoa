@@ -27,6 +27,21 @@ Bun and uses Solid 2 only as its internal fine-grained reactive runtime.
 - Discuss unresolved behavior before implementing it instead of filling gaps
   with a large speculative implementation.
 
+## Approval checkpoints
+
+- When coding, work in small, reviewable steps. A step may write one or more
+  related files.
+- After every step that writes files, show the changes and wait for the user's
+  explicit approval before proceeding to the next step.
+- Keep implementation, test changes, documentation changes, and verification
+  that writes generated files as separate steps. Do not bundle downstream work
+  into the current step or delegate it while approval is pending.
+- If a step needs rework, revise that step and wait for approval again before
+  continuing. These checkpoints save tokens by avoiding downstream work that
+  may need to be discarded or rewritten.
+- Required documentation and verification still need to be completed through
+  these checkpoints before the feature is considered finished.
+
 ## Engineering constraints
 
 - Do not introduce JSX or Solid-rendered application components.

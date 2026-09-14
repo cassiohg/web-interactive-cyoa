@@ -1,4 +1,4 @@
-# Templating test plan
+# WIC test plan
 
 The E2E suite tests the built browser library in Chromium. It runs small feature
 tests before the more complex tests that depend on them. The dependency graph
@@ -29,6 +29,9 @@ Project names are the names accepted by Playwright's `--project` option.
 | --- | --- | --- |
 | `expansion` | Auto-start copies literal HTML into one instance | None |
 | `attributes` | Five separate tests: defaults, overrides, class merging, excluded template ID, preserved instance ID | `expansion` |
+| `selection` | Explicit instance opt-in, content clicks, and initial selection | `expansion` |
+| `selection-nesting` | Nested instances own their clicks independently of ancestor selection | `selection`, `nesting` |
+| `selection-lifecycle` | Reinitialization preserves content and selection while disposing old listeners | `selection` |
 | `placeholder-defaults` | An unmatched placeholder unwraps into its default content | `expansion` |
 | `replacement` | One named source replaces one destination with rich content | `expansion` |
 | `repeated-placeholders` | One source fills repeated destinations with independent copies | `replacement` |
@@ -71,6 +74,9 @@ Each test provides its own short markup. Only the document response is supplied
 by Playwright routing; the real browser fetches `dist/wic.min.js` from the test
 server, parses the page, and runs WIC's deferred automatic startup. No DOM or WIC
 implementation is mocked, and tests do not call internal expansion functions.
+
+Selection lifecycle tests also call the public `WIC.initialize` API to verify
+listener replacement and preservation of the existing DOM and selected state.
 
 The original full-page examples remain in `tests/fixtures/` and run through
 `tests/integration.spec.ts` after their prerequisites pass.

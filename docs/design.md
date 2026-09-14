@@ -40,9 +40,11 @@ page.
 | Placeholders and replacements | Implemented | `src/templates.ts` |
 | Repeated-placeholder fan-out and last replacement wins | Implemented | `src/templates.ts` |
 | Nested instance expansion and replacement forwarding | Implemented | `src/templates.ts` |
-| Selection and label totals | Planned | Not implemented |
+| Opt-in click selection | Implemented | `src/selection.ts` |
+| Logic JSON and inheritance-reference validation | Implemented | `src/logic.ts`, `src/queries.ts` |
+| Selection constraints and label totals | Planned | Not implemented |
 | Query evaluation | Planned | Not implemented |
-| Common-logic inheritance | Planned | Not implemented |
+| Applying and merging inherited logic | Planned | Not implemented |
 | Conditional label transformations | Planned | Not implemented |
 | Automatic handling of dynamically inserted instances | Planned | Not implemented |
 
@@ -112,8 +114,8 @@ A planned declarative Boolean expression evaluated as the value of
 
 `initialize(root)` starts one WIC runtime for a document or subtree. Starting a
 new runtime disposes the previous Solid ownership root before creating another
-one. Template expansion then runs inside the new ownership root so later
-reactive work can share the same lifecycle.
+one. Template expansion and click-listener registration then run inside the
+new ownership root. Disposing the runtime removes its click listeners.
 
 The library calls `initialize(document)` once `DOMContentLoaded` has occurred,
 or immediately if the document has already loaded.
@@ -121,6 +123,8 @@ or immediately if the document has already loaded.
 Initialization currently performs a scan. It does not observe later DOM
 insertions automatically. Calling `initialize` again can discover new elements
 when the supplied root also contains the required template declarations.
+Every initialization binds current selectable instances, including ones already
+expanded by a previous scan. Their content and `selected` classes are preserved.
 
 ## Template discovery and expansion
 
@@ -225,24 +229,72 @@ Alternating placeholders and replacements forwards content through any number
 of nesting levels without a scope attribute. Each template sees only its own
 placeholder names, and each instance supplies only its own replacements.
 
+## Click selection
+
+A template instance opts into click selection with the `selectable` attribute:
+
+```html
+<template id="wic-choice">
+	<p>Rope</p>
+</template>
+
+<wic-choice selectable></wic-choice>
+<wic-choice></wic-choice>
+```
+
+Clicking the first instance toggles its `selected` class. The second instance
+does not handle selection clicks. Attribute presence enables the behavior;
+its value is not interpreted, so `selectable="false"` also opts in.
+
+Selection follows these rules:
+
+- Only instances of a discovered template can handle selection clicks.
+  Ordinary elements and undeclared custom elements do not gain this behavior
+  by carrying `selectable`.
+- The listener belongs to the instance. Clicking ordinary content inside it
+  toggles the class on the instance, not on the clicked content.
+- A nested template instance owns clicks within its content. Those clicks
+  never select an enclosing instance, even if the nested instance has no
+  `selectable` attribute.
+- Existing `selected` classes are preserved at initialization. Clicking an
+  initially selected instance removes the class.
+- A `selectable` attribute supplied by a template follows normal template
+  attribute inheritance; the expanded instance handles the clicks.
+- Initialization reads the opt-in attributes once and owns the listeners.
+  Calling `initialize` again removes old listeners and binds the current
+  instances without duplicating handlers or replacing already expanded content.
+
+The library supplies the class; the designer supplies its appearance. The
+exercise page gives selected supply instances a green background.
+
+The HTML `selectable` attribute enables click handling. The planned
+`data-logic.selectable` query will constrain whether selection is allowed.
+Query evaluation, label totals, and locked or hidden state constraints are
+still planned and do not affect these clicks yet.
+
 ## Planned declarative reactivity
 
 This section preserves agreed project direction. None of it is implemented
-unless the feature-status table says otherwise. Exact TypeScript shapes and
-some JSON edge cases should be finalized when their implementation begins.
+unless the feature-status table says otherwise. The logic attributes and query
+expressions are parsed and validated; their evaluation and inheritance merging
+remain planned.
 
 ### Logic attributes and inheritance
 
-- `data-logic` will hold the JSON logic belonging to one instance.
-- `data-common` will hold reusable logic inherited by descendant instances.
-- Every `data-logic` key may inherit its value from the closest applicable
-  `data-common` ancestor.
-- A `data-common` declaration may itself inherit from the closest parent
-  `data-common`, producing a cascading chain.
-- The string `"inherit"` is the agreed explicit inheritance marker for a
-  `data-logic` value.
+- `data-logic` holds the JSON logic belonging to one instance.
+- `data-common` holds reusable declarations for descendant instances. Those
+  declarations do not apply to the source instance itself.
+- `data-inherit` maps logic keys to the exact IDs of ancestor WIC instances,
+  for example `{"selected":"day1","selectable":"day1"}`. Values are IDs,
+  without a `#` prefix, rather than CSS selectors.
+- Each inherited value comes from the same-named key in the referenced
+  ancestor's `data-common`. The source may be a parent at any ancestor depth,
+  but must be a WIC instance. Self, siblings, descendants, unrelated elements,
+  and ordinary ancestor elements cannot supply inherited logic.
+- Inheritance is explicit through `data-inherit`; it does not cascade through
+  implicit ancestor lookup.
 
-Planned `data-logic` keys include:
+Supported logic keys are:
 
 - `selected`: label values contributed while the instance is selected.
 - `selectable`: a query controlling whether user selection is accepted.
@@ -250,9 +302,30 @@ Planned `data-logic` keys include:
 - `hideable`: a query controlling the `hidden` state.
 - `forceSelectable`: a query controlling forced selection.
 
+#### Merging inherited and local logic
+
+These rules describe planned evaluation behavior. They do not change parsing
+or validation of `data-logic`, `data-common`, or `data-inherit`.
+
+- When `selected` appears in both `data-inherit` and `data-logic`, resolve the
+  inherited `selected` object from the named ancestor's `data-common` and
+  merge its label declarations with the local `data-logic.selected` object.
+  For example, inherited `{"gold":2}` and local `{"weight":1}` produce
+  `{"gold":2,"weight":1}`.
+- When a query key (`selectable`, `hideable`, `lockable`, or `forceSelectable`)
+  appears in both attributes, combine its inherited and local expressions
+  with the `and` operator: `["and", inheritedQuery, localQuery]`. Both queries
+  must pass for the resulting query to pass. For example, inherited
+  `"permit"` and local `"budget"` produce `["and","permit","budget"]`.
+
+How to combine a label name present in both inherited and local `selected`
+objects remains an open design decision.
+
 ### Selection and state
 
-- Clicking a selectable instance toggles its `selected` class.
+Click opt-in and class toggling are implemented in [Click selection](#click-selection).
+The following behavior remains planned:
+
 - A selected instance contributes its effective label values to the global
   label totals.
 - Deselecting it removes those values.
@@ -346,8 +419,8 @@ immediately.
 - TypeScript changes must pass `bun run typecheck` and `bun run build`.
 - `bun run test:e2e` runs Playwright tests in Chromium against HTML fixtures
   loading the built `dist/wic.min.js`. Focused tests cover basic expansion,
-  attributes, replacements, defaults, nesting, scopes, and forwarding before
-  combined integration examples. The tests exercise automatic startup without
+  attributes, replacements, defaults, nesting, scopes, forwarding, and click
+  selection before combined integration examples. The tests exercise automatic startup without
   calling internal template functions.
 - `docs/testing.md` defines the feature dependency plan. Failed prerequisites
   prevent dependent projects from running, while independent branches continue.
