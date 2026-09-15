@@ -43,9 +43,10 @@ page.
 | Nested instance expansion and replacement forwarding | Implemented | `src/templates.ts` |
 | Opt-in click selection | Implemented | `src/selection.ts` |
 | Logic JSON and inheritance-reference validation | Implemented | `src/logic.ts`, `src/queries.ts` |
+| Resolving and merging inherited declarations | Implemented | `src/logic.ts` |
+| Circular label reference and self-comparison rejection | Planned | Not implemented |
 | Selection constraints and label totals | Planned | Not implemented |
 | Query evaluation | Planned | Not implemented |
-| Applying and merging inherited logic | Planned | Not implemented |
 | Conditional label transformations | Planned | Not implemented |
 | Automatic handling of dynamically inserted instances | Planned | Not implemented |
 
@@ -288,32 +289,43 @@ The parser checks the grammar described in [Query expressions](#query-expression
 - Unsupported values return an error identifying the owning element and the
   failing expression path.
 
-Parsing does not evaluate queries, resolve label totals, or determine how
-multiple label comparisons combine. Those behaviors remain planned.
+Parsing does not evaluate queries or resolve label totals. Evaluation,
+including the agreed AND semantics for multiple label comparisons, remains
+planned under [Query expressions](#query-expressions).
 
-## Planned declarative reactivity
+The current parser accepts label self-comparisons. Rejecting them, as required
+by [Query expressions](#query-expressions), remains planned. Circular label
+dependency checks described under [Label declarations](#label-declarations)
+are also not implemented.
 
-This section preserves agreed project direction. None of it is implemented
-unless the feature-status table says otherwise. The logic attributes and query
-expressions are parsed and validated; their evaluation and inheritance merging
-remain planned.
+## Logic attributes and inheritance
 
-### Logic attributes and inheritance
+Declaration parsing, inheritance resolution, and merging are implemented in
+`src/logic.ts`. `initializeLogic(instance, instances)` saves the validated
+declarations and effective logic once per instance. Later calls reuse the saved
+result without rereading the attributes. Label references and query expressions
+are preserved for planned runtime evaluation.
 
 - `data-logic` holds the JSON logic belonging to one instance.
 - `data-common` holds reusable declarations for descendant instances. Those
   declarations do not apply to the source instance itself.
-- `data-inherit` maps logic keys to the exact IDs of ancestor WIC instances,
-  for example `{"selected":"day1","selectable":"day1"}`. Values are IDs,
-  without a `#` prefix, rather than CSS selectors.
+- `data-inherit` maps logic keys to ancestor WIC instance references. A value
+  beginning with `#` matches an exact instance ID, for example
+  `{"selected":"#day1"}`. A value without `#` names a WIC tag and selects the
+  nearest matching ancestor, for example `{"selectable":"wic-day"}`. Tag
+  names are case-insensitive; IDs are case-sensitive. These references are not
+  general CSS selectors.
 - Each inherited value comes from the same-named key in the referenced
   ancestor's `data-common`. The source may be a parent at any ancestor depth,
   but must be a WIC instance. Self, siblings, descendants, unrelated elements,
   and ordinary ancestor elements cannot supply inherited logic.
 - Inheritance is explicit through `data-inherit`; it does not cascade through
   implicit ancestor lookup.
+- The matched ancestor must declare the requested key in `data-common`.
+  A missing key is an error; resolution does not fall back to `data-logic` or
+  another ancestor.
 
-Supported logic keys are:
+Supported logic keys and their planned runtime meanings are:
 
 - `selected`: label values contributed while the instance is selected.
 - `selectable`: a query controlling whether user selection is accepted.
@@ -321,24 +333,34 @@ Supported logic keys are:
 - `hideable`: a query controlling the `hidden` state.
 - `forceSelectable`: a query controlling forced selection.
 
-#### Merging inherited and local logic
+### Merging inherited and local logic
 
-These rules describe planned evaluation behavior. They do not change parsing
-or validation of `data-logic`, `data-common`, or `data-inherit`.
+These rules are implemented when saving an instance's effective logic. The
+merged configuration owns copies of its nested declarations. Resolving label
+values and evaluating the composed queries remain planned.
 
 - When `selected` appears in both `data-inherit` and `data-logic`, resolve the
   inherited `selected` object from the named ancestor's `data-common` and
   merge its label declarations with the local `data-logic.selected` object.
   For example, inherited `{"gold":2}` and local `{"weight":1}` produce
   `{"gold":2,"weight":1}`.
+- When both `selected` objects declare the same label name, the local value
+  replaces the inherited value. This applies to both numbers and label
+  references. For example, inherited `{"gold":2,"weight":1}` and local
+  `{"gold":4}` produce `{"gold":4,"weight":1}`.
 - When a query key (`selectable`, `hideable`, `lockable`, or `forceSelectable`)
   appears in both attributes, combine its inherited and local expressions
-  with the `and` operator: `["and", inheritedQuery, localQuery]`. Both queries
-  must pass for the resulting query to pass. For example, inherited
-  `"permit"` and local `"budget"` produce `["and","permit","budget"]`.
+  with the `and` operator: `["and", inheritedQuery, localQuery]`. Under the
+  planned evaluation rules, both queries must pass for the resulting query
+  to pass. For example, inherited `"permit"` and local `"budget"` produce
+  `["and","permit","budget"]`.
 
-How to combine a label name present in both inherited and local `selected`
-objects remains an open design decision.
+## Planned declarative reactivity
+
+This section preserves agreed project direction. The runtime behavior below
+remains planned. Logic attributes and query expressions are already parsed and
+validated, and inherited declarations are resolved and merged as described in
+[Logic attributes and inheritance](#logic-attributes-and-inheritance).
 
 ### Selection and state
 
@@ -348,6 +370,11 @@ The following behavior remains planned:
 - A selected instance contributes its effective label values to the global
   label totals.
 - Deselecting it removes those values.
+- Changes to global label totals reevaluate queries that depend on those
+  labels, including changes propagated through live label references.
+- A `selectable` query evaluates label totals as if its instance were selected,
+  counting its contribution once, as described in
+  [Query expressions](#query-expressions).
 - If an already selected instance's `selectable` query becomes false, it is
   automatically deselected.
 - A locked instance has the `locked` class and cannot be selected by a click.
@@ -370,6 +397,19 @@ value may be:
 
 A referenced label that does not exist contributes zero.
 
+Label references stay live while an instance is selected. For example, with
+`{"selected":{"gold":"bonus"}}`, the instance's `gold` contribution follows
+the current global `bonus` total. If `bonus` changes from 3 to 5, that instance's
+contribution to `gold` changes from 3 to 5, increasing the global `gold` total
+by 2. Changes propagate through further label references and dependent queries.
+Deselecting the instance removes its latest contribution.
+
+Circular label references are forbidden, both directly and through other
+labels, including when the declarations belong to different instances. For
+example, `{"selected":{"gold":"gold"}}` is invalid. A chain where `gold`
+depends on `bonus` and `bonus` depends on `gold` is also invalid. Rejection of
+these dependencies remains planned.
+
 ### Query expressions
 
 The query grammar is already checked by [Query parsing](#query-parsing).
@@ -391,11 +431,36 @@ Planned Boolean operators are `and`, `or`, `not`, `!and`, `and!`, `!or`, and
 - `not` reads its first expression operand; later operands are ignored.
 
 Planned inequality names are `lt`, `gt`, `lte`, `gte`, `eq`, and `neq`. The
-comparison uses the current global label total plus the evaluated instance
-label value. The other operand may be a static value or another label total.
+other operand may be a static number or another label's current global total.
 
-The combination behavior for several entries in one label-comparison object still
-needs an explicit decision before implementation.
+A comparison must not use the compared label's own name as its string operand.
+For example, `{"gold":["lte","gold"]}` is invalid. This restriction applies
+to every inequality operator, including comparisons nested in Boolean
+expressions. Rejection of these self-comparisons remains planned.
+
+For `selectable`, each compared label total is evaluated as if the instance
+were selected. Its contribution is counted exactly once, including when the
+instance is already selected:
+
+```text
+prospective total = global total - current contribution + candidate contribution
+```
+
+The current contribution is the value this instance already contributes to the
+global total, or zero when unselected. The candidate contribution is its
+effective value when selected. This calculation does not change selection or
+global totals. For example, an unselected instance contributing 4 to a global
+`gold` total of 6 is checked against 10. Once selected, the global total of 10
+is still checked against 10.
+
+For `lockable`, `hideable`, and `forceSelectable`, comparisons retain the
+planned rule of using the current global label total plus the evaluated
+instance label value.
+
+Multiple entries in one label-comparison object combine with AND: every
+comparison must pass. For example, `{"gold":["lte",10],"weight":["lt",5]}`
+requires both comparisons to pass. An empty comparison object evaluates to
+true.
 
 ### Conditional label transformations
 
@@ -418,8 +483,6 @@ immediately.
 
 ## Open design decisions
 
-- Combination semantics for multi-label comparison objects.
-- Precedence when inherited and local `selected` declarations share a label name.
 - The final JSON shape for conditional label transformations.
 - How malformed JSON and unusable expressions are skipped or reported during
   evaluation, without introducing a validation framework.
