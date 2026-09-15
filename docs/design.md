@@ -1,9 +1,12 @@
 # WIC Design Specification
 
-This document is the canonical description of WIC's objectives, terminology,
-public markup, implemented behavior, and planned direction. Code comments
-should explain how an implementation supports these documented behaviors, not
-define competing behavior.
+This document specifies WIC's objectives, terminology, and public behavior.
+The [feature status](#feature-status) distinguishes implemented behavior from
+[planned reactivity](#planned-declarative-reactivity). Unresolved behavior is
+listed under [open design decisions](#open-design-decisions).
+
+Setup and usage are in the [README](../README.md); verification procedures and
+coverage are in the [testing guide](testing.md).
 
 ## Product objective
 
@@ -26,9 +29,7 @@ page.
 - WIC does not replace designer-authored pages with a Solid-rendered tree.
 - `index.html` is not application code shipped to consumers. It only exercises
   the library against representative designer markup.
-- Runtime JSON Schema validation is not currently part of the design. The
-  declarative formats should remain small and be represented with TypeScript
-  types when implemented.
+- Runtime JSON Schema validation is outside the current design.
 
 ## Feature status
 
@@ -101,14 +102,10 @@ A planned declarative Boolean expression evaluated as the value of
 
 ## Runtime and distribution
 
-- The project uses TypeScript, Vite, and Bun.
-- `src/index.ts` is the library entry.
-- The library auto-starts when the document is ready.
-- Solid 2 is bundled into the distributed file.
-- `bun run build` must produce `dist/wic.min.js` as a self-contained, minified
-  IIFE.
-- A consuming site should not need Solid, a package manager, or application
-  JavaScript.
+The library entry is `src/index.ts`. WIC auto-starts when the document is ready.
+Its distribution artifact, `dist/wic.min.js`, is one self-contained, minified
+IIFE with Solid 2 bundled. A consuming site needs no separate Solid installation,
+package manager, or application JavaScript.
 
 ## Initialization and runtime ownership
 
@@ -264,13 +261,35 @@ Selection follows these rules:
   Calling `initialize` again removes old listeners and binds the current
   instances without duplicating handlers or replacing already expanded content.
 
-The library supplies the class; the designer supplies its appearance. The
-exercise page gives selected supply instances a green background.
+The library supplies the class; the designer supplies its appearance.
 
 The HTML `selectable` attribute enables click handling. The planned
 `data-logic.selectable` query will constrain whether selection is allowed.
 Query evaluation, label totals, and locked or hidden state constraints are
 still planned and do not affect these clicks yet.
+
+## Query parsing
+
+Query syntax checking is implemented in `src/queries.ts`.
+`parseQueryValue(value, elementName, path)` accepts a decoded expression and
+returns a typed `QueryExpression` or an `Error`. Logic attribute parsing uses
+it for the query fields in `data-logic` and `data-common`.
+
+The parser checks the grammar described in [Query expressions](#query-expressions):
+
+- Strings are preserved as literal instance references without resolving IDs.
+- Boolean operation arrays are checked recursively. `not` requires a first
+  expression and discards later operands. The other supported operators accept
+  empty operand lists.
+- Each label comparison contains exactly one supported inequality and one
+  operand. The operand is a finite number or a string naming a label.
+- Comparison objects preserve all label names, including `__proto__`. Empty
+  objects and objects with several label comparisons are accepted.
+- Unsupported values return an error identifying the owning element and the
+  failing expression path.
+
+Parsing does not evaluate queries, resolve label totals, or determine how
+multiple label comparisons combine. Those behaviors remain planned.
 
 ## Planned declarative reactivity
 
@@ -353,7 +372,8 @@ A referenced label that does not exist contributes zero.
 
 ### Query expressions
 
-The planned query language is deliberately small. A query expression may be:
+The query grammar is already checked by [Query parsing](#query-parsing).
+The evaluation behavior described here remains planned. A query expression may be:
 
 - A string containing an instance ID, true while that instance is selected.
 - An operation array whose first item is a Boolean operator and whose remaining
@@ -398,32 +418,10 @@ immediately.
 
 ## Open design decisions
 
-- Choose and document the combination semantics for multi-label comparison
-  objects.
-- Define the final JSON shape for conditional label transformations.
-- Decide how malformed JSON and unusable expressions are skipped or reported
-  without turning the evaluator into a validation framework.
-- Decide how instances inserted after initialization are detected and expanded.
-- Decide whether dynamic insertion should use Custom Elements, DOM observation,
-  an explicit API, or a combination.
-
-## Documentation and verification
-
-- `docs/design.md` defines public behavior and terminology.
-- Function documentation should reference the applicable heading in this file.
-- Code comments should preserve non-obvious reasons and mark major processing
-  stages.
-- `index.html` is a manual exercise page and should demonstrate representative
-  public markup.
-- `dist/wic.min.js` is generated output and must not be edited directly.
-- TypeScript changes must pass `bun run typecheck` and `bun run build`.
-- `bun run test:e2e` runs Playwright tests in Chromium against HTML fixtures
-  loading the built `dist/wic.min.js`. Focused tests cover basic expansion,
-  attributes, replacements, defaults, nesting, scopes, forwarding, and click
-  selection before combined integration examples. The tests exercise automatic startup without
-  calling internal template functions.
-- `docs/testing.md` defines the feature dependency plan. Failed prerequisites
-  prevent dependent projects from running, while independent branches continue.
-  Keep fixtures focused and update their dependencies when coverage changes.
-- Public DOM behavior outside the automated coverage should also be checked
-  manually in a browser.
+- Combination semantics for multi-label comparison objects.
+- Precedence when inherited and local `selected` declarations share a label name.
+- The final JSON shape for conditional label transformations.
+- How malformed JSON and unusable expressions are skipped or reported during
+  evaluation, without introducing a validation framework.
+- How instances inserted after initialization are detected and expanded:
+  Custom Elements, DOM observation, an explicit API, or a combination.
