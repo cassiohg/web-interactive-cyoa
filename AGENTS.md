@@ -33,6 +33,11 @@ WIC enhances designer-authored HTML. Solid 2 supplies internal reactivity.
 - Document public functions, their parameters, and return values, referencing
   the relevant design section. Explain non-obvious helper behavior and
   implementation decisions.
+- Comment the major logical steps inside functions, explaining how each step
+  contributes to the function's objective.
+- Place each comment before the relevant block of code. Explain the block's
+  purpose, important ordering, and assumptions. Keep comments concise and
+  group related statements under one step comment.
 
 ## Verification
 

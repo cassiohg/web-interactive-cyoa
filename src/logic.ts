@@ -1,6 +1,6 @@
-import { parseQueryValue, type QueryExpression } from './queries';
+import { parseQueryValue, type ActionExpression, type QueryExpression } from './queries';
 
-/** Validated label declarations and query expressions belonging to one logic attribute. */
+/** Validated label declarations, optional label inheritance, and query expressions belonging to one logic attribute. */
 export type LogicDeclaration = {
 	selected?: Record<string, number | string>;
 	selectable?: QueryExpression;
@@ -9,25 +9,25 @@ export type LogicDeclaration = {
 	forceSelectable?: QueryExpression;
 };
 
-/** A decoded logic declaration, an unusable declaration, or an absent attribute. */
-export type LogicResult = LogicDeclaration | Error | undefined;
+/** Surviving declarations, or undefined when an attribute is absent or cannot be decoded. */
+export type LogicResult = LogicDeclaration | undefined;
 
 /** Attributes containing label declarations and query expressions. */
 type LogicAttribute = 'data-logic' | 'data-common';
 
 /** A decoded JSON object whose field values have not yet been validated. */
-type JsonAttributeResult = Record<string, unknown> | Error | undefined;
+type JsonAttributeResult = Record<string, unknown> | undefined;
 
-/** Saved results; only dataCommon is present when a descendant reads its source before that source initializes. */
+/** Shared declarations may be saved before their owner's own data-logic is initialized. */
 type InitialConfiguration = {
 	dataCommon: LogicResult;
 	dataLogic?: LogicResult;
-	dataInherit?: LogicResult;
 	effectiveLogic?: LogicResult;
 };
 
 const QUERY_FIELDS = ['selectable', 'hideable', 'lockable', 'forceSelectable'] as const;
 const LOGIC_FIELDS: readonly string[] = ['selected', ...QUERY_FIELDS];
+type QueryField = typeof QUERY_FIELDS[number];
 
 // These page-lifetime definitions are retained independently of mutable instance state.
 const initialConfigurations = new Map<HTMLElement, InitialConfiguration>();
@@ -42,49 +42,41 @@ const elementDescriptions = new WeakMap<HTMLElement, string>();
  *
  * @param instance - The expanded element whose attributes already include template defaults.
  * @param instances - All expanded WIC instances, used to recognize sources independently of cached declarations.
- * @returns Saved effective logic, undefined when local and inherited logic are absent, or the first validation Error.
+ * @returns Saved surviving logic, or undefined when data-logic is absent or cannot be decoded.
+ * Errors are logged and skipped.
  */
 export function initializeLogic(
 	instance: HTMLElement,
 	instances: ReadonlySet<HTMLElement>,
 ): LogicResult {
-	// An explicitly saved undefined or Error is complete too; neither should trigger another attribute read.
+	// A saved undefined is complete too; invalid or absent attributes must not trigger another read.
 	const cached = initialConfigurations.get(instance);
 	if (cached && Object.hasOwn(cached, 'effectiveLogic')) return cached.effectiveLogic;
 
-	// Capture every attribute result before reporting an error, so later calls never retry against edited HTML.
-	const common = readDataCommonAttribute(instance);
-	const local = readDataLogicAttribute(instance, 'data-logic');
-	const inherited = resolveInheritance(instance, instances);
+	// Process each attribute independently so unusable shared declarations cannot discard valid local logic.
+	readDataCommonAttribute(instance, instances);
+	const local = readDataLogicAttribute(instance, 'data-logic', instances);
 
-	// Shared declarations supply descendants; only local and explicitly inherited values form this instance's logic.
-	let effective: LogicResult;
-	if (common instanceof Error) effective = common;
-	else if (local instanceof Error) effective = local;
-	else if (inherited instanceof Error) effective = inherited;
-	else effective = mergeLogic(local, inherited);
-
-	initialConfigurations.set(instance, {
-		dataCommon: common,
-		dataLogic: local,
-		dataInherit: inherited,
-		effectiveLogic: effective,
-	});
-	return effective;
+	// Save only surviving definitions, keeping the effective copy independent of the attribute's cached declaration.
+	const configuration = initialConfigurations.get(instance)!;
+	configuration.dataLogic = local;
+	configuration.effectiveLogic = local === undefined ? undefined : structuredClone(local);
+	return configuration.effectiveLogic;
 }
 
 /**
- * Reads and validates an instance's data-common once, caching the result for later validation and inheritance lookups.
+ * Reads and resolves an instance's data-common once in its own ancestor context, then caches it for descendants.
  * Implements `docs/design.md#logic-attributes-and-inheritance`.
  *
  * @param instance - The expanded WIC instance supplying the shared declarations.
- * @returns Checked declarations, undefined for an absent or empty attribute, or a contextual Error.
+ * @param instances - All expanded WIC instances, including ancestors whose shared declarations have not been read yet.
+ * @returns Surviving resolved declarations, or undefined for an absent or unusable attribute. Errors are logged and skipped.
  */
-function readDataCommonAttribute(instance: HTMLElement): LogicResult {
-	// Reading a source early records its common declaration without initializing its own logic or inheritance.
+function readDataCommonAttribute(instance: HTMLElement, instances: ReadonlySet<HTMLElement>): LogicResult {
+	// Source resolution always advances to strict ancestors, so it can complete before this source's cache entry is created.
 	let cached = initialConfigurations.get(instance);
 	if (!cached) {
-		cached = { dataCommon: readDataLogicAttribute(instance, 'data-common') };
+		cached = { dataCommon: readDataLogicAttribute(instance, 'data-common', instances) };
 		initialConfigurations.set(instance, cached);
 	}
 	return cached.dataCommon;
@@ -95,129 +87,128 @@ function readDataCommonAttribute(instance: HTMLElement): LogicResult {
  *
  * @param instance - The element declaring the attribute.
  * @param attribute - Whether to read the element's own logic or the logic it provides to descendants.
- * @returns Checked declarations, undefined when the attribute is absent or empty, or a contextual Error.
+ * @param instances - Optional expanded instances for resolving inheritance and checking state targets during parsing.
+ * @returns Surviving declarations, or undefined for an absent or unusable attribute. Invalid fields and labels are logged.
  */
-export function readDataLogicAttribute(instance: HTMLElement, attribute: LogicAttribute): LogicResult {
+export function readDataLogicAttribute(
+	instance: HTMLElement,
+	attribute: LogicAttribute,
+	instances?: ReadonlySet<HTMLElement>,
+): LogicResult {
 	const logic = readJsonAttribute(instance, attribute);
-	if (logic === undefined || logic instanceof Error) return logic;
+	if (logic === undefined) return;
 	const elementName = describeElement(instance);
+	const declaration: LogicDeclaration = {};
 
-	// Both declaration attributes accept the same logic fields.
+	// Unknown fields are reported individually without preventing supported declarations from being processed.
 	for (const name of Object.keys(logic)) {
 		if (!LOGIC_FIELDS.includes(name)) {
 			const path = `${attribute}[${JSON.stringify(name)}]`;
-			return new Error(`Invalid value at ${path} on ${elementName}: unknown logic field.`);
+			console.error(new Error(`Invalid value at ${path} on ${elementName}: unknown logic field.`), instance);
 		}
 	}
 
-	// Shared label declarations are checked without contributing values to the source element.
+	// Retain valid labels, then consume explicit inheritance with surviving local values taking precedence.
 	if (Object.hasOwn(logic, 'selected')) {
-		const error = validateSelected(logic.selected, elementName, `${attribute}.selected`);
-		if (error) return error;
+		const selected = parseSelected(logic.selected, elementName, `${attribute}.selected`);
+		if (selected !== undefined) {
+			if (instances && Object.hasOwn(selected, 'inherit')) {
+				const { inherit: target, ...ownLabels } = selected;
+				const inherited = readInheritedValue(
+					target as string, 'selected', instance, instances, `${attribute}.selected["inherit"]`,
+				);
+				declaration.selected = { ...inherited, ...ownLabels };
+			} else {
+				declaration.selected = selected;
+			}
+		}
 	}
 
-	// Reuse the recursive query checks with the correct attribute and expression path.
+	// Resolve actions within the syntax walk so errors keep their original indices as invalid operands are removed.
 	for (const name of QUERY_FIELDS) {
 		if (!Object.hasOwn(logic, name)) continue;
-		const query = parseQueryValue(logic[name], elementName, `${attribute}.${name}`);
-		if (query instanceof Error) return query;
-		logic[name] = query;
+		const resolveAction = instances
+			? (action: ActionExpression, path: string) => resolveQueryAction(action, name, instance, instances, path)
+			: undefined;
+		const query = parseQueryValue(logic[name], elementName, `${attribute}.${name}`, resolveAction);
+		if (query !== undefined) declaration[name] = query;
 	}
 
-	return logic as LogicDeclaration;
+	return declaration;
 }
 
 /**
- * Resolves inheritance references by prefixed ID or nearest matching WIC tag and copies the requested declarations.
+ * Resolves one checked action without reading live state values, logging and omitting unusable targets.
  *
- * @param instance - The child declaring data-inherit.
- * @param instances - All expanded WIC instances, including sources whose data-common has not been read yet.
- * @returns Copied inherited declarations, undefined for an absent or empty attribute, or a contextual Error.
+ * @param expression - The checked action string, including any negation.
+ * @param name - The containing query key, used to select the same shared field for inheritance.
+ * @param instance - The declaration's owner, whose parent anchors its inheritance lookups.
+ * @param instances - All expanded WIC instances, used to check inheritance and state targets.
+ * @param path - The action's original location in its attribute and query.
+ * @returns A copied inherited expression or the original state action, or undefined when the action is unusable.
  */
-function resolveInheritance(
+function resolveQueryAction(
+	expression: ActionExpression,
+	name: QueryField,
 	instance: HTMLElement,
 	instances: ReadonlySet<HTMLElement>,
-): LogicResult {
-	const inheritance = readJsonAttribute(instance, 'data-inherit');
-	if (inheritance === undefined || inheritance instanceof Error) return inheritance;
-	const elementName = describeElement(instance);
-	const inherited: Record<string, unknown> = {};
-
-	// Each reference names a source by #ID or tag name, and every key names a supported logic field.
-	for (const [name, originReference] of Object.entries(inheritance)) {
-		const path = `data-inherit[${JSON.stringify(name)}]`;
-		if (!LOGIC_FIELDS.includes(name)) {
-			return new Error(`Invalid value at ${path} on ${elementName}: unknown logic field.`);
-		}
-		if (typeof originReference !== 'string' || originReference.length === 0 || originReference === '#') {
-			return new Error(`Invalid value at ${path} on ${elementName}: expected an ancestor #ID or WIC tag name.`);
-		}
-		const byId = originReference.startsWith('#');
-		const originName = byId ? originReference.slice(1) : originReference.toLowerCase();
-
-		// Walk outward from the parent and stop at the closest matching WIC instance, without a document scan.
-		let origin = instance.parentElement;
-		while (origin) {
-			const matches = byId ? origin.id === originName : origin.localName === originName;
-			if (matches && instances.has(origin)) break;
-			origin = origin.parentElement;
-		}
-		if (!origin) {
-			return new Error(
-				`Invalid value at ${path} on ${elementName}: source "${originReference}" must match an ancestor WIC instance.`,
-			);
-		}
-
-		// Read this source's data-common; missing fields do not fall back to data-logic or a more distant ancestor.
-		const common = readDataCommonAttribute(origin);
-		if (common instanceof Error) {
-			return new Error(
-				`Invalid value at ${path} on ${elementName}: source "${originReference}" has invalid data-common.`,
-				{ cause: common },
-			);
-		}
-		if (common === undefined || !Object.hasOwn(common, name)) {
-			return new Error(
-				`Invalid value at ${path} on ${elementName}: source "${originReference}" does not declare data-common.${name}.`,
-			);
-		}
-
-		// Own the copied arrays and objects so a child's declarations do not share mutable values with its source.
-		inherited[name] = structuredClone(common[name as keyof LogicDeclaration]);
+	path: string,
+): QueryExpression | undefined {
+	// Syntax is already checked; resolve inherited content before preserving any requested negation.
+	const separator = expression.indexOf(':');
+	const negated = expression.startsWith('!');
+	const action = expression.slice(negated ? 1 : 0, separator);
+	const target = expression.slice(separator + 1);
+	if (action === 'inherit') {
+		const inherited = readInheritedValue(target, name, instance, instances, path);
+		if (inherited === undefined) return;
+		return negated ? ['not', inherited] : inherited;
 	}
-	return inherited as LogicDeclaration;
+
+	// ID lookup avoids another instance scan; missing targets omit only this action, including when negated.
+	const targetInstance = instance.ownerDocument.getElementById(target.slice(1));
+	if (!targetInstance || !instances.has(targetInstance)) {
+		console.error(new Error(
+			`Invalid query at ${path} on ${describeElement(instance)}: ${action} target "${target}" must be a WIC instance.`,
+		), instance);
+		return;
+	}
+	return expression;
 }
 
-/**
- * Combines validated local and inherited declarations into a separate effective configuration.
- *
- * @param local - The instance's own data-logic declarations, or undefined when absent.
- * @param inherited - Copied declarations resolved from data-inherit, or undefined when absent.
- * @returns Effective logic with local label precedence and AND-combined queries, or undefined when both inputs are absent.
- */
-function mergeLogic(
-	local: LogicDeclaration | undefined,
-	inherited: LogicDeclaration | undefined,
-): LogicDeclaration | undefined {
-	if (local === undefined && inherited === undefined) return;
-	const merged: LogicDeclaration = { ...inherited, ...local };
+/** Copies a surviving shared field after resolving its source, logging missing fields without discarding local siblings. */
+function readInheritedValue<Key extends keyof LogicDeclaration>(
+	target: string,
+	name: Key,
+	instance: HTMLElement,
+	instances: ReadonlySet<HTMLElement>,
+	path: string,
+): NonNullable<LogicDeclaration[Key]> | undefined {
+	const prefix = `Invalid value at ${path} on ${describeElement(instance)}`;
+	const byId = target.startsWith('#');
+	const originName = byId ? target.slice(1) : target.toLowerCase();
 
-	// Copy inherited labels first, then overwrite matching names with local numbers or label references.
-	if (inherited?.selected && local?.selected) {
-		merged.selected = { ...inherited.selected, ...local.selected };
+	// Only ancestors of this declaration's owner can supply shared values.
+	let origin = instance.parentElement;
+	while (origin) {
+		const matches = byId ? origin.id === originName : origin.localName === originName;
+		if (matches && instances.has(origin)) break;
+		origin = origin.parentElement;
+	}
+	if (!origin) {
+		console.error(new Error(`${prefix}: source "${target}" must match an ancestor WIC instance.`), instance);
+		return;
 	}
 
-	// Preserve expressions and label references for runtime evaluation; only compose their saved definitions here.
-	for (const name of QUERY_FIELDS) {
-		const inheritedQuery = inherited?.[name];
-		const localQuery = local?.[name];
-		if (inheritedQuery !== undefined && localQuery !== undefined) {
-			merged[name] = ['and', inheritedQuery, localQuery];
-		}
+	// Source errors are logged at their original paths; only its surviving declarations are available to inherit.
+	const common = readDataCommonAttribute(origin, instances);
+	if (common === undefined || !Object.hasOwn(common, name)) {
+		console.error(new Error(`${prefix}: source ${describeElement(origin)} has no resolved data-common.${name}.`), instance);
+		return;
 	}
 
-	// The saved effective definition owns its nested values independently of the saved attribute declarations.
-	return structuredClone(merged);
+	// Consumers own copies of completed source values, never unresolved inheritance or shared mutable objects.
+	return structuredClone(common[name]) as NonNullable<LogicDeclaration[Key]>;
 }
 
 /**
@@ -225,10 +216,10 @@ function mergeLogic(
  *
  * @param instance - The element declaring the JSON attribute.
  * @param attribute - The attribute to decode.
- * @returns The decoded object, undefined for absent or empty attributes, or a contextual Error.
+ * @returns The decoded object, or undefined for an absent or unusable attribute. JSON and shape errors are logged.
  */
-function readJsonAttribute(instance: HTMLElement, attribute: LogicAttribute | 'data-inherit'): JsonAttributeResult {
-	// Empty attributes intentionally behave like absent attributes for all three declaration formats.
+function readJsonAttribute(instance: HTMLElement, attribute: LogicAttribute): JsonAttributeResult {
+	// Empty attributes intentionally behave like absent attributes for both declaration formats.
 	const source = instance.getAttribute(attribute);
 	if (source === null || source.length === 0) return;
 	const elementName = describeElement(instance);
@@ -238,38 +229,58 @@ function readJsonAttribute(instance: HTMLElement, attribute: LogicAttribute | 'd
 		value = JSON.parse(source);
 	} catch (cause) {
 		const originalMessage = cause instanceof Error ? cause.message : String(cause);
-		return new Error(`Error while parsing ${attribute} on ${elementName}: ${originalMessage}`, { cause });
+		console.error(new Error(`Error while parsing ${attribute} on ${elementName}: ${originalMessage}`, { cause }), instance);
+		return;
 	}
 
 	// JSON primitives and arrays cannot supply the named fields required by these attributes.
 	if (value === null || typeof value !== 'object' || Array.isArray(value)) {
-		return new Error(`Invalid ${attribute} on ${elementName}: expected an object.`);
+		console.error(new Error(`Invalid ${attribute} on ${elementName}: expected an object.`), instance);
+		return;
 	}
 	return value as Record<string, unknown>;
 }
 
 /**
- * Checks that selected declares labels with numeric values or references to other labels.
+ * Retains numeric and label-reference values, with inherit reserved for an ancestor target, and logs invalid entries.
  *
  * @param value - The decoded selected field to check.
  * @param elementName - The owning element's HTML tag and optional ID for error messages.
  * @param path - The selected field's location in data-logic or data-common.
- * @returns An Error identifying the invalid declaration and its path, or undefined when all values are valid.
+ * @returns Surviving label declarations, or undefined for an invalid selected shape. Empty label declarations are valid.
  */
-function validateSelected(value: unknown, elementName: string, path: string): Error | undefined {
+function parseSelected(value: unknown, elementName: string, path: string): Record<string, number | string> | undefined {
 	// A label declaration must be an object rather than null, an array, or a primitive value.
 	if (value === null || typeof value !== 'object' || Array.isArray(value)) {
-		return new Error(`Invalid value at ${path} on ${elementName}: expected an object of label values.`);
+		console.error(new Error(`Invalid value at ${path} on ${elementName}: expected an object of label values.`));
+		return;
 	}
 
-	// Check syntax only; referenced labels are resolved during evaluation and need not exist at initialization.
+	// The reserved entry requests a label merge; ordinary strings remain live label references.
+	const labels: [string, number | string][] = [];
 	for (const [label, labelValue] of Object.entries(value)) {
-		if (typeof labelValue === 'string') continue;
-		if (typeof labelValue === 'number' && Number.isFinite(labelValue)) continue;
-
 		const labelPath = `${path}[${JSON.stringify(label)}]`;
-		return new Error(`Invalid value at ${labelPath} on ${elementName}: expected a finite number or label name.`);
+		if (label === 'inherit') {
+			if (typeof labelValue === 'string' && labelValue.length > 0 && labelValue !== '#') {
+				labels.push([label, labelValue]);
+			} else {
+				console.error(new Error(`Invalid value at ${labelPath} on ${elementName}: expected an ancestor #ID or WIC tag name.`));
+			}
+			continue;
+		}
+		if (labelValue === 'inherit') {
+			console.error(new Error(`Invalid value at ${labelPath} on ${elementName}: inherit is reserved and cannot name a label.`));
+			continue;
+		}
+		if (typeof labelValue === 'string' || (typeof labelValue === 'number' && Number.isFinite(labelValue))) {
+			labels.push([label, labelValue]);
+			continue;
+		}
+
+		console.error(new Error(`Invalid value at ${labelPath} on ${elementName}: expected a finite number or label name.`));
 	}
+	// Construct own properties safely for ordinary label names such as __proto__.
+	return Object.fromEntries(labels);
 }
 
 /**

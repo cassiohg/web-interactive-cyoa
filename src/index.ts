@@ -5,7 +5,9 @@ import { expandTemplates } from './templates';
 
 export { initializeLogic } from './logic';
 export { parseQueryValue } from './queries';
-export type { BooleanOperator, ComparisonOperator, LabelComparison, QueryExpression } from './queries';
+export type {
+	ActionExpression, BooleanOperator, ComparisonOperator, LabelComparison, QueryAction, QueryExpression,
+} from './queries';
 
 /**
  * Starts WIC once after the document-readiness gate opens.
@@ -20,8 +22,7 @@ function start(): void {
 
 		// Save each instance's initial configuration; ancestor declarations can be read before their own turn.
 		for (const instance of instances) {
-			const logic = initializeLogic(instance, instances);
-			if (logic instanceof Error) console.error(logic, instance);
+			initializeLogic(instance, instances);
 		}
 
 		// Resolve the nearest selectable element when a click occurs, without registering per-instance listeners.

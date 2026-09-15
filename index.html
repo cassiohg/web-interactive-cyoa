@@ -20,9 +20,12 @@
 
 			<section class="instance-area">
 
-				<template id="wic-day" data-common='{"selectable":{"gold":["lte",10]}}'>
+				<template id="wic-day" data-common='{"selected":{"gold":2},"selectable":{"gold":["lte",10]}}'>
 					<div class="choice-grid">
-						<wic-choice selectable class="featured" data-logic='{"selected":{"gold":4}}'>
+						<wic-choice
+							selectable class="featured"
+							data-logic='{"selected":{"gold":4,"inherit":"wic-day"},"selectable":"inherit:wic-day"}'
+						>
 							<replace-with name="title">
 								<place-holder name="first-title">Rope</place-holder>
 							</replace-with>
@@ -45,7 +48,10 @@
 					</div>
 				</template>
 
-				<template id="wic-choice" class="choice-instance" data-inherit='{"selectable":"wic-day"}' data-logic='{"selected":{"gold":2}}'>
+				<template
+					id="wic-choice" class="choice-instance"
+					data-logic='{"selected":{"inherit":"wic-day"},"selectable":"inherit:wic-day"}'
+				>
 					<article class="choice-card">
 						<h2><place-holder name="title">Untitled choice</place-holder></h2>
 						<p><place-holder name="description">No description was supplied.</place-holder></p>
