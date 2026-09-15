@@ -27,20 +27,20 @@ Bun and uses Solid 2 only as its internal fine-grained reactive runtime.
 - Discuss unresolved behavior before implementing it instead of filling gaps
   with a large speculative implementation.
 
-## Approval checkpoints
+## Implementation workflow
 
 - When coding, work in small, reviewable steps. A step may write one or more
   related files.
-- After every step that writes files, show the changes and wait for the user's
-  explicit approval before proceeding to the next step.
-- Keep implementation, test changes, documentation changes, and verification
-  that writes generated files as separate steps. Do not bundle downstream work
-  into the current step or delegate it while approval is pending.
-- If a step needs rework, revise that step and wait for approval again before
-  continuing. These checkpoints save tokens by avoiding downstream work that
-  may need to be discarded or rewritten.
-- Required documentation and verification still need to be completed through
-  these checkpoints before the feature is considered finished.
+- Summarize implementation changes without asking for routine approval after
+  each implementation or file-writing step.
+- Keep implementation, documentation, and verification work in separate,
+  focused steps.
+- Wait for the user to request typechecking, building, running the application,
+  or writing and running tests. When these stages are requested together,
+  build and run first, then write tests.
+- Read-only source inspection and formatting checks may accompany implementation.
+- Required documentation and verification still need to be completed before
+  the feature is considered finished.
 
 ## Engineering constraints
 
@@ -66,5 +66,7 @@ Bun and uses Solid 2 only as its internal fine-grained reactive runtime.
 - Update `docs/design.md` in the same change as any public behavior or
   terminology change.
 - Keep implemented and planned behavior in separate sections.
-- Add or update behavioral tests when a test harness covers the changed area.
-- Run `bun run typecheck` and `bun run build` after TypeScript changes.
+- At the user's requested test stage, add or update behavioral tests when a
+  test harness covers the changed area.
+- At the user's requested verification stage, run `bun run typecheck` and
+  `bun run build` for TypeScript changes.

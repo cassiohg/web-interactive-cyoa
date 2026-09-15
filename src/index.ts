@@ -1,5 +1,5 @@
 import { createRoot } from 'solid-js';
-import { initializeLogic, readLogicAttribute, type LogicResult } from './logic';
+import { initializeLogic } from './logic';
 import { handleSelectionClick } from './selection';
 import { expandTemplates } from './templates';
 
@@ -18,17 +18,9 @@ function start(): void {
 	createRoot(() => {
 		const instances = expandTemplates(document);
 
-		// Validate shared declarations once before checking references, since expansion returns children before parents.
-		const commonLogic = new Map<HTMLElement, LogicResult>();
+		// Save each instance's initial configuration; ancestor declarations can be read before their own turn.
 		for (const instance of instances) {
-			const common = readLogicAttribute(instance, 'data-common');
-			commonLogic.set(instance, common);
-			if (common instanceof Error) console.error(common, instance);
-		}
-
-		// Reuse the completed instance list; commonLogic membership also identifies valid WIC inheritance sources.
-		for (const instance of instances) {
-			const logic = initializeLogic(instance, commonLogic);
+			const logic = initializeLogic(instance, instances);
 			if (logic instanceof Error) console.error(logic, instance);
 		}
 
