@@ -86,9 +86,9 @@ prerequisites also run first. Project names are accepted by Playwright's
 | `queries` | Query syntax, Boolean operations, comparison shapes, and invalid inputs | None |
 | `expansion` | Auto-start copies literal HTML into one instance | None |
 | `attributes` | Five separate tests: defaults, overrides, class merging, excluded template ID, preserved instance ID | `expansion` |
-| `selection` | Explicit instance opt-in, content clicks, and initial selection | `expansion` |
-| `selection-nesting` | Nested instances own their clicks independently of ancestor selection | `selection`, `nesting` |
-| `selection-lifecycle` | Reinitialization preserves content and selection while disposing old listeners | `selection` |
+| `selection` | Attribute opt-in, nearest selectable element, and initial selection; instance-only assertions are outdated | `expansion` |
+| `selection-nesting` | Nearest selectable element handles nested clicks; passive-instance assertions are outdated | `selection`, `nesting` |
+| `selection-lifecycle` | Existing tests assert obsolete runtime restart and disposal behavior; replacement coverage is pending | `selection` |
 | `placeholder-defaults` | An unmatched placeholder unwraps into its default content | `expansion` |
 | `replacement` | One named source replaces one destination with rich content | `expansion` |
 | `repeated-placeholders` | One source fills repeated destinations with independent copies | `replacement` |
@@ -119,9 +119,10 @@ the browser fetches `dist/wic.min.js` from the test server and runs its deferred
 automatic startup. DOM tests use the real browser and library without mocking
 their implementation or calling internal expansion functions.
 
-The selection lifecycle tests call the public `WIC.initialize` API specified
-in the design document. Full-page examples in `tests/fixtures/` run through
-`tests/integration.spec.ts` after their prerequisites pass.
+Use the [page-lifetime runtime contract](design/architecture.md#initialization-and-runtime-ownership)
+for startup expectations. Existing selection lifecycle tests still call the
+obsolete `WIC.initialize` API; see [known gaps](#known-gaps). Full-page examples
+in `tests/fixtures/` run through `tests/integration.spec.ts` after their prerequisites pass.
 
 - Put only the markup needed for the feature in its fixture. Plain nesting
   examples have no placeholders. Supplied-replacement examples provide every
@@ -140,7 +141,7 @@ in the design document. Full-page examples in `tests/fixtures/` run through
 
 `tests/queries.spec.ts` imports parser functions directly and declares the
 `queries` project tag. Its intended coverage is the
-[query parsing contract](design.md#query-parsing): accepted shapes, preservation
+[query parsing contract](design/logic-configuration.md#query-parsing): accepted shapes, preservation
 of references and labels, and recoverable syntax errors. Query evaluation and
 label totals remain planned and are outside this project's coverage.
 
@@ -150,3 +151,22 @@ Source inspection identifies an API mismatch in `tests/queries.spec.ts`: it
 imports `parseQuery`, which `src/queries.ts` does not export, and calls
 `parseQueryValue` without its required `elementName` and `path` arguments.
 The test and parser APIs need alignment before the project can pass.
+
+Several expectations in `tests/selection.spec.ts` describe superseded behavior:
+
+- The `selection` project excludes ordinary and undeclared elements carrying
+  `selectable`; the [click-selection contract](design/reactivity.md#click-selection)
+  allows them.
+- The `selection-nesting` project expects passive nested instances to prevent
+  ancestor selection; clicks now use the nearest selectable element.
+- The `selection-lifecycle` project calls `WIC.initialize` and expects runtime
+  replacement and listener disposal. The
+  [runtime contract](design/architecture.md#initialization-and-runtime-ownership)
+  keeps one runtime active for the page's lifetime.
+
+These tests need alignment with the approved design at the requested test-work
+stage. The current implementation already matches the click and runtime
+contracts; adding restart or disposal to satisfy old assertions would contradict
+the design. Coverage for attribute changes and newly inserted selectable elements
+is also missing. [Instance state reset](design/reactivity.md#instance-state-reset)
+remains planned and has no test coverage yet.

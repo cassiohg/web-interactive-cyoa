@@ -54,5 +54,6 @@ For Chromium installation, test commands, coverage, and known gaps, see the
 ## Documentation
 
 - [Agent guide](AGENTS.md): working agreements and project constraints.
-- [Design specification](docs/design.md): terminology, behavior, and open decisions.
+- [Design specification](docs/design.md): objectives, terminology, and the feature index.
+  Linked feature files contain detailed behavior, status, source pointers, and open decisions.
 - [Testing guide](docs/testing.md): verification procedures and test conventions.

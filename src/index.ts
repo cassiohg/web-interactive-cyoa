@@ -11,7 +11,7 @@ export type {
 
 /**
  * Starts WIC once after the document-readiness gate opens.
- * Implements `docs/design.md#initialization-and-runtime-ownership`.
+ * Implements `docs/design/architecture.md#initialization-and-runtime-ownership`.
  *
  * @returns Nothing.
  */

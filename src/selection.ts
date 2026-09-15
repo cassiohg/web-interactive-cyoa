@@ -1,5 +1,5 @@
 /**
- * Toggles the nearest selectable element, as described in `docs/design.md#click-selection`.
+ * Toggles the nearest selectable element, as described in `docs/design/reactivity.md#click-selection`.
  *
  * @param event - The click bubbling to the document.
  * @returns Nothing.

@@ -37,8 +37,9 @@ const elementDescriptions = new WeakMap<HTMLElement, string>();
 
 /**
  * Saves validated attributes and effective logic once, then reuses that configuration without reading the DOM again.
- * Implements `docs/design.md#logic-attributes-and-inheritance`, `docs/design.md#label-declarations`,
- * and `docs/design.md#query-expressions`.
+ * Implements `docs/design/logic-configuration.md#logic-attributes-and-inheritance`,
+ * `docs/design/logic-configuration.md#label-declarations`,
+ * and `docs/design/logic-configuration.md#query-expressions`.
  *
  * @param instance - The expanded element whose attributes already include template defaults.
  * @param instances - All expanded WIC instances, used to recognize sources independently of cached declarations.
@@ -66,7 +67,7 @@ export function initializeLogic(
 
 /**
  * Reads and resolves an instance's data-common once in its own ancestor context, then caches it for descendants.
- * Implements `docs/design.md#logic-attributes-and-inheritance`.
+ * Implements `docs/design/logic-configuration.md#logic-attributes-and-inheritance`.
  *
  * @param instance - The expanded WIC instance supplying the shared declarations.
  * @param instances - All expanded WIC instances, including ancestors whose shared declarations have not been read yet.
@@ -83,7 +84,8 @@ function readDataCommonAttribute(instance: HTMLElement, instances: ReadonlySet<H
 }
 
 /**
- * Decodes and validates local or shared declarations, as described in `docs/design.md#logic-attributes-and-inheritance`.
+ * Decodes and validates local or shared declarations, as described in
+ * `docs/design/logic-configuration.md#logic-attributes-and-inheritance`.
  *
  * @param instance - The element declaring the attribute.
  * @param attribute - Whether to read the element's own logic or the logic it provides to descendants.

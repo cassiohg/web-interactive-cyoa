@@ -13,8 +13,8 @@ const expandedInstances = new WeakSet<HTMLElement>();
 /**
  * Discovers every template beneath a root and expands all matching instances.
  *
- * This function implements `docs/design.md#template-discovery-and-expansion`
- * and coordinates the nested behavior in `docs/design.md#nested-instance-forwarding`.
+ * This function implements `docs/design/templates.md#template-discovery-and-expansion`
+ * and coordinates the nested behavior in `docs/design/templates.md#nested-instance-forwarding`.
  *
  * @param root - The document or subtree whose template declarations and instances form one expansion scan.
  * @returns A set of expanded instances in completion order, with nested instances before their containing instances.

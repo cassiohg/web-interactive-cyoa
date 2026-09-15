@@ -3,7 +3,8 @@ import { parseQuery, parseQueryValue } from '../src/queries';
 
 test.describe('Query parsing', { tag: '@queries' }, () => {
 	/**
-	 * Verifies instance-reference strings in `docs/design.md#query-parsing` without resolving their selected state.
+	 * Verifies instance-reference strings in `docs/design/logic-configuration.md#query-parsing` without resolving their
+	 * selected state.
 	 * @returns Nothing.
 	 */
 	test('parses JSON strings as instance references', () => {
@@ -13,7 +14,7 @@ test.describe('Query parsing', { tag: '@queries' }, () => {
 	});
 
 	/**
-	 * Verifies shared parsing of decoded logic fields in `docs/design.md#query-parsing`.
+	 * Verifies shared parsing of decoded logic fields in `docs/design/logic-configuration.md#query-parsing`.
 	 * @returns Nothing.
 	 */
 	test('parses decoded selectable, hideable, and lockable values', () => {
@@ -31,7 +32,8 @@ test.describe('Query parsing', { tag: '@queries' }, () => {
 	});
 
 	/**
-	 * Verifies recursive Boolean arrays in `docs/design.md#query-parsing` without evaluating their operators.
+	 * Verifies recursive Boolean arrays in `docs/design/logic-configuration.md#query-parsing` without evaluating their
+	 * operators.
 	 * @returns Nothing.
 	 */
 	test('preserves Boolean operators, nested expressions, and empty operand lists', () => {
@@ -43,7 +45,7 @@ test.describe('Query parsing', { tag: '@queries' }, () => {
 	});
 
 	/**
-	 * Verifies the first-operand rule for not in `docs/design.md#query-parsing`.
+	 * Verifies the first-operand rule for not in `docs/design/logic-configuration.md#query-parsing`.
 	 * @returns Nothing.
 	 */
 	test('parses only the first not operand and discards later operands', () => {
@@ -54,7 +56,7 @@ test.describe('Query parsing', { tag: '@queries' }, () => {
 	});
 
 	/**
-	 * Verifies comparison tuples and numeric or label operands in `docs/design.md#query-parsing`.
+	 * Verifies comparison tuples and numeric or label operands in `docs/design/logic-configuration.md#query-parsing`.
 	 * @returns Nothing.
 	 */
 	test('parses each comparison operator with numeric and label operands', () => {
@@ -67,7 +69,8 @@ test.describe('Query parsing', { tag: '@queries' }, () => {
 	});
 
 	/**
-	 * Verifies comparison-map preservation in `docs/design.md#query-parsing` without choosing combination semantics.
+	 * Verifies comparison-map preservation in `docs/design/logic-configuration.md#query-parsing` without choosing combination
+	 * semantics.
 	 * @returns Nothing.
 	 */
 	test('preserves multiple labels, empty maps, and prototype-like label names', () => {
@@ -85,7 +88,7 @@ test.describe('Query parsing', { tag: '@queries' }, () => {
 	});
 
 	/**
-	 * Verifies recoverable JSON and unsupported-value errors in `docs/design.md#query-parsing`.
+	 * Verifies recoverable JSON and unsupported-value errors in `docs/design/logic-configuration.md#query-parsing`.
 	 * @returns Nothing.
 	 */
 	test('returns errors for malformed JSON and unsupported query primitives', () => {
@@ -98,7 +101,7 @@ test.describe('Query parsing', { tag: '@queries' }, () => {
 	});
 
 	/**
-	 * Verifies operation-array rejection in `docs/design.md#query-parsing`.
+	 * Verifies operation-array rejection in `docs/design/logic-configuration.md#query-parsing`.
 	 * @returns Nothing.
 	 */
 	test('returns errors for invalid Boolean operators and nested operands', () => {
@@ -108,7 +111,7 @@ test.describe('Query parsing', { tag: '@queries' }, () => {
 	});
 
 	/**
-	 * Verifies exact comparison tuples and usable operands in `docs/design.md#query-parsing`.
+	 * Verifies exact comparison tuples and usable operands in `docs/design/logic-configuration.md#query-parsing`.
 	 * @returns Nothing.
 	 */
 	test('returns errors for invalid comparison tuples and non-finite numbers', () => {

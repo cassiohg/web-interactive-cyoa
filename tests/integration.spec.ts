@@ -4,7 +4,8 @@ test.describe('Integration examples', () => {
 	test.describe('Nested instances', { tag: '@integration-nested' }, () => {
 		/**
 		 * Verifies automatic nested expansion and forwarding through three template levels.
-		 * Covers `docs/design.md#template-discovery-and-expansion` and `docs/design.md#nested-instance-forwarding`.
+		 * Covers `docs/design/templates.md#template-discovery-and-expansion` and
+		 * `docs/design/templates.md#nested-instance-forwarding`.
 		 *
 		 * @param fixtures - Playwright fixtures; page provides a fresh browser page for this test.
 		 * @returns A promise that resolves after the expanded structures and forwarded content have been verified.
@@ -29,7 +30,8 @@ test.describe('Integration examples', () => {
 	test.describe('Template scopes', { tag: '@integration-scopes' }, () => {
 		/**
 		 * Verifies that separate templates may reuse a placeholder name without sharing replacement values or defaults.
-		 * Covers `docs/design.md#placeholder-replacement` and the scope contract in `docs/design.md#nested-instance-forwarding`.
+		 * Covers `docs/design/templates.md#placeholder-replacement` and the scope contract in
+		 * `docs/design/templates.md#nested-instance-forwarding`.
 		 *
 		 * @param fixtures - Playwright fixtures; page provides a fresh browser page for this test.
 		 * @returns A promise that resolves after each template's supplied and default values have been verified.
@@ -45,7 +47,7 @@ test.describe('Integration examples', () => {
 
 		/**
 		 * Verifies that nested templates keep their own title replacements while explicitly forwarded content crosses scopes.
-		 * Covers `docs/design.md#nested-instance-forwarding`.
+		 * Covers `docs/design/templates.md#nested-instance-forwarding`.
 		 *
 		 * @param fixtures - Playwright fixtures; page provides a fresh browser page for this test.
 		 * @returns A promise that resolves after nested supplied, forwarded, and default content has been verified.

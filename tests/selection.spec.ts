@@ -4,7 +4,7 @@ import { openFixture } from './fixture';
 test.describe('Click selection', () => {
 	test.describe('Opt-in and state', { tag: '@selection' }, () => {
 		/**
-		 * Verifies presence-based opt-in on real template instances, as described in `docs/design.md#click-selection`.
+		 * Verifies presence-based opt-in on real template instances, as described in `docs/design/reactivity.md#click-selection`.
 		 * @param fixtures - Playwright fixtures; page is an isolated browser page.
 		 * @returns A promise that resolves after only the opted-in instance responds to clicks.
 		 */
@@ -37,7 +37,8 @@ test.describe('Click selection', () => {
 		});
 
 		/**
-		 * Verifies descendant clicks select their containing instance, as described in `docs/design.md#click-selection`.
+		 * Verifies descendant clicks select their containing instance, as described in
+		 * `docs/design/reactivity.md#click-selection`.
 		 * @param fixtures - Playwright fixtures; page is an isolated browser page.
 		 * @returns A promise that resolves after child clicks toggle the instance without marking its child.
 		 */
@@ -56,7 +57,7 @@ test.describe('Click selection', () => {
 		});
 
 		/**
-		 * Verifies designer-authored initial selection in `docs/design.md#click-selection`.
+		 * Verifies designer-authored initial selection in `docs/design/reactivity.md#click-selection`.
 		 * @param fixtures - Playwright fixtures; page is an isolated browser page.
 		 * @returns A promise that resolves after the first click removes initial selection and preserves other classes.
 		 */
@@ -75,7 +76,7 @@ test.describe('Click selection', () => {
 
 	test.describe('Nested instances', { tag: '@selection-nesting' }, () => {
 		/**
-		 * Verifies nearest-instance click ownership, as described in `docs/design.md#click-selection`.
+		 * Verifies nearest-instance click ownership, as described in `docs/design/reactivity.md#click-selection`.
 		 * @param fixtures - Playwright fixtures; page is an isolated browser page.
 		 * @returns A promise that resolves after nested and parent instances toggle independently.
 		 */
@@ -98,7 +99,7 @@ test.describe('Click selection', () => {
 		});
 
 		/**
-		 * Verifies that a passive nested instance owns its clicks, as described in `docs/design.md#click-selection`.
+		 * Verifies that a passive nested instance owns its clicks, as described in `docs/design/reactivity.md#click-selection`.
 		 * @param fixtures - Playwright fixtures; page is an isolated browser page.
 		 * @returns A promise that resolves after nested clicks leave a selectable ancestor unchanged.
 		 */
@@ -122,7 +123,7 @@ test.describe('Click selection', () => {
 
 	test.describe('Runtime lifecycle', { tag: '@selection-lifecycle' }, () => {
 		/**
-		 * Verifies repeated initialization in `docs/design.md#initialization-and-runtime-ownership`.
+		 * Verifies repeated initialization in `docs/design/architecture.md#initialization-and-runtime-ownership`.
 		 * @param fixtures - Playwright fixtures; page is an isolated browser page.
 		 * @returns A promise that resolves after existing content and selection survive replacement of runtime listeners.
 		 */
@@ -166,7 +167,7 @@ test.describe('Click selection', () => {
 		});
 
 		/**
-		 * Verifies old runtime disposal in `docs/design.md#initialization-and-runtime-ownership`.
+		 * Verifies old runtime disposal in `docs/design/architecture.md#initialization-and-runtime-ownership`.
 		 * @param fixtures - Playwright fixtures; page is an isolated browser page.
 		 * @returns A promise that resolves after only the replacement runtime's subtree responds to clicks.
 		 */

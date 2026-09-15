@@ -25,11 +25,15 @@ WIC enhances designer-authored HTML. Solid 2 supplies internal reactivity.
 ## Context and documentation
 
 - Use `README.md` for setup and usage.
-- Before changing public markup, terminology, expansion, or reactivity, read
-  the feature-status table and relevant sections of `docs/design.md`.
+- Before changing a feature, use `docs/design.md#feature-status` to find its
+  design file. Read that file's subfeature status table and relevant sections;
+  follow dependency links only as needed for the task.
 - Treat documented status as authoritative. Planned behavior is not implemented.
-- Update `docs/design.md` with public behavior or terminology changes;
-  keep implemented and planned behavior distinct.
+- Update the owning feature file and its subfeature status when behavior or
+  implementation status changes. Keep the overview and terminology in
+  `docs/design.md` current, with implemented and planned behavior distinct.
+- Keep each detailed rule in one owning section and link to it from related
+  features. Maintain implementation pointers using source paths and symbol names.
 - Document public functions, their parameters, and return values, referencing
   the relevant design section. Explain non-obvious helper behavior and
   implementation decisions.
