@@ -14,7 +14,7 @@ can provide the click-selection opt-in.
 
 | Subfeature | Implementation status | Detailed definition |
 | --- | --- | --- |
-| Opt-in click selection | Implemented | [Definition](#click-selection) |
+| Opt-in click selection | Implemented; attribute refactor unverified | [Definition](#click-selection) |
 | Selection constraints and label totals | Planned | [Definition](#selection-and-state) |
 | Instance state reset | Planned | [Definition](#instance-state-reset) |
 | Live label references and contribution updates | Planned | [Definition](#label-totals-and-live-references) |
@@ -28,52 +28,55 @@ can provide the click-selection opt-in.
 `handleSelectionClick()`; [src/index.ts](../../src/index.ts),
 `start()` registers the document click listener.
 
-An element opts into click selection with the `selectable` attribute. For example:
+An element opts into click selection with the `selected` attribute. For example:
 
 ```html
 <template id="wic-choice">
 	<p>Rope</p>
 </template>
 
-<wic-choice selectable></wic-choice>
+<wic-choice selected></wic-choice>
 <wic-choice></wic-choice>
 ```
 
 Clicking the first instance toggles its `selected` class. In this example, the
-second instance has no selectable ancestor, so clicking it changes no selection.
-Attribute presence enables the behavior; its value is not interpreted, so
-`selectable="false"` also opts in.
+second instance has no ancestor with a `selected` attribute, so clicking it
+changes no selection. Attribute presence enables the behavior. Its optional
+JSON label declarations, empty forms, and validation belong to
+[Label declarations](logic-configuration.md#label-declarations).
 
 Selection follows these rules:
 
 - One document listener handles clicks that bubble to it. From the clicked
-  element, `closest('[selectable]')` checks that element and then its ancestors.
+  element, `closest('[selected]')` checks that element and then its ancestors.
   Only the nearest match has its `selected` class toggled.
-- Any element with `selectable` is eligible, including ordinary elements and
+- Any element with a `selected` attribute is eligible, including ordinary elements and
   undeclared custom elements. Template discovery and expansion are not required
   for this class toggle.
-- Clicking content inside a selectable element toggles that selectable element,
-  unless a closer element also carries `selectable`.
-- A selectable nested element handles selection within its content without
-  toggling a selectable ancestor. A nested instance without `selectable` does
-  not block the search: its clicks can toggle the nearest selectable ancestor.
+- Clicking content inside a clickable element toggles that element,
+  unless a closer element also carries `selected`.
+- A clickable nested element handles selection within its content without
+  toggling a clickable ancestor. A nested instance without `selected` does
+  not block the search: its clicks can toggle the nearest ancestor with that attribute.
 - A click with no matching element, or whose event target is not an `Element`,
   changes no selection.
 - Existing `selected` classes are preserved at initialization. Clicking an
   initially selected target removes the class. Other classes are preserved.
-- A `selectable` attribute supplied by a template follows normal template
+- A `selected` attribute supplied by a template follows normal template
   attribute inheritance and participates in the same nearest-element lookup.
 - Each click reads the current DOM and attribute presence. Adding or removing
-  `selectable`, or inserting an eligible element later, affects subsequent clicks
+  `selected`, or inserting an eligible element later, affects subsequent clicks
   through the existing listener. This does not expand newly inserted instances;
   automatic expansion is a separate [planned feature](architecture.md#dynamic-instance-insertion).
+  Label declarations continue to use their
+  [saved configuration](logic-configuration.md#initial-configuration-reuse).
 
 Click eligibility does not change which elements count as WIC instances for
 [logic declarations and state-action targets](logic-configuration.md#query-actions).
 
 The library supplies the class; the designer supplies its appearance.
 
-The HTML `selectable` attribute enables click handling. The planned
+The HTML `selected` attribute enables click handling. The planned
 `data-logic.selectable` query will constrain whether selection is allowed.
 Query evaluation, label totals, and locked or hidden state constraints are
 still planned and do not affect these clicks yet.
@@ -109,8 +112,8 @@ The following behavior remains planned:
 - A locked instance has the `locked` class and cannot be selected by a click.
 - A hidden instance has the `hidden` class and cannot remain selected.
 - If a selected instance becomes locked or hidden, it is deselected first.
-- A forced-selected instance cannot be deselected by a click while its query is
-  true. It is released when the query becomes false.
+- A `select` query forces selection while true. The instance cannot be
+  deselected by a click until the query becomes false.
 
 The `selectable` query is the planned general mechanism for label limits. A
 separate limit format should not be added unless the query mechanism proves
@@ -152,13 +155,13 @@ Their numeric values and references supply the contributions described here.
 A referenced label that does not exist contributes zero.
 
 Label references stay live while an instance is selected. For example, with
-`{"selected":{"gold":"bonus"}}`, the instance's `gold` contribution follows
+`selected='{"gold":"bonus"}'`, the instance's `gold` contribution follows
 the current global `bonus` total. If `bonus` changes from 3 to 5, that instance's
 contribution to `gold` changes from 3 to 5, increasing the global `gold` total
 by 2. Changes propagate through further label references and dependent queries.
 Deselecting the instance removes its latest contribution.
 
-References must satisfy the planned
+References must satisfy the implemented
 [label dependency validation](logic-configuration.md#label-dependency-validation)
 contract, including dependencies across instances.
 
@@ -199,7 +202,7 @@ global totals. For example, an unselected instance contributing 4 to a global
 `gold` total of 6 is checked against 10. Once selected, the global total of 10
 is still checked against 10.
 
-For `lockable`, `hideable`, and `forceSelectable`, comparisons retain the
+For `lock`, `hide`, and `select`, comparisons retain the
 planned rule of using the current global label total plus the evaluated
 instance label value.
 
@@ -208,7 +211,7 @@ comparison may pass. For example, `{"gold":["lte",10],"weight":["lt",5]}`
 passes when either comparison passes. An object with no valid comparisons
 logs an error during parsing and is omitted.
 
-The planned [self-comparison restriction](logic-configuration.md#label-self-comparisons)
+The implemented [self-comparison restriction](logic-configuration.md#label-self-comparisons)
 also applies to these expressions.
 
 ### Query actions
@@ -232,7 +235,7 @@ State actions read the target's state without changing it. For example,
 `"!locked:#choice1"` negates its locked state. State targets identify WIC
 instances by ID and are not restricted to ancestors. A target is not a
 general CSS selector. The `selected` action reads selection state whether
-selection resulted from a click or a `forceSelectable` query.
+selection resulted from a click or a `select` query.
 
 The inherited expression occupies the exact position of the action in the
 local query. It is evaluated for the instance using that query, including
@@ -274,4 +277,4 @@ immediately.
 - How the user triggers instance state reset.
 - Which mutable state values are saved and restored directly, and when the
   initial snapshot is captured relative to the first reactive evaluation.
-- Whether reset also covers ordinary selectable elements outside WIC instances.
+- Whether reset also covers ordinary elements with `selected` outside WIC instances.

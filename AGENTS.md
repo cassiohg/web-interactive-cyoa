@@ -12,14 +12,10 @@ WIC enhances designer-authored HTML. Solid 2 supplies internal reactivity.
 - Prefer small, direct solutions. Avoid speculative abstractions and validation
   infrastructure; represent declarative formats with TypeScript types.
 
-## Project constraints
+## Working conventions
 
-- Enhance existing DOM. Do not introduce JSX or Solid-rendered components.
-- Preserve browser auto-start through `src/index.ts`.
-- Preserve `dist/wic.min.js` as a self-contained IIFE with Solid bundled.
-  It is generated output; do not edit it directly.
-- `index.html` is an exercise page, not part of the distributed product.
 - Use Bun for dependencies and scripts.
+- Do not edit generated `dist/wic.min.js` directly.
 - Use tabs and keep code lines at or below 125 characters.
 
 ## Context and documentation

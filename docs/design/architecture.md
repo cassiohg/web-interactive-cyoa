@@ -34,7 +34,7 @@ is not part of the distributed product.
 | --- | --- |
 | [src/index.ts](../../src/index.ts) | Document readiness and startup through `start()` |
 | [src/templates.ts](../../src/templates.ts) | Template discovery and expansion through `expandTemplates()` |
-| [src/logic.ts](../../src/logic.ts) | Declaration parsing, inheritance resolution, and saved configuration through `initializeLogic()` |
+| [src/logic.ts](../../src/logic.ts) | Declaration parsing, inheritance resolution, and saved configuration through `initializeLogic()`; label dependency checks through `validateLabelDependencies()` |
 | [src/queries.ts](../../src/queries.ts) | Query shapes and action syntax through `QueryExpression` and `parseQueryValue()` |
 | [src/selection.ts](../../src/selection.ts) | Click handling through `handleSelectionClick()` |
 
@@ -64,7 +64,9 @@ Otherwise, startup runs immediately.
 Startup creates a Solid ownership root and performs these steps inside it:
 
 1. Expand templates throughout the document with `expandTemplates(document)`.
-2. Save each expanded instance's initial logic configuration with `initializeLogic()`.
+2. Save each expanded instance's initial logic configuration with `initializeLogic()`,
+   then call `validateLabelDependencies()` on the saved declarations as defined by
+   [label dependency validation](logic-configuration.md#label-dependency-validation).
 3. Register one document click listener using `handleSelectionClick()`.
 
 The runtime, its Solid ownership root, and the document click listener remain
@@ -74,7 +76,7 @@ not supported public operations; there is no public `initialize(root)` API.
 
 Startup performs one expansion scan. Automatic discovery and expansion of later
 insertions are [planned](#dynamic-instance-insertion). The document listener can
-already handle clicks on newly inserted selectable elements according to the
+already handle clicks on newly inserted elements with a `selected` attribute according to the
 [click-selection rules](reactivity.md#click-selection).
 
 The planned [instance state reset](reactivity.md#instance-state-reset) restores

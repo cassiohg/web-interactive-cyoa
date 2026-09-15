@@ -24,8 +24,8 @@ const COMPARISON_OPERATORS: readonly string[] = ['lt', 'gt', 'lte', 'gte', 'eq',
 const QUERY_ACTIONS: readonly string[] = ['inherit', 'selected', 'hidden', 'locked'];
 
 /**
- * Checks a decoded query value, as described in `docs/design/logic-configuration.md#query-expressions` and
- * `docs/design/logic-configuration.md#query-actions`.
+ * Checks a decoded query value, as described in `docs/design/logic-configuration.md#query-expressions`,
+ * `docs/design/logic-configuration.md#query-actions` and `docs/design/logic-configuration.md#label-self-comparisons`.
  *
  * @param value - One JSON-decoded query field from data-logic or data-common.
  * @param elementName - The owning element's HTML tag and optional ID, as formatted by logic initialization.
@@ -127,6 +127,13 @@ export function parseQueryValue(
 		if (operand === 'inherit') {
 			console.error(new Error(
 				`Invalid query at ${comparisonPath}[1] on ${elementName}: inherit is reserved and cannot name a label.`,
+			));
+			continue;
+		}
+		// A label cannot be its own comparison operand, regardless of the inequality or surrounding Boolean groups.
+		if (operand === label) {
+			console.error(new Error(
+				`Invalid query at ${comparisonPath}[1] on ${elementName}: a label cannot be compared with itself.`,
 			));
 			continue;
 		}

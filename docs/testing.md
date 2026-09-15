@@ -86,8 +86,8 @@ prerequisites also run first. Project names are accepted by Playwright's
 | `queries` | Query syntax, Boolean operations, comparison shapes, and invalid inputs | None |
 | `expansion` | Auto-start copies literal HTML into one instance | None |
 | `attributes` | Five separate tests: defaults, overrides, class merging, excluded template ID, preserved instance ID | `expansion` |
-| `selection` | Attribute opt-in, nearest selectable element, and initial selection; instance-only assertions are outdated | `expansion` |
-| `selection-nesting` | Nearest selectable element handles nested clicks; passive-instance assertions are outdated | `selection`, `nesting` |
+| `selection` | Attribute opt-in, nearest clickable element, and initial selection; opt-in syntax and instance-only assertions are outdated | `expansion` |
+| `selection-nesting` | Nearest clickable element handles nested clicks; opt-in syntax and passive-instance assertions are outdated | `selection`, `nesting` |
 | `selection-lifecycle` | Existing tests assert obsolete runtime restart and disposal behavior; replacement coverage is pending | `selection` |
 | `placeholder-defaults` | An unmatched placeholder unwraps into its default content | `expansion` |
 | `replacement` | One named source replaces one destination with rich content | `expansion` |
@@ -150,15 +150,21 @@ label totals remain planned and are outside this project's coverage.
 Source inspection identifies an API mismatch in `tests/queries.spec.ts`: it
 imports `parseQuery`, which `src/queries.ts` does not export, and calls
 `parseQueryValue` without its required `elementName` and `path` arguments.
-The test and parser APIs need alignment before the project can pass.
+The test and parser APIs need alignment before the project can pass. Query
+fixtures also need the current
+[query keys](design/logic-configuration.md#logic-attributes).
+
+Selection fixtures still use the earlier click opt-in attribute. Migrate them
+to `selected` at the requested test-work stage, including coverage for its
+[empty forms and label declarations](design/logic-configuration.md#label-declarations).
 
 Several expectations in `tests/selection.spec.ts` describe superseded behavior:
 
-- The `selection` project excludes ordinary and undeclared elements carrying
-  `selectable`; the [click-selection contract](design/reactivity.md#click-selection)
-  allows them.
+- The `selection` project excludes ordinary and undeclared elements; the
+  [click-selection contract](design/reactivity.md#click-selection) allows them
+  when they carry `selected`.
 - The `selection-nesting` project expects passive nested instances to prevent
-  ancestor selection; clicks now use the nearest selectable element.
+  ancestor selection; clicks now use the nearest element with `selected`.
 - The `selection-lifecycle` project calls `WIC.initialize` and expects runtime
   replacement and listener disposal. The
   [runtime contract](design/architecture.md#initialization-and-runtime-ownership)
@@ -167,6 +173,6 @@ Several expectations in `tests/selection.spec.ts` describe superseded behavior:
 These tests need alignment with the approved design at the requested test-work
 stage. The current implementation already matches the click and runtime
 contracts; adding restart or disposal to satisfy old assertions would contradict
-the design. Coverage for attribute changes and newly inserted selectable elements
+the design. Coverage for attribute changes and newly inserted clickable elements
 is also missing. [Instance state reset](design/reactivity.md#instance-state-reset)
 remains planned and has no test coverage yet.

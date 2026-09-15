@@ -41,8 +41,8 @@ page.
 | --- | --- | --- | --- |
 | Project architecture and tooling | Module responsibilities, tooling, distribution, startup, and runtime ownership | Auto-start, page-lifetime runtime, and distribution implemented; automatic discovery of inserted instances planned | [Architecture](design/architecture.md) |
 | Template expansion | Discovery, attribute defaults, placeholders, replacement precedence, and nested forwarding | Implemented | [Templates](design/templates.md) |
-| Logic parsing and inheritance | JSON declarations, validation, explicit inheritance, error recovery, and configuration caching | Implemented; refactor unverified. Circular label reference and self-comparison rejection planned | [Logic configuration](design/logic-configuration.md) |
-| State and reactivity | Click selection, state constraints and reset, label totals, query evaluation, and conditional transformations | Click selection implemented; declarative evaluation and instance state reset planned | [State and reactivity](design/reactivity.md) |
+| Logic parsing and inheritance | JSON declarations, validation, explicit inheritance, error recovery, and configuration caching | Implemented; refactor unverified | [Logic configuration](design/logic-configuration.md) |
+| State and reactivity | Click selection, state constraints and reset, label totals, query evaluation, and conditional transformations | Click selection implemented; attribute refactor unverified. Declarative evaluation and instance state reset planned | [State and reactivity](design/reactivity.md) |
 
 Feature files record status at the subfeature level. Planned behavior must not
 be treated as available. An implemented status does not imply that verification
@@ -97,7 +97,7 @@ instances.
 ### Query
 
 A planned declarative Boolean expression evaluated as the value of
-`selectable`, `lockable`, `hideable`, or `forceSelectable`.
+`selectable`, `lock`, `hide`, or `select`.
 
 ## Specification boundaries
 
