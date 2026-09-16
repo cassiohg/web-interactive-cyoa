@@ -60,6 +60,34 @@ Template attributes provide defaults for each instance:
 - An instance attribute overrides a same-named template attribute.
 - Every other template attribute is copied to the instance.
 
+This includes `selected` and every `data-*` attribute: WIC's `data-logic` and
+`data-common`, as well as designer-defined attributes such as `data-category`.
+Designers can declare these defaults once on the `<template>`; instances do
+not need to repeat them. They are copied before each instance's logic
+configuration is read and before click handling begins.
+
+```html
+<template id="wic-choice" selected='{"gold":2}' data-category="equipment">
+	<p>Rope</p>
+</template>
+
+<wic-choice></wic-choice>
+<wic-choice selected='{}' data-category="supplies"></wic-choice>
+```
+
+The first instance receives `selected='{"gold":2}'` and `data-category="equipment"`.
+The second keeps its own `selected='{}'` and `data-category="supplies"`.
+For every defaulted attribute, the instance value replaces the whole template
+value rather than merging any JSON objects. Both instances opt into
+[click selection](reactivity.md#click-selection).
+An empty instance `selected` value also overrides the template value, but still
+opts into clicking because the attribute remains present. Leaving the attribute
+off an instance allows the template default to be copied.
+
+Template attribute copying requires no `inherit` expression. Explicit
+[logic inheritance](logic-configuration.md#inheritance-targets) separately
+resolves shared declarations from another instance's `data-common`.
+
 An instance may define its own `id`. That ID belongs to the instance and can
 later be referenced by reactive queries.
 

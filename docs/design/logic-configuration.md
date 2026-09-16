@@ -66,6 +66,10 @@ The format uses three attributes:
   and holds an instance's own counter contributions, as defined under
   [Counter contributions](#counter-contributions).
 
+All three attributes can be declared on a template as defaults, or directly on
+an instance, following [template attribute inheritance](templates.md#template-attribute-inheritance).
+Configuration is read from the expanded instance after those defaults are copied.
+
 `data-logic` and `data-common` accept these query keys, with the following
 planned runtime meanings:
 
@@ -80,7 +84,8 @@ its own `selected` attribute and a different `data-common.selected` object.
 The shared object neither opts its source into clicking nor supplies that
 source's own counter contributions. Query keys do not opt an element into clicking.
 
-Inheritance is requested explicitly inside a declaration:
+Inheritance from another instance's `data-common` is requested explicitly
+inside a declaration. Template attribute copying does not require these expressions:
 
 - Queries use `"inherit:<target>"` at the desired expression position, as
   described under [Query actions](#query-actions).
@@ -102,16 +107,25 @@ their object contains an `inherit` entry.
 define the planned runtime use of the resulting values.
 
 The `selected` attribute contains a JSON object of counter contributions and an
-optional reserved `inherit` entry. These forms all enable clicking without
-declaring any contributions:
+optional reserved `inherit` entry. A bare attribute, an empty string, and `{}`
+all enable clicking without declaring any contributions. They can be supplied
+by a template or an instance:
 
 ```html
-<wic-choice selected></wic-choice>
+<template id="wic-choice" selected>
+	<p>Rope</p>
+</template>
+
+<wic-choice></wic-choice>
 <wic-choice selected=""></wic-choice>
 <wic-choice selected='{}'></wic-choice>
 ```
 
-A missing attribute does not opt the element into clicking or declare contributions.
+The first instance receives the template's bare `selected` attribute; the
+others supply their own empty values. All three opt into clicking.
+
+An attribute still missing after template expansion does not opt the element
+into clicking or declare contributions.
 A bare attribute and an empty attribute string are saved as `{}`, preserving
 their distinction from an absent attribute. A nonempty attribute value must
 decode to an object; whitespace alone or a JSON string, array, primitive, or
@@ -119,8 +133,9 @@ decode to an object; whitespace alone or a JSON string, array, primitive, or
 its contributions are invalid. Clicks toggle the `selected` class; an initial
 `class="selected"` marks the initial state independently of these declarations.
 
-An instance's own counter contributions appear directly in its `selected`
-attribute. Shared contributions remain in `data-common.selected`, which must
+An instance's own counter contributions appear in its resulting `selected`
+attribute, whether copied from its template or authored on the instance.
+Shared contributions remain in `data-common.selected`, which must
 be an object and may be empty. Syntax checking and inheritance merging are
 implemented; applying the resulting contributions to counters remains planned.
 

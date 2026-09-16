@@ -32,21 +32,27 @@ can provide the click-selection opt-in.
 covers attribute forms, initial class state, template defaults, ordinary and
 undeclared elements, nearest-target behavior, and changes after startup.
 
-An element opts into click selection with the `selected` attribute. For example:
+An element opts into click selection with the `selected` attribute. Declare it
+on a template to enable clicking for all matching instances through
+[template attribute inheritance](templates.md#template-attribute-inheritance):
 
 ```html
-<template id="wic-choice">
+<template id="wic-choice" selected>
 	<p>Rope</p>
 </template>
 
-<wic-choice selected></wic-choice>
+<wic-choice></wic-choice>
 <wic-choice></wic-choice>
 ```
 
-Clicking the first instance toggles its `selected` class. In this example, the
-second instance has no ancestor with a `selected` attribute, so clicking it
-changes no selection. Attribute presence enables the behavior. Its optional
-JSON counter contributions, empty forms, and validation belong to
+Both instances receive `selected` during expansion. Clicking either toggles
+that instance's `selected` class independently; the attribute does not need to
+be repeated on each instance. Designers can also declare it directly on an
+instance, for example when its template supplies no click opt-in.
+
+Attribute presence on the resulting DOM element enables the behavior,
+regardless of whether the attribute was authored on the template or instance.
+Its optional JSON counter contributions, empty forms, and validation belong to
 [Counter contributions](logic-configuration.md#counter-contributions).
 
 Selection follows these rules:
@@ -66,8 +72,6 @@ Selection follows these rules:
   changes no selection.
 - Existing `selected` classes are preserved at initialization. Clicking an
   initially selected target removes the class. Other classes are preserved.
-- A `selected` attribute supplied by a template follows normal template
-  attribute inheritance and participates in the same nearest-element lookup.
 - Each click reads the current DOM and attribute presence. Adding or removing
   `selected`, or inserting an eligible element later, affects subsequent clicks
   through the existing listener. This does not expand newly inserted instances;
