@@ -76,7 +76,7 @@ export function initializeLogic(
 
 	// Process each attribute independently so unusable shared declarations cannot discard valid local logic.
 	readDataCommonAttribute(instance, instances);
-	const local = readDataLogicAttribute(instance, 'data-logic', instances);
+	const local = readDataAttribute(instance, 'data-logic', instances);
 	const selected = readSelectedAttribute(instance, instances);
 
 	// Save only surviving definitions, keeping the effective copy independent of the attribute's cached declaration.
@@ -216,7 +216,7 @@ function readDataCommonAttribute(instance: HTMLElement, instances: ReadonlySet<H
 	// Shared declarations can be needed by descendants before this instance's own configuration is initialized.
 	const configuration = getInitialConfiguration(instance);
 	if (!Object.hasOwn(configuration, 'dataCommon')) {
-		configuration.dataCommon = readDataLogicAttribute(instance, 'data-common', instances);
+		configuration.dataCommon = readDataAttribute(instance, 'data-common', instances);
 	}
 	return configuration.dataCommon;
 }
@@ -231,7 +231,7 @@ function readDataCommonAttribute(instance: HTMLElement, instances: ReadonlySet<H
  * @returns Surviving queries and, for data-common, shared contributions; undefined for an unusable attribute.
  * Invalid fields, expressions, and counter contributions are logged and skipped.
  */
-export function readDataLogicAttribute(
+export function readDataAttribute(
 	instance: HTMLElement,
 	attribute: LogicAttribute,
 	instances?: ReadonlySet<HTMLElement>,
