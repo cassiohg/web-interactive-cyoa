@@ -41,8 +41,8 @@ page.
 | --- | --- | --- | --- |
 | Project architecture and tooling | Module responsibilities, tooling, distribution, startup, and runtime ownership | Auto-start, page-lifetime runtime, and distribution implemented; automatic discovery of inserted instances planned | [Architecture](design/architecture.md) |
 | Template expansion | Discovery, attribute defaults, placeholders, replacement precedence, and nested forwarding | Implemented | [Templates](design/templates.md) |
-| Logic parsing and inheritance | JSON declarations, validation, explicit inheritance, error recovery, and configuration caching | Implemented; refactor unverified | [Logic configuration](design/logic-configuration.md) |
-| State and reactivity | Click selection, state constraints and reset, label totals, query evaluation, and conditional transformations | Click selection implemented; attribute refactor unverified. Declarative evaluation and instance state reset planned | [State and reactivity](design/reactivity.md) |
+| Logic parsing and inheritance | JSON declarations, validation, explicit inheritance, error recovery, and configuration caching | Implemented; syntax verified | [Logic configuration](design/logic-configuration.md) |
+| State and reactivity | Click selection, state constraints and reset, counters, query evaluation, and contribution transformations | Click selection implemented; E2E verified. Declarative evaluation and instance state reset planned | [State and reactivity](design/reactivity.md) |
 
 Feature files record status at the subfeature level. Planned behavior must not
 be treated as available. An implemented status does not imply that verification
@@ -84,15 +84,28 @@ The cloned content currently being expanded. Every placeholder already present
 in that clone belongs to that template, including placeholders inside a
 `<replace-with>` belonging to a nested instance.
 
-### Label
+### Counter
 
-A planned named numeric value contributed by a selected instance. A label may
-have a positive or negative value.
+A planned total numeric value uniquely identified by its counter label. A
+counter accumulates the contributions of selected instances and may have a
+positive or negative value.
 
-### Global label total
+### Counter label
 
-The planned accumulated value of one label across currently selected
-instances.
+The string name that uniquely identifies a counter.
+
+### Counter contribution
+
+A finite number, or a value obtained through a counter reference, that a
+selected instance adds to the counter identified by a `selected` object's
+counter-label key.
+
+### Counter comparison
+
+A query expression entry that compares a counter with a number or another
+counter. Its key is the compared counter's counter label, and its value contains
+a counter-inequality name and an operand. Counter inequality is another name
+for this comparison form.
 
 ### Query
 

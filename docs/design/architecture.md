@@ -34,7 +34,7 @@ is not part of the distributed product.
 | --- | --- |
 | [src/index.ts](../../src/index.ts) | Document readiness and startup through `start()` |
 | [src/templates.ts](../../src/templates.ts) | Template discovery and expansion through `expandTemplates()` |
-| [src/logic.ts](../../src/logic.ts) | Declaration parsing, inheritance resolution, and saved configuration through `initializeLogic()`; label dependency checks through `validateLabelDependencies()` |
+| [src/logic.ts](../../src/logic.ts) | Declaration parsing, inheritance resolution, and saved configuration through `initializeLogic()`; counter-reference dependency checks through `validateCounterDependencies()` |
 | [src/queries.ts](../../src/queries.ts) | Query shapes and action syntax through `QueryExpression` and `parseQueryValue()` |
 | [src/selection.ts](../../src/selection.ts) | Click handling through `handleSelectionClick()` |
 
@@ -57,6 +57,10 @@ package manager, or application JavaScript.
 **Implementation:** [src/index.ts](../../src/index.ts), `start()`, its
 `createRoot()` call, and the document-readiness gate.
 
+**Verification:** [tests/e2e/selection.spec.ts](../../tests/e2e/selection.spec.ts)
+covers retained DOM and state after insertions, page reload, absence of a public
+restart API, and startup when the bundle loads after document readiness.
+
 WIC starts one runtime for the current document. If the document is still
 loading, startup waits for `DOMContentLoaded` with a listener that runs once.
 Otherwise, startup runs immediately.
@@ -65,8 +69,8 @@ Startup creates a Solid ownership root and performs these steps inside it:
 
 1. Expand templates throughout the document with `expandTemplates(document)`.
 2. Save each expanded instance's initial logic configuration with `initializeLogic()`,
-   then call `validateLabelDependencies()` on the saved declarations as defined by
-   [label dependency validation](logic-configuration.md#label-dependency-validation).
+   then call `validateCounterDependencies()` on the saved declarations as defined by
+   [counter dependency validation](logic-configuration.md#counter-dependency-validation).
 3. Register one document click listener using `handleSelectionClick()`.
 
 The runtime, its Solid ownership root, and the document click listener remain

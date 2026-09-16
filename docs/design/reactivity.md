@@ -1,7 +1,7 @@
 # State and reactivity
 
 This file owns click selection and the planned runtime use of validated logic:
-instance states and reset, label totals, query evaluation, and conditional transformations.
+instance states and reset, counters, query evaluation, and conditional contribution transformations.
 See the [project overview](../design.md) for objectives and terminology.
 
 **Dependencies:** [Logic parsing and inheritance](logic-configuration.md)
@@ -14,19 +14,23 @@ can provide the click-selection opt-in.
 
 | Subfeature | Implementation status | Detailed definition |
 | --- | --- | --- |
-| Opt-in click selection | Implemented; attribute refactor unverified | [Definition](#click-selection) |
-| Selection constraints and label totals | Planned | [Definition](#selection-and-state) |
+| Opt-in click selection | Implemented; E2E verified | [Definition](#click-selection) |
+| Selection constraints and counters | Planned | [Definition](#selection-and-state) |
 | Instance state reset | Planned | [Definition](#instance-state-reset) |
-| Live label references and contribution updates | Planned | [Definition](#label-totals-and-live-references) |
+| Live counter references and contribution updates | Planned | [Definition](#counters-and-live-references) |
 | Query evaluation | Planned | [Definition](#query-expressions) |
 | State actions and inherited query evaluation | Planned | [Definition](#query-actions) |
-| Conditional label transformations | Planned | [Definition](#conditional-label-transformations) |
+| Conditional contribution transformations | Planned | [Definition](#conditional-contribution-transformations) |
 
 ## Click selection
 
 **Implementation:** [src/selection.ts](../../src/selection.ts),
 `handleSelectionClick()`; [src/index.ts](../../src/index.ts),
 `start()` registers the document click listener.
+
+**Verification:** [tests/e2e/selection.spec.ts](../../tests/e2e/selection.spec.ts)
+covers attribute forms, initial class state, template defaults, ordinary and
+undeclared elements, nearest-target behavior, and changes after startup.
 
 An element opts into click selection with the `selected` attribute. For example:
 
@@ -42,8 +46,8 @@ An element opts into click selection with the `selected` attribute. For example:
 Clicking the first instance toggles its `selected` class. In this example, the
 second instance has no ancestor with a `selected` attribute, so clicking it
 changes no selection. Attribute presence enables the behavior. Its optional
-JSON label declarations, empty forms, and validation belong to
-[Label declarations](logic-configuration.md#label-declarations).
+JSON counter contributions, empty forms, and validation belong to
+[Counter contributions](logic-configuration.md#counter-contributions).
 
 Selection follows these rules:
 
@@ -68,7 +72,7 @@ Selection follows these rules:
   `selected`, or inserting an eligible element later, affects subsequent clicks
   through the existing listener. This does not expand newly inserted instances;
   automatic expansion is a separate [planned feature](architecture.md#dynamic-instance-insertion).
-  Label declarations continue to use their
+  Counter contributions continue to use their
   [saved configuration](logic-configuration.md#initial-configuration-reuse).
 
 Click eligibility does not change which elements count as WIC instances for
@@ -78,7 +82,7 @@ The library supplies the class; the designer supplies its appearance.
 
 The HTML `selected` attribute enables click handling. The planned
 `data-logic.selectable` query will constrain whether selection is allowed.
-Query evaluation, label totals, and locked or hidden state constraints are
+Query evaluation, counters, and locked or hidden state constraints are
 still planned and do not affect these clicks yet.
 
 ## Planned declarative reactivity
@@ -92,19 +96,19 @@ implemented as described in
 
 **Implementation:** Not implemented beyond [click selection](#click-selection).
 The existing [handleSelectionClick()](../../src/selection.ts) toggles a class;
-it does not evaluate queries, update label totals, or enforce reactive states.
+it does not evaluate queries, update counters, or enforce reactive states.
 
 Click opt-in and class toggling are implemented in [Click selection](#click-selection).
 The following behavior remains planned:
 
-- A selected instance contributes its effective label values to the global
-  label totals.
-- Deselecting it removes those values.
-- Changes to global label totals reevaluate queries that depend on those
-  labels, including changes propagated through live label references.
+- A selected instance adds its effective counter contributions to the
+  corresponding counters.
+- Deselecting it removes those contributions.
+- Changes to counters reevaluate queries that depend on those
+  counters, including changes propagated through live counter references.
 - Changes to an instance's selected, hidden, or locked state
   reevaluate queries that read that state through an action.
-- A `selectable` query evaluates label totals as if its instance were selected,
+- A `selectable` query evaluates counters as if its instance were selected,
   counting its contribution once, as described in
   [Query expressions](#query-expressions).
 - If an already selected instance's `selectable` query becomes false, it is
@@ -115,7 +119,7 @@ The following behavior remains planned:
 - A `select` query forces selection while true. The instance cannot be
   deselected by a click until the query becomes false.
 
-The `selectable` query is the planned general mechanism for label limits. A
+The `selectable` query is the planned general mechanism for counter limits. A
 separate limit format should not be added unless the query mechanism proves
 insufficient.
 
@@ -134,7 +138,7 @@ the saved initial snapshot remains the baseline for every reset.
 Reset restores instance state in place, preserving the Solid ownership root,
 expanded DOM, and document click listener. It reuses the
 [initial logic configuration](logic-configuration.md#initial-configuration-reuse)
-without rereading attributes or resolving inheritance again. Label totals,
+without rereading attributes or resolving inheritance again. Counters,
 dependent query results, and state classes must be consistent with the restored
 state when reset completes.
 
@@ -142,34 +146,34 @@ The reset trigger, exact snapshot contents, and capture timing are
 [open design decisions](#open-design-decisions). No reset API or declarative
 syntax is defined yet.
 
-### Label totals and live references
+### Counters and live references
 
 **Implementation:** Not implemented. [src/logic.ts](../../src/logic.ts),
 `initializeLogic()` preserves declarations for future evaluation; it does not
-maintain totals or propagate reference changes.
+maintain counter values or propagate reference changes.
 
-Effective label declarations are produced by
-[label declaration parsing and merging](logic-configuration.md#label-declarations).
+Effective counter contributions are produced by
+[counter contribution parsing and merging](logic-configuration.md#counter-contributions).
 Their numeric values and references supply the contributions described here.
 
-A referenced label that does not exist contributes zero.
+A referenced counter that does not exist contributes zero.
 
-Label references stay live while an instance is selected. For example, with
+Counter references stay live while an instance is selected. For example, with
 `selected='{"gold":"bonus"}'`, the instance's `gold` contribution follows
-the current global `bonus` total. If `bonus` changes from 3 to 5, that instance's
-contribution to `gold` changes from 3 to 5, increasing the global `gold` total
-by 2. Changes propagate through further label references and dependent queries.
+the current value of the `bonus` counter. If `bonus` changes from 3 to 5, that
+instance's contribution to `gold` changes from 3 to 5, increasing the `gold`
+counter by 2. Changes propagate through further counter references and dependent queries.
 Deselecting the instance removes its latest contribution.
 
 References must satisfy the implemented
-[label dependency validation](logic-configuration.md#label-dependency-validation)
+[counter dependency validation](logic-configuration.md#counter-dependency-validation)
 contract, including dependencies across instances.
 
 ### Query expressions
 
 **Implementation:** Not implemented. [src/queries.ts](../../src/queries.ts),
 `parseQueryValue()` validates shapes without calculating Boolean results or
-label totals.
+counters.
 
 Accepted expression shapes belong to
 [logic configuration](logic-configuration.md#query-expressions). The following
@@ -184,34 +188,34 @@ Planned Boolean operators are `and`, `or`, `not`, `!and`, `and!`, `!or`, and
 - `or!` negates every operand before applying `or`.
 - `not` reads its first expression operand; later operands are ignored.
 
-Planned inequality names are `lt`, `gt`, `lte`, `gte`, `eq`, and `neq`. The
-other operand may be a static number or another label's current global total.
+Planned counter-inequality names are `lt`, `gt`, `lte`, `gte`, `eq`, and `neq`.
+The operand may be a static number or the current value of another counter.
 
-For `selectable`, each compared label total is evaluated as if the instance
+For `selectable`, each compared counter is evaluated as if the instance
 were selected. Its contribution is counted exactly once, including when the
 instance is already selected:
 
 ```text
-prospective total = global total - current contribution + candidate contribution
+prospective counter value = current counter value - current contribution + candidate contribution
 ```
 
 The current contribution is the value this instance already contributes to the
-global total, or zero when unselected. The candidate contribution is its
+counter, or zero when unselected. The candidate contribution is its
 effective value when selected. This calculation does not change selection or
-global totals. For example, an unselected instance contributing 4 to a global
-`gold` total of 6 is checked against 10. Once selected, the global total of 10
-is still checked against 10.
+counter values. For example, an unselected instance contributing 4 to a `gold`
+counter whose value is 6 is checked against 10. Once selected, the counter
+value of 10 is still checked against 10.
 
 For `lock`, `hide`, and `select`, comparisons retain the
-planned rule of using the current global label total plus the evaluated
-instance label value.
+planned rule of using the current counter value plus the evaluated
+instance contribution.
 
-Multiple entries in one label-comparison object combine with OR: any
+Multiple entries in one counter-comparison object combine with OR: any
 comparison may pass. For example, `{"gold":["lte",10],"weight":["lt",5]}`
 passes when either comparison passes. An object with no valid comparisons
 logs an error during parsing and is omitted.
 
-The implemented [self-comparison restriction](logic-configuration.md#label-self-comparisons)
+The implemented [self-comparison restriction](logic-configuration.md#counter-self-comparisons)
 also applies to these expressions.
 
 ### Query actions
@@ -239,7 +243,7 @@ selection resulted from a click or a `select` query.
 
 The inherited expression occupies the exact position of the action in the
 local query. It is evaluated for the instance using that query, including
-the containing query key's label-total rules. Reading inherited logic does
+the containing query key's counter-value rules. Reading inherited logic does
 not read the source instance's own state. The designer controls composition
 with the surrounding Boolean operators; WIC adds no automatic `and` wrapper.
 An inheritance action can also be the entire query.
@@ -250,11 +254,11 @@ when either the `gold` comparison or the inherited
 Replacing the inheritance action with `"!inherit:wic-day"` negates only the
 inherited expression's result.
 
-### Conditional label transformations
+### Conditional contribution transformations
 
 **Implementation:** Not implemented; no transformation evaluator exists in the current source.
 
-A label contribution may eventually have a condition-controlled transformation.
+A counter contribution may eventually have a condition-controlled transformation.
 The planned operations are:
 
 - `set`: replace the original contribution.
@@ -262,18 +266,18 @@ The planned operations are:
 - `mul`: multiply the original contribution by an operand.
 - `div`: divide the original contribution by an operand.
 
-An operand may be a static number or another global label total. Division may
+An operand may be a static number or another counter value. Division may
 round `up`, `down`, or to the `closest` value at a specified number of decimal
 places. A place of zero rounds at the integer position, one at tenths, two at
 hundredths, and so on.
 
 When a transformation condition becomes false, its effect is removed. If the
-instance is selected, the corresponding global totals must be adjusted
+instance is selected, the corresponding counter values must be adjusted
 immediately.
 
 ## Open design decisions
 
-- The final JSON shape for conditional label transformations.
+- The final JSON shape for conditional contribution transformations.
 - How the user triggers instance state reset.
 - Which mutable state values are saved and restored directly, and when the
   initial snapshot is captured relative to the first reactive evaluation.

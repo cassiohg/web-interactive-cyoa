@@ -1,8 +1,8 @@
 import { parseQueryValue, type ActionExpression, type QueryExpression } from './queries';
 
-/** Validated queries, with labels present only in shared declarations or the combined instance configuration. */
+/** Validated queries, with contributions present only in shared declarations or the combined instance configuration. */
 export type LogicDeclaration = {
-	selected?: LabelDeclaration;
+	selected?: CounterContributions;
 	selectable?: QueryExpression;
 	hide?: QueryExpression;
 	lock?: QueryExpression;
@@ -12,10 +12,16 @@ export type LogicDeclaration = {
 /** Surviving declarations, or undefined when an attribute is absent or cannot be decoded. */
 export type LogicResult = LogicDeclaration | undefined;
 
-/** Validated numeric contributions and references to other labels. */
-export type LabelDeclaration = Record<string, number | string>;
+/** The string name that uniquely identifies a counter. */
+export type CounterLabel = string;
 
-/** Query attributes; data-common also accepts selected labels for descendants to inherit. */
+/** A finite numeric value or another counter label whose current value supplies the contribution. */
+export type CounterContribution = number | CounterLabel;
+
+/** Counter contributions keyed by the counter label that receives each value. */
+export type CounterContributions = Record<CounterLabel, CounterContribution>;
+
+/** Query attributes; data-common also accepts selected counter contributions for descendants to inherit. */
 type LogicAttribute = 'data-logic' | 'data-common';
 
 /** A decoded JSON object whose field values have not yet been validated. */
@@ -25,12 +31,12 @@ type JsonAttributeResult = Record<string, unknown> | undefined;
 type InitialConfiguration = {
 	dataCommon?: LogicResult;
 	dataLogic?: LogicResult;
-	selected?: LabelDeclaration;
+	selected?: CounterContributions;
 	effectiveLogic?: LogicResult;
 };
 
-/** A label's authored element and field path, preserved through inheritance for dependency diagnostics. */
-type LabelOrigin = { instance: HTMLElement; path: string };
+/** A contribution's authored element and field path, preserved through inheritance for dependency diagnostics. */
+type CounterContributionOrigin = { instance: HTMLElement; path: string };
 
 const QUERY_FIELDS = ['selectable', 'hide', 'lock', 'select'] as const;
 const LOGIC_FIELDS: readonly string[] = QUERY_FIELDS;
@@ -42,20 +48,23 @@ const initialConfigurations = new Map<HTMLElement, InitialConfiguration>();
 // Cache each element's first diagnostic description independently of its parsed logic.
 const elementDescriptions = new WeakMap<HTMLElement, string>();
 
-// Merged labels retain their authored locations without adding metadata to the saved declaration format.
-const labelOrigins = new WeakMap<LabelDeclaration, ReadonlyMap<string, LabelOrigin>>();
+// Merged contributions retain their authored locations without adding metadata to the saved declaration format.
+const counterContributionOrigins = new WeakMap<
+	CounterContributions,
+	ReadonlyMap<CounterLabel, CounterContributionOrigin>
+>();
 
 /**
  * Saves validated attributes and effective logic once, then reuses that configuration without reading the DOM again.
  * Implements `docs/design/logic-configuration.md#logic-attributes-and-inheritance`,
- * `docs/design/logic-configuration.md#label-declarations`,
+ * `docs/design/logic-configuration.md#counter-contributions`,
  * and `docs/design/logic-configuration.md#query-expressions`.
  *
  * @param instance - The expanded element whose attributes already include template defaults.
  * @param instances - All expanded WIC instances, used to recognize sources independently of cached declarations.
- * @returns Saved queries and labels, or undefined when both data-logic and selected are absent or unusable.
- * Errors are logged and skipped. Call validateLabelDependencies() after initializing all instances to reject indirect
- * cycles, as described in `docs/design/logic-configuration.md#label-dependency-validation`.
+ * @returns Saved queries and counter contributions, or undefined when both attributes are absent or unusable.
+ * Errors are logged and skipped. Call validateCounterDependencies() after initializing every instance to reject
+ * indirect cycles, as described in `docs/design/logic-configuration.md#counter-dependency-validation`.
  */
 export function initializeLogic(
 	instance: HTMLElement,
@@ -93,90 +102,104 @@ function getInitialConfiguration(instance: HTMLElement): InitialConfiguration {
 }
 
 /**
- * Logs and removes every cyclic reference from initialized label declarations, independent of instance processing order.
- * Implements `docs/design/logic-configuration.md#label-dependency-validation`.
+ * Logs and removes every cyclic reference from initialized counter contributions, independent of processing order.
+ * Implements `docs/design/logic-configuration.md#counter-dependency-validation`.
  *
  * @param instances - All expanded WIC instances, after each has been processed by initializeLogic().
- * @returns Nothing. Cached local and effective declarations keep only surviving labels; attributes are not reread.
+ * @returns Nothing. Cached local and effective declarations keep only surviving contributions; attributes are not reread.
  */
-export function validateLabelDependencies(instances: ReadonlySet<HTMLElement>): void {
+export function validateCounterDependencies(instances: ReadonlySet<HTMLElement>): void {
 	// Merged selected attributes create global dependencies; numeric values and query expressions do not.
-	const dependencies = new Map<string, Set<string>>();
+	const dependencies = new Map<CounterLabel, Set<CounterLabel>>();
 	const references: {
 		instance: HTMLElement;
 		configuration: InitialConfiguration;
-		label: string;
-		target: string;
+		counterLabel: CounterLabel;
+		referencedCounterLabel: CounterLabel;
 	}[] = [];
 	for (const instance of instances) {
 		const configuration = initialConfigurations.get(instance);
 		const selected = configuration?.selected;
 		if (selected === undefined) continue;
-		for (const [label, target] of Object.entries(selected)) {
-			if (typeof target !== 'string') continue;
-			let targets = dependencies.get(label);
-			if (!targets) dependencies.set(label, targets = new Set());
-			targets.add(target);
-			references.push({ instance, configuration: configuration!, label, target });
+		for (const [counterLabel, contribution] of Object.entries(selected)) {
+			if (typeof contribution !== 'string') continue;
+			let referencedCounters = dependencies.get(counterLabel);
+			if (!referencedCounters) dependencies.set(counterLabel, referencedCounters = new Set());
+			referencedCounters.add(contribution);
+			references.push({
+				instance,
+				configuration: configuration!,
+				counterLabel,
+				referencedCounterLabel: contribution,
+			});
 		}
 	}
 
 	// Find every cycle before removing anything, so earlier removals cannot hide errors in later instances.
-	const components = findLabelComponents(dependencies);
-	for (const { instance, configuration, label, target } of references) {
-		if (components.get(label) !== components.get(target)) continue;
+	const components = findCounterComponents(dependencies);
+	for (const { instance, configuration, counterLabel, referencedCounterLabel } of references) {
+		if (components.get(counterLabel) !== components.get(referencedCounterLabel)) continue;
 		const selected = configuration.selected!;
-		const origin = labelOrigins.get(selected)!.get(label)!;
-		const path = `${origin.path}[${JSON.stringify(label)}]`;
+		const origin = counterContributionOrigins.get(selected)!.get(counterLabel)!;
+		const path = `${origin.path}[${JSON.stringify(counterLabel)}]`;
 		const inheritedBy = origin.instance === instance ? '' : ` (inherited by ${describeElement(instance)})`;
 		console.error(new Error(
 			`Invalid value at ${path} on ${describeElement(origin.instance)}${inheritedBy}: ` +
-			`label ${JSON.stringify(label)} references ${JSON.stringify(target)} in a circular dependency.`,
+			`counter contribution for ${JSON.stringify(counterLabel)} references ` +
+			`${JSON.stringify(referencedCounterLabel)} in a circular dependency.`,
 		), origin.instance);
 
-		// Prune the consumer's copies without changing the shared labels available to other consumers.
-		delete selected[label];
-		delete configuration.effectiveLogic!.selected![label];
+		// Prune the consumer's copies without changing the shared contributions available to other consumers.
+		delete selected[counterLabel];
+		delete configuration.effectiveLogic!.selected![counterLabel];
 	}
 }
 
-/** Groups mutually reachable labels in one graph walk; a reference is cyclic exactly when both ends share a group. */
-function findLabelComponents(dependencies: ReadonlyMap<string, ReadonlySet<string>>): Map<string, string> {
-	const positions = new Map<string, number>();
-	const lowLinks = new Map<string, number>();
-	const pending: string[] = [];
-	const active = new Set<string>();
-	const components = new Map<string, string>();
+/** Groups mutually reachable counters in one graph walk; a reference is cyclic when both ends share a group. */
+function findCounterComponents(
+	dependencies: ReadonlyMap<CounterLabel, ReadonlySet<CounterLabel>>,
+): Map<CounterLabel, CounterLabel> {
+	const positions = new Map<CounterLabel, number>();
+	const lowLinks = new Map<CounterLabel, number>();
+	const pending: CounterLabel[] = [];
+	const active = new Set<CounterLabel>();
+	const components = new Map<CounterLabel, CounterLabel>();
 
-	function visit(label: string): void {
-		// Record discovery order and the earliest unfinished label reachable from this label.
+	function visit(counterLabel: string): void {
+		// Record discovery order and the earliest unfinished counter reachable from this counter.
 		const position = positions.size;
-		positions.set(label, position);
-		lowLinks.set(label, position);
-		pending.push(label);
-		active.add(label);
-		for (const target of dependencies.get(label) ?? []) {
-			if (!positions.has(target)) {
-				visit(target);
-				lowLinks.set(label, Math.min(lowLinks.get(label)!, lowLinks.get(target)!));
-			} else if (active.has(target)) {
-				lowLinks.set(label, Math.min(lowLinks.get(label)!, positions.get(target)!));
+		positions.set(counterLabel, position);
+		lowLinks.set(counterLabel, position);
+		pending.push(counterLabel);
+		active.add(counterLabel);
+		for (const referencedCounterLabel of dependencies.get(counterLabel) ?? []) {
+			if (!positions.has(referencedCounterLabel)) {
+				visit(referencedCounterLabel);
+				lowLinks.set(
+					counterLabel,
+					Math.min(lowLinks.get(counterLabel)!, lowLinks.get(referencedCounterLabel)!),
+				);
+			} else if (active.has(referencedCounterLabel)) {
+				lowLinks.set(
+					counterLabel,
+					Math.min(lowLinks.get(counterLabel)!, positions.get(referencedCounterLabel)!),
+				);
 			}
 		}
 
-		// A completed root closes one mutually reachable group, including isolated or missing target labels.
-		if (lowLinks.get(label) !== position) return;
-		let member: string;
+		// A completed root closes one mutually reachable group, including isolated or missing referenced counters.
+		if (lowLinks.get(counterLabel) !== position) return;
+		let member: CounterLabel;
 		do {
 			member = pending.pop()!;
 			active.delete(member);
-			components.set(member, label);
-		} while (member !== label);
+			components.set(member, counterLabel);
+		} while (member !== counterLabel);
 	}
 
-	// Disconnected declarations need independent walks; previously visited labels already have a component.
-	for (const label of dependencies.keys()) {
-		if (!positions.has(label)) visit(label);
+	// Disconnected declarations need independent walks; previously visited counters already have a component.
+	for (const counterLabel of dependencies.keys()) {
+		if (!positions.has(counterLabel)) visit(counterLabel);
 	}
 	return components;
 }
@@ -205,8 +228,8 @@ function readDataCommonAttribute(instance: HTMLElement, instances: ReadonlySet<H
  * @param instance - The element declaring the attribute.
  * @param attribute - Whether to read the element's own logic or the logic it provides to descendants.
  * @param instances - Optional expanded instances for resolving inheritance and checking state targets during parsing.
- * @returns Surviving queries and, for data-common, shared labels; undefined for an absent or unusable attribute.
- * Invalid fields, expressions, and labels are logged and skipped.
+ * @returns Surviving queries and, for data-common, shared contributions; undefined for an unusable attribute.
+ * Invalid fields, expressions, and counter contributions are logged and skipped.
  */
 export function readDataLogicAttribute(
 	instance: HTMLElement,
@@ -226,7 +249,7 @@ export function readDataLogicAttribute(
 		}
 	}
 
-	// Shared labels stay in data-common; an instance's own labels are read from its separate selected attribute.
+	// Shared contributions stay in data-common; an instance's own contributions come from its selected attribute.
 	if (attribute === 'data-common' && Object.hasOwn(logic, 'selected')) {
 		const selected = resolveSelected(logic.selected, instance, 'data-common.selected', instances);
 		if (selected !== undefined) declaration.selected = selected;
@@ -246,14 +269,17 @@ export function readDataLogicAttribute(
 }
 
 /**
- * Reads, merges, and caches an instance's selected attribute for its own label contributions.
- * Implements `docs/design/logic-configuration.md#label-declarations`.
+ * Reads, merges, and caches an instance's selected attribute counter contributions.
+ * Implements `docs/design/logic-configuration.md#counter-contributions`.
  *
- * @param instance - The expanded instance whose selected attribute supplies labels.
+ * @param instance - The expanded instance whose selected attribute supplies counter contributions.
  * @param instances - All expanded WIC instances, used to recognize ancestor sources.
- * @returns Surviving labels, or undefined for an absent or unusable attribute. Bare and empty attributes return {}.
+ * @returns Surviving contributions, or undefined for an absent or unusable attribute. Empty attributes return {}.
  */
-function readSelectedAttribute(instance: HTMLElement, instances: ReadonlySet<HTMLElement>): LabelDeclaration | undefined {
+function readSelectedAttribute(
+	instance: HTMLElement,
+	instances: ReadonlySet<HTMLElement>,
+): CounterContributions | undefined {
 	// Remember absent and unusable attributes too, so configuration reuse cannot reread edited HTML or repeat errors.
 	const configuration = getInitialConfiguration(instance);
 	if (Object.hasOwn(configuration, 'selected')) return configuration.selected;
@@ -262,29 +288,29 @@ function readSelectedAttribute(instance: HTMLElement, instances: ReadonlySet<HTM
 	return configuration.selected;
 }
 
-/** Parses labels and merges an explicit ancestor's data-common.selected, with local values and paths taking precedence. */
+/** Parses contributions and merges an explicit ancestor's data-common.selected, with local values taking precedence. */
 function resolveSelected(
 	value: unknown,
 	instance: HTMLElement,
 	path: string,
 	instances?: ReadonlySet<HTMLElement>,
-): LabelDeclaration | undefined {
+): CounterContributions | undefined {
 	const selected = parseSelected(value, describeElement(instance), path);
 	if (selected === undefined) return;
 
 	// Preserve syntax-only inheritance targets when no instance set is supplied to the attribute parser.
 	const localOrigin = { instance, path };
-	const ownOrigins = new Map<string, LabelOrigin>();
-	for (const label of Object.keys(selected)) {
-		if (label !== 'inherit') ownOrigins.set(label, localOrigin);
+	const ownOrigins = new Map<CounterLabel, CounterContributionOrigin>();
+	for (const counterLabel of Object.keys(selected)) {
+		if (counterLabel !== 'inherit') ownOrigins.set(counterLabel, localOrigin);
 	}
 	if (!instances || !Object.hasOwn(selected, 'inherit')) {
-		labelOrigins.set(selected, ownOrigins);
+		counterContributionOrigins.set(selected, ownOrigins);
 		return selected;
 	}
 
-	// Resolve the source's labels in its own ancestor context before copying them into this declaration.
-	const { inherit: target, ...ownLabels } = selected;
+	// Resolve the source's contributions in its own ancestor context before copying them into this declaration.
+	const { inherit: target, ...ownContributions } = selected;
 	const inheritancePath = `${path}["inherit"]`;
 	const origin = findInheritanceSource(target as string, instance, instances, inheritancePath);
 	const inherited = origin ? readDataCommonAttribute(origin, instances)?.selected : undefined;
@@ -295,11 +321,13 @@ function resolveSelected(
 		), instance);
 	}
 
-	// Local values overwrite inherited copies, with original label locations retained for dependency diagnostics.
-	const merged = { ...inherited, ...ownLabels };
-	const origins = new Map(inherited ? labelOrigins.get(inherited) : undefined);
-	for (const [label, labelOrigin] of ownOrigins) origins.set(label, labelOrigin);
-	labelOrigins.set(merged, origins);
+	// Local values overwrite inherited copies, with original locations retained for dependency diagnostics.
+	const merged = { ...inherited, ...ownContributions };
+	const origins = new Map(inherited ? counterContributionOrigins.get(inherited) : undefined);
+	for (const [counterLabel, contributionOrigin] of ownOrigins) {
+		origins.set(counterLabel, contributionOrigin);
+	}
+	counterContributionOrigins.set(merged, origins);
 	return merged;
 }
 
@@ -366,7 +394,7 @@ function readInheritedValue(
 	return structuredClone(query);
 }
 
-/** Finds the nearest matching ancestor WIC instance for either query or label inheritance. */
+/** Finds the nearest matching ancestor WIC instance for query or counter-contribution inheritance. */
 function findInheritanceSource(
 	target: string,
 	instance: HTMLElement,
@@ -400,7 +428,7 @@ function findInheritanceSource(
  * @returns The decoded object, or undefined for an absent or unusable attribute. JSON and shape errors are logged.
  */
 function readJsonAttribute(instance: HTMLElement, attribute: LogicAttribute | 'selected'): JsonAttributeResult {
-	// An empty selected attribute opts into clicking with no labels; empty query attributes remain absent declarations.
+	// An empty selected attribute opts into clicking with no contributions; empty query attributes remain absent.
 	const source = instance.getAttribute(attribute);
 	if (source === null) return;
 	if (source.length === 0) return attribute === 'selected' ? {} : undefined;
@@ -424,50 +452,61 @@ function readJsonAttribute(instance: HTMLElement, attribute: LogicAttribute | 's
 }
 
 /**
- * Retains numeric and label-reference values, with inherit reserved for an ancestor target, and logs invalid entries.
+ * Retains counter contributions, with inherit reserved for an ancestor target, and logs invalid entries.
  *
  * @param value - The decoded selected attribute or data-common.selected field to check.
  * @param elementName - The owning element's HTML tag and optional ID for error messages.
  * @param path - The selected attribute or data-common.selected field's original location.
- * @returns Surviving labels and any inheritance target, or undefined for an invalid shape. Empty objects are valid.
+ * @returns Surviving contributions and any inheritance target, or undefined for an invalid shape. Empty objects are valid.
  */
-function parseSelected(value: unknown, elementName: string, path: string): LabelDeclaration | undefined {
+function parseSelected(value: unknown, elementName: string, path: string): CounterContributions | undefined {
 	// Shared selected fields need the same object check as the standalone selected attribute.
 	if (value === null || typeof value !== 'object' || Array.isArray(value)) {
-		console.error(new Error(`Invalid value at ${path} on ${elementName}: expected an object of label values.`));
+		console.error(new Error(
+			`Invalid value at ${path} on ${elementName}: expected an object of counter contributions.`,
+		));
 		return;
 	}
 
-	// The reserved entry requests a label merge; ordinary strings remain live label references.
-	const labels: [string, number | string][] = [];
-	for (const [label, labelValue] of Object.entries(value)) {
-		const labelPath = `${path}[${JSON.stringify(label)}]`;
-		if (label === 'inherit') {
-			if (typeof labelValue === 'string' && labelValue.length > 0 && labelValue !== '#') {
-				labels.push([label, labelValue]);
+	// The reserved entry requests a contribution merge; ordinary strings remain live counter references.
+	const contributions: [CounterLabel, CounterContribution][] = [];
+	for (const [counterLabel, contribution] of Object.entries(value)) {
+		const contributionPath = `${path}[${JSON.stringify(counterLabel)}]`;
+		if (counterLabel === 'inherit') {
+			if (typeof contribution === 'string' && contribution.length > 0 && contribution !== '#') {
+				contributions.push([counterLabel, contribution]);
 			} else {
-				console.error(new Error(`Invalid value at ${labelPath} on ${elementName}: expected an ancestor #ID or WIC tag name.`));
+				console.error(new Error(
+					`Invalid value at ${contributionPath} on ${elementName}: expected an ancestor #ID or WIC tag name.`,
+				));
 			}
 			continue;
 		}
-		if (labelValue === 'inherit') {
-			console.error(new Error(`Invalid value at ${labelPath} on ${elementName}: inherit is reserved and cannot name a label.`));
+		if (contribution === 'inherit') {
+			console.error(new Error(
+				`Invalid value at ${contributionPath} on ${elementName}: inherit is reserved and cannot be a counter label.`,
+			));
 			continue;
 		}
-		// Direct references to the declaring label are invalid before its labels can be inherited by descendants.
-		if (labelValue === label) {
-			console.error(new Error(`Invalid value at ${labelPath} on ${elementName}: a label cannot reference itself.`));
+		// Reject a direct self-reference before this contribution can be inherited by descendants.
+		if (contribution === counterLabel) {
+			console.error(new Error(
+				`Invalid value at ${contributionPath} on ${elementName}: ` +
+				`a counter contribution cannot reference its own counter.`,
+			));
 			continue;
 		}
-		if (typeof labelValue === 'string' || (typeof labelValue === 'number' && Number.isFinite(labelValue))) {
-			labels.push([label, labelValue]);
+		if (typeof contribution === 'string' || (typeof contribution === 'number' && Number.isFinite(contribution))) {
+			contributions.push([counterLabel, contribution]);
 			continue;
 		}
 
-		console.error(new Error(`Invalid value at ${labelPath} on ${elementName}: expected a finite number or label name.`));
+		console.error(new Error(
+			`Invalid value at ${contributionPath} on ${elementName}: expected a finite number or counter label.`,
+		));
 	}
-	// Construct own properties safely for ordinary label names such as __proto__.
-	return Object.fromEntries(labels);
+	// Construct own properties safely for ordinary counter labels such as __proto__.
+	return Object.fromEntries(contributions);
 }
 
 /**

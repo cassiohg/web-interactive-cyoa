@@ -42,6 +42,15 @@ dist/wic.min.js
 
 ## Verification
 
+Run the syntax tests, from simple expressions through inheritance and configuration:
+
+```sh
+bun run test:syntax
+```
+
+These use Bun without a browser. Failed prerequisite stages block more complex
+dependent stages; independent branches continue.
+
 Check TypeScript independently:
 
 ```sh

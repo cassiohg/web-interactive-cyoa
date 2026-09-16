@@ -1,11 +1,14 @@
 /** Boolean operations accepted at the start of a query operation array. */
 export type BooleanOperator = 'and' | 'or' | 'not' | '!and' | 'and!' | '!or' | 'or!';
 
-/** Inequalities comparing a label value with a number or another label total. */
-export type ComparisonOperator = 'lt' | 'gt' | 'lte' | 'gte' | 'eq' | 'neq';
+/** Names available to a counter comparison. */
+export type CounterInequalityName = 'lt' | 'gt' | 'lte' | 'gte' | 'eq' | 'neq';
 
-/** One inequality and its static numeric operand or referenced label name. */
-export type LabelComparison = [operator: ComparisonOperator, operand: number | string];
+/** A counter comparison containing an inequality name and a numeric operand or referenced counter label. */
+export type CounterComparison = [inequality: CounterInequalityName, operand: number | string];
+
+/** Alternate name for a counter comparison. */
+export type CounterInequality = CounterComparison;
 
 /** Actions that read instance state or include an ancestor's shared query. */
 export type QueryAction = 'inherit' | 'selected' | 'hidden' | 'locked';
@@ -17,15 +20,16 @@ export type ActionExpression = `${QueryAction}:${string}` | `!${QueryAction}:${s
 export type QueryExpression =
 	| ActionExpression
 	| [operator: BooleanOperator, ...operands: QueryExpression[]]
-	| { [label: string]: LabelComparison };
+	| { [counterLabel: string]: CounterComparison };
 
 const BOOLEAN_OPERATORS: readonly string[] = ['and', 'or', 'not', '!and', 'and!', '!or', 'or!'];
-const COMPARISON_OPERATORS: readonly string[] = ['lt', 'gt', 'lte', 'gte', 'eq', 'neq'];
+const COUNTER_INEQUALITY_NAMES: readonly string[] = ['lt', 'gt', 'lte', 'gte', 'eq', 'neq'];
 const QUERY_ACTIONS: readonly string[] = ['inherit', 'selected', 'hidden', 'locked'];
 
 /**
  * Checks a decoded query value, as described in `docs/design/logic-configuration.md#query-expressions`,
- * `docs/design/logic-configuration.md#query-actions` and `docs/design/logic-configuration.md#label-self-comparisons`.
+ * `docs/design/logic-configuration.md#query-actions` and
+ * `docs/design/logic-configuration.md#counter-self-comparisons`.
  *
  * @param value - One JSON-decoded query field from data-logic or data-common.
  * @param elementName - The owning element's HTML tag and optional ID, as formatted by logic initialization.
@@ -87,67 +91,69 @@ export function parseQueryValue(
 		return query;
 	}
 
-	// Every comparison has exactly one inequality and one numeric or label-reference operand.
+	// Every counter comparison has exactly one inequality name and one numeric or counter-reference operand.
 	if (value === null || typeof value !== 'object') {
 		console.error(new Error(
-			`Invalid query at ${path} on ${elementName}: expected an action, Boolean operation, or comparison object.`,
+			`Invalid query at ${path} on ${elementName}: expected an action, Boolean operation, or counter comparison object.`,
 		));
 		return;
 	}
 
-	const comparisons: [string, LabelComparison][] = [];
-	for (const [label, comparison] of Object.entries(value)) {
-		// Quoted keys distinguish literal label names containing dots, brackets, or quotes from path separators.
-		const comparisonPath = `${path}[${JSON.stringify(label)}]`;
-		if (label === 'inherit') {
+	const comparisons: [string, CounterComparison][] = [];
+	for (const [counterLabel, comparison] of Object.entries(value)) {
+		// Quoted keys distinguish counter labels containing dots, brackets, or quotes from path separators.
+		const comparisonPath = `${path}[${JSON.stringify(counterLabel)}]`;
+		if (counterLabel === 'inherit') {
 			console.error(new Error(
-				`Invalid query at ${comparisonPath} on ${elementName}: inherit is reserved and cannot name a label.`,
+				`Invalid query at ${comparisonPath} on ${elementName}: inherit is reserved and cannot be a counter label.`,
 			));
 			continue;
 		}
 		if (!Array.isArray(comparison) || comparison.length !== 2) {
 			console.error(new Error(
-				`Invalid query at ${comparisonPath} on ${elementName}: comparison must contain an inequality and one operand.`,
+				`Invalid query at ${comparisonPath} on ${elementName}: ` +
+				`counter comparison must contain a counter-inequality name and one operand.`,
 			));
 			continue;
 		}
-		const [operator, operand] = comparison;
-		if (typeof operator !== 'string' || !COMPARISON_OPERATORS.includes(operator)) {
+		const [inequality, operand] = comparison;
+		if (typeof inequality !== 'string' || !COUNTER_INEQUALITY_NAMES.includes(inequality)) {
 			console.error(new Error(
-				`Invalid query at ${comparisonPath}[0] on ${elementName}: expected a supported inequality.`,
+				`Invalid query at ${comparisonPath}[0] on ${elementName}: expected a supported counter inequality.`,
 			));
 			continue;
 		}
 		if (typeof operand !== 'string' && !(typeof operand === 'number' && Number.isFinite(operand))) {
 			console.error(new Error(
-				`Invalid query at ${comparisonPath}[1] on ${elementName}: expected a finite number or label name.`,
+				`Invalid query at ${comparisonPath}[1] on ${elementName}: expected a finite number or counter label.`,
 			));
 			continue;
 		}
 		if (operand === 'inherit') {
 			console.error(new Error(
-				`Invalid query at ${comparisonPath}[1] on ${elementName}: inherit is reserved and cannot name a label.`,
+				`Invalid query at ${comparisonPath}[1] on ${elementName}: inherit is reserved and cannot be a counter label.`,
 			));
 			continue;
 		}
-		// A label cannot be its own comparison operand, regardless of the inequality or surrounding Boolean groups.
-		if (operand === label) {
+		// A comparison cannot reference its own counter, regardless of its inequality or surrounding Boolean groups.
+		if (operand === counterLabel) {
 			console.error(new Error(
-				`Invalid query at ${comparisonPath}[1] on ${elementName}: a label cannot be compared with itself.`,
+				`Invalid query at ${comparisonPath}[1] on ${elementName}: a counter cannot be compared with itself.`,
 			));
 			continue;
 		}
-		comparisons.push([label, [operator as ComparisonOperator, operand]]);
+		comparisons.push([counterLabel, [inequality as CounterInequalityName, operand]]);
 	}
 
-	// An empty comparison object cannot contribute a Boolean result, whether authored empty or emptied by errors.
+	// An empty counter-comparison object cannot contribute a Boolean result, whether authored empty or emptied by errors.
 	if (comparisons.length === 0) {
 		console.error(new Error(
-			`Invalid query at ${path} on ${elementName}: a comparison object requires at least one valid comparison.`,
+			`Invalid query at ${path} on ${elementName}: ` +
+			`a counter comparison object requires at least one valid counter comparison.`,
 		));
 		return;
 	}
 
-	// Preserve ordinary labels such as __proto__; comparison evaluation remains separate from syntax checking.
+	// Preserve ordinary counter labels such as __proto__; evaluation remains separate from syntax checking.
 	return Object.fromEntries(comparisons);
 }

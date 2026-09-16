@@ -12,7 +12,7 @@ test.describe('Integration examples', () => {
 		 */
 		test('combines three-level forwarding, instance isolation, and defaults', async ({ page }) => {
 			// Load a designer-style page whose deferred script is the built library, allowing WIC to initialize itself.
-			await page.goto('/tests/fixtures/nested.html');
+			await page.goto('/tests/e2e/fixtures/nested.html');
 
 			// Separate outer instances must retain their own rich replacement content through the entire nested structure.
 			const plans = page.locator('body > wic-plan');
@@ -38,7 +38,7 @@ test.describe('Integration examples', () => {
 		 */
 		test('combines sibling template scopes with supplied and default content', async ({ page }) => {
 			// Both template types use title, with both supplied and omitted replacements represented on the page.
-			await page.goto('/tests/fixtures/scopes.html');
+			await page.goto('/tests/e2e/fixtures/scopes.html');
 
 			// A value supplied to one template must not replace the same-named placeholder in another template.
 			await expect(page.locator('body > wic-day > h1')).toHaveText(['Monday', 'Day default']);
@@ -54,7 +54,7 @@ test.describe('Integration examples', () => {
 		 */
 		test('combines nested scopes, forwarding, and defaults', async ({ page }) => {
 			// The child declaration comes first to exercise expansion with the opposite dependency order from nested.html.
-			await page.goto('/tests/fixtures/scopes.html');
+			await page.goto('/tests/e2e/fixtures/scopes.html');
 
 			// The parent's title cannot leak into its nested instances; only the explicit forwarding bridge supplies that value.
 			const days = page.locator('body > wic-day');

@@ -1,8 +1,13 @@
 # WIC testing guide
 
-The Playwright suite contains DOM tests of the built library in Chromium and
-query-parser tests that import source functions. Project dependencies in
-`playwright.config.ts` schedule focused tests before dependent integration tests.
+Syntax tests use Bun's native test runner and import source functions directly.
+They use happy-dom only for HTML attributes, ancestor relationships, and ID
+lookup; they require no browser, server, rendering, or Solid runtime.
+Separate Playwright projects check the built library's DOM behavior in Chromium.
+
+Syntax cases and their helpers live in `tests/syntax/`. E2E cases, their document
+helper, the fixture server configuration, and HTML fixtures live in `tests/e2e/`.
+`playwright.config.ts` discovers only E2E cases in that directory.
 
 Public behavior and feature status are defined in the
 [design specification](design.md). Working agreements, including when to run
@@ -12,13 +17,78 @@ verification, are in the [agent guide](../AGENTS.md#verification).
 
 - `bun run typecheck` checks library code, tests, and their configuration.
 - `bun run build` checks TypeScript and builds the distributed library.
+- `bun run test:syntax` runs the prerequisite-gated syntax stages described below.
 - `bun run test:e2e` runs the configured Playwright projects. Its server setup
   rebuilds the bundle before serving the browser fixtures.
 - Changed public DOM behavior outside automated coverage needs a manual browser
   check using `index.html` or an appropriate fixture. The exercise page provides
   representative designer markup and styling.
 
-## Running tests
+## Reporting failures and test changes
+
+Apply these rules to syntax tests, E2E tests, and other verification runs:
+
+- Report test failures encountered during verification, even if later fixed.
+- Explain whether each failure required changing implementation, tests,
+  or test setup.
+- When changing an expected result, identify the design requirement
+  that justifies the correction.
+- Never weaken assertions, skip tests, or update snapshots merely to
+  obtain a passing result.
+- Report the final verification result separately.
+
+## Running syntax tests
+
+```sh
+bun run test:syntax
+```
+
+Use this command for the full syntax hierarchy. `tests/run-syntax.ts` starts
+each eligible file in a separate Bun process, isolating the page-lifetime
+configuration caches. `tests/syntax-plan.ts` permits a stage only when **all**
+of its prerequisites passed. Failure blocks direct and indirect dependents;
+independent branches continue. Blocked stages are reported as blocked, never
+passed, and the command exits unsuccessfully if any stage failed or was blocked.
+The plan itself has tests for failure propagation and multiple prerequisites.
+
+For diagnosis only, an individual file can be run directly with
+`bun test ./tests/syntax/01-atoms.test.ts`. Direct file execution bypasses the
+prerequisite plan; plain `bun test` is not the full-hierarchy command.
+
+### Syntax test hierarchy
+
+| Stage | Coverage | Prerequisites |
+| --- | --- | --- |
+| `plan` | Scheduling, blocked descendants, independent branches, all-prerequisite gating | None |
+| `atoms` | Actions and negation; all inequalities; numeric and counter-reference operands; invalid atoms and comparisons | `plan` |
+| `boolean` | All Boolean operators; ordered atomic operand pairs; empty groups; invalid operands; first-operand-only `not` | `atoms` |
+| `depth-2` | Operator paths and mixed expression types with two nested Boolean arrays; recursive recovery | `boolean` |
+| `depth-3` | The same combinations with three nested Boolean arrays | `depth-2` |
+| `attributes` | JSON decoding of both data attributes; all current query keys; unknown fields; state target membership | `atoms` |
+| `selected` | Absent and empty attributes; contributions; shared versus own declarations; recoverable invalid entries | `attributes` |
+| `inheritance` | All query keys; negation; ancestor tags and IDs; source context; overrides; missing sources; independent copies | `selected`, `depth-3` |
+| `configuration` | Counter dependency cycles and processing-order independence; reuse after attribute changes | `inheritance` |
+
+The root Boolean array counts as nesting level one; actions and comparison
+objects are leaves. Generated cases cover every operator path through three
+levels with each atomic expression type, plus every ordered pair of action,
+comparison, and nested-array operand types. Both atomic types also occur at
+the ends of nested array paths. This bounds depth and representative width
+without enumerating every possible value or arbitrarily wide expression tree.
+
+Assertions check returned expressions and saved configurations, including
+surviving siblings after invalid entries are skipped and omission of groups
+that become empty. Inputs and expected surviving structures are specified
+separately; tests do not reproduce the parser's filtering algorithm.
+`console.error` is silenced and restored, with no assertions on messages or
+call counts. Query evaluation, live counters, CSS, and click behavior are
+outside this suite's scope.
+
+`tests/syntax/helpers.ts` creates fresh HTML documents and explicit expanded
+instance sets. Fixtures exercise the production parsing and inheritance
+functions without mocking ancestor traversal or performing template expansion.
+
+## Running E2E tests
 
 After `bun install`, install the test browser once:
 
@@ -26,7 +96,7 @@ After `bun install`, install the test browser once:
 bun run --bun playwright install chromium
 ```
 
-Run the complete hierarchy:
+Run the complete E2E hierarchy:
 
 ```sh
 bun run test:e2e
@@ -59,7 +129,7 @@ bun run test:e2e --grep "preserves the instance id" --no-deps
 Within the source, `test.only()` focuses a test and `test.describe.only()`
 focuses a suite. Both honor project dependencies unless `--no-deps` is used.
 
-## Execution and failure behavior
+## E2E execution and failure behavior
 
 - Nested `test.describe()` blocks organize features in the source and reports.
 - Each feature suite declares one tag, inherited by its tests, so every test
@@ -75,7 +145,7 @@ focuses a suite. Both honor project dependencies unless `--no-deps` is used.
 - No global stop-on-first-failure setting or serial suite is used.
   Suite nesting organizes tests; project dependencies determine eligibility.
 
-## Feature hierarchy
+## E2E feature hierarchy
 
 The table lists intended coverage and direct prerequisites; their own
 prerequisites also run first. Project names are accepted by Playwright's
@@ -83,12 +153,12 @@ prerequisites also run first. Project names are accepted by Playwright's
 
 | Project | Focused behavior | Direct prerequisites |
 | --- | --- | --- |
-| `queries` | Query syntax, Boolean operations, comparison shapes, and invalid inputs | None |
 | `expansion` | Auto-start copies literal HTML into one instance | None |
 | `attributes` | Five separate tests: defaults, overrides, class merging, excluded template ID, preserved instance ID | `expansion` |
-| `selection` | Attribute opt-in, nearest clickable element, and initial selection; opt-in syntax and instance-only assertions are outdated | `expansion` |
-| `selection-nesting` | Nearest clickable element handles nested clicks; opt-in syntax and passive-instance assertions are outdated | `selection`, `nesting` |
-| `selection-lifecycle` | Existing tests assert obsolete runtime restart and disposal behavior; replacement coverage is pending | `selection` |
+| `selection` | Selected attribute forms, ordinary and undeclared elements, descendant clicks, and initial class state; query/shared declarations do not opt in | `expansion` |
+| `selection-attributes` | Selected attribute inherited from a template, with instance contribution overrides | `selection`, `attributes` |
+| `selection-nesting` | Nearest opted-in instance handles clicks; passive nested instances allow ancestor selection | `selection`, `nesting` |
+| `selection-lifecycle` | Attribute changes, later insertions, retained DOM and selection, page reload, late bundle loading, and no restart API | `selection` |
 | `placeholder-defaults` | An unmatched placeholder unwraps into its default content | `expansion` |
 | `replacement` | One named source replaces one destination with rich content | `expansion` |
 | `repeated-placeholders` | One source fills repeated destinations with independent copies | `replacement` |
@@ -113,16 +183,18 @@ but supplied replacement and forwarding tests remain eligible.
 
 ## Writing DOM tests
 
-`tests/fixture.ts` supplies the common HTML document shell. Each focused test
+`tests/e2e/fixture.ts` supplies the common HTML document shell. Each focused test
 provides its own short markup. Playwright routing supplies only the document;
 the browser fetches `dist/wic.min.js` from the test server and runs its deferred
 automatic startup. DOM tests use the real browser and library without mocking
-their implementation or calling internal expansion functions.
+their implementation or calling internal expansion functions. The helper's
+`after-load` startup option loads the real bundle after page load to exercise
+startup when the document is already ready.
 
 Use the [page-lifetime runtime contract](design/architecture.md#initialization-and-runtime-ownership)
-for startup expectations. Existing selection lifecycle tests still call the
-obsolete `WIC.initialize` API; see [known gaps](#known-gaps). Full-page examples
-in `tests/fixtures/` run through `tests/integration.spec.ts` after their prerequisites pass.
+for startup expectations. Lifecycle tests exercise the existing runtime through
+DOM changes and create a fresh document through browser reload. Full-page examples
+in `tests/e2e/fixtures/` run through `tests/e2e/integration.spec.ts` after their prerequisites pass.
 
 - Put only the markup needed for the feature in its fixture. Plain nesting
   examples have no placeholders. Supplied-replacement examples provide every
@@ -137,42 +209,15 @@ in `tests/fixtures/` run through `tests/integration.spec.ts` after their prerequ
 - Add a prerequisite only when the fixture actually relies on that behavior.
   Avoid grouping unrelated features into one mandatory stage.
 
-## Query parser tests
-
-`tests/queries.spec.ts` imports parser functions directly and declares the
-`queries` project tag. Its intended coverage is the
-[query parsing contract](design/logic-configuration.md#query-parsing): accepted shapes, preservation
-of references and labels, and recoverable syntax errors. Query evaluation and
-label totals remain planned and are outside this project's coverage.
-
 ## Known gaps
 
-Source inspection identifies an API mismatch in `tests/queries.spec.ts`: it
-imports `parseQuery`, which `src/queries.ts` does not export, and calls
-`parseQueryValue` without its required `elementName` and `path` arguments.
-The test and parser APIs need alignment before the project can pass. Query
-fixtures also need the current
-[query keys](design/logic-configuration.md#logic-attributes).
+Typechecking, the production build, the syntax hierarchy, and the E2E hierarchy
+pass. E2E selection coverage follows the current
+[click-selection contract](design/reactivity.md#click-selection) and
+[page-lifetime runtime contract](design/architecture.md#initialization-and-runtime-ownership).
 
-Selection fixtures still use the earlier click opt-in attribute. Migrate them
-to `selected` at the requested test-work stage, including coverage for its
-[empty forms and label declarations](design/logic-configuration.md#label-declarations).
-
-Several expectations in `tests/selection.spec.ts` describe superseded behavior:
-
-- The `selection` project excludes ordinary and undeclared elements; the
-  [click-selection contract](design/reactivity.md#click-selection) allows them
-  when they carry `selected`.
-- The `selection-nesting` project expects passive nested instances to prevent
-  ancestor selection; clicks now use the nearest element with `selected`.
-- The `selection-lifecycle` project calls `WIC.initialize` and expects runtime
-  replacement and listener disposal. The
-  [runtime contract](design/architecture.md#initialization-and-runtime-ownership)
-  keeps one runtime active for the page's lifetime.
-
-These tests need alignment with the approved design at the requested test-work
-stage. The current implementation already matches the click and runtime
-contracts; adding restart or disposal to satisfy old assertions would contradict
-the design. Coverage for attribute changes and newly inserted clickable elements
-is also missing. [Instance state reset](design/reactivity.md#instance-state-reset)
-remains planned and has no test coverage yet.
+Counter evaluation, reactive state constraints, and
+[instance state reset](design/reactivity.md#instance-state-reset) remain planned
+and have no runtime test coverage. Automatic expansion of later insertions is
+also planned; current tests verify that such elements retain their authored
+content while the existing listener handles their clicks.

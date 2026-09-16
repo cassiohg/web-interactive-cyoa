@@ -1,12 +1,13 @@
 import { createRoot } from 'solid-js';
-import { initializeLogic, validateLabelDependencies } from './logic';
+import { initializeLogic, validateCounterDependencies } from './logic';
 import { handleSelectionClick } from './selection';
 import { expandTemplates } from './templates';
 
-export { initializeLogic, validateLabelDependencies } from './logic';
+export { initializeLogic, validateCounterDependencies } from './logic';
 export { parseQueryValue } from './queries';
 export type {
-	ActionExpression, BooleanOperator, ComparisonOperator, LabelComparison, QueryAction, QueryExpression,
+	ActionExpression, BooleanOperator, CounterComparison, CounterInequality, CounterInequalityName, QueryAction,
+	QueryExpression,
 } from './queries';
 
 /**
@@ -25,8 +26,8 @@ function start(): void {
 			initializeLogic(instance, instances);
 		}
 
-		// Reject cycles using all saved label contributions after inheritance and local overrides have completed.
-		validateLabelDependencies(instances);
+		// Reject cycles after inheritance and local counter-contribution overrides have completed.
+		validateCounterDependencies(instances);
 
 		// Find the nearest element with a selected attribute on each click, without per-instance listeners.
 		document.addEventListener('click', handleSelectionClick);
