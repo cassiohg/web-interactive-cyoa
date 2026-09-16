@@ -1,11 +1,22 @@
 # WIC
 
-WIC is a browser library that adds declarative behavior to designer-authored
-HTML. It uses Solid 2 reactivity internally but does not render or own the web
-page.
+WIC is a TypeScript browser library for reusable HTML structures and declarative
+behavior. It enhances designer-authored pages and uses Solid 2 for internal
+reactivity. The designer owns the HTML and CSS.
 
-The project objectives, terminology, implemented behavior, and planned
-reactivity model are defined in [`docs/design.md`](docs/design.md).
+The [feature status](docs/design.md#feature-status) distinguishes implemented
+behavior from planned reactivity.
+
+## Use on a page
+
+Build the library, then include the generated bundle in an ordinary HTML page:
+
+```html
+<script defer src="wic.min.js"></script>
+```
+
+The bundle includes Solid and starts automatically. A consuming site needs no
+package manager or application JavaScript.
 
 ## Development
 
@@ -14,36 +25,8 @@ bun install
 bun run dev
 ```
 
-The root `index.html` is an exercise page written in the same style as a page
-that would consume WIC. Library code starts at `src/index.ts`.
-
-## Tests
-
-Install the Chromium browser used by Playwright once after installing dependencies:
-
-```sh
-bun run --bun playwright install chromium
-```
-
-Run the end-to-end tests:
-
-```sh
-bun run test:e2e
-```
-
-The command rebuilds the library, starts a local test server, and opens the HTML
-fixtures in headless Chromium. The fixtures load `dist/wic.min.js` as a deferred
-script so the tests cover automatic startup and the distributed library.
-Focused feature tests run before their dependent integration tests. If a feature
-fails, dependent projects do not run, while independent branches continue.
-The [test plan](docs/testing.md) lists the hierarchy, coverage, and example
-guidelines. Test TypeScript is included in `bun run typecheck`.
-
-To run one feature together with its prerequisites:
-
-```sh
-bun run test:e2e --project=nested-scope
-```
+Vite serves the root `index.html` as a manual exercise page with representative
+designer markup. Library code starts at `src/index.ts`.
 
 ## Build
 
@@ -51,15 +34,35 @@ bun run test:e2e --project=nested-scope
 bun run build
 ```
 
-The production artifact is a self-contained, minified browser bundle:
+The build checks TypeScript and produces one self-contained, minified IIFE:
 
 ```text
 dist/wic.min.js
 ```
 
-It is intended to be added to an ordinary website without requiring the site
-designer to install Solid or write JavaScript:
+## Verification
 
-```html
-<script defer src="wic.min.js"></script>
+Run the syntax tests, from simple expressions through inheritance and configuration:
+
+```sh
+bun run test:syntax
 ```
+
+These use Bun without a browser. Failed prerequisite stages block more complex
+dependent stages; independent branches continue.
+
+Check TypeScript independently:
+
+```sh
+bun run typecheck
+```
+
+For Chromium installation, test commands, coverage, and known gaps, see the
+[testing guide](docs/testing.md).
+
+## Documentation
+
+- [Agent guide](AGENTS.md): working agreements and project constraints.
+- [Design specification](docs/design.md): objectives, terminology, and the feature index.
+  Linked feature files contain detailed behavior, status, source pointers, and open decisions.
+- [Testing guide](docs/testing.md): verification procedures and test conventions.

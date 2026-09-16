@@ -1,55 +1,54 @@
-# Agent Guide
+# WIC agent guide
 
-WIC is a TypeScript browser library that adds reusable structures and
-declarative reactivity to designer-authored HTML. It is built with Vite and
-Bun and uses Solid 2 only as its internal fine-grained reactive runtime.
+Web interactive CYOA (WIC) enhances designer-authored HTML. Solid 2 supplies internal reactivity.
 
-## Required context
+## Working agreement
 
-- Read `docs/design.md` before changing public markup, terminology, template
-  expansion, or reactive behavior.
-- Treat the status labels in `docs/design.md` as authoritative. Planned
-  behavior is not implemented behavior.
+- Treat design questions and proposals as discussion. Implement requests for
+  changes without routine approval pauses between steps.
+- Clarify unresolved public behavior when the task depends on it. Choose
+  routine implementation details using the existing design and code.
+- Keep implementation, documentation, and verification in focused steps.
+- Prefer small, direct solutions. Avoid speculative abstractions and validation
+  infrastructure; represent declarative formats with TypeScript types.
 
-## Implementation approach
+## Working conventions
 
-- Treat design questions and proposals as discussion. Write code when the user
-  requests implementation; describing a feature does not itself request code.
-- Keep implementations small and direct, proportional to the format and
-  behavior being implemented.
-- Avoid unnecessary abstractions, helper layers, and infrastructure for
-  hypothetical future features.
-- Avoid excessive defensive checks and validation. Prefer a simple evaluation
-  skip and return an error when it is sufficient for the agreed behavior; do not build a validation
-  framework around the small declarative format.
-- Represent data shapes with TypeScript types. Do not add unused JSON Schema
-  definitions or runtime schema validation.
-- Discuss unresolved behavior before implementing it instead of filling gaps
-  with a large speculative implementation.
-
-## Engineering constraints
-
-- Do not introduce JSX or Solid-rendered application components.
-- WIC reads and enhances existing designer-authored DOM.
-- `index.html` is an exercise page, not part of the distributed product.
-- `src/index.ts` is the library entry and must auto-start in the browser.
-- `dist/wic.min.js` must remain a self-contained IIFE with Solid bundled.
 - Use Bun for dependencies and scripts.
-- Use tabs for indentation and keep code lines at or below 125 characters.
+- Do not edit generated `dist/wic.min.js` directly.
+- Use tabs and keep code lines at or below 125 characters.
 
-## Code documentation
+## Context and documentation
 
-- Give functions a description and explain every parameter and return value.
-- Public function descriptions must reference the relevant behavior section in
-  `docs/design.md`.
-- Helper functions do not need a design-document reference.
-- Comment the major steps within a function.
-- Explain non-obvious decisions and invariants instead of restating syntax.
+- Use `README.md` for setup and usage.
+- Before changing a feature, use `docs/design.md#feature-status` to find its
+  design file. Read that file's subfeature status table and relevant sections;
+  follow dependency links only as needed for the task.
+- Treat documented status as authoritative. Planned behavior is not implemented.
+- Update the owning feature file and its subfeature status when behavior or
+  implementation status changes. Keep the overview and terminology in
+  `docs/design.md` current, with implemented and planned behavior distinct.
+- Keep each detailed rule in one owning section and link to it from related
+  features. Maintain implementation pointers using source paths and symbol names.
+- Document public functions, their parameters, and return values, referencing
+  the relevant design section. Explain non-obvious helper behavior and
+  implementation decisions.
+- Comment the major logical steps inside functions, explaining how each step
+  contributes to the function's objective.
+- Place each comment before the relevant block of code. Explain the block's
+  purpose, important ordering, and assumptions. Keep comments concise and
+  group related statements under one step comment.
 
-## Maintenance
+## Verification
 
-- Update `docs/design.md` in the same change as any public behavior or
-  terminology change.
-- Keep implemented and planned behavior in separate sections.
-- Add or update behavioral tests when a test harness covers the changed area.
-- Run `bun run typecheck` and `bun run build` after TypeScript changes.
+- Wait for the user to request typechecking, building, running the application,
+  or writing and running tests. Source inspection and formatting checks may
+  accompany implementation.
+- When build/run and test-writing stages are requested together, build and run
+  before writing tests. Complete requested stages without routine approval pauses.
+- At the requested verification stage, run `bun run typecheck` and
+  `bun run build` for TypeScript changes.
+- Use `docs/testing.md` for test work and browser verification. At the requested
+  test stage, add or update behavioral tests where the harness covers the change.
+- Report completed stages and outstanding work. Changes awaiting required
+  verification are implemented but unverified.

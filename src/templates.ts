@@ -13,19 +13,19 @@ const expandedInstances = new WeakSet<HTMLElement>();
 /**
  * Discovers every template beneath a root and expands all matching instances.
  *
- * This function implements `docs/design.md#template-discovery-and-expansion`
- * and coordinates the nested behavior in `docs/design.md#nested-instance-forwarding`.
+ * This function implements `docs/design/templates.md#template-discovery-and-expansion`
+ * and coordinates the nested behavior in `docs/design/templates.md#nested-instance-forwarding`.
  *
  * @param root - The document or subtree whose template declarations and instances form one expansion scan.
- * @returns Expanded instances in completion order, with nested instances before the instances containing them.
+ * @returns A set of expanded instances in completion order, with nested instances before their containing instances.
  */
-export function expandTemplates(root: ParentNode): HTMLElement[] {
+export function expandTemplates(root: ParentNode): Set<HTMLElement> {
 	// Register every declaration before expansion so template order cannot affect nested instance discovery.
 	const templates = Array.from(root.querySelectorAll<HTMLTemplateElement>('template[id]'));
 	const registry: TemplateRegistry = new Map(
 		templates.map((template) => [template.id.toLowerCase(), template]),
 	);
-	const instances: HTMLElement[] = [];
+	const instances = new Set<HTMLElement>();
 
 	// Search by registered tag name, then let the recursive helper complete each matching instance only once.
 	for (const tagName of registry.keys()) {
@@ -44,14 +44,14 @@ export function expandTemplates(root: ParentNode): HTMLElement[] {
  *
  * @param instance - The element whose tag name identifies the template to clone.
  * @param registry - The complete template lookup collected before any expansion began.
- * @param instances - The shared completion-order list that receives each successfully expanded instance.
+ * @param instances - The shared set that records each successfully expanded instance in completion order.
  * @param ancestors - Template names already active in this recursive branch, used to stop circular nesting.
  * @returns Nothing.
  */
 function expandInstance(
 	instance: HTMLElement,
 	registry: TemplateRegistry,
-	instances: HTMLElement[],
+	instances: Set<HTMLElement>,
 	ancestors: Set<string>,
 ): void {
 	// A nested recursive pass and the later registry scan may encounter the same element.
@@ -103,7 +103,7 @@ function expandInstance(
 
 	// Commit the completed clone and record this instance after all nested instances.
 	instance.replaceChildren(content);
-	instances.push(instance);
+	instances.add(instance);
 }
 
 /**

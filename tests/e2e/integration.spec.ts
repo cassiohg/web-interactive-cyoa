@@ -4,14 +4,15 @@ test.describe('Integration examples', () => {
 	test.describe('Nested instances', { tag: '@integration-nested' }, () => {
 		/**
 		 * Verifies automatic nested expansion and forwarding through three template levels.
-		 * Covers `docs/design.md#template-discovery-and-expansion` and `docs/design.md#nested-instance-forwarding`.
+		 * Covers `docs/design/templates.md#template-discovery-and-expansion` and
+		 * `docs/design/templates.md#nested-instance-forwarding`.
 		 *
 		 * @param fixtures - Playwright fixtures; page provides a fresh browser page for this test.
 		 * @returns A promise that resolves after the expanded structures and forwarded content have been verified.
 		 */
 		test('combines three-level forwarding, instance isolation, and defaults', async ({ page }) => {
 			// Load a designer-style page whose deferred script is the built library, allowing WIC to initialize itself.
-			await page.goto('/tests/fixtures/nested.html');
+			await page.goto('/tests/e2e/fixtures/nested.html');
 
 			// Separate outer instances must retain their own rich replacement content through the entire nested structure.
 			const plans = page.locator('body > wic-plan');
@@ -29,14 +30,15 @@ test.describe('Integration examples', () => {
 	test.describe('Template scopes', { tag: '@integration-scopes' }, () => {
 		/**
 		 * Verifies that separate templates may reuse a placeholder name without sharing replacement values or defaults.
-		 * Covers `docs/design.md#placeholder-replacement` and the scope contract in `docs/design.md#nested-instance-forwarding`.
+		 * Covers `docs/design/templates.md#placeholder-replacement` and the scope contract in
+		 * `docs/design/templates.md#nested-instance-forwarding`.
 		 *
 		 * @param fixtures - Playwright fixtures; page provides a fresh browser page for this test.
 		 * @returns A promise that resolves after each template's supplied and default values have been verified.
 		 */
 		test('combines sibling template scopes with supplied and default content', async ({ page }) => {
 			// Both template types use title, with both supplied and omitted replacements represented on the page.
-			await page.goto('/tests/fixtures/scopes.html');
+			await page.goto('/tests/e2e/fixtures/scopes.html');
 
 			// A value supplied to one template must not replace the same-named placeholder in another template.
 			await expect(page.locator('body > wic-day > h1')).toHaveText(['Monday', 'Day default']);
@@ -45,14 +47,14 @@ test.describe('Integration examples', () => {
 
 		/**
 		 * Verifies that nested templates keep their own title replacements while explicitly forwarded content crosses scopes.
-		 * Covers `docs/design.md#nested-instance-forwarding`.
+		 * Covers `docs/design/templates.md#nested-instance-forwarding`.
 		 *
 		 * @param fixtures - Playwright fixtures; page provides a fresh browser page for this test.
 		 * @returns A promise that resolves after nested supplied, forwarded, and default content has been verified.
 		 */
 		test('combines nested scopes, forwarding, and defaults', async ({ page }) => {
 			// The child declaration comes first to exercise expansion with the opposite dependency order from nested.html.
-			await page.goto('/tests/fixtures/scopes.html');
+			await page.goto('/tests/e2e/fixtures/scopes.html');
 
 			// The parent's title cannot leak into its nested instances; only the explicit forwarding bridge supplies that value.
 			const days = page.locator('body > wic-day');

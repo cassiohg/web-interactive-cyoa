@@ -1,35 +1,37 @@
 import { createRoot } from 'solid-js';
+import { initializeLogic, validateCounterDependencies } from './logic';
+import { handleSelectionClick } from './selection';
 import { expandTemplates } from './templates';
 
-let disposeRuntime: (() => void) | undefined;
+export { initializeLogic, validateCounterDependencies } from './logic';
+export { parseQueryValue } from './queries';
+export type {
+	ActionExpression, BooleanOperator, CounterComparison, CounterInequality, CounterInequalityName, QueryAction,
+	QueryExpression,
+} from './queries';
 
 /**
- * Starts a new WIC runtime for one document or subtree.
- *
- * This function implements the lifecycle described in
- * `docs/design.md#initialization-and-runtime-ownership`.
- *
- * @param root - The document or subtree containing the template declarations and instances to expand.
- * @returns Nothing.
- */
-export function initialize(root: ParentNode = document): void {
-	// Dispose the previous Solid owner so repeated initialization cannot retain reactive work from an older scan.
-	disposeRuntime?.();
-
-	// Give this initialization one owner that current expansion and future reactive behavior can share.
-	createRoot((dispose) => {
-		disposeRuntime = dispose;
-		expandTemplates(root);
-	});
-}
-
-/**
- * Starts WIC against the complete document after the document-readiness gate opens.
+ * Starts WIC once after the document-readiness gate opens.
+ * Implements `docs/design/architecture.md#initialization-and-runtime-ownership`.
  *
  * @returns Nothing.
  */
 function start(): void {
-	initialize(document);
+	// One page-lifetime owner contains the initial template expansion and logic setup.
+	createRoot(() => {
+		const instances = expandTemplates(document);
+
+		// Save each instance's initial configuration; ancestor declarations can be read before their own turn.
+		for (const instance of instances) {
+			initializeLogic(instance, instances);
+		}
+
+		// Reject cycles after inheritance and local counter-contribution overrides have completed.
+		validateCounterDependencies(instances);
+
+		// Find the nearest element with a selected attribute on each click, without per-instance listeners.
+		document.addEventListener('click', handleSelectionClick);
+	});
 }
 
 // Wait for designer-authored markup to finish parsing, but do not delay startup when the script loads later.

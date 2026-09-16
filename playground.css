@@ -55,9 +55,14 @@ wic-choice {
 	background: #fffdf7;
 }
 
+wic-choice[selectable] {
+	cursor: pointer;
+}
+
 wic-choice.selected {
-	border-color: #7a4d16;
-	box-shadow: 0 0 0 2px #7a4d16;
+	background: #b7e4b4;
+	border-color: #357a38;
+	box-shadow: 0 0 0 2px #357a38;
 }
 
 wic-choice.locked {

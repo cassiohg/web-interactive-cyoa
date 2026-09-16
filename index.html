@@ -15,13 +15,17 @@
 					This is ordinary HTML that exercises the library in
 					<code>src/index.ts</code>.
 				</p>
+				<p>Click a supply to select it. Selected supplies turn green; click again to deselect.</p>
 			</header>
 
-			<section class="instance-area" data-common='{"selectable":{"gold":["lte",10]}}'>
+			<section class="instance-area">
 
-				<template id="wic-day">
+				<template id="wic-day" data-common='{"selected":{"gold":2},"selectable":{"gold":["lte",10]}}'>
 					<div class="choice-grid">
-						<wic-choice class="featured" data-logic='{"selected":{"gold":4}}'>
+						<wic-choice
+							class="featured" selected='{"gold":4,"inherit":"wic-day"}'
+							data-logic='{"selectable":"inherit:wic-day"}'
+						>
 							<replace-with name="title">
 								<place-holder name="first-title">Rope</place-holder>
 							</replace-with>
@@ -31,7 +35,7 @@
 								</place-holder>
 							</replace-with>
 						</wic-choice>
-						<wic-choice>
+						<wic-choice selected>
 							<replace-with name="title">
 								<place-holder name="second-title">Lantern</place-holder>
 							</replace-with>
@@ -44,25 +48,16 @@
 					</div>
 				</template>
 
-				<template id="wic-choice" class="choice-instance" data-logic='{"selectable":"inherit","selected":{"gold":2}}'>
+				<template
+					id="wic-choice" class="choice-instance"
+					selected='{"inherit":"wic-day"}'
+					data-logic='{"selectable":"inherit:wic-day"}'
+				>
 					<article class="choice-card">
 						<h2><place-holder name="title">Untitled choice</place-holder></h2>
 						<p><place-holder name="description">No description was supplied.</place-holder></p>
 					</article>
 				</template>
-
-				<div class="choice-grid">
-					<wic-choice id="rope" class="featured" data-logic='{"selected":{"gold":4}}'>
-						<replace-with name="title">Rope</replace-with>
-						<replace-with name="description">
-							Fifty feet of climbing rope.
-						</replace-with>
-					</wic-choice>
-
-					<wic-choice id="lantern">
-						<replace-with name="title">Lantern</replace-with>
-					</wic-choice>
-				</div>
 
 				<wic-day id="day1">
 					<replace-with name="first-title">Tent</replace-with>

@@ -1,13 +1,17 @@
 import { defineConfig } from '@playwright/test';
 
 export default defineConfig({
-	testDir: './tests',
+	testDir: './tests/e2e',
 	testMatch: '**/*.spec.ts',
 	// A failed feature blocks only projects listing it as a prerequisite; independent branches keep running.
 	// Feature describe blocks pass one tag to each test. See docs/testing.md for the dependency plan.
 	projects: [
 		{ name: 'expansion', grep: /@expansion\b/ },
 		{ name: 'attributes', grep: /@attributes\b/, dependencies: ['expansion'] },
+		{ name: 'selection', grep: /@selection\b(?!-)/, dependencies: ['expansion'] },
+		{ name: 'selection-attributes', grep: /@selection-attributes\b/, dependencies: ['selection', 'attributes'] },
+		{ name: 'selection-nesting', grep: /@selection-nesting\b/, dependencies: ['selection', 'nesting'] },
+		{ name: 'selection-lifecycle', grep: /@selection-lifecycle\b/, dependencies: ['selection'] },
 		{ name: 'placeholder-defaults', grep: /@placeholder-defaults\b/, dependencies: ['expansion'] },
 		{ name: 'replacement', grep: /@replacement\b/, dependencies: ['expansion'] },
 		{ name: 'repeated-placeholders', grep: /@repeated-placeholders\b/, dependencies: ['replacement'] },
@@ -52,7 +56,7 @@ export default defineConfig({
 	},
 	webServer: {
 		// Rebuild before serving fixtures so the tests exercise the current distributable and its automatic startup.
-		command: 'bun run build && bun run --bun vite --config tests/vite.config.ts',
-		url: 'http://127.0.0.1:4173/tests/fixtures/nested.html',
+		command: 'bun run build && bun run --bun vite --config tests/e2e/vite.config.ts',
+		url: 'http://127.0.0.1:4173/tests/e2e/fixtures/nested.html',
 	},
 });
