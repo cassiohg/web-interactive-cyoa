@@ -14,9 +14,9 @@ precedence. Read [initialization](initialization.md) for saved forms and timing;
 | Presence independent of valid content | Existing click opt-in principle; final parsing/normalization planned |
 | Template/instance configuration merges | Planned; ordinary template defaults already exist |
 
-Current starting points are [src/logic.ts](../src/logic.ts),
+Current starting points are [src/logic.ts](../../src/logic.ts),
 `initializeLogic()`, `resolveSelected()`, and `resolveQueryAction()`, and
-[src/templates.ts](../src/templates.ts), `applyTemplateAttributes()`.
+[src/templates.ts](../../src/templates.ts), `applyTemplateAttributes()`.
 Their present configuration format and merge behavior need replacement.
 
 ## Element roles

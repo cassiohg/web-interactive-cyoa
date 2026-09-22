@@ -15,7 +15,7 @@ Selection previews belong to [state](state.md#prospective-selection).
 | First-match conditions and `sumif` | Planned |
 | Prospective dependency-ordered evaluation | Planned |
 
-Inspect [src/logic.ts](../src/logic.ts), `resolveSelected()` and
+Inspect [src/logic.ts](../../src/logic.ts), `resolveSelected()` and
 `validateCounterDependencies()`, for existing configuration plumbing. No live
 counter or conditional evaluator exists in the current source.
 

@@ -15,7 +15,7 @@ This page owns shared grammar, counter labels, state actions, and arithmetic.
 | Arithmetic, division rule, and decimal rounding | Planned |
 | Live Boolean and numeric evaluation | Planned |
 
-Inspect [src/queries.ts](../src/queries.ts), `QueryExpression` and
+Inspect [src/queries.ts](../../src/queries.ts), `QueryExpression` and
 `parseQueryValue()`. Its existing syntax validation was verified for a different
 format; it is not this parser or an evaluator.
 

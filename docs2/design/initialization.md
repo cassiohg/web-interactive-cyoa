@@ -15,8 +15,8 @@ contract.
 | Final-ID and target-binding phases | Planned |
 | Inspector normalization and helper assignment stage | Planned |
 
-Inspect [src/index.ts](../src/index.ts), `start()`, and
-[src/logic.ts](../src/logic.ts), `initializeLogic()` and
+Inspect [src/index.ts](../../src/index.ts), `start()`, and
+[src/logic.ts](../../src/logic.ts), `initializeLogic()` and
 `initialConfigurations`. The existing cache is a starting point, not the
 two-form model specified here.
 

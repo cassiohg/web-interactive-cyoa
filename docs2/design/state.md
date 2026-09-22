@@ -15,9 +15,9 @@ attribute presence, [expressions](expressions.md) owns query operators, and
 | Counter evaluation and prospective dependency ordering | Planned |
 | Instance state reset | Planned; trigger and snapshot open |
 
-Inspect [src/selection.ts](../src/selection.ts), `handleSelectionClick()`, and
-[src/index.ts](../src/index.ts), `start()`. The present handler only toggles a
-class. [tests/e2e/selection.spec.ts](../tests/e2e/selection.spec.ts) records
+Inspect [src/selection.ts](../../src/selection.ts), `handleSelectionClick()`, and
+[src/index.ts](../../src/index.ts), `start()`. The present handler only toggles a
+class. [tests/e2e/selection.spec.ts](../../tests/e2e/selection.spec.ts) records
 existing behavior; its broad element eligibility is not the target contract.
 No state/counter evaluator or reset implementation exists.
 

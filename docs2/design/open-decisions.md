@@ -2,7 +2,7 @@
 
 These are public behavior boundaries, not missing implementation permission.
 The six language/runtime items below remain unsettled in
-[`last-context2.md`](../docs/last-context2.md#remaining-specification-boundaries).
+[`last-context2.md`](../../docs/last-context2.md#remaining-specification-boundaries).
 Reset and insertion questions survive from the original design. Clarify the
 relevant boundary when implementation depends on it; ordinary internal
 choices may follow the project design.

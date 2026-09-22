@@ -13,7 +13,7 @@ order. Expression delimiters belong to their syntax owners.
 | Standalone dynamic ID targets | Planned |
 | Fixed bindings with live target state | Planned |
 
-Current narrower lookup is in [src/logic.ts](../src/logic.ts),
+Current narrower lookup is in [src/logic.ts](../../src/logic.ts),
 `resolveQueryAction()`. It does not implement this common targeting contract.
 
 ## Shared lookup contract

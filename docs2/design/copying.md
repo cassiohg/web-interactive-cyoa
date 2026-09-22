@@ -13,7 +13,7 @@ Read [copy cycles](cycles.md#copy-cycles) before implementing expansion.
 | Contribution copies and grouped source lists | Planned |
 | Receiver-context substitution and contextual copy graph | Planned |
 
-Current inspection points are [src/logic.ts](../src/logic.ts),
+Current inspection points are [src/logic.ts](../../src/logic.ts),
 `resolveQueryAction()`, `resolveSelected()`, and `initialConfigurations`.
 The final copy system is not implemented there.
 

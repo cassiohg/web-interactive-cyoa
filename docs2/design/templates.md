@@ -15,7 +15,7 @@ defaults, placeholders and replacements, nested expansion, and forwarding.
 | Reserved `wic-` template-name prefix | Planned | [Element roles](configuration.md#element-roles) |
 | Instance marker, final IDs, and configuration-layer merging | Planned | Linked feature definitions |
 
-**Implementation:** [src/templates.ts](../src/templates.ts): `expandTemplates()`,
+**Implementation:** [src/templates.ts](../../src/templates.ts): `expandTemplates()`,
 `expandInstance()`, `applyTemplateAttributes()`, and `readReplacements()`.
 Existing expansion mechanics remain implemented. Configuration merging,
 instance markers, and final ID assignment are separate planned initialization

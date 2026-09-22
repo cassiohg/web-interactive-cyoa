@@ -13,10 +13,10 @@ being checked. [Diagnostics](diagnostics.md) owns error reporting and omissions.
 | Contextual copy cycles across attributes | Planned |
 | Dependencies in arithmetic, conditions, and every value branch | Planned |
 
-Inspect [src/logic.ts](../src/logic.ts), `validateCounterDependencies()`,
+Inspect [src/logic.ts](../../src/logic.ts), `validateCounterDependencies()`,
 `findCounterComponents()`, and `counterContributionOrigins`. The current
 implementation covers a smaller contribution language and has no final copy
-graph. [src/index.ts](../src/index.ts), `start()`, currently invokes the
+graph. [src/index.ts](../../src/index.ts), `start()`, currently invokes the
 dependency pass after instance configuration.
 
 ## Shared principles

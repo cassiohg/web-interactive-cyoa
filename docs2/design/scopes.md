@@ -12,8 +12,8 @@ owns phase ordering. [Targets](targets.md) owns target lookup after names exist.
 | Automatic instance IDs and dynamic element IDs | Planned |
 | Missing-depth substitution and receiver-context binding | Planned |
 
-Inspect [src/templates.ts](../src/templates.ts), `expandTemplates()` and
-`expandInstance()`, and [src/index.ts](../src/index.ts), `start()`, for integration
+Inspect [src/templates.ts](../../src/templates.ts), `expandTemplates()` and
+`expandInstance()`, and [src/index.ts](../../src/index.ts), `start()`, for integration
 points. They do not currently assign these IDs or bind dynamic names.
 
 ## Scope lookup

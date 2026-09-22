@@ -16,22 +16,22 @@ requirements; the source documents are provenance, not required reading.
 Start with the relevant row below. Read that page's status and owning sections,
 then follow its dependency links only for the behavior being changed. Each
 detailed rule has one owner. Examples illustrate rules rather than extending
-the language. Unsettled behavior is indexed in [open decisions](open-decisions.md).
+the language. Unsettled behavior is indexed in [open decisions](design/open-decisions.md).
 
 | Work | Start here | Read next when needed |
 | --- | --- | --- |
-| Startup, build, ownership | [Architecture](architecture.md) | [Initialization](initialization.md) for configuration phases |
-| HTML expansion and replacements | [Templates](templates.md) | [Configuration merging](configuration.md#template-and-instance-merging), [IDs](scopes.md#final-ids) |
-| Attributes, reusable elements, merging | [Configuration](configuration.md) | [Saved forms](initialization.md#saved-forms), [copying](copying.md) |
-| Parser or serializer | [Expressions](expressions.md) | [Contributions](contributions.md), [recovery](diagnostics.md), [normalization](initialization.md#inspector-output) |
-| Reusable copies | [Copying](copying.md) | [Targets](targets.md), [saved forms](initialization.md#saved-forms), [copy cycles](cycles.md#copy-cycles) |
-| Dynamic names | [Scopes and IDs](scopes.md) | [Target binding](targets.md), [initialization order](initialization.md#initialization-order) |
-| Target lookup | [Targets](targets.md) | [Scopes](scopes.md) for standalone dynamic IDs |
-| Live arithmetic and conditional amounts | [Contributions](contributions.md) | [Expressions](expressions.md), [dependency cycles](cycles.md#contribution-dependencies) |
-| Selection and reactive states | [State](state.md) | [Contributions](contributions.md), [expression semantics](expressions.md) |
-| Structural validation | [Cycles](cycles.md) | [Merging](configuration.md#template-and-instance-merging), [diagnostics](diagnostics.md) |
-| Ordinary HTML ID references | [Native attribute helper](dynamic-id.md) | [Targets](targets.md), [initialization](initialization.md#initialization-order) |
-| Invalid input and error reporting | [Diagnostics](diagnostics.md) | The affected syntax or cycle owner |
+| Startup, build, ownership | [Architecture](design/architecture.md) | [Initialization](design/initialization.md) for configuration phases |
+| HTML expansion and replacements | [Templates](design/templates.md) | [Configuration merging](design/configuration.md#template-and-instance-merging), [IDs](design/scopes.md#final-ids) |
+| Attributes, reusable elements, merging | [Configuration](design/configuration.md) | [Saved forms](design/initialization.md#saved-forms), [copying](design/copying.md) |
+| Parser or serializer | [Expressions](design/expressions.md) | [Contributions](design/contributions.md), [recovery](design/diagnostics.md), [normalization](design/initialization.md#inspector-output) |
+| Reusable copies | [Copying](design/copying.md) | [Targets](design/targets.md), [saved forms](design/initialization.md#saved-forms), [copy cycles](design/cycles.md#copy-cycles) |
+| Dynamic names | [Scopes and IDs](design/scopes.md) | [Target binding](design/targets.md), [initialization order](design/initialization.md#initialization-order) |
+| Target lookup | [Targets](design/targets.md) | [Scopes](design/scopes.md) for standalone dynamic IDs |
+| Live arithmetic and conditional amounts | [Contributions](design/contributions.md) | [Expressions](design/expressions.md), [dependency cycles](design/cycles.md#contribution-dependencies) |
+| Selection and reactive states | [State](design/state.md) | [Contributions](design/contributions.md), [expression semantics](design/expressions.md) |
+| Structural validation | [Cycles](design/cycles.md) | [Merging](design/configuration.md#template-and-instance-merging), [diagnostics](design/diagnostics.md) |
+| Ordinary HTML ID references | [Native attribute helper](design/dynamic-id.md) | [Targets](design/targets.md), [initialization](design/initialization.md#initialization-order) |
+| Invalid input and error reporting | [Diagnostics](design/diagnostics.md) | The affected syntax or cycle owner |
 
 ## Feature status
 
@@ -42,16 +42,16 @@ establish support for the target language below.
 
 | Feature | Current implementation | Target owner |
 | --- | --- | --- |
-| Tooling, bundle, readiness, page-lifetime ownership | Implemented | [Architecture](architecture.md) |
-| Template discovery, ordinary defaults, placeholders, forwarding | Implemented | [Templates](templates.md) |
-| Reserved template prefix and instance marker | Planned | [Configuration](configuration.md), [state](state.md) |
-| Plain query/contribution attributes and new merges | Planned; current parser supports a different format | [Configuration](configuration.md), [expressions](expressions.md) |
-| Two saved forms and phased normalization | Planned; an initial-configuration cache exists | [Initialization](initialization.md) |
-| Copies, dynamic scopes/IDs, shared CSS targeting, native helper | Planned | [Copying](copying.md), [scopes](scopes.md), [targets](targets.md), [helper](dynamic-id.md) |
-| Recovery and dependency graphs for the target language | Planned; older syntax validation was verified | [Diagnostics](diagnostics.md), [cycles](cycles.md) |
-| Click class toggling | Implemented; existing E2E verified; instance-only eligibility still planned | [State](state.md#click-selection) |
-| Declarative state, counters, arithmetic, conditionals, reset | Planned | [State](state.md), [contributions](contributions.md) |
-| Automatic discovery of later insertions | Planned; detection mechanism open | [Architecture](architecture.md#later-insertions) |
+| Tooling, bundle, readiness, page-lifetime ownership | Implemented | [Architecture](design/architecture.md) |
+| Template discovery, ordinary defaults, placeholders, forwarding | Implemented | [Templates](design/templates.md) |
+| Reserved template prefix and instance marker | Planned | [Configuration](design/configuration.md), [state](design/state.md) |
+| Plain query/contribution attributes and new merges | Planned; current parser supports a different format | [Configuration](design/configuration.md), [expressions](design/expressions.md) |
+| Two saved forms and phased normalization | Planned; an initial-configuration cache exists | [Initialization](design/initialization.md) |
+| Copies, dynamic scopes/IDs, shared CSS targeting, native helper | Planned | [Copying](design/copying.md), [scopes](design/scopes.md), [targets](design/targets.md), [helper](design/dynamic-id.md) |
+| Recovery and dependency graphs for the target language | Planned; older syntax validation was verified | [Diagnostics](design/diagnostics.md), [cycles](design/cycles.md) |
+| Click class toggling | Implemented; existing E2E verified; instance-only eligibility still planned | [State](design/state.md#click-selection) |
+| Declarative state, counters, arithmetic, conditionals, reset | Planned | [State](design/state.md), [contributions](design/contributions.md) |
+| Automatic discovery of later insertions | Planned; detection mechanism open | [Architecture](design/architecture.md#later-insertions) |
 
 Each feature page refines this status and identifies existing source symbols
 to inspect. Those pointers do not prescribe the final module layout or promise

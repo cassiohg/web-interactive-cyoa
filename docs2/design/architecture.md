@@ -20,25 +20,25 @@ initialization is being replaced; its final ordering belongs to
 
 ## Tooling and module responsibilities
 
-**Implementation:** [package.json](../package.json), [tsconfig.json](../tsconfig.json),
-and [vite.config.ts](../vite.config.ts).
+**Implementation:** [package.json](../../package.json), [tsconfig.json](../../tsconfig.json),
+and [vite.config.ts](../../vite.config.ts).
 
 Bun manages dependencies and project scripts. Vite serves the exercise page and
-builds the library. The root [index.html](../index.html) is designer markup for
+builds the library. The root [index.html](../../index.html) is designer markup for
 exercising WIC; it is not distributed application code.
 
 | Source | Current responsibility |
 | --- | --- |
-| [src/index.ts](../src/index.ts) | Browser readiness gate and `start()` |
-| [src/templates.ts](../src/templates.ts) | `expandTemplates()` and template expansion helpers |
-| [src/selection.ts](../src/selection.ts) | `handleSelectionClick()` document event handling |
-| [src/logic.ts](../src/logic.ts) | Current parsing and cache; target saved forms and copy resolution planned |
-| [src/queries.ts](../src/queries.ts) | `QueryExpression` and `parseQueryValue()`; target expression language planned |
+| [src/index.ts](../../src/index.ts) | Browser readiness gate and `start()` |
+| [src/templates.ts](../../src/templates.ts) | `expandTemplates()` and template expansion helpers |
+| [src/selection.ts](../../src/selection.ts) | `handleSelectionClick()` document event handling |
+| [src/logic.ts](../../src/logic.ts) | Current parsing and cache; target saved forms and copy resolution planned |
+| [src/queries.ts](../../src/queries.ts) | `QueryExpression` and `parseQueryValue()`; target expression language planned |
 
 ## Runtime and distribution
 
-**Implementation:** [src/index.ts](../src/index.ts) `start()` and
-[vite.config.ts](../vite.config.ts) library build configuration.
+**Implementation:** [src/index.ts](../../src/index.ts) `start()` and
+[vite.config.ts](../../vite.config.ts) library build configuration.
 
 The library entry is `src/index.ts`. The build produces `dist/wic.min.js`, one
 self-contained minified IIFE that bundles Solid 2. A consuming page needs no
@@ -48,7 +48,7 @@ Do not edit `dist/wic.min.js` directly.
 
 ## Browser startup and runtime ownership
 
-**Implementation:** [src/index.ts](../src/index.ts) `start()`, its `createRoot()`
+**Implementation:** [src/index.ts](../../src/index.ts) `start()`, its `createRoot()`
 call, and the document-readiness gate.
 
 WIC starts one runtime for the current document. If `document.readyState` is
@@ -73,7 +73,7 @@ expanded DOM and the document listener; its behavior is defined in
 ## Later insertions
 
 **Implementation:** Not implemented. The current startup calls
-[`expandTemplates(document)`](../src/templates.ts), exactly once.
+[`expandTemplates(document)`](../../src/templates.ts), exactly once.
 
 Instances and definitions inserted after startup are not automatically
 discovered, expanded, initialized, or assigned final IDs. The eventual

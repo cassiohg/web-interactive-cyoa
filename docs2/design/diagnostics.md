@@ -14,8 +14,8 @@ implementing the relevant errors.
 | Expression-language recovery and source/consumer diagnostics | Planned |
 | Attribute-preserving normalized results | Planned |
 
-Current inspection points are [src/queries.ts](../src/queries.ts),
-`parseQueryValue()`, and [src/logic.ts](../src/logic.ts),
+Current inspection points are [src/queries.ts](../../src/queries.ts),
+`parseQueryValue()`, and [src/logic.ts](../../src/logic.ts),
 `initializeLogic()`, `resolveSelected()`, `resolveQueryAction()`,
 `validateCounterDependencies()`, and `counterContributionOrigins`.
 
