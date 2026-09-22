@@ -48,6 +48,12 @@ Feature files record status at the subfeature level. Planned behavior must not
 be treated as available. An implemented status does not imply that verification
 has passed; existing unverified qualifications remain explicit.
 
+The [agreed new features](new-features.md) specify the upcoming configuration
+language, copying, dynamic scopes and IDs, and live arithmetic contributions.
+Read its task-oriented section map when working on those changes. It supersedes
+conflicting target behavior in the older feature files; the implementation
+statuses above continue to describe the existing code, not those new features.
+
 ## Terminology
 
 ### Designer
