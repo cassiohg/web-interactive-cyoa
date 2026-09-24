@@ -89,11 +89,10 @@ template.
 The document listener may observe later clicks, but final click eligibility
 requires the internal marker assigned during instance expansion. Therefore an
 uninitialized inserted element must not accidentally acquire instance behavior
-from a `selected` attribute alone.
+from a `selected` or `selectable` attribute alone.
 
 ## Open decision
 
 - Choose the mechanism and lifecycle for discovering and initializing later
   inserted instances without violating save-once configuration and target
   binding.
-

@@ -144,11 +144,16 @@ Skip invalid or unavailable operations without disturbing saved configuration.
 
 ### 10. Start interaction and reactivity
 
-Register or activate the document click handler and create live state, counter,
-contribution, and query computations from saved resolved configurations.
+Create live state, counter, contribution, and query computations from saved
+resolved configurations. Seed `selected` from its existing class, run the first
+reactive evaluation and selection reconciliation, and apply the initial
+`selected`, `frozen`, and `forceSelected` classes and native `hidden` attribute.
 
-Initial classes and the future reset snapshot must be coordinated with the
-first reactive evaluation; exact reset capture timing remains open.
+Record the five live state values as the transition-log baseline without
+logging an initial snapshot. Only then activate the document click handler.
+The handler may be registered earlier, but it must ignore clicks until this
+initial pass and baseline are complete. The future reset snapshot timing
+remains a separate open decision.
 
 **Owner:** [State and reactivity](reactivity.md).
 
@@ -168,6 +173,8 @@ observable constraints:
   numeric cycle validation.
 - All configuration validation finishes before reactive evaluation starts.
 - `wic-dynamic-id` writes cannot invalidate final IDs or earlier target binding.
+- WIC accepts no clicks before the first reactive pass and state-log baseline
+  are complete.
 
 ## Failure isolation
 

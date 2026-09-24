@@ -33,6 +33,10 @@ An instance's reusable form includes its effective template/instance merge.
 Preserve the declaration layers and provenance needed to apply that merge
 correctly for the consumer; a flattened display string is not sufficient.
 
+Keep [mutable instance states](state.md#state-constraints) separate from both
+saved configuration forms. Queries and bindings remain saved configuration
+while query results and selection change during runtime.
+
 Copies always read saved reusable data, whether their source is `wic-copy` or
 another instance. They never reparse the source's current DOM attribute or
 borrow its consumer-bound resolved configuration. A source may display
@@ -80,9 +84,12 @@ does not require trying to expand a cyclic definition first. References in
 copies retain the receiving context; a forward source does not have to be
 fully initialized before its reusable declaration is available.
 
-Runtime evaluation uses the resulting saved configuration. This phase contract
-does not settle [initial state snapshot timing](open-decisions.md#reset) or
-general [state feedback](open-decisions.md#state-feedback).
+Runtime evaluation uses the resulting saved configuration. Final IDs already
+exist before the first reactive evaluation or
+[state-transition log](diagnostics.md#state-transition-logging). Live updates
+follow the [propagation policy](state.md#reactive-propagation) without requiring
+convergence to complete configuration initialization. This phase contract
+does not settle [initial state snapshot timing](open-decisions.md#reset).
 
 ## Inspector output
 

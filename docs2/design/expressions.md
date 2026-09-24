@@ -93,16 +93,27 @@ Actions use `${action:target}`:
 
 | Action | Boolean result |
 | --- | --- |
-| `${selected:target}` | Bound instance's selected state, including forced selection |
-| `${locked:target}` | Bound instance's locked state |
-| `${hidden:target}` | Bound instance's hidden state |
+| `${selected:target}` | Bound instance's selected state |
+| `${selectable:target}` | Bound instance's `selectable` query state |
+| `${select:target}` | Bound instance's forcing `select` query state |
+| `${freeze:target}` | Bound instance's `freeze` query state |
+| `${hide:target}` | Bound instance's `hide` query state |
 
 Only instances qualify. `wic-copy` and ordinary HTML elements do not. State
-actions read state without changing it. Negation uses the normal operator,
-for example `!${selected:#choice1}`. Lookup follows [targets](targets.md).
+actions read their bound target's live state without changing it. They can
+occur in any WIC query, including contribution conditions. `selectable` reads
+its query state rather than complete click eligibility, and `select` reads its
+forcing query state rather than selected state or DOM reflection. Negation uses
+the normal operator, for example `!${selected:#choice1}`. Lookup follows
+[targets](targets.md); state meanings and reflection are defined in
+[state constraints](state.md#state-constraints) and
+[DOM reflection](state.md#dom-reflection).
+
+The exact state values visible inside a prospective selection calculation
+remain [undecided](open-decisions.md#prospective-state-actions).
 
 The other supported query actions explicitly copy one attribute:
-`copylock`, `copyhide`, `copyselectable`, and `copyselect`. Their meaning is
+`copyfreeze`, `copyhide`, `copyselectable`, and `copyselect`. Their meaning is
 defined in [query copying](copying.md#query-copies). `copy` is not a query action.
 
 ### Action scanning

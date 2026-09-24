@@ -1,6 +1,7 @@
-# Recovery and diagnostics
+# Recovery and runtime diagnostics
 
-This page owns general omission boundaries and diagnostic content. Syntax
+This page owns general omission boundaries, state-transition logging,
+prolonged-update warnings, and diagnostic content. Syntax
 owners define [conditional recovery](contributions.md#first-match-conditional-values)
 and [sumif recovery](contributions.md#sum-of-matching-cases);
 [cycles](cycles.md) owns structural rejection. Read those sections only when
@@ -13,6 +14,8 @@ implementing the relevant errors.
 | Log errors and retain independent valid content | Implemented for current syntax; syntax verified previously |
 | Expression-language recovery and source/consumer diagnostics | Planned |
 | Attribute-preserving normalized results | Planned |
+| Logs for actual transitions of all five instance states | Planned |
+| Prolonged-update warnings | Planned |
 
 Current inspection points are [src/queries.ts](../../src/queries.ts),
 `parseQueryValue()`, and [src/logic.ts](../../src/logic.ts),
@@ -30,6 +33,11 @@ Log parsing and resolution errors through `console.error`. Configuration
 contains surviving typed values or absence, not cached error objects. Processed
 empty results remain cached so reuse does not reparse attributes or repeat
 initial diagnostics. Preserve source information until reporting is complete.
+
+If no effective query survives, its live state uses the
+[runtime default](state.md#state-constraints). Retaining attribute presence
+also retains any [click opt-in](configuration.md#attributes-and-presence);
+recovery does not remove that opt-in by emptying an attribute.
 
 ## Query recovery
 
@@ -80,3 +88,51 @@ reference/cycle chain. A consumer-specific failure must not be reported or
 applied as if the recipe were invalid in every context. Keep diagnostics
 understandable without requiring the designer to reconstruct normalized
 expressions back into original declarations.
+
+## State-transition logging
+
+Log every actual value change of each instance's `selected`, `selectable`,
+`select`, `freeze`, and `hide` states, including both selection and deselection.
+Each console entry identifies the instance by its final ID, the state name,
+and its previous and new Boolean values. Include the DOM element itself as
+an inspectable console argument, rather than only a textual element description.
+
+For example, a sequence of committed changes can appear as:
+
+```text
+[WIC] #my-choice1 selected: false -> true
+[WIC] #my-choice1 select: true -> false
+[WIC] #my-choice1 selected: true -> false
+[WIC] #my-choice1 select: false -> true
+```
+
+Use the existing [final-ID rules](scopes.md#final-ids), including automatic
+IDs for instances without authored IDs. IDs exist before initial reactive
+evaluation. The element argument still identifies the exact instance when
+designer-supplied or generated IDs collide; logging does not change the
+[collision policy](scopes.md#missing-scopes-and-collisions).
+
+Use `console.log` for these transitions. Emit an entry only when an actual
+state value changes, not for each evaluation with an unchanged result.
+Hypothetical calculations inside a selection preview do not produce committed
+state-transition entries. A preview's eventual real `selectable` state change
+is logged normally.
+
+The log describes query states even when freezing holds selection and
+`.forceSelected` in place. See [DOM reflection](state.md#dom-reflection) for
+the distinction between the `select` value and that retained class.
+
+## Prolonged updates
+
+Warn through `console.warn` when reactive updates continue for a prolonged
+period without settling. For example:
+
+```text
+WIC updates are continuing without settling; inspect the recent state changes.
+```
+
+This warning reports continuing activity, not proof of a cycle or a list of
+its participants. The observation budget is an implementation detail. It
+does not stop propagation, discard declarations, or force a stable state.
+Pending work continues under the [bounded propagation policy](state.md#reactive-propagation),
+which keeps the browser available for inspection.

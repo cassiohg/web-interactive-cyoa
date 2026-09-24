@@ -57,6 +57,10 @@ For `wood += bonus * 2`, changing `bonus` from 3 to 4 changes the amount from
 6 to 8, increasing global wood by 2. Propagate through dependent contributions
 and queries. Deselecting removes the latest amount, not an initial amount.
 
+The effects of hiding, freezing, and forced selection on counter participation
+follow the [selection rules](state.md#state-constraints). Contribution amounts
+remain live for every instance whose actual `selected` state is true.
+
 Ordinary contribution conditions use actual current totals. Their numeric
 reads and values in a `selectable` preview use the
 [hypothetical evaluation context](state.md#prospective-selection). Saved

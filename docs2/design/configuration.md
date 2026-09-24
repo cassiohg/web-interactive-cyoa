@@ -11,7 +11,7 @@ precedence. Read [initialization](initialization.md) for saved forms and timing;
 | --- | --- |
 | Individual query attributes and contribution text | Planned |
 | `wic-copy` and reserved designer-template prefix | Planned |
-| Presence independent of valid content | Existing click opt-in principle; final parsing/normalization planned |
+| Presence independent of valid content | Existing `selected` click opt-in; `selectable` presence and parsing planned |
 | Template/instance configuration merges | Planned; ordinary template defaults already exist |
 
 Current starting points are [src/logic.ts](../../src/logic.ts),
@@ -21,10 +21,11 @@ Their present configuration format and merge behavior need replacement.
 
 ## Element roles
 
-Only expanded instances have runtime selection, locking, hiding, and counter
-contributions. Templates supply declarations that become effective on their
-instances. Every expanded instance receives a WIC-owned DOM marker; its exact
-spelling is an implementation detail. [Click selection](state.md#click-selection)
+Only expanded instances have runtime selection, freezing, hiding, and counter
+contributions. Their five Boolean states are `selected`, `selectable`,
+`select`, `freeze`, and `hide`. Templates supply declarations that become
+effective on their instances. Every expanded instance receives a WIC-owned DOM
+marker; its exact spelling is an implementation detail. [Click selection](state.md#click-selection)
 uses that marker without requiring another instance-tree representation.
 
 The `wic-` prefix is reserved for WIC custom-element names. Designer template
@@ -32,7 +33,7 @@ IDs define instance tags and must not start with this prefix. Use names such
 as `my-choice`, `my-day`, and `my-week`. This restriction does not prohibit
 arbitrary element IDs beginning with `wic-`.
 
-`wic-copy` supplies reusable `selected`, `selectable`, `select`, `lock`, and
+`wic-copy` supplies reusable `selected`, `selectable`, `select`, `freeze`, and
 `hide` declarations, including declarations that themselves use copies:
 
 ```html
@@ -43,10 +44,10 @@ arbitrary element IDs beginning with `wic-`.
 ```
 
 It is hidden by default; designers can override its presentation with CSS.
-Showing it does not grant instance behavior. It has no reactive selected,
-locked, or hidden state, contributes nothing by itself, and cannot be a
-state-action target. Its queries are recipes, not expressions to execute for
-the definition. Unused definitions add no effective instance counter
+Showing it does not grant instance behavior. It has none of the five reactive
+states, contributes nothing by itself, and cannot be a state-action target.
+Its queries are recipes, not expressions to execute for the definition.
+Unused definitions add no effective instance counter
 dependencies. An ID is convenient for targeting, but CSS selectors also work.
 
 ## Attributes and presence
@@ -54,10 +55,10 @@ dependencies. An ID is convenient for targeting, but CSS selectors also work.
 | Attribute | Declaration on an instance |
 | --- | --- |
 | `selected` | Counter contributions; presence also opts into click selection |
-| `selectable` | Query constraining selection |
+| `selectable` | Query constraining selection; presence also opts into click selection |
 | `select` | Query forcing selection while true |
-| `lock` | Query controlling locked state |
-| `hide` | Query controlling hidden state |
+| `freeze` | Query controlling the `freeze` state |
+| `hide` | Query controlling the `hide` state |
 | `dynamic-scope` | Establishes a dynamic-name scope for descendants |
 
 Query attributes contain plain expression text. `selected` contains plain
@@ -68,15 +69,20 @@ query; it follows [scope rules](scopes.md#scope-lookup).
 Presence and saved content are separate facts:
 
 - Preserve each query or `selected` attribute supplied by an instance or its
-  template, even when empty, invalid, or emptied by recovery.
-- Bare and empty `selected` enable clicking. Invalid entries, unavailable
-  copies, or rejected dependencies do not remove this opt-in. When no other
-  declaration supplies contributions, the instance is cost-free, subject to
-  its selection constraints.
+  template, even when empty, invalid, or emptied by recovery or cycle rejection.
+- On a marked expanded instance, presence of either `selected` or `selectable`
+  opts into clicking, subject to [state constraints](state.md#state-constraints).
+  This includes template-supplied, bare, empty, invalid, and recovered-empty
+  attributes. Invalid entries, unavailable copies, or rejected dependencies do not remove
+  this opt-in. When no other declaration supplies contributions, the instance
+  is cost-free, subject to its selection constraints.
 - A valid zero contribution is allowed and has no counter effect.
 - Empty query content supplies no expression, neither `true` nor `false`.
-- An absent `selected` does not enable clicking; query attributes alone do not
-  enable it. The `selected` class separately represents current state.
+- `select`, `freeze`, and `hide` alone do not enable clicking. With neither
+  `selected` nor `selectable` present, the instance has no click opt-in even
+  when its query states would allow a click. The defaults used when no
+  effective merged query survives are defined in
+  [state constraints](state.md#state-constraints).
 
 An empty string is sufficient when normalizing an attribute with no surviving
 content. See [inspector output](initialization.md#inspector-output).
@@ -89,7 +95,7 @@ rules have been applied. Empty, absent, or wholly invalid content supplies no
 entries/expressions; invalid content still produces diagnostics. An empty
 instance attribute does not clear valid template configuration.
 
-These merge rules apply to `selected`, `selectable`, `select`, `lock`, and
+These merge rules apply to `selected`, `selectable`, `select`, `freeze`, and
 `hide`. `dynamic-scope` follows ordinary presence/default propagation, not
 query or contribution merging. Other attributes also follow
 [ordinary template defaults](templates.md#ordinary-attributes).
@@ -123,7 +129,7 @@ one dynamic label are [unsettled](open-decisions.md#duplicate-declarations).
 
 ### Queries
 
-For each of `selectable`, `select`, `lock`, and `hide`, combine surviving
+For each of `selectable`, `select`, `freeze`, and `hide`, combine surviving
 instance and template expressions with AND, preserving internal grouping:
 
 ```text
@@ -131,7 +137,7 @@ instance and template expressions with AND, preserving internal grouping:
 ```
 
 With one surviving expression, use it; with none, save no expression. Preserve
-attribute presence if either side supplied it. A template `lock=A` and
-instance `lock=B` therefore lock only when both hold. `hide` uses the same AND
+attribute presence if either side supplied it. A template `freeze=A` and
+instance `freeze=B` therefore freeze only when both hold. `hide` uses the same AND
 rule. [Explicit query copies](copying.md#query-copies) are inserted at their
 authored positions; they do not themselves request this template merge.

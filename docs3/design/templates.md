@@ -69,7 +69,7 @@ For ordinary attributes:
 This includes designer attributes such as `data-category`. It also lets a
 template provide `dynamic-scope` as a default marker.
 
-Configuration attributes are special. `selected`, `selectable`, `lock`,
+Configuration attributes are special. `selected`, `selectable`, `freeze`,
 `hide`, and `select` preserve both the template and instance declarations for
 the merge defined in [Configuration](configuration.md#template-and-instance-merging).
 An instance declaration does not simply replace the template declaration.
@@ -174,4 +174,3 @@ Alternating placeholders and replacements forwards content through any number
 of nesting levels without a separate placeholder-scope attribute. Dynamic IDs
 inside the final tree are resolved later from actual expanded ancestors, not
 from where replacement markup was originally authored.
-

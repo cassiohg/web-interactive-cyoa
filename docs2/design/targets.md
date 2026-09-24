@@ -32,7 +32,7 @@ Forward references work because discovery uses the completed expanded DOM.
 
 | Operation | Eligible target |
 | --- | --- |
-| `selected`, `locked`, `hidden` state actions | Expanded instance |
+| `selected`, `selectable`, `select`, `freeze`, `hide` state actions | Expanded instance |
 | Query copy | Instance or `wic-copy` supplying the named reusable query |
 | Contribution copy | Instance or `wic-copy` supplying reusable `selected` content |
 | Helper `for` | Ordinary receiving element, not WIC-controlled |

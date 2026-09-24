@@ -60,6 +60,12 @@ incrementing number, such as `my-week1`. An instance with an ID does not get a
 second automatic identity. Ordinary elements can have dynamic authored IDs;
 automatic instance naming does not promise automatic IDs for ordinary elements.
 
+Use these same final IDs to identify instances in
+[state-transition logs](diagnostics.md#state-transition-logging). Assignment
+precedes reactive evaluation under the
+[initialization order](initialization.md#initialization-order), including for
+instances that have no authored ID.
+
 ## Missing scopes and collisions
 
 When the requested depth does not exist, use an empty scope ID. Do not fall

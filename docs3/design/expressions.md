@@ -144,7 +144,7 @@ An action is `${action:selector}`. Unary `!` can negate the resulting Boolean
 operand:
 
 ```text
-!${locked:#choice1}
+!${frozen:#choice1}
 ```
 
 The scanner finds the action's matching `}` while respecting CSS quoted text,
@@ -155,19 +155,24 @@ State-reading actions are:
 
 | Action | Result |
 | --- | --- |
-| `${selected:selector}` | Whether the target instance is selected, including forced selection |
-| `${locked:selector}` | Whether the target instance is locked |
-| `${hidden:selector}` | Whether the target instance is hidden |
+| `${selected:selector}` | The target instance's current selected state |
+| `${selectable:selector}` | The target instance's current selectable query state |
+| `${frozen:selector}` | The target instance's current freeze query state |
+| `${hidden:selector}` | The target instance's current hide query state |
+| `${select:selector}` | The target instance's current select query state |
 
 Only expanded instances are eligible state targets. A missing, malformed, or
 wrong-kind target removes that action operand. Negating a missing action does
-not manufacture a Boolean value.
+not manufacture a Boolean value. Any query or contribution condition may read
+these states from any expanded instance in the document through the common
+bound-selector rules. Ordinary elements and `wic-copy` do not acquire live
+state by carrying similarly named attributes.
 
 Query-copy actions are:
 
 | Action | Source attribute |
 | --- | --- |
-| `${copylock:selector}` | `lock` |
+| `${copyfreeze:selector}` | `freeze` |
 | `${copyhide:selector}` | `hide` |
 | `${copyselectable:selector}` | `selectable` |
 | `${copyselect:selector}` | `select` |

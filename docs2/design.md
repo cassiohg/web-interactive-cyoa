@@ -5,11 +5,12 @@ behavior. Designers use HTML, CSS, standard templates, and declarative
 attributes; they need no JavaScript, JSX, TypeScript, or separate Solid setup.
 Solid 2 supplies internal reactivity and does not render or own the page.
 
-This is the surviving design from the specification rooted at
-[`docs/design.md`](../docs/design.md), reconciled with
-[`docs/last-context2.md`](../docs/last-context2.md). The latter controls
-conflicting decisions. These pages are self-contained implementation
-requirements; the source documents are provenance, not required reading.
+This specification incorporates the design rooted at
+[`docs/design.md`](../docs/design.md), its reconciliation in
+[`docs/last-context2.md`](../docs/last-context2.md), and subsequent agreed state
+and diagnostic changes. These pages are the self-contained implementation
+requirements and control conflicts with those earlier documents. The source
+documents are provenance, not required reading.
 
 ## How to read this specification
 
@@ -31,7 +32,7 @@ the language. Unsettled behavior is indexed in [open decisions](design/open-deci
 | Selection and reactive states | [State](design/state.md) | [Contributions](design/contributions.md), [expression semantics](design/expressions.md) |
 | Structural validation | [Cycles](design/cycles.md) | [Merging](design/configuration.md#template-and-instance-merging), [diagnostics](design/diagnostics.md) |
 | Ordinary HTML ID references | [Native attribute helper](design/dynamic-id.md) | [Targets](design/targets.md), [initialization](design/initialization.md#initialization-order) |
-| Invalid input and error reporting | [Diagnostics](design/diagnostics.md) | The affected syntax or cycle owner |
+| Errors and live diagnostics | [Diagnostics](design/diagnostics.md) | The affected syntax or runtime owner |
 
 ## Feature status
 
@@ -48,9 +49,13 @@ establish support for the target language below.
 | Plain query/contribution attributes and new merges | Planned; current parser supports a different format | [Configuration](design/configuration.md), [expressions](design/expressions.md) |
 | Two saved forms and phased normalization | Planned; an initial-configuration cache exists | [Initialization](design/initialization.md) |
 | Copies, dynamic scopes/IDs, shared CSS targeting, native helper | Planned | [Copying](design/copying.md), [scopes](design/scopes.md), [targets](design/targets.md), [helper](design/dynamic-id.md) |
-| Recovery and dependency graphs for the target language | Planned; older syntax validation was verified | [Diagnostics](design/diagnostics.md), [cycles](design/cycles.md) |
-| Click class toggling | Implemented; existing E2E verified; instance-only eligibility still planned | [State](design/state.md#click-selection) |
+| Recovery for target syntax | Planned; older syntax verified | [Diagnostics](design/diagnostics.md) |
+| Copy/contribution cycle checks | Older syntax verified; target planned | [Cycles](design/cycles.md) |
+| Click class toggling | Implemented; E2E verified | [State](design/state.md#click-selection) |
+| Click opt-in via either attribute on marked instances | Planned | [State](design/state.md#click-selection) |
 | Declarative state, counters, arithmetic, conditionals, reset | Planned | [State](design/state.md), [contributions](design/contributions.md) |
+| State logs and yielding | Planned | [State](design/state.md), [diagnostics](design/diagnostics.md) |
+| General state-feedback cycle checks | Deferred | [Cycles](design/cycles.md#state-feedback-cycles) |
 | Automatic discovery of later insertions | Planned; detection mechanism open | [Architecture](design/architecture.md#later-insertions) |
 
 Each feature page refines this status and identifies existing source symbols
@@ -71,7 +76,8 @@ new behavior in the current implementation.
 | Counter label | A string identifying one numeric counter |
 | Counter | The total of selected instances' effective contributions; totals may be positive or negative |
 | Contribution | An instance's current numeric amount for a counter, calculated from its saved expression |
-| Query | A Boolean expression used by `selectable`, `select`, `lock`, `hide`, or a contribution condition |
+| Query | A Boolean expression for `selectable`, `select`, `freeze`, `hide`, or contribution conditions |
+| Instance state | A live Boolean `selected`, `selectable`, `select`, `freeze`, or `hide` value on an instance |
 | Reusable configuration | Cleaned declarations retained for copying into another receiving context |
 | Resolved configuration | The receiving instance's bound and validated configuration used at runtime |
 

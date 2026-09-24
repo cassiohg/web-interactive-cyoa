@@ -39,7 +39,7 @@ consumer. Missing source content supplies nothing. See
 
 | Action | Reusable source attribute |
 | --- | --- |
-| `${copylock:target}` | `lock` |
+| `${copyfreeze:target}` | `freeze` |
 | `${copyhide:target}` | `hide` |
 | `${copyselectable:target}` | `selectable` |
 | `${copyselect:target}` | `select` |
@@ -59,10 +59,12 @@ A copy does not automatically AND itself with surrounding content, evaluate
 early, or replace the entire receiver query. Template AND merging is a
 separate [configuration rule](configuration.md#queries).
 
-The action chooses source syntax, not the source's runtime context. Copying
-`lock` need not equal reading that source's `locked` state; copying `hide`
-need not equal reading `hidden`. The receiving query's
-[evaluation context](state.md#query-evaluation-contexts) applies.
+The action chooses source syntax, not the source's runtime context. A copied
+query reevaluates in the receiver's [evaluation context](state.md#query-evaluation-contexts).
+Copying `freeze` need not equal reading that source through `${freeze:target}`;
+copying `hide` need not equal reading it through `${hide:target}`. Those
+[state actions](expressions.md#state-actions) observe the bound instance's
+state rather than substituting its query syntax.
 
 Negating a copy negates the whole inserted expression. If the copy is omitted,
 negation does not turn the absence into a Boolean value. These explicit copy

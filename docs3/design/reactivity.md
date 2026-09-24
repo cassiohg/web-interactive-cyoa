@@ -1,7 +1,8 @@
 # State and reactivity
 
-This file owns click selection, instance states, live counter totals, expression
-evaluation snapshots, numeric dependency validation, and state reset.
+This file owns click selection, instance states, live state logging, counter
+totals, expression evaluation snapshots, numeric dependency validation, and
+state reset.
 
 **Dependencies:** [Configuration](configuration.md) supplies resolved saved
 behavior. [Expressions](expressions.md) supplies typed trees.
@@ -15,6 +16,7 @@ behavior. [Expressions](expressions.md) supplies typed trees.
 | One document click listener and class toggling | Implemented foundation |
 | Expanded-instance-only click eligibility | Planned change |
 | Selection constraints and instance states | Planned |
+| Live state transition logging | Planned |
 | Live arithmetic contributions and counters | Planned |
 | Typed query evaluation | Planned replacement |
 | Full-expression counter dependency validation | Planned replacement |
@@ -28,77 +30,173 @@ satisfy the final rule below.
 ## Click selection
 
 Every expanded instance has an internal marker. An instance opts into clicking
-when its resulting DOM element currently has `selected`.
+when its resulting DOM element currently has `selected` or `selectable`.
 
 From an `Element` event target, click handling finds the closest ancestor that
-has both the instance marker and `selected`. Only that instance handles the
-click. Consequently:
+has the instance marker and at least one click-opt-in attribute. Only that
+instance handles the click. Consequently:
 
-- ordinary and undeclared elements with `selected` are skipped;
+- ordinary and undeclared elements with `selected` or `selectable` are skipped;
 - `wic-copy` is never eligible;
-- content inside an eligible instance selects that instance;
-- a closer eligible nested instance prevents its eligible ancestor from also
-  handling the click;
-- an unselected nested instance does not block an eligible ancestor search; and
+- content inside an opted-in instance directs the click to that instance;
+- a closer opted-in nested instance prevents its opted-in ancestor from also
+  handling the click, even when state constraints reject the closer instance's
+  click;
+- a nested instance without either opt-in attribute does not block an opted-in
+  ancestor search; and
 - a non-`Element` target or click without a match changes nothing.
 
-The attribute's parsed value does not control click eligibility. Bare, empty,
-or invalid `selected` remains a cost-free click opt-in as defined by
-[Configuration](configuration.md#attribute-presence).
+The attributes' parsed values do not control click opt-in. Bare, empty, or
+invalid `selected` and `selectable` attributes still opt into handling as
+defined by [Configuration](configuration.md#attribute-presence).
 
-Each click reads current attribute presence. Adding `selected` to an already
-initialized marked instance can make it clickable, but save-once configuration
-means the new text is not parsed; it has no contributions. Removing the
-attribute prevents later click toggles without rewriting the saved configuration.
+Each click reads current attribute presence. Adding either attribute to an
+already initialized marked instance can opt it into clicks, but save-once
+configuration means the new text is not parsed. A newly added `selected` value
+has no contributions, and a newly added `selectable` value does not replace the
+saved query or its default. Removing one attribute removes only that opt-in;
+the other may still opt the instance in. Presence changes never rewrite saved
+configuration.
 
-Existing `selected` classes survive initialization. Subject to the constraints
-below, a click toggles that class and preserves all unrelated classes. WIC
-supplies state classes; the designer supplies their visual presentation.
+An opted-in click is accepted only while `selectable` is true and both `freeze`
+and `select` are false. A rejected click leaves `selected` unchanged and does
+not fall through to an ancestor. `hide` is not a separate click constraint;
+the native `hidden` attribute prevents ordinary user interaction while it is
+present.
 
-When reactive evaluation starts, an existing `selected` class initializes that
-instance's live selected state. It activates any saved contributions, is visible
-to `${selected:selector}`, and is the state a later click attempts to remove.
-An initially selected instance without saved contributions is still selected
-but contributes nothing. Reset snapshot timing relative to the first constraint
-evaluation remains open.
+WIC ignores clicks until the first reactive pass is complete and the initial
+state-log baseline exists. Initialization details belong to
+[Initial state and interaction readiness](#initial-state-and-interaction-readiness).
 
 ## Selection and instance states
 
-An instance may be selected, locked, hidden, and subject to a forced-selection
-query. Query and state changes trigger reevaluation of dependents.
+Every expanded instance has five live Boolean states. `selectable`, `freeze`,
+`hide`, and `select` continuously reflect their corresponding saved query
+results. `selected` is mutable state reconciled from those results, its initial
+class, and accepted clicks. Dependency changes reevaluate query states even
+while the instance is frozen.
 
-Planned state behavior is:
+The default query-state values are:
 
-- Selecting an instance activates its effective counter contributions.
-- Deselecting it removes its latest evaluated contributions.
-- `selectable` controls whether a user selection is accepted.
-- If a selected instance's `selectable` query becomes false, WIC deselects it.
-- A true `lock` query applies the `locked` class and blocks click selection.
-- If a selected instance becomes locked, WIC deselects it first.
-- A true `hide` query applies the `hidden` class and prevents the instance from
-  remaining selected.
-- If a selected instance becomes hidden, WIC deselects it first.
-- A true `select` query forces selection. A click cannot deselect the instance
-  until that query becomes false.
+| State | Value without a saved expression |
+| --- | --- |
+| `selectable` | `true` |
+| `freeze` | `false` |
+| `hide` | `false` |
+| `select` | `false` |
 
-Without a saved `selectable` query, the attribute imposes no selection
-restriction. Without a saved `lock`, `hide`, or `select` query, that attribute
-does not produce its corresponding state.
+An absent attribute and a present attribute with no surviving expression use
+the same state default. Presence remains distinct because `selectable` can opt
+an instance into clicks and normalization preserves supplied attributes.
 
-The `selected` attribute controls click opt-in and contribution declaration; it
-is not a prerequisite for live selected state. An initial `selected` class or a
-true `select` query may select an instance without that attribute. Such an
+Whenever relevant input changes, reconcile selection in this order:
+
+```text
+if freeze:
+	keep selected unchanged
+else if select:
+	selected = true
+else if not selectable:
+	selected = false
+else if an accepted click occurred:
+	selected = not selected
+else:
+	keep selected unchanged
+```
+
+`freeze` therefore takes precedence over every selected-state update. While it
+is true, clicks and changes to `select` or `selectable` cannot change
+`selected`. When it becomes false, reconcile once from the current query-state
+values; transitions that occurred while frozen are not queued or replayed.
+
+State has these DOM and counter effects:
+
+- `selected` exactly controls the `selected` class. Selecting activates the
+  instance's effective counter contributions; deselecting removes its latest
+  evaluated contributions.
+- `freeze` exactly controls the `frozen` class. It does not pause query
+  evaluation or live contribution arithmetic.
+- `hide` exactly controls the native `hidden` attribute and has no state class.
+  WIC owns that attribute on initialized instances: true adds it and false
+  removes it, including an authored initial value. Hiding never changes
+  `selected`.
+- While not frozen, `select` exactly controls the `forceSelected` class. While
+  frozen, WIC leaves that class unchanged even if `select` changes. Unfreezing
+  synchronizes it to the current `select` value.
+- A true `select` state forces `selected` only while not frozen. A false
+  `select` state does not by itself deselect an instance.
+- A false `selectable` state deselects the instance only while not frozen. A
+  true `selectable` state does not by itself select it.
+
+WIC owns membership in the `selected`, `frozen`, and `forceSelected` state
+classes while preserving every unrelated class. The designer supplies their
+visual presentation.
+
+Consequently, raw `select` and the `forceSelected` class may intentionally
+differ while frozen. A hidden or frozen selected instance remains selected and
+continues contributing. Its contribution expressions remain live.
+
+The `selected` and `selectable` attributes control click opt-in, but neither is
+a prerequisite for live selected state. An initial `selected` class or a true
+`select` query may select an instance without either attribute. Such an
 instance contributes nothing unless it has a saved contribution recipe from
-its template/instance configuration.
+its template or instance configuration.
 
 State-reading actions observe the target's live state without changing it:
 
-- `${selected:selector}` includes selection caused by `select`;
-- `${locked:selector}` reads locked state; and
-- `${hidden:selector}` reads hidden state.
+- `${selected:selector}` reads `selected`;
+- `${selectable:selector}` reads `selectable`;
+- `${frozen:selector}` reads `freeze`;
+- `${hidden:selector}` reads `hide`; and
+- `${select:selector}` reads `select`.
 
 Selectors are bound during initialization according to
-[Copying](copying.md#common-target-selection).
+[Copying](copying.md#common-target-selection). Any query or contribution
+condition may read these states from any expanded instance in the document.
+Ordinary elements and `wic-copy` are not state targets.
+
+## Initial state and interaction readiness
+
+The first reactive pass performs these steps before WIC accepts clicks:
+
+1. Create the live query, selected, contribution, and counter computations from
+   saved resolved configuration.
+2. Initialize `selected` from the instance's existing `selected` class.
+3. Evaluate the four query states and reconcile `selected` using the defined
+   precedence above.
+4. Reflect state into `selected`, `frozen`, and `forceSelected` classes and the
+   native `hidden` attribute. If initial `freeze` is true, preserve the existing
+   `forceSelected` class; otherwise synchronize it to `select`.
+5. Record the five resulting values as the state-log baseline without logging
+   an initial snapshot.
+6. Activate click handling.
+
+This is the first complete Solid propagation pass, not a guarantee that a live
+state feedback cycle has converged. A cycle may continue changing states after
+the baseline is recorded.
+
+## State transition logging and feedback
+
+After the initial baseline, write every Solid-observed Boolean transition of
+`selectable`, `freeze`, `hide`, `select`, or `selected` to the browser console.
+Each log identifies the instance by its final ID and element reference, names
+the state, and includes its previous and new values. Recalculation that
+produces the same value is not a transition and produces no log. State-class
+or native-attribute writes are reflections, not additional state transitions.
+
+Solid owns batching and propagation. The logging contract therefore covers
+each committed transition observable by WIC, not intermediate writes that Solid
+coalesces. Log order follows Solid's propagation order. Reactive computations
+should have descriptive WIC, instance, and state names so Solid development
+diagnostics can identify repeatedly running nodes.
+
+Live state feedback cycles are permitted. WIC does not reject, stabilize, roll
+back, or guarantee convergence for them. A cycle may settle, keep changing, or
+cause Solid to diagnose or halt reactive propagation. Every observable state
+transition after the baseline is still logged; repeated logs are the designer's
+indication that the authored state graph is not settling. This policy does not
+relax the separate rejection of structural copy cycles or numeric contribution
+cycles.
 
 ## Counters and live contributions
 
@@ -140,7 +238,7 @@ All counter references and contribution conditions used by this `selectable`
 evaluation read the same prospective snapshot. This prevents approval based on
 values that would immediately change when selection activates the candidate.
 
-### `lock`, `hide`, and `select`
+### `freeze`, `hide`, and `select`
 
 These queries retain the existing planned context: their counter snapshot uses
 the current total plus the evaluated instance contribution. Every reference in
@@ -187,10 +285,11 @@ and `sumif` branches creates a dependency, including currently inactive paths.
 All expanded instances participate regardless of current selection state.
 
 Only reads reachable from effective `selected` contribution expressions create
-counter-to-counter dependency edges. Reads in standalone `selectable`, `lock`,
-`hide`, or `select` queries subscribe those queries to counter changes but do
-not determine a counter value. A query expression copied into a contribution
-condition is part of that contribution and does create its corresponding edges.
+counter-to-counter dependency edges. Reads in standalone `selectable`,
+`freeze`, `hide`, or `select` queries subscribe those queries to counter changes
+but do not determine a counter value. A query expression copied into a
+contribution condition is part of that contribution and does create its
+corresponding edges.
 
 An unused `wic-copy` recipe does not participate merely because it exists. Its
 dependencies matter only after a consumer copies the recipe. A consumer's
@@ -223,15 +322,13 @@ Reset must:
 - reuse saved resolved configurations without rereading attributes, resolving
   selectors, or expanding copies again;
 - restore instance state in place; and
-- finish with counter totals, contributions, query results, and state classes
-  consistent with the restored state.
+- finish with counter totals, contributions, query results, state classes, and
+  the native `hidden` attribute consistent with the restored state.
 
 ## Open reactivity decisions
 
 - Define the reset trigger.
 - Define exactly which mutable state is captured and when the initial snapshot
   is taken relative to first reactive evaluation.
-- Define deterministic resolution when forced selection and lock or hide become
-  true in a conflicting feedback chain.
-- Define how general live state-query feedback cycles are detected or resolved;
-  counter and structural-copy cycle rejection do not cover them.
+- Define how reset restores the held `selected` and `forceSelected` reflections
+  when `freeze` is true.

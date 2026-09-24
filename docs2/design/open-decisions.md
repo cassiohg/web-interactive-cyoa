@@ -1,16 +1,16 @@
 # Open specification decisions
 
-These are public behavior boundaries, not missing implementation permission.
-The six language/runtime items below remain unsettled in
-[`last-context2.md`](../../docs/last-context2.md#remaining-specification-boundaries).
-Reset and insertion questions survive from the original design. Clarify the
-relevant boundary when implementation depends on it; ordinary internal
-choices may follow the project design.
+This index records remaining public behavior boundaries and explicitly
+deferred work, not missing implementation permission. Earlier boundaries
+come from [last-context2.md](../../docs/last-context2.md#remaining-specification-boundaries)
+and the original reset and insertion design; settled changes are recorded in
+the owning pages. Clarify a remaining boundary when implementation depends on
+it; ordinary internal choices may follow the project design.
 
 Do not silently turn a recommendation, an example, or an older implementation
 accident into an additional agreed rule. These gaps do not reopen established
 merging, first-match targeting, parent-only scopes, missing-scope substitution,
-attribute presence, or structural cycle prohibition.
+attribute presence, or copy/counter-contribution cycle prohibition.
 
 ## Lexical boundaries
 
@@ -56,17 +56,17 @@ Owner: [prospective selection](state.md#prospective-selection).
 
 ## State feedback
 
-General live feedback through state queries, such as two instances depending
-on each other's hidden state, lacks a complete policy. Copy and contribution
-cycle rejection do not themselves settle state-mediated feedback. The
-surviving requirements for forced selection and constraints also do not
-establish a priority when those requirements conflict.
+General state-cycle validation is explicitly deferred. Its future dependency
+model must preserve supported prospective limits. It does not block the
+current runtime: the [propagation policy](state.md#reactive-propagation)
+allows non-settling updates with browser yielding and diagnostics.
 
-Do not invent convergence, event-order, or state-conflict guarantees. Preserve
-the settled counter contexts and state constraints while resolving the
-specific interaction needed by an evaluator.
+Selection priority, defaults, freezing, DOM reflection, and counter contexts
+are settled in [state.md](state.md); they are no longer open conflict-policy
+questions. Existing structural cycle checks and granular recovery remain
+required. No general convergence or event-order guarantee is implied.
 
-Owners: [state constraints](state.md#state-constraints), [cycles](cycles.md).
+Owner: [state-feedback cycles](cycles.md#state-feedback-cycles).
 
 ## Empty-source diagnostics
 

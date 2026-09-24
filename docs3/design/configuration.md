@@ -30,10 +30,14 @@ contract described here.
 An expanded instance may have:
 
 - `selectable`, a Boolean query controlling whether selection is accepted;
-- `lock`, a Boolean query controlling locked state;
+- `freeze`, a Boolean query controlling frozen state;
 - `hide`, a Boolean query controlling hidden state;
 - `select`, a Boolean query controlling forced selection; and
 - `selected`, both click opt-in and the declaration of counter contributions.
+
+The presence of `selectable` is also a click opt-in. Query evaluation and the
+remaining click constraints belong to
+[State and reactivity](reactivity.md#click-selection).
 
 `wic-copy` may carry the same five attributes as reusable recipes, but it has
 no instance state. Ordinary elements are not parsed merely because they use an
@@ -47,15 +51,17 @@ All five values use the plain-text language in
 
 Presence is tracked separately from a surviving parsed expression.
 
-A `selected` attribute on an expanded instance opts it into
+A `selected` or `selectable` attribute on an expanded instance opts it into
 [click selection](reactivity.md#click-selection), even when it is bare, empty,
 malformed, emptied by recovery, supplied only by a missing copy, or emptied by
-cycle rejection. Those cases produce no counter contributions but do not revoke
-click eligibility.
+cycle rejection. An empty `selected` produces no counter contributions. An
+empty `selectable` has no saved expression, so its live state uses the default
+value defined by reactivity. Neither case revokes click opt-in.
 
 A supplied query attribute likewise remains present if no expression survives.
-No expression is not a Boolean constant; the corresponding behavior has no
-saved query.
+The absence of a surviving expression is not a parsed Boolean constant. The
+corresponding behavior has no saved query, and runtime uses that state's
+documented default.
 
 Configuration processing never removes a supplied attribute. The cache records
 at least these distinct states:
@@ -118,7 +124,7 @@ presence.
 This rule applies uniformly:
 
 - `selectable` becomes more restrictive when both sides exist;
-- `lock` and `hide` become true only when both sides are true; and
+- `freeze` and `hide` become true only when both sides are true; and
 - `select` likewise requires both sides.
 
 An empty or malformed instance expression contributes no operand and does not

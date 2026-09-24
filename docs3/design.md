@@ -57,9 +57,10 @@ fine-grained reactivity, but Solid does not render or own the page.
   structural cycles. Planned. [Specification](design/copying.md)
 - **Dynamic identity:** Scope lookup, automatic and dynamic IDs, dynamic counter
   names, and `wic-dynamic-id`. Planned. [Specification](design/dynamic-scope.md)
-- **State and reactivity:** Click selection, states, counters, evaluation,
-  dependency cycles, and reset. The click-toggle foundation is implemented;
-  target behavior is otherwise planned. [Specification](design/reactivity.md)
+- **State and reactivity:** Click selection, live states and logging, counters,
+  evaluation, numeric dependency cycles, live feedback, and reset. The
+  click-toggle foundation is implemented; target behavior is otherwise planned.
+  [Specification](design/reactivity.md)
 
 The legacy `data-logic`, `data-common`, JSON expression, and `inherit`
 implementation is not part of the target design. Its presence in current source
@@ -99,8 +100,9 @@ rules have one owner and are linked rather than repeated.
 
 ## Final public configuration surface
 
-- Query attributes are `selectable`, `lock`, `hide`, and `select`.
-- Counter contributions and click opt-in use `selected`.
+- Query attributes are `selectable`, `freeze`, `hide`, and `select`.
+- `selected` declares counter contributions. The presence of either `selected`
+  or `selectable` opts an instance into click handling.
 - Queries and contributions use the plain-text language defined in
   [Expressions](design/expressions.md); they are not JSON.
 - `wic-copy` stores reusable configuration without acquiring instance state.
@@ -146,7 +148,14 @@ for another instance.
 
 ### Query
 
-A Boolean expression saved for `selectable`, `lock`, `hide`, or `select`.
+A Boolean expression saved for `selectable`, `freeze`, `hide`, or `select`.
+
+### Instance state
+
+Every expanded instance has live `selectable`, `freeze`, `hide`, `select`, and
+`selected` states. The four query states are the current results of their
+corresponding saved queries. `selected` is mutable state reconciled from the
+query states, the initial `selected` class, and accepted user clicks.
 
 ### Counter, label, and contribution
 

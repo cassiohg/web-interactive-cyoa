@@ -12,6 +12,7 @@ being checked. [Diagnostics](diagnostics.md) owns error reporting and omissions.
 | Simple counter-reference cycle rejection | Implemented for current declarations; syntax verified previously |
 | Contextual copy cycles across attributes | Planned |
 | Dependencies in arithmetic, conditions, and every value branch | Planned |
+| General state-feedback cycle checks | Deferred |
 
 Inspect [src/logic.ts](../../src/logic.ts), `validateCounterDependencies()`,
 `findCounterComponents()`, and `counterContributionOrigins`. The current
@@ -32,6 +33,11 @@ depend on instance initialization order or the first repeated reference found
 by recursion. Preserve unrelated expressions and contributions. A dependency
 merely leading into or out of a cycle is not itself a cyclic edge.
 
+Log every participating attribute and the dependency chain. Reject only cyclic
+references or affected contribution entries, retaining unrelated valid
+content within the same attributes. Keep supplied attributes present even
+when emptied, as required by [recovery](diagnostics.md#recovery-objective).
+
 Validation belongs to initialization after bindings exist, not to each live
 counter update. Graph traversal can identify structural cycles in `O(V + E)`
 for the graph's nodes and edges; selector lookup, contextual instantiation,
@@ -43,10 +49,10 @@ A declaration node is an element plus an attribute. A query-copy action names
 its source attribute, so edges can cross attributes:
 
 ```text
-A.lock -> B.hide -> C.selectable -> A.lock
+A.freeze -> B.hide -> C.selectable -> A.freeze
 ```
 
-`A.lock -> A.hide` alone is not cyclic. Self-references and multi-element
+`A.freeze -> A.hide` alone is not cyclic. Self-references and multi-element
 cycles are rejected when an edge chain returns to the same declaration.
 Recursive `selected` contribution copies follow this rule too.
 
@@ -89,6 +95,18 @@ a cyclic expression into a different equation. Retain authored provenance
 and identify the consuming instance when a copied entry fails. Consumer-only
 rejection must not corrupt a recipe usable under different bindings or merges.
 
-Counter and copy validation do not define a general policy for dependencies
-through changing selected/hidden/locked states. That
-[state-feedback boundary](open-decisions.md#state-feedback) remains open.
+## State-feedback cycles
+
+General cycle validation through `selected`, `selectable`, `select`, `freeze`,
+and `hide` states is deferred. Existing copy and counter-contribution checks
+remain required; they do not constitute this broader state-feedback check.
+
+Live state feedback may continue without reaching a stable state. The
+[runtime propagation policy](state.md#reactive-propagation) provides bounded
+batches and browser yielding, while [runtime diagnostics](diagnostics.md#state-transition-logging)
+expose actual state changes. These facilities do not prove or reject a state
+cycle, and do not replace the structural checks above.
+
+Future state-cycle validation must preserve supported prospective selection
+limits and the granular recovery policy. Its dependency model is deferred;
+it is not a prerequisite for the current runtime behavior.

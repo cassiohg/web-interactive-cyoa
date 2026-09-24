@@ -12,6 +12,7 @@ browser startup, and runtime lifetime.
 | TypeScript, Bun, Vite, and Solid 2 foundation | Implemented | [Tooling](#tooling-and-module-responsibilities) |
 | Self-contained browser distribution | Implemented | [Runtime and distribution](#runtime-and-distribution) |
 | One document-lifetime startup runtime | Implemented | [Runtime ownership](#browser-startup-and-runtime-ownership) |
+| Browser yielding during live updates | Planned | [Propagation](state.md#reactive-propagation) |
 | Automatic handling of instances inserted after startup | Planned | [Later insertions](#later-insertions) |
 
 The implemented status describes retained current source behavior. Configuration
@@ -66,6 +67,12 @@ Within that root, the final work occurs in the observable phases defined by
 template expansion completes before configuration processing, and the click
 listener is registered for the page lifetime after initialization.
 
+Configuration initialization and listener registration do not require live
+queries to reach a stable state. The planned
+[reactive propagation policy](state.md#reactive-propagation) yields between
+bounded batches so continuing updates leave the browser available for
+interaction and [diagnostics](diagnostics.md#state-transition-logging).
+
 A future reset restores state within this same ownership root. It preserves
 expanded DOM and the document listener; its behavior is defined in
 [Reset](state.md#reset).
@@ -82,5 +89,6 @@ detection mechanism remains undecided and is owned by
 
 The enduring document click listener can respond to a later inserted element
 only when it already has the planned WIC instance marker and a present
-`selected` attribute, as defined by [Click selection](state.md#click-selection).
+`selected` or `selectable` attribute, subject to the state rules in
+[Click selection](state.md#click-selection).
 This does not perform template expansion or configuration initialization.

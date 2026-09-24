@@ -30,13 +30,13 @@ extension. [Initialization](initialization.md) owns binding time.
 ></wic-copy>
 ```
 
-It may carry `selected`, `selectable`, `lock`, `hide`, and `select`.
+It may carry `selected`, `selectable`, `freeze`, `hide`, and `select`.
 
 `wic-copy`:
 
 - is hidden by WIC's default presentation;
 - remains a definition if designer CSS makes it visible;
-- has no selected, locked, hidden, or forced-selection state;
+- has no `selected`, `selectable`, `freeze`, `hide`, or `select` state;
 - contributes no counters;
 - receives no expanded-instance marker;
 - cannot be a state-action target;
@@ -96,7 +96,7 @@ Four actions name the exact source attribute:
 
 | Action | Source attribute |
 | --- | --- |
-| `${copylock:selector}` | `lock` |
+| `${copyfreeze:selector}` | `freeze` |
 | `${copyhide:selector}` | `hide` |
 | `${copyselectable:selector}` | `selectable` |
 | `${copyselect:selector}` | `select` |
@@ -120,9 +120,9 @@ produces the equivalent tree:
 ```
 
 The expression evaluates in the receiver's query context. Dynamic counter names
-bind to the receiver's ancestors. Therefore copying an instance's `lock`
-expression is not the same as reading that source instance's locked state;
-`${locked:selector}` performs the state read.
+bind to the receiver's ancestors. Therefore copying an instance's `freeze`
+expression is not the same as reading that source instance's frozen state;
+`${frozen:selector}` performs the state read.
 
 Unary `!` may negate the entire copied operand. A missing copy is omitted even
 when negated and does not become a Boolean constant.
@@ -173,7 +173,7 @@ copy reference creates a directed edge to its selected source attribute. Query
 actions can cross attributes:
 
 ```text
-A.lock -> B.hide -> A.lock
+A.freeze -> B.hide -> A.freeze
 ```
 
 `selected` copies connect `selected` nodes. Referring to another attribute on
