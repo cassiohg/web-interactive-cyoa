@@ -16,8 +16,8 @@ This page owns shared grammar, counter labels, state actions, and arithmetic.
 | Live Boolean and numeric evaluation | Planned |
 
 Inspect [src/queries.ts](../../src/queries.ts), `QueryExpression` and
-`parseQueryValue()`. Its existing syntax validation was verified for a different
-format; it is not this parser or an evaluator.
+`parseQueryValue()`. Syntax validation is verified for its supported format;
+the specified parser and evaluator are not implemented.
 
 ## Grammar and types
 
@@ -76,14 +76,14 @@ Quoted names are counter references, not string values. Keep bound names in
 counter-reference nodes. Never substitute a generated name into raw arithmetic
 text and reparse its hyphens as subtraction. The
 [serializer](initialization.md#inspector-output) quotes names unambiguously.
-HTML attribute quoting/escaping remains necessary around the expression.
+HTML attribute quoting/escaping is necessary around the expression.
 
 `copy` is protected wherever a counter could be declared or referenced because
 it names the contribution-copy directive. `inherit` is an ordinary available
 counter label. Labels such as `__proto__` must remain ordinary string keys,
 not acquire object-prototype behavior.
 
-The complete numeric literal, unquoted-label, and quoted-escape rules remain
+The complete numeric literal, unquoted-label, and quoted-escape rules are
 [open](open-decisions.md#lexical-boundaries); do not silently adopt JavaScript's
 complete lexical grammar.
 
@@ -110,7 +110,7 @@ the normal operator, for example `!${selected:#choice1}`. Lookup follows
 [DOM reflection](state.md#dom-reflection).
 
 The exact state values visible inside a prospective selection calculation
-remain [undecided](open-decisions.md#prospective-state-actions).
+are [undecided](open-decisions.md#prospective-state-actions).
 
 The other supported query actions explicitly copy one attribute:
 `copyfreeze`, `copyhide`, `copyselectable`, and `copyselect`. Their meaning is

@@ -9,16 +9,15 @@ being checked. [Diagnostics](diagnostics.md) owns error reporting and omissions.
 
 | Subfeature | Status |
 | --- | --- |
-| Simple counter-reference cycle rejection | Implemented for current declarations; syntax verified previously |
+| Simple counter-reference cycle rejection | Implemented for supported declarations; verification covers those declarations |
 | Contextual copy cycles across attributes | Planned |
 | Dependencies in arithmetic, conditions, and every value branch | Planned |
 | General state-feedback cycle checks | Deferred |
 
 Inspect [src/logic.ts](../../src/logic.ts), `validateCounterDependencies()`,
-`findCounterComponents()`, and `counterContributionOrigins`. The current
-implementation covers a smaller contribution language and has no final copy
-graph. [src/index.ts](../../src/index.ts), `start()`, currently invokes the
-dependency pass after instance configuration.
+`findCounterComponents()`, and `counterContributionOrigins`. The implementation
+covers a smaller contribution language and has no copy graph. [src/index.ts](../../src/index.ts),
+`start()`, invokes the dependency pass after instance configuration.
 
 ## Shared principles
 
@@ -98,8 +97,8 @@ rejection must not corrupt a recipe usable under different bindings or merges.
 ## State-feedback cycles
 
 General cycle validation through `selected`, `selectable`, `select`, `freeze`,
-and `hide` states is deferred. Existing copy and counter-contribution checks
-remain required; they do not constitute this broader state-feedback check.
+and `hide` states is deferred. Copy and counter-contribution checks are
+required; they do not constitute this broader state-feedback check.
 
 Live state feedback may continue without reaching a stable state. The
 [runtime propagation policy](state.md#reactive-propagation) provides bounded
@@ -107,6 +106,6 @@ batches and browser yielding, while [runtime diagnostics](diagnostics.md#state-t
 expose actual state changes. These facilities do not prove or reject a state
 cycle, and do not replace the structural checks above.
 
-Future state-cycle validation must preserve supported prospective selection
-limits and the granular recovery policy. Its dependency model is deferred;
-it is not a prerequisite for the current runtime behavior.
+State-cycle validation must preserve supported prospective selection limits and
+the granular recovery policy. Its dependency model is deferred; it is not a
+prerequisite for the specified runtime behavior.

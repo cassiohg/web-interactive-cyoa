@@ -15,8 +15,8 @@ browser startup, and runtime lifetime.
 | Browser yielding during live updates | Planned | [Propagation](state.md#reactive-propagation) |
 | Automatic handling of instances inserted after startup | Planned | [Later insertions](#later-insertions) |
 
-The implemented status describes retained current source behavior. Configuration
-initialization is being replaced; its final ordering belongs to
+Implementation status describes current source behavior. Configuration
+initialization requirements are defined by
 [Initialization order](initialization.md#initialization-order).
 
 ## Tooling and module responsibilities
@@ -33,8 +33,8 @@ exercising WIC; it is not distributed application code.
 | [src/index.ts](../../src/index.ts) | Browser readiness gate and `start()` |
 | [src/templates.ts](../../src/templates.ts) | `expandTemplates()` and template expansion helpers |
 | [src/selection.ts](../../src/selection.ts) | `handleSelectionClick()` document event handling |
-| [src/logic.ts](../../src/logic.ts) | Current parsing and cache; target saved forms and copy resolution planned |
-| [src/queries.ts](../../src/queries.ts) | `QueryExpression` and `parseQueryValue()`; target expression language planned |
+| [src/logic.ts](../../src/logic.ts) | Parsing and cache; reusable/resolved saved forms and copy resolution planned |
+| [src/queries.ts](../../src/queries.ts) | `QueryExpression` and `parseQueryValue()`; specified expression language planned |
 
 ## Runtime and distribution
 
@@ -57,12 +57,12 @@ WIC starts one runtime for the current document. If `document.readyState` is
 starts immediately. Loading the bundle after document readiness therefore does
 not defer startup.
 
-`start()` creates one Solid `createRoot()` ownership root. The retained runtime
-contract is one page-lifetime root and one document click listener; refreshing
+`start()` creates one Solid `createRoot()` ownership root. The runtime
+has one page-lifetime root and one document click listener; refreshing
 the page creates a new document and runtime. There is no public restart,
 dispose, or manual `initialize(root)` API.
 
-Within that root, the final work occurs in the observable phases defined by
+Within that root, initialization follows the observable phases defined by
 [Initialization order](initialization.md#initialization-order). In particular,
 template expansion completes before configuration processing, and the click
 listener is registered for the page lifetime after initialization.
@@ -73,7 +73,7 @@ queries to reach a stable state. The planned
 bounded batches so continuing updates leave the browser available for
 interaction and [diagnostics](diagnostics.md#state-transition-logging).
 
-A future reset restores state within this same ownership root. It preserves
+The planned reset restores state within this same ownership root. It preserves
 expanded DOM and the document listener; its behavior is defined in
 [Reset](state.md#reset).
 
@@ -83,8 +83,8 @@ expanded DOM and the document listener; its behavior is defined in
 [`expandTemplates(document)`](../../src/templates.ts), exactly once.
 
 Instances and definitions inserted after startup are not automatically
-discovered, expanded, initialized, or assigned final IDs. The eventual
-detection mechanism remains undecided and is owned by
+discovered, expanded, initialized, or assigned final IDs. The
+detection mechanism is undecided and is owned by
 [Open decisions](open-decisions.md#later-insertions).
 
 The enduring document click listener can respond to a later inserted element

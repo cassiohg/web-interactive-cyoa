@@ -11,13 +11,13 @@ implementing the relevant errors.
 
 | Subfeature | Status |
 | --- | --- |
-| Log errors and retain independent valid content | Implemented for current syntax; syntax verified previously |
+| Log errors and retain independent valid content | Implemented for supported syntax; verification covers that syntax |
 | Expression-language recovery and source/consumer diagnostics | Planned |
 | Attribute-preserving normalized results | Planned |
 | Logs for actual transitions of all five instance states | Planned |
 | Prolonged-update warnings | Planned |
 
-Current inspection points are [src/queries.ts](../../src/queries.ts),
+Implementation points are [src/queries.ts](../../src/queries.ts),
 `parseQueryValue()`, and [src/logic.ts](../../src/logic.ts),
 `initializeLogic()`, `resolveSelected()`, `resolveQueryAction()`,
 `validateCounterDependencies()`, and `counterContributionOrigins`.
@@ -74,7 +74,7 @@ Missing delimiters do not authorize guessing branch boundaries.
 Missing copy content supplies no entries. Structural errors follow the
 [cycle rules](cycles.md), preserving unrelated entries and source recipes.
 The exact diagnostics for deliberately empty versus absent copy-source
-attributes remain [undecided](open-decisions.md#empty-source-diagnostics).
+attributes are [undecided](open-decisions.md#empty-source-diagnostics).
 
 ## Diagnostic content
 
@@ -106,7 +106,7 @@ For example, a sequence of committed changes can appear as:
 [WIC] #my-choice1 select: false -> true
 ```
 
-Use the existing [final-ID rules](scopes.md#final-ids), including automatic
+Use the [final-ID rules](scopes.md#final-ids), including automatic
 IDs for instances without authored IDs. IDs exist before initial reactive
 evaluation. The element argument still identifies the exact instance when
 designer-supplied or generated IDs collide; logging does not change the

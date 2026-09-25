@@ -14,16 +14,16 @@ substitution. [Initialization](initialization.md) owns their order.
 
 | Subfeature | Status |
 | --- | --- |
-| Direct query and contribution attributes | Planned replacement |
-| Attribute-presence preservation | Planned change |
-| Cleaned recipe and resolved configuration cache | Planned replacement |
+| Direct query and contribution attributes | Planned |
+| Attribute-presence preservation | Planned |
+| Cleaned recipe and resolved configuration cache | Planned |
 | Template/instance query merge | Planned |
 | Template/instance contribution merge | Planned |
 | Normalized plain-text DOM output | Planned |
 
-The current `src/logic.ts` cache and parser implement an older JSON and
-inheritance design. They are useful implementation history, not the target
-contract described here.
+**Current implementation:** [src/logic.ts](../../src/logic.ts) provides the
+configuration cache and parses JSON declarations. The lifecycle specified here
+is planned.
 
 ## Configuration attributes
 

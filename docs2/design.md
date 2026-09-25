@@ -5,19 +5,15 @@ behavior. Designers use HTML, CSS, standard templates, and declarative
 attributes; they need no JavaScript, JSX, TypeScript, or separate Solid setup.
 Solid 2 supplies internal reactivity and does not render or own the page.
 
-This specification incorporates the design rooted at
-[`docs/design.md`](../docs/design.md), its reconciliation in
-[`docs/last-context2.md`](../docs/last-context2.md), and subsequent agreed state
-and diagnostic changes. These pages are the self-contained implementation
-requirements and control conflicts with those earlier documents. The source
-documents are provenance, not required reading.
+This specification defines WIC's implementation requirements. Each feature
+page owns its detailed rules and identifies dependencies on other features.
 
 ## How to read this specification
 
 Start with the relevant row below. Read that page's status and owning sections,
 then follow its dependency links only for the behavior being changed. Each
 detailed rule has one owner. Examples illustrate rules rather than extending
-the language. Unsettled behavior is indexed in [open decisions](design/open-decisions.md).
+the language. Unspecified behavior is indexed in [open decisions](design/open-decisions.md).
 
 | Work | Start here | Read next when needed |
 | --- | --- | --- |
@@ -36,21 +32,20 @@ the language. Unsettled behavior is indexed in [open decisions](design/open-deci
 
 ## Feature status
 
-Status describes the current source, not an implementation performed by this
-documentation task. Existing verification qualifications come from the source
-specification; no builds or tests were rerun. A working older parser does not
-establish support for the target language below.
+Status describes the current source. Planned entries identify requirements
+that are not implemented. Parser verification covers the implemented format;
+it does not establish support for the expression language specified here.
 
-| Feature | Current implementation | Target owner |
+| Feature | Current implementation | Design owner |
 | --- | --- | --- |
 | Tooling, bundle, readiness, page-lifetime ownership | Implemented | [Architecture](design/architecture.md) |
 | Template discovery, ordinary defaults, placeholders, forwarding | Implemented | [Templates](design/templates.md) |
 | Reserved template prefix and instance marker | Planned | [Configuration](design/configuration.md), [state](design/state.md) |
-| Plain query/contribution attributes and new merges | Planned; current parser supports a different format | [Configuration](design/configuration.md), [expressions](design/expressions.md) |
+| Plain query/contribution attributes and configuration merging | Planned; expression syntax unsupported by current parser | [Configuration](design/configuration.md), [expressions](design/expressions.md) |
 | Two saved forms and phased normalization | Planned; an initial-configuration cache exists | [Initialization](design/initialization.md) |
 | Copies, dynamic scopes/IDs, shared CSS targeting, native helper | Planned | [Copying](design/copying.md), [scopes](design/scopes.md), [targets](design/targets.md), [helper](design/dynamic-id.md) |
-| Recovery for target syntax | Planned; older syntax verified | [Diagnostics](design/diagnostics.md) |
-| Copy/contribution cycle checks | Older syntax verified; target planned | [Cycles](design/cycles.md) |
+| Recovery for specified syntax | Planned; recovery for implemented syntax verified | [Diagnostics](design/diagnostics.md) |
+| Copy/contribution cycle checks | Verified for implemented syntax; specified checks planned | [Cycles](design/cycles.md) |
 | Click class toggling | Implemented; E2E verified | [State](design/state.md#click-selection) |
 | Click opt-in via either attribute on marked instances | Planned | [State](design/state.md#click-selection) |
 | Declarative state, counters, arithmetic, conditionals, reset | Planned | [State](design/state.md), [contributions](design/contributions.md) |
@@ -58,9 +53,9 @@ establish support for the target language below.
 | General state-feedback cycle checks | Deferred | [Cycles](design/cycles.md#state-feedback-cycles) |
 | Automatic discovery of later insertions | Planned; detection mechanism open | [Architecture](design/architecture.md#later-insertions) |
 
-Each feature page refines this status and identifies existing source symbols
-to inspect. Those pointers do not prescribe the final module layout or promise
-new behavior in the current implementation.
+Each feature page refines this status and identifies source symbols to inspect.
+Those pointers do not prescribe the module layout for planned features or
+establish that they are implemented.
 
 ## Terminology
 
@@ -96,9 +91,8 @@ The expression language is restricted WIC syntax, not arbitrary JavaScript.
 
 Keep parsing and saved configuration separate from live evaluation. Preserve
 source/consumer provenance without giving a reusable definition instance
-behavior. Keep implemented, planned, and undecided behavior distinct when
-updating these pages.
+behavior. Keep implemented, planned, and undecided behavior distinct.
 
 Setup is in [README.md](../README.md). Work and verification authorization
-remain in [AGENTS.md](../AGENTS.md); procedures are in
+are defined in [AGENTS.md](../AGENTS.md); procedures are in
 [development.md](../docs/development.md) and [testing.md](../docs/testing.md).

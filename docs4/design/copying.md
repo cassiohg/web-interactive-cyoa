@@ -13,7 +13,7 @@ extension. [Initialization](initialization.md) owns binding time.
 | Subfeature | Status |
 | --- | --- |
 | `wic-copy` reusable definitions | Planned |
-| Document-wide CSS target binding | Planned replacement |
+| Document-wide CSS target binding | Planned |
 | Explicit query-copy actions | Planned |
 | Contribution copy lists and precedence | Planned |
 | Structural copy-cycle detection | Planned |

@@ -10,7 +10,7 @@ contexts, prospective selection, reactive propagation, and reset.
 
 | Subfeature | Status |
 | --- | --- |
-| Document click listener and selected-class toggling | Implemented; existing E2E verified |
+| Document click listener and selected-class toggling | Implemented; E2E verified |
 | Marked-instance lookup with either click opt-in attribute | Planned; current handler accepts broader elements |
 | Five live states, defaults, selection priority, and query evaluation | Planned |
 | State-driven classes and native hiding | Planned |
@@ -21,7 +21,7 @@ contexts, prospective selection, reactive propagation, and reset.
 Inspect [src/selection.ts](../../src/selection.ts), `handleSelectionClick()`, and
 [src/index.ts](../../src/index.ts), `start()`. The present handler only toggles a
 class. [tests/e2e/selection.spec.ts](../../tests/e2e/selection.spec.ts) records
-existing behavior; its broad element eligibility is not the target contract.
+current behavior; restriction to marked instances is planned.
 No state/counter evaluator or reset implementation exists.
 
 ## Click selection
@@ -52,9 +52,9 @@ Templates may supply the opt-in; bare, empty, and invalid contents follow the
 same [presence rules](configuration.md#attributes-and-presence).
 
 The `selected` class represents selection; the attribute configures it.
-Designers supply the class's appearance. The public handler's existing
-signature is `handleSelectionClick(event: MouseEvent): void`; the final
-implementation must enforce the eligible-instance and state rules here.
+Designers supply the class's appearance. The public handler's signature is
+`handleSelectionClick(event: MouseEvent): void`. It must enforce the
+eligible-instance and state rules here.
 
 ## State constraints
 
@@ -143,7 +143,7 @@ including repeated references and both comparison sides.
 
 Copied query syntax uses the receiving query/condition's context, not the
 source's evaluation context. Reading a state action instead reads the state of
-its bound target. The precise state values visible inside previews remain
+its bound target. The precise state values visible inside previews are
 [undecided](open-decisions.md#prospective-state-actions).
 
 ## Prospective selection
@@ -181,8 +181,7 @@ Counter and state changes reevaluate dependent expressions and propagate
 their actual value changes. General state-feedback cycle validation is
 [deferred](cycles.md#state-feedback-cycles). Such feedback may continue without
 reaching a stable state; the runtime does not promise convergence or force a
-stable result. Existing copy and counter-contribution cycle rejection remains
-in effect.
+stable result. Copy and counter-contribution cycles must be rejected.
 
 Process live propagation in bounded batches and yield to the browser between
 batches. Resume pending work in later batches so a non-settling cascade does
@@ -196,7 +195,7 @@ designer notice continuing updates without claiming a cycle has been proved.
 
 ## Reset
 
-A future user-triggered reset restores all instances to saved initial state
+The planned user-triggered reset restores all instances to saved initial state
 within the existing page-lifetime runtime. Save each initial state snapshot
 separately from validated configuration. Interactions change live state while
 that snapshot remains the baseline for every reset.
@@ -209,4 +208,4 @@ presence, must be consistent with restored state on completion.
 
 The trigger, snapshot contents, and capture timing relative to initial reactive
 evaluation are [open](open-decisions.md#reset). No reset API or declarative
-reset syntax has been chosen.
+reset syntax is specified.

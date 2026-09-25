@@ -12,15 +12,15 @@ syntax, contribution-list syntax, conditional values, and local error recovery.
 
 | Subfeature | Status |
 | --- | --- |
-| Raw query expression grammar | Planned replacement |
+| Raw query expression grammar | Planned |
 | Typed arithmetic and Boolean parsing | Planned |
-| Action scanner and state actions | Planned replacement |
-| Contribution-list grammar | Planned replacement |
+| Action scanner and state actions | Planned |
+| Contribution-list grammar | Planned |
 | Conditional values and `sumif` | Planned |
-| Recoverable expression parsing | Planned replacement |
+| Recoverable expression parsing | Planned |
 
-The current `src/queries.ts` parses an obsolete JSON expression model. The
-final language below is raw text and requires a new typed parser.
+**Current implementation:** [src/queries.ts](../../src/queries.ts) parses JSON
+expressions. The raw-text grammar specified here requires a typed parser.
 
 ## Expression types and roots
 
@@ -55,7 +55,7 @@ must remain distinguishable from:
 Leading `@` characters are dynamic-scope selectors and are not part of the
 underlying label. `copy` is reserved for the contribution directive and cannot
 be a counter label. `inherit` has no special meaning and may be treated like an
-ordinary name when it satisfies the final lexical grammar.
+ordinary name when it satisfies the lexical grammar.
 
 A name containing `-` or another syntax character is a double-quoted counter
 reference:
@@ -70,8 +70,7 @@ grammar decision. The parser must represent counter references as nodes so
 dynamic substitution never requires reparsing a generated name.
 
 Repeated reads of the same counter are valid, including several occurrences
-on either side of a comparison. The removed JSON parser's self-comparison ban
-must not be retained.
+on either side of a comparison.
 
 ## Operators and precedence
 
@@ -287,8 +286,8 @@ For query expressions:
 - Missing copies and invalid action targets follow the same operand omission
   rules.
 
-Omitting an invalid `&` operand can make the surviving query easier to satisfy.
-That is accepted recovery behavior and makes clear diagnostics essential.
+Omitting an invalid `&` operand can make the surviving query easier to satisfy,
+which makes clear diagnostics essential.
 
 Contribution entry and conditional recovery follow their dedicated sections
 above. Errors in one attribute do not stop parsing other attributes or

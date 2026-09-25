@@ -13,16 +13,16 @@ Read [copy cycles](cycles.md#copy-cycles) before implementing expansion.
 | Contribution copies and grouped source lists | Planned |
 | Receiver-context substitution and contextual copy graph | Planned |
 
-Current inspection points are [src/logic.ts](../../src/logic.ts),
+Implementation points are [src/logic.ts](../../src/logic.ts),
 `resolveQueryAction()`, `resolveSelected()`, and `initialConfigurations`.
-The final copy system is not implemented there.
+They do not implement the specified copy system.
 
 ## Sources and receiving context
 
 Instances and `wic-copy` can supply reusable declarations and can themselves
 use copies. Copy saved reusable configuration, never source display text or
-its already bound runtime configuration. A source instance supplies its
-merged recipe regardless of whether it is selected.
+its bound runtime configuration. A source instance supplies its merged recipe
+regardless of whether it is selected.
 
 Copied expressions evaluate in the receiving context. Explicit non-dynamic
 references retain their authored targets. Dynamic counter and target
@@ -95,5 +95,5 @@ must also survive the outer [contribution scanner](contributions.md#declarations
 Naive splitting on every comma or semicolon is insufficient.
 
 The behavior of repeated separate `copy:` directives within one attribute is
-[undecided](open-decisions.md#duplicate-declarations); it is distinct from a
-settled multiple-source list.
+[undecided](open-decisions.md#duplicate-declarations); the rules above apply
+to a single directive's multiple-source list.

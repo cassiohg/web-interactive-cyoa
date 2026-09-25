@@ -1,12 +1,8 @@
 # WIC design specification
 
-This directory is the consolidated target design for WIC. It merges the
-surviving behavior from the existing design with the accepted configuration
-redesign. When an older design document conflicts with this directory, this
-directory owns the target behavior.
-
-Implementation status remains explicit. A planned rule is a requirement for
-future work, not behavior that callers may assume exists today.
+This specification defines WIC's behavior and records implementation status.
+A planned rule is a requirement for future work, not behavior that callers may
+assume exists today.
 
 Setup and usage belong in the [README](../README.md). Verification procedures
 and coverage belong in the [testing guide](../docs/testing.md). Agent working
@@ -43,14 +39,13 @@ fine-grained reactivity, but Solid does not render or own the page.
   the insertion boundary. The runtime and bundle are implemented; insertion
   discovery is planned. [Specification](design/architecture.md)
 - **Template expansion:** Discovery, defaults, placeholders, replacements, and
-  nested forwarding. Core expansion is implemented; final configuration merging
+  nested forwarding. Core expansion is implemented; configuration merging
   and reserved-name handling are planned. [Specification](design/templates.md)
 - **Initialization pipeline:** Cross-feature ordering, target binding,
-  validation, and normalization. Existing startup is implemented; the
-  replacement pipeline is planned. [Specification](design/initialization.md)
+  validation, and normalization. Document-ready startup is implemented; the
+  ten-phase pipeline is planned. [Specification](design/initialization.md)
 - **Configuration lifecycle:** Public attributes, presence, saved recipes,
-  merging, and normalization. This is a planned replacement for the implemented
-  legacy JSON configuration. [Specification](design/configuration.md)
+  merging, and normalization. Planned. [Specification](design/configuration.md)
 - **Expression language:** Typed grammar, actions, arithmetic, conditions, and
   recovery. Planned. [Specification](design/expressions.md)
 - **Reuse and targets:** `wic-copy`, CSS targets, copy precedence, and
@@ -59,11 +54,7 @@ fine-grained reactivity, but Solid does not render or own the page.
   names, and `wic-dynamic-id`. Planned. [Specification](design/dynamic-scope.md)
 - **State and reactivity:** Click selection, states, counters, evaluation,
   dependency cycles, and reset. The click-toggle foundation is implemented;
-  target behavior is otherwise planned. [Specification](design/reactivity.md)
-
-The legacy `data-logic`, `data-common`, JSON expression, and `inherit`
-implementation is not part of the target design. Its presence in current source
-does not make that behavior current product intent.
+  the remaining behavior is planned. [Specification](design/reactivity.md)
 
 ## Task-oriented reading map
 
@@ -97,23 +88,22 @@ Read this index first, then only the smallest applicable set below.
 Dependencies at the top of each feature file narrow this further. Detailed
 rules have one owner and are linked rather than repeated.
 
-## Final public configuration surface
+## Public configuration surface
 
 - Query attributes are `selectable`, `freeze`, `hide`, and `select`.
 - Counter contributions use `selected`; either `selected` or `selectable`
   attribute presence opts an instance into clicking.
 - Queries and contributions use the plain-text language defined in
-  [Expressions](design/expressions.md); they are not JSON.
+  [Expressions](design/expressions.md).
 - `wic-copy` stores reusable configuration without acquiring instance state.
 - `dynamic-scope` marks an instance as a scope provider for descendants.
 - `wic-dynamic-id` copies one final element ID into an ordinary element's
   attribute.
 - Template IDs beginning with `wic-` are reserved for WIC custom elements.
-- `data-logic`, `data-common`, and every special use of `inherit` are removed.
 - `copy` is reserved by the contribution language and is not a counter label.
 
-Template attribute defaults remain, but configuration attributes follow their
-special merge rules instead of ordinary whole-value replacement.
+Template attributes provide defaults; configuration attributes follow their
+own merge rules.
 
 ## Terminology
 

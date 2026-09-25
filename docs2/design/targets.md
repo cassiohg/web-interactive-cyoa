@@ -13,8 +13,8 @@ order. Expression delimiters belong to their syntax owners.
 | Standalone dynamic ID targets | Planned |
 | Fixed bindings with live target state | Planned |
 
-Current narrower lookup is in [src/logic.ts](../../src/logic.ts),
-`resolveQueryAction()`. It does not implement this common targeting contract.
+The narrower lookup in [src/logic.ts](../../src/logic.ts), `resolveQueryAction()`,
+does not implement this common targeting contract.
 
 ## Shared lookup contract
 
@@ -26,8 +26,8 @@ For every target independently:
    the use; do not continue to later matches for an eligible element.
 4. Save the binding during initialization.
 
-Later class, state, or attribute changes do not choose a new target. A state
-action continues to read the changing state of its originally bound instance.
+Later class, state, or attribute changes do not choose a different target. A
+state action continues to read the changing state of its bound instance.
 Forward references work because discovery uses the completed expanded DOM.
 
 | Operation | Eligible target |
@@ -41,7 +41,7 @@ Forward references work because discovery uses the completed expanded DOM.
 Missing, malformed, or unsuitable targets use
 [logged omission](diagnostics.md). A copy source without the requested
 declaration supplies nothing; the distinction between empty and absent source
-diagnostics remains [open](open-decisions.md#empty-source-diagnostics).
+diagnostics is [open](open-decisions.md#empty-source-diagnostics).
 
 ## CSS and dynamic targets
 

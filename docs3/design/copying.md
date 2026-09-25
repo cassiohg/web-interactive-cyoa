@@ -3,7 +3,7 @@
 This file owns `wic-copy`, common CSS target selection, query and contribution
 copy expansion, source ordering, and structural copy-cycle rejection.
 
-**Dependencies:** [Configuration](configuration.md) owns saved forms and final
+**Dependencies:** [Configuration](configuration.md) owns saved forms and
 template/instance precedence. [Expressions](expressions.md) owns copy syntax.
 [Dynamic identity](dynamic-scope.md) owns the restricted `#@name` target
 extension. [Initialization](initialization.md) owns binding time.
@@ -13,7 +13,7 @@ extension. [Initialization](initialization.md) owns binding time.
 | Subfeature | Status |
 | --- | --- |
 | `wic-copy` reusable definitions | Planned |
-| Document-wide CSS target binding | Planned replacement |
+| Document-wide CSS target binding | Planned |
 | Explicit query-copy actions | Planned |
 | Contribution copy lists and precedence | Planned |
 | Structural copy-cycle detection | Planned |

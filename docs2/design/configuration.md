@@ -11,13 +11,13 @@ precedence. Read [initialization](initialization.md) for saved forms and timing;
 | --- | --- |
 | Individual query attributes and contribution text | Planned |
 | `wic-copy` and reserved designer-template prefix | Planned |
-| Presence independent of valid content | Existing `selected` click opt-in; `selectable` presence and parsing planned |
-| Template/instance configuration merges | Planned; ordinary template defaults already exist |
+| Presence independent of valid content | `selected` click opt-in implemented; `selectable` presence and parsing planned |
+| Template/instance configuration merges | Planned; ordinary template defaults implemented |
 
-Current starting points are [src/logic.ts](../../src/logic.ts),
+Implementation points are [src/logic.ts](../../src/logic.ts),
 `initializeLogic()`, `resolveSelected()`, and `resolveQueryAction()`, and
 [src/templates.ts](../../src/templates.ts), `applyTemplateAttributes()`.
-Their present configuration format and merge behavior need replacement.
+They do not implement the specified configuration format or merge behavior.
 
 ## Element roles
 
@@ -118,14 +118,14 @@ For example, template `gold += 2` beats an instance copy supplying `gold += 9`.
 An instance's direct `gold += 4` beats both. A malformed instance entry does
 not override the valid template value; direct `gold += 0` does.
 
-Copying an instance uses its merged reusable recipe. On the new receiver, the
+Copying an instance uses its merged reusable recipe. On the receiver, the
 whole supplied recipe belongs to a copy layer: the source's direct entries do
 not become direct entries on the receiver. Establish copying, scope binding,
 and precedence before [effective dependency validation](cycles.md#contribution-dependencies).
 Consumer rejection must not damage reusable source declarations.
 
 Repeated direct entries, repeated copy directives, and names collapsing to
-one dynamic label are [unsettled](open-decisions.md#duplicate-declarations).
+one dynamic label are [unspecified](open-decisions.md#duplicate-declarations).
 
 ### Queries
 

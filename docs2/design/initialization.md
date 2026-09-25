@@ -10,15 +10,15 @@ contract.
 
 | Subfeature | Status |
 | --- | --- |
-| Parse once and reuse initial configuration | Implemented for the current format; syntax verified previously |
+| Parse once and reuse initial configuration | Implemented for supported syntax; syntax verified |
 | Separate reusable/resolved forms | Planned |
 | Final-ID and target-binding phases | Planned |
 | Inspector normalization and helper assignment stage | Planned |
 
 Inspect [src/index.ts](../../src/index.ts), `start()`, and
 [src/logic.ts](../../src/logic.ts), `initializeLogic()` and
-`initialConfigurations`. The existing cache is a starting point, not the
-two-form model specified here.
+`initialConfigurations`. The cache stores initial configuration; separate
+reusable and resolved forms are planned.
 
 ## Saved forms
 
@@ -88,8 +88,8 @@ Runtime evaluation uses the resulting saved configuration. Final IDs already
 exist before the first reactive evaluation or
 [state-transition log](diagnostics.md#state-transition-logging). Live updates
 follow the [propagation policy](state.md#reactive-propagation) without requiring
-convergence to complete configuration initialization. This phase contract
-does not settle [initial state snapshot timing](open-decisions.md#reset).
+convergence to complete configuration initialization.
+[Initial state snapshot timing](open-decisions.md#reset) is unspecified.
 
 ## Inspector output
 
@@ -116,5 +116,5 @@ bound instance.
 
 Expressions and bindings remain fixed while counter values and instance
 states change. [Reset](state.md#reset) reuses saved configuration.
-[Automatic insertion discovery](architecture.md#later-insertions) is separate;
-this design does not introduce an observer-based reparse or a public restart.
+[Automatic insertion discovery](architecture.md#later-insertions) is separate.
+Observer-based reparsing and a public restart are outside this design.

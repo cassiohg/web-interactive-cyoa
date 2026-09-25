@@ -37,8 +37,8 @@ Every dynamic lookup follows the same parent-only algorithm:
    back to an available level.
 
 A marked instance establishes scope for descendants, not for its own ID or
-configuration. This removes any distinction between ID and configuration
-lookup. A copied recipe always uses the receiver's ancestors.
+configuration. ID and configuration lookup use the same ancestor rule. A
+copied recipe always uses the receiver's ancestors.
 
 ## Join format
 

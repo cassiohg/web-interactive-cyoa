@@ -12,7 +12,7 @@ This page owns `wic-dynamic-id`. Read [targets](targets.md) for lookup,
 | Bound selectors and document-order writes | Planned |
 
 No helper implementation exists. [src/index.ts](../../src/index.ts), `start()`,
-is the current integration point for the required initialization stage.
+is the integration point for the required initialization stage.
 
 ## Attributes and result
 

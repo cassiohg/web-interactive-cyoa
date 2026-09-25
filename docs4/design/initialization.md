@@ -12,14 +12,13 @@ the Solid root. Every other feature file owns the behavior of its phase.
 | Subfeature | Status |
 | --- | --- |
 | Document-ready auto-start in one Solid root | Implemented |
-| Existing expansion/configuration/click sequence | Implemented legacy baseline |
-| Final ten-phase pipeline | Planned replacement |
+| Template expansion and click setup | Implemented |
+| Ten-phase pipeline | Planned |
 | Later inserted instance initialization | Planned separately |
 
 **Current implementation:** [src/index.ts](../../src/index.ts), `start()`,
-currently expands templates, initializes legacy declarations, validates legacy
-counter references, and registers click handling. It must be reorganized for
-the target pipeline below.
+performs document readiness, template expansion, configuration initialization,
+counter validation, and click setup. The required phase order below is planned.
 
 ## Required phase order
 

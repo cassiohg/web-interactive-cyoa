@@ -82,7 +82,7 @@ Duplicate authored IDs, automatic/authored ID collisions, cloned replacement
 IDs, concatenation collisions, and generated/global counter-name collisions
 are the designer's responsibility. Generation must be deterministic; it does
 not promise collision repair or uniqueness validation. The winner when labels
-collapse to the same effective name is [not settled](open-decisions.md#duplicate-declarations).
+collapse to the same effective name is [undecided](open-decisions.md#duplicate-declarations).
 
 ## Nested example
 

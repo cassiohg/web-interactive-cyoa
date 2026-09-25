@@ -16,8 +16,8 @@ Selection previews belong to [state](state.md#prospective-selection).
 | Prospective dependency-ordered evaluation | Planned |
 
 Inspect [src/logic.ts](../../src/logic.ts), `resolveSelected()` and
-`validateCounterDependencies()`, for existing configuration plumbing. No live
-counter or conditional evaluator exists in the current source.
+`validateCounterDependencies()`, for configuration plumbing. The source has no
+live counter or conditional evaluator.
 
 ## Declarations
 
@@ -42,7 +42,7 @@ must remain intact. Counter destinations and references use
 `+=` declares this instance's current amount; it is not a command to repeatedly
 add the whole amount on every update. Merging chooses one effective expression
 per label. Duplicate direct entries do not implicitly sum; their winner is
-[not yet specified](open-decisions.md#duplicate-declarations).
+[unspecified](open-decisions.md#duplicate-declarations).
 
 ## Live amounts and counters
 

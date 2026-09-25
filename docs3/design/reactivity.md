@@ -14,18 +14,17 @@ behavior. [Expressions](expressions.md) supplies typed trees.
 | Subfeature | Status |
 | --- | --- |
 | One document click listener and class toggling | Implemented foundation |
-| Expanded-instance-only click eligibility | Planned change |
+| Expanded-instance-only click eligibility | Planned |
 | Selection constraints and instance states | Planned |
 | Live state transition logging | Planned |
 | Live arithmetic contributions and counters | Planned |
-| Typed query evaluation | Planned replacement |
-| Full-expression counter dependency validation | Planned replacement |
+| Typed query evaluation | Planned |
+| Full-expression counter dependency validation | Planned |
 | Instance state reset | Planned |
 
 **Current implementation:** [src/selection.ts](../../src/selection.ts),
 `handleSelectionClick()`, and [src/index.ts](../../src/index.ts), `start()`,
-provide the click foundation. Current ordinary-element eligibility does not
-satisfy the final rule below.
+provide the click foundation. Expanded-instance-only eligibility is planned.
 
 ## Click selection
 
@@ -240,9 +239,9 @@ values that would immediately change when selection activates the candidate.
 
 ### `freeze`, `hide`, and `select`
 
-These queries retain the existing planned context: their counter snapshot uses
-the current total plus the evaluated instance contribution. Every reference in
-one evaluation uses that same attribute-specific snapshot.
+These queries use a counter snapshot composed of the current total plus the
+evaluated instance contribution. Every reference in one evaluation uses that
+same attribute-specific snapshot.
 
 Copied query expressions evaluate in the receiving instance and attribute
 context. Copying a source expression does not read the source's query result.
@@ -269,9 +268,9 @@ state change may activate any of them.
 All numeric contribution cycles are prohibited. WIC does not iterate a cyclic
 system to see whether it happens to stabilize for current inputs.
 
-**Current predecessor:** [src/logic.ts](../../src/logic.ts),
-`validateCounterDependencies()`, checks the legacy number-or-counter-reference
-format. The final validator must operate on complete typed contribution trees.
+**Current implementation:** [src/logic.ts](../../src/logic.ts),
+`validateCounterDependencies()`, checks number-or-counter-reference expressions.
+The validator specified here must operate on complete typed contribution trees.
 
 Build the dependency graph after:
 
@@ -312,9 +311,9 @@ owned by [Copying](copying.md#structural-copy-cycles).
 
 **Status:** Planned. No public trigger or syntax is defined.
 
-A future user-triggered reset restores every expanded instance to an initial
-state snapshot within the existing page-lifetime runtime. The snapshot is
-separate from immutable parsed configuration.
+A user-triggered reset restores every expanded instance to an initial state
+snapshot within the existing page-lifetime runtime. The snapshot is separate
+from immutable parsed configuration.
 
 Reset must:
 

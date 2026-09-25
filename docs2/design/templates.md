@@ -17,9 +17,8 @@ defaults, placeholders and replacements, nested expansion, and forwarding.
 
 **Implementation:** [src/templates.ts](../../src/templates.ts): `expandTemplates()`,
 `expandInstance()`, `applyTemplateAttributes()`, and `readReplacements()`.
-Existing expansion mechanics remain implemented. Configuration merging,
-instance markers, and final ID assignment are separate planned initialization
-work.
+Template expansion is implemented. Configuration merging, instance markers,
+and final ID assignment are planned initialization features.
 
 ## Discovery and expansion
 
@@ -49,7 +48,7 @@ Circular template nesting has no useful composition meaning. The ancestry guard
 only prevents unbounded recursion; an element marked while rejected for a
 circular chain is not retried later in the same page lifetime.
 
-The browser-startup scan root is the document. Later insertion remains planned;
+The browser-startup scan root is the document. Later insertion is planned;
 see [Later insertions](architecture.md#later-insertions).
 
 ## Ordinary attributes
@@ -132,7 +131,6 @@ Every placeholder already in a cloned template scope belongs to that template,
 including one inside a replacement for a nested instance. The nested expansion
 then establishes the nested scope from the surviving replacement elements.
 
-After expansion, every instance must eventually receive the planned WIC-owned
-marker used by [Click selection](state.md#click-selection). Marker application
-does not alter the implemented cloning, replacement, or nested-first expansion
-contract.
+After expansion, every instance receives the WIC-owned marker used by
+[Click selection](state.md#click-selection). Marker application is planned;
+cloning, replacement, and nested-first expansion are implemented.

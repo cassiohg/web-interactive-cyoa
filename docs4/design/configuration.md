@@ -14,16 +14,15 @@ substitution. [Initialization](initialization.md) owns their order.
 
 | Subfeature | Status |
 | --- | --- |
-| Direct query and contribution attributes | Planned replacement |
-| Attribute-presence preservation | Planned change |
-| Cleaned recipe and resolved configuration cache | Planned replacement |
+| Direct query and contribution attributes | Planned |
+| Attribute-presence preservation | Planned |
+| Cleaned recipe and resolved configuration cache | Planned |
 | Template/instance query merge | Planned |
 | Template/instance contribution merge | Planned |
 | Normalized plain-text DOM output | Planned |
 
-The current `src/logic.ts` cache and parser implement an older JSON and
-inheritance design. They are useful implementation history, not the target
-contract described here.
+**Implementation pointer:** [src/logic.ts](../../src/logic.ts),
+`initializeLogic()` and its configuration cache.
 
 ## Configuration attributes
 
@@ -41,8 +40,7 @@ no instance state. Ordinary elements are not parsed merely because they use an
 attribute with one of these names.
 
 All five values use the plain-text language in
-[Expressions](expressions.md). JSON is not accepted as an alternative syntax.
-`data-logic`, `data-common`, and special `inherit` behavior do not exist.
+[Expressions](expressions.md).
 
 ## Attribute presence
 
@@ -186,9 +184,9 @@ canonical plain text:
 - an attribute with no surviving value stays present with an empty normalized
   value.
 
-Normalization is not JSON serialization. It must preserve parse meaning,
-explicitly group copied expressions when needed, and quote generated counter
-names when printing them unquoted would change their meaning.
+Normalization must preserve parse meaning, explicitly group copied expressions
+when needed, and quote generated counter names when printing them unquoted
+would change their meaning.
 
 Exact insignificant whitespace is an implementation choice, but output must be
 stable so the DOM explains what WIC saved.

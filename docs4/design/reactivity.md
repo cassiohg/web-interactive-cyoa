@@ -14,18 +14,18 @@ behavior. [Expressions](expressions.md) supplies typed trees.
 | Subfeature | Status |
 | --- | --- |
 | One document click listener and class toggling | Implemented foundation |
-| Expanded-instance-only click eligibility from either opt-in attribute | Planned change |
+| Expanded-instance-only click eligibility from either opt-in attribute | Planned |
 | Selection constraints and instance states | Planned |
 | Live state-change logging | Planned |
 | Live arithmetic contributions and counters | Planned |
-| Typed query evaluation | Planned replacement |
-| Full-expression counter dependency validation | Planned replacement |
+| Typed query evaluation | Planned |
+| Full-expression counter dependency validation | Planned |
 | Instance state reset | Planned |
 
 **Current implementation:** [src/selection.ts](../../src/selection.ts),
 `handleSelectionClick()`, and [src/index.ts](../../src/index.ts), `start()`,
-provide the click foundation. Current ordinary-element eligibility does not
-satisfy the final rule below.
+provide the click foundation. The expanded-instance eligibility rule below is
+planned.
 
 ## Click selection
 
@@ -239,9 +239,9 @@ state change may activate any of them.
 All numeric contribution cycles are prohibited. WIC does not iterate a cyclic
 system to see whether it happens to stabilize for current inputs.
 
-**Current predecessor:** [src/logic.ts](../../src/logic.ts),
-`validateCounterDependencies()`, checks the legacy number-or-counter-reference
-format. The final validator must operate on complete typed contribution trees.
+**Implementation pointer:** [src/logic.ts](../../src/logic.ts),
+`validateCounterDependencies()`. Dependency validation for complete typed
+contribution trees is planned.
 
 Build the dependency graph after:
 

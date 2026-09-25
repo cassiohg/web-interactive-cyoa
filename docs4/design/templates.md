@@ -19,7 +19,7 @@ owns automatic and `@`-prefixed IDs after structural expansion.
 | Placeholder replacement and repeated fan-out | Implemented |
 | Nested expansion and replacement forwarding | Implemented |
 | `wic-` template-name reservation | Planned |
-| Configuration-aware template/instance merge handoff | Planned change |
+| Configuration-aware template/instance merge handoff | Planned |
 
 ## Discovery and ordered expansion
 
@@ -33,8 +33,7 @@ irrelevant.
 
 Template IDs beginning with `wic-` are reserved for WIC custom elements and are
 not valid designer template names. The exact rejection diagnostic remains an
-open detail, but the declaration must not become a designer template. Existing
-examples using names such as `wic-choice` must become names such as `my-choice`.
+open detail, but the declaration must not become a designer template.
 
 Each instance expansion:
 
@@ -102,9 +101,6 @@ Example:
 The first instance receives the template declarations. The second keeps its
 ordinary `data-category` override, while its `selected` contribution is merged
 with the template contribution rather than replacing it.
-
-No `inherit` syntax is involved. `data-logic`, `data-common`, and every special
-inheritance mechanism are absent from the final design.
 
 ## Placeholder replacement
 

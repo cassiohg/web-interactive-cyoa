@@ -15,7 +15,7 @@ owns the page-lifetime click and reactive behavior.
 | TypeScript, Bun, and Vite project structure | Implemented |
 | Self-contained browser distribution | Implemented |
 | Browser auto-start and page-lifetime Solid ownership | Implemented |
-| Final multi-phase initialization pipeline | Planned replacement |
+| Multi-phase initialization pipeline | Planned |
 | Automatic handling of later inserted instances | Planned |
 
 ## Tooling and module responsibilities
@@ -35,14 +35,14 @@ Current source boundaries are:
 | --- | --- |
 | [src/index.ts](../../src/index.ts) | Document readiness and startup through `start()` |
 | [src/templates.ts](../../src/templates.ts) | Template discovery and expansion through `expandTemplates()` |
-| [src/logic.ts](../../src/logic.ts) | Legacy configuration parsing and cached declarations |
-| [src/queries.ts](../../src/queries.ts) | Legacy query types and parser |
+| [src/logic.ts](../../src/logic.ts) | Configuration parsing and cached declarations |
+| [src/queries.ts](../../src/queries.ts) | Query types and JSON parser |
 | [src/selection.ts](../../src/selection.ts) | Document click handling through `handleSelectionClick()` |
 
-The configuration and query modules require substantial replacement to satisfy
-the final design. New internal modules may be introduced when they give one of
-the design responsibilities a clear owner; the public design does not require a
-particular file split.
+The configuration and query modules do not yet satisfy this specification.
+Internal modules may be introduced when they give one of the design
+responsibilities a clear owner; the public design does not require a particular
+file split.
 
 ## Runtime and distribution
 
@@ -86,8 +86,8 @@ Elements, DOM observation, an explicit API, or a combination. Until one is
 chosen, later nodes are not instances merely because their tag matches a
 template.
 
-The document listener may observe later clicks, but final click eligibility
-requires the internal marker assigned during instance expansion. Therefore an
+The document listener may observe later clicks, but click eligibility requires
+the internal marker assigned during instance expansion. Therefore an
 uninitialized inserted element must not accidentally acquire instance behavior
 from a `selected` or `selectable` attribute alone.
 

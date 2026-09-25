@@ -12,15 +12,15 @@ syntax, contribution-list syntax, conditional values, and local error recovery.
 
 | Subfeature | Status |
 | --- | --- |
-| Raw query expression grammar | Planned replacement |
+| Raw query expression grammar | Planned |
 | Typed arithmetic and Boolean parsing | Planned |
-| Action scanner and state actions | Planned replacement |
-| Contribution-list grammar | Planned replacement |
+| Action scanner and state actions | Planned |
+| Contribution-list grammar | Planned |
 | Conditional values and `sumif` | Planned |
-| Recoverable expression parsing | Planned replacement |
+| Recoverable expression parsing | Planned |
 
-The current `src/queries.ts` parses an obsolete JSON expression model. The
-final language below is raw text and requires a new typed parser.
+**Implementation pointer:** [src/queries.ts](../../src/queries.ts),
+`parseQueryValue()`. Parsing the language specified below is planned.
 
 ## Expression types and roots
 
@@ -54,8 +54,7 @@ must remain distinguishable from:
 
 Leading `@` characters are dynamic-scope selectors and are not part of the
 underlying label. `copy` is reserved for the contribution directive and cannot
-be a counter label. `inherit` has no special meaning and may be treated like an
-ordinary name when it satisfies the final lexical grammar.
+be a counter label.
 
 A name containing `-` or another syntax character is a double-quoted counter
 reference:
@@ -70,8 +69,7 @@ grammar decision. The parser must represent counter references as nodes so
 dynamic substitution never requires reparsing a generated name.
 
 Repeated reads of the same counter are valid, including several occurrences
-on either side of a comparison. The removed JSON parser's self-comparison ban
-must not be retained.
+on either side of a comparison.
 
 ## Operators and precedence
 
@@ -100,8 +98,7 @@ Queries are raw text:
 selectable="${selected:#choice1} & (gold >= 5 | wood * 3 / 2 + 2 <= 2)"
 ```
 
-They are not JSON strings and do not use named operators such as `and`, `or`,
-`lte`, or `eq`.
+The operators in the precedence table above apply directly to this text.
 
 ## Arithmetic functions and division
 
