@@ -18,6 +18,19 @@ Web interactive CYOA (WIC) enhances designer-authored HTML. Solid 2 supplies int
 - Do not edit generated `dist/wic.min.js` directly.
 - Use tabs and keep code lines at or below 125 characters.
 
+## Delegation
+
+- For substantial development work, read [docs/development.md](docs/development.md)
+  before dividing the work. Use its model assignments and handoff rules.
+- Delegate suitable, independent subtasks to cheaper models when delegation
+  offers useful savings or parallel progress. Handle small tasks directly.
+- Keep requirements, architecture, acceptance criteria, difficult diagnosis,
+  and final assessment with the main agent.
+- Select the worker's model and reasoning effort explicitly.
+- Delegate only work already authorized by the user. Existing verification
+  rules still apply.
+- Review delegated results before relying on them or reporting completion.
+
 ## Context and documentation
 
 - Use `README.md` for setup and usage.
