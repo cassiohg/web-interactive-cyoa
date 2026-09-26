@@ -63,7 +63,8 @@ For Chromium installation, test commands, coverage, and known gaps, see the
 ## Documentation
 
 - [Agent guide](AGENTS.md): working agreements, delegation, and verification authorization.
-- [Development workflow](docs/development.md): model assignments, task scope, and handoff procedures.
+- [Development guide](docs/development.md): implementation principles, tooling conventions, and code documentation.
+- [Task handoff](docs/work-handoff.md): model assignments, task scope, and handoff procedures for all project work.
 - [Design specification](docs/design.md): objectives, terminology, and the feature index.
   Linked feature files contain detailed behavior, status, source pointers, and open decisions.
 - [Testing guide](docs/testing.md): verification procedures and test conventions.

@@ -9,19 +9,11 @@ Web interactive CYOA (WIC) enhances designer-authored HTML. Solid 2 supplies int
 - Clarify unresolved public behavior when the task depends on it. Choose
   routine implementation details using the existing design and code.
 - Keep implementation, documentation, and verification in focused steps.
-- Prefer small, direct solutions. Avoid speculative abstractions and validation
-  infrastructure; represent declarative formats with TypeScript types.
-
-## Working conventions
-
-- Use Bun for dependencies and scripts.
-- Do not edit generated `dist/wic.min.js` directly.
-- Use tabs and keep code lines at or below 125 characters.
 
 ## Delegation
 
-- For substantial development work, read [docs/development.md](docs/development.md)
-  before dividing the work. Use its model assignments and handoff rules.
+- Before dividing any work, read [docs/work-handoff.md](docs/work-handoff.md)
+  and use its model assignments and handoff rules.
 - Delegate suitable, independent subtasks to cheaper models when delegation
   offers useful savings or parallel progress. Handle small tasks directly.
 - Keep requirements, architecture, acceptance criteria, difficult diagnosis,
@@ -34,6 +26,9 @@ Web interactive CYOA (WIC) enhances designer-authored HTML. Solid 2 supplies int
 ## Context and documentation
 
 - Use `README.md` for setup and usage.
+- Before writing or modifying code, read [docs/development.md](docs/development.md)
+  and follow its implementation principles, tooling conventions, and code
+  documentation requirements.
 - Before changing a feature, use `docs/design.md#feature-status` to find its
   design file. Read that file's subfeature status table and relevant sections;
   follow dependency links only as needed for the task.
@@ -59,14 +54,6 @@ Web interactive CYOA (WIC) enhances designer-authored HTML. Solid 2 supplies int
   `docs/design.md` current, with implemented and planned behavior distinct.
 - Keep each detailed rule in one owning section and link to it from related
   features. Maintain implementation pointers using source paths and symbol names.
-- Document public functions, their parameters, and return values, referencing
-  the relevant design section. Explain non-obvious helper behavior and
-  implementation decisions.
-- Comment the major logical steps inside functions, explaining how each step
-  contributes to the function's objective.
-- Place each comment before the relevant block of code. Explain the block's
-  purpose, important ordering, and assumptions. Keep comments concise and
-  group related statements under one step comment.
 
 ## Task recovery
 

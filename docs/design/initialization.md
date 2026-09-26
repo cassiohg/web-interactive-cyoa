@@ -1,7 +1,7 @@
 # Saved configuration and initialization
 
 This page owns saved forms, binding lifetime, initialization order, and DOM
-normalization. [Architecture](architecture.md) owns document readiness and
+normalization. [Build and runtime](build-and-runtime.md) owns document readiness and
 runtime lifetime. For configuration content, read only the relevant
 [configuration](configuration.md), [copy](copying.md), or [scope](scopes.md)
 contract.
@@ -116,5 +116,5 @@ bound instance.
 
 Expressions and bindings remain fixed while counter values and instance
 states change. [Reset](state.md#reset) reuses saved configuration.
-[Automatic insertion discovery](architecture.md#later-insertions) is separate.
+[Automatic insertion discovery](build-and-runtime.md#later-insertions) is separate.
 Observer-based reparsing and a public restart are outside this design.

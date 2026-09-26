@@ -39,8 +39,8 @@ Apply these rules to syntax tests, E2E tests, and other verification runs:
 
 ## Delegated verification
 
-Use the [development workflow](development.md#model-assignments) for worker
-selection and the [handoff rules](development.md#handoff-and-coordination) for
+Use the [task handoff](work-handoff.md#model-assignments) for worker
+selection and the [handoff rules](work-handoff.md#handoff-and-coordination) for
 scope and coordination. Delegate suitable verification batches after the user
 has authorized that stage. Small, straightforward checks may stay with the
 main agent when delegation would add unnecessary overhead.
@@ -229,7 +229,7 @@ their implementation or calling internal expansion functions. The helper's
 `after-load` startup option loads the real bundle after page load to exercise
 startup when the document is already ready.
 
-Use the [page-lifetime runtime contract](design/architecture.md#initialization-and-runtime-ownership)
+Use the [page-lifetime runtime contract](design/build-and-runtime.md#browser-startup-and-runtime-ownership)
 for startup expectations. Lifecycle tests exercise the existing runtime through
 DOM changes and create a fresh document through browser reload. Full-page examples
 in `tests/e2e/fixtures/` run through `tests/e2e/integration.spec.ts` after their prerequisites pass.
@@ -252,7 +252,7 @@ in `tests/e2e/fixtures/` run through `tests/e2e/integration.spec.ts` after their
 Typechecking, the production build, the syntax hierarchy, and the E2E hierarchy
 pass. E2E selection coverage follows the current
 [click-selection contract](design/reactivity.md#click-selection) and
-[page-lifetime runtime contract](design/architecture.md#initialization-and-runtime-ownership).
+[page-lifetime runtime contract](design/build-and-runtime.md#browser-startup-and-runtime-ownership).
 
 Counter evaluation, reactive state constraints, and
 [instance state reset](design/reactivity.md#instance-state-reset) remain planned

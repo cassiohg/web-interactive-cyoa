@@ -47,7 +47,7 @@ ancestor. A DOM marker is sufficient and does not require a second instance tree
   eligibility, but does not reparse saved queries or contributions.
 
 An unexpanded later element does not become an instance simply by carrying
-either attribute. [Automatic expansion](architecture.md#later-insertions) is separate.
+either attribute. [Automatic expansion](build-and-runtime.md#later-insertions) is separate.
 Templates may supply the opt-in; bare, empty, and invalid contents follow the
 same [presence rules](configuration.md#attributes-and-presence).
 

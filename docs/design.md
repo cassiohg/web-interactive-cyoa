@@ -1,132 +1,100 @@
-# WIC Design Specification
+# WIC design
 
-This page defines WIC's objective, non-goals, and terminology, and links to its
-feature specifications. Each feature file owns its detailed requirements,
-subfeature status, implementation pointers, and any open design decisions.
+WIC enhances designer-authored HTML with reusable structures and reactive
+behavior. Designers use HTML, CSS, standard templates, and declarative
+attributes; they need no JavaScript, JSX, TypeScript, or separate Solid setup.
+Solid 2 supplies internal reactivity and does not render or own the page.
 
-Start with the [feature index](#feature-status), then read the relevant feature's
-status table and required sections. Follow dependency links when a task crosses
-feature boundaries.
+This specification defines WIC's implementation requirements. Each feature
+page owns its detailed rules and identifies dependencies on other features.
 
-Setup and usage are in the [README](../README.md); verification procedures and
-coverage are in the [testing guide](testing.md). Agent working agreements are in
-[AGENTS.md](../AGENTS.md).
+## How to read this specification
 
-## Product objective
+Start with the relevant row below. Read that page's status and owning sections,
+then follow its dependency links only for the behavior being changed. Each
+detailed rule has one owner. Examples illustrate rules rather than extending
+the language. Unspecified behavior is indexed in [open decisions](design/open-decisions.md).
 
-WIC lets website designers add reusable HTML structures and reactive behavior
-to ordinary web pages without writing JavaScript. A designer should be able to:
-
-- Lay out a page using HTML and CSS.
-- Import one self-contained browser script.
-- Define reusable structures with standard `<template>` elements.
-- Configure each reuse with declarative elements and HTML attributes.
-- Define reactive behavior with compact JSON stored in HTML attributes.
-
-WIC reads and enhances the designer's existing DOM. Solid 2 provides the
-internal fine-grained reactive runtime, but Solid does not render or own the
-page.
-
-## Non-goals
-
-- Designers should not need JSX, TypeScript, or JavaScript to use WIC.
-- WIC does not replace designer-authored pages with a Solid-rendered tree.
-- `index.html` is not application code shipped to consumers. It only exercises
-  the library against representative designer markup.
-- Runtime JSON Schema validation is outside the current design.
+| Work | Start here | Read next when needed |
+| --- | --- | --- |
+| Startup, build, ownership | [Build and runtime](design/build-and-runtime.md) | [Initialization](design/initialization.md) for configuration phases |
+| HTML expansion and replacements | [Templates](design/templates.md) | [Configuration merging](design/configuration.md#template-and-instance-merging), [IDs](design/scopes.md#final-ids) |
+| Attributes, reusable elements, merging | [Configuration](design/configuration.md) | [Saved forms](design/initialization.md#saved-forms), [copying](design/copying.md) |
+| Parser or serializer | [Expressions](design/expressions.md) | [Contributions](design/contributions.md), [recovery](design/diagnostics.md), [normalization](design/initialization.md#inspector-output) |
+| Reusable copies | [Copying](design/copying.md) | [Targets](design/targets.md), [saved forms](design/initialization.md#saved-forms), [copy cycles](design/cycles.md#copy-cycles) |
+| Dynamic names | [Scopes and IDs](design/scopes.md) | [Target binding](design/targets.md), [initialization order](design/initialization.md#initialization-order) |
+| Target lookup | [Targets](design/targets.md) | [Scopes](design/scopes.md) for standalone dynamic IDs |
+| Live arithmetic and conditional amounts | [Contributions](design/contributions.md) | [Expressions](design/expressions.md), [dependency cycles](design/cycles.md#contribution-dependencies) |
+| Selection and reactive states | [State](design/state.md) | [Contributions](design/contributions.md), [expression semantics](design/expressions.md) |
+| Structural validation | [Cycles](design/cycles.md) | [Merging](design/configuration.md#template-and-instance-merging), [diagnostics](design/diagnostics.md) |
+| Ordinary HTML ID references | [Native attribute helper](design/dynamic-id.md) | [Targets](design/targets.md), [initialization](design/initialization.md#initialization-order) |
+| Errors and live diagnostics | [Diagnostics](design/diagnostics.md) | The affected syntax or runtime owner |
 
 ## Feature status
 
-| Major feature | Scope | Implementation status | Design file |
-| --- | --- | --- | --- |
-| Project architecture and tooling | Module responsibilities, tooling, distribution, startup, and runtime ownership | Auto-start, page-lifetime runtime, and distribution implemented; automatic discovery of inserted instances planned | [Architecture](design/architecture.md) |
-| Template expansion | Discovery, attribute defaults, placeholders, replacement precedence, and nested forwarding | Implemented | [Templates](design/templates.md) |
-| Logic parsing and inheritance | JSON declarations, validation, explicit inheritance, error recovery, and configuration caching | Implemented; syntax verified | [Logic configuration](design/logic-configuration.md) |
-| State and reactivity | Click selection, state constraints and reset, counters, query evaluation, and contribution transformations | Click selection implemented; E2E verified. Declarative evaluation and instance state reset planned | [State and reactivity](design/reactivity.md) |
+Status describes the current source. Planned entries identify requirements
+that are not implemented. Parser verification covers the implemented format;
+it does not establish support for the expression language specified here.
 
-Feature files record status at the subfeature level. Planned behavior must not
-be treated as available. An implemented status does not imply that verification
-has passed; existing unverified qualifications remain explicit.
+| Feature | Current implementation | Design owner |
+| --- | --- | --- |
+| Tooling, bundle, readiness, page-lifetime ownership | Implemented | [Build and runtime](design/build-and-runtime.md) |
+| Template discovery, ordinary defaults, placeholders, forwarding | Implemented | [Templates](design/templates.md) |
+| Reserved template prefix and instance marker | Planned | [Configuration](design/configuration.md), [state](design/state.md) |
+| Plain query/contribution attributes and configuration merging | Planned; expression syntax unsupported by current parser | [Configuration](design/configuration.md), [expressions](design/expressions.md) |
+| Two saved forms and phased normalization | Planned; an initial-configuration cache exists | [Initialization](design/initialization.md) |
+| Copies, dynamic scopes/IDs, shared CSS targeting, native helper | Planned | [Copying](design/copying.md), [scopes](design/scopes.md), [targets](design/targets.md), [helper](design/dynamic-id.md) |
+| Recovery for specified syntax | Planned; recovery for implemented syntax verified | [Diagnostics](design/diagnostics.md) |
+| Copy/contribution cycle checks | Verified for implemented syntax; specified checks planned | [Cycles](design/cycles.md) |
+| Click class toggling | Implemented; E2E verified | [State](design/state.md#click-selection) |
+| Click opt-in via either attribute on marked instances | Planned | [State](design/state.md#click-selection) |
+| Declarative state, counters, arithmetic, conditionals, reset | Planned | [State](design/state.md), [contributions](design/contributions.md) |
+| State logs and yielding | Planned | [State](design/state.md), [diagnostics](design/diagnostics.md) |
+| General state-feedback cycle checks | Deferred | [Cycles](design/cycles.md#state-feedback-cycles) |
+| Automatic discovery of later insertions | Planned; detection mechanism open | [Build and runtime](design/build-and-runtime.md#later-insertions) |
 
-The [agreed new features](new-features.md) specify the upcoming configuration
-language, copying, dynamic scopes and IDs, and live arithmetic contributions.
-Read its task-oriented section map when working on those changes. It supersedes
-conflicting target behavior in the older feature files; the implementation
-statuses above continue to describe the existing code, not those new features.
+Each feature page refines this status and identifies source symbols to inspect.
+Those pointers do not prescribe the module layout for planned features or
+establish that they are implemented.
 
 ## Terminology
 
-### Designer
+| Term | Meaning |
+| --- | --- |
+| Designer | Author of the HTML, CSS, templates, replacements, and declarative behavior |
+| Template | A standard `<template id="my-choice">` whose ID names the matching instance tag |
+| Instance | An element expanded from its matching template, such as `<my-choice>` |
+| Placeholder | A template-side `<place-holder name="...">` content destination |
+| Replacement | An instance-side `<replace-with name="...">` whose children supply a placeholder |
+| Template scope | The clone currently being expanded; includes its placeholders inside nested replacement wrappers |
+| Dynamic scope | An ancestor instance marked `dynamic-scope`, used to bind dynamic names |
+| Counter label | A string identifying one numeric counter |
+| Counter | The total of selected instances' effective contributions; totals may be positive or negative |
+| Contribution | An instance's current numeric amount for a counter, calculated from its saved expression |
+| Query | A Boolean expression for `selectable`, `select`, `freeze`, `hide`, or contribution conditions |
+| Instance state | A live Boolean `selected`, `selectable`, `select`, `freeze`, or `hide` value on an instance |
+| Reusable configuration | Cleaned declarations retained for copying into another receiving context |
+| Resolved configuration | The receiving instance's bound and validated configuration used at runtime |
 
-The person authoring the HTML, CSS, templates, instances, replacements, and
-declarative behavior consumed by WIC.
+Template scope controls content replacement. Dynamic scope controls names.
+They are separate mechanisms.
 
-### Template
+## Implementation boundaries
 
-A `<template>` element with an `id`. Its inert `content` defines the structure
-that WIC copies into matching instances. The template ID is also its template
-name.
+WIC enhances the existing DOM; it does not replace pages with a component
+render tree. Its distribution is one self-contained script. The root
+`index.html` is an exercise page, not consumer application code.
 
-### Instance
+Represent declarative formats with TypeScript types. Runtime JSON Schema
+validation and speculative validation infrastructure are outside this design.
+The expression language is restricted WIC syntax, not arbitrary JavaScript.
 
-An element whose tag name matches a template name. For example,
-`<template id="wic-choice">` defines the structure used by a `<wic-choice>`
-instance.
+Keep parsing and saved configuration separate from live evaluation. Preserve
+source/consumer provenance without giving a reusable definition instance
+behavior. Keep implemented, planned, and undecided behavior distinct.
 
-### Placeholder
-
-A template-side `<place-holder name="...">` destination. WIC replaces the
-element with either matching instance content or the placeholder's own default
-content.
-
-### Replacement
-
-An instance-side `<replace-with name="...">` source. Its child nodes provide
-content for every same-named placeholder in the template being instantiated.
-
-### Template scope
-
-The cloned content currently being expanded. Every placeholder already present
-in that clone belongs to that template, including placeholders inside a
-`<replace-with>` belonging to a nested instance.
-
-### Counter
-
-A planned total numeric value uniquely identified by its counter label. A
-counter accumulates the contributions of selected instances and may have a
-positive or negative value.
-
-### Counter label
-
-The string name that uniquely identifies a counter.
-
-### Counter contribution
-
-A finite number, or a value obtained through a counter reference, that a
-selected instance adds to the counter identified by a `selected` object's
-counter-label key.
-
-### Counter comparison
-
-A query expression entry that compares a counter with a number or another
-counter. Its key is the compared counter's counter label, and its value contains
-a counter-inequality name and an operand. Counter inequality is another name
-for this comparison form.
-
-### Query
-
-A planned declarative Boolean expression evaluated as the value of
-`selectable`, `lock`, `hide`, or `select`.
-
-## Specification boundaries
-
-Classify features by the responsibility they own. Parsing and inheritance
-produce a saved configuration; state and reactivity use that configuration to
-evaluate live behavior. This keeps syntax and resolution rules separate from
-evaluation rules.
-
-Keep one authoritative definition for each rule and link to it from dependent
-features. Split a feature further when a substantial part can be understood and
-changed independently. Update the owning specification, its subfeature status,
-and this summary when behavior or implementation status changes. Link to source
-files and function or type names instead of line numbers that drift as code moves.
+Setup is in [README.md](../README.md). Work and verification authorization
+are defined in [AGENTS.md](../AGENTS.md). Coding conventions are in the
+[development guide](development.md), delegation procedures in the
+[task handoff](work-handoff.md), and verification procedures
+in the [testing guide](testing.md).

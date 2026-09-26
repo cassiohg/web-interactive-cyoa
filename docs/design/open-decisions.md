@@ -88,4 +88,4 @@ observation, an explicit API, or a combination. The existing single startup
 scan does not observe insertions. This planned feature does not imply
 automatic rebinding after moves, ID edits, or source-attribute edits.
 
-Owner: [architecture](architecture.md#later-insertions).
+Owner: [build and runtime](build-and-runtime.md#later-insertions).

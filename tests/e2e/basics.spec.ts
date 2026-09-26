@@ -6,7 +6,7 @@ test.describe('Templating basics', () => {
 		/**
 		 * Verifies automatic expansion using only literal template content.
 		 * Covers `docs/design/templates.md#template-discovery-and-expansion` and
-		 * `docs/design/architecture.md#initialization-and-runtime-ownership`.
+		 * `docs/design/build-and-runtime.md#browser-startup-and-runtime-ownership`.
 		 * @param fixtures - Playwright fixtures; page is an isolated browser page.
 		 * @returns A promise that resolves after the copied structure has been verified.
 		 */

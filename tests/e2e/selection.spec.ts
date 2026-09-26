@@ -287,7 +287,7 @@ test.describe('Click selection', () => {
 		/**
 		 * Checks delegated clicks on later insertions without automatic template expansion.
 		 * Covers docs/design/reactivity.md#click-selection and
-		 * docs/design/architecture.md#initialization-and-runtime-ownership.
+		 * docs/design/build-and-runtime.md#browser-startup-and-runtime-ownership.
 		 * @param fixtures - Playwright fixtures; page provides an isolated browser document.
 		 * @returns A promise that resolves after newly inserted elements toggle and existing DOM is retained.
 		 */
@@ -329,7 +329,7 @@ test.describe('Click selection', () => {
 
 		/**
 		 * Checks that refreshing the document restores authored content and starts a fresh runtime.
-		 * Covers docs/design/architecture.md#initialization-and-runtime-ownership.
+		 * Covers docs/design/build-and-runtime.md#browser-startup-and-runtime-ownership.
 		 * @param fixtures - Playwright fixtures; page provides an isolated browser document.
 		 * @returns A promise that resolves after reload restores initial markup and working click handling.
 		 */
@@ -364,7 +364,7 @@ test.describe('Click selection', () => {
 
 		/**
 		 * Checks the immediate startup path when the bundle loads after document readiness.
-		 * Covers docs/design/architecture.md#initialization-and-runtime-ownership.
+		 * Covers docs/design/build-and-runtime.md#browser-startup-and-runtime-ownership.
 		 * @param fixtures - Playwright fixtures; page provides an isolated browser document.
 		 * @returns A promise that resolves after the late-loaded bundle expands markup and handles clicks.
 		 */

@@ -1,4 +1,4 @@
-# Architecture
+# Build and runtime
 
 WIC is a TypeScript library that enhances designer-authored DOM. It uses Solid 2
 for internal reactive ownership, without JSX, Solid-rendered components, or
@@ -12,7 +12,6 @@ browser startup, and runtime lifetime.
 | TypeScript, Bun, Vite, and Solid 2 foundation | Implemented | [Tooling](#tooling-and-module-responsibilities) |
 | Self-contained browser distribution | Implemented | [Runtime and distribution](#runtime-and-distribution) |
 | One document-lifetime startup runtime | Implemented | [Runtime ownership](#browser-startup-and-runtime-ownership) |
-| Browser yielding during live updates | Planned | [Propagation](state.md#reactive-propagation) |
 | Automatic handling of instances inserted after startup | Planned | [Later insertions](#later-insertions) |
 
 Implementation status describes current source behavior. Configuration
