@@ -38,6 +38,22 @@ Web interactive CYOA (WIC) enhances designer-authored HTML. Solid 2 supplies int
   design file. Read that file's subfeature status table and relevant sections;
   follow dependency links only as needed for the task.
 - Treat documented status as authoritative. Planned behavior is not implemented.
+- Define required and permitted behavior explicitly. Behavior necessarily
+  implied by those definitions is also part of the specification.
+- Do not restate consequences of existing definitions as separate rules.
+- Behavior neither explicitly defined nor necessarily implied is unsupported.
+  Missing definitions alone do not create open design decisions.
+- Record an open decision when an explicitly required or planned feature
+  leaves a behavioral choice that existing definitions cannot resolve.
+- Check project discussions and proposed changes against the relevant design
+  definitions and their necessary implications.
+- Before updating design docs, bring up any inconsistencies between the
+  discussion and the existing design, citing the owning sections and explaining
+  the affected behavior.
+- Resolve unclear intent before editing. For a clearly requested rule change,
+  explain which existing rule it replaces and proceed.
+- Update the owning definition and affected references together, then review
+  the affected design pages for consistency.
 - Update the owning feature file and its subfeature status when behavior or
   implementation status changes. Keep the overview and terminology in
   `docs/design.md` current, with implemented and planned behavior distinct.
