@@ -27,9 +27,7 @@ const COUNTER_INEQUALITY_NAMES: readonly string[] = ['lt', 'gt', 'lte', 'gte', '
 const QUERY_ACTIONS: readonly string[] = ['inherit', 'selected', 'hidden', 'locked'];
 
 /**
- * Checks a decoded query value, as described in `docs/design/logic-configuration.md#query-expressions`,
- * `docs/design/logic-configuration.md#query-actions` and
- * `docs/design/logic-configuration.md#counter-self-comparisons`.
+ * Checks a decoded query value, as described in `docs/technical/expressions.md#current-parser`.
  *
  * @param value - One JSON-decoded query field from data-logic or data-common.
  * @param elementName - The owning element's HTML tag and optional ID, as formatted by logic initialization.

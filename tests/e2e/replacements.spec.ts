@@ -4,7 +4,7 @@ import { openFixture } from './fixture';
 test.describe('Replacements', () => {
 	test.describe('Repeated placeholders', { tag: '@repeated-placeholders' }, () => {
 		/**
-		 * Verifies repeated destinations, as described in `docs/design/templates.md#placeholder-replacement`.
+		 * Verifies repeated destinations, as described in `docs/behavior/templates.md#placeholders-and-replacements`.
 		 * @param fixtures - Playwright fixtures; page is an isolated browser page.
 		 * @returns A promise that resolves after both destinations contain independent copies of the supplied content.
 		 */
@@ -26,7 +26,7 @@ test.describe('Replacements', () => {
 
 	test.describe('Duplicate sources', { tag: '@duplicate-replacements' }, () => {
 		/**
-		 * Verifies duplicate source precedence, as described in `docs/design/templates.md#placeholder-replacement`.
+		 * Verifies duplicate source precedence, as described in `docs/behavior/templates.md#placeholders-and-replacements`.
 		 * @param fixtures - Playwright fixtures; page is an isolated browser page.
 		 * @returns A promise that resolves after the last same-named replacement wins.
 		 */
@@ -44,7 +44,7 @@ test.describe('Replacements', () => {
 
 	test.describe('Instance isolation', { tag: '@instance-isolation' }, () => {
 		/**
-		 * Verifies per-instance replacements, as described in `docs/design/templates.md#placeholder-replacement`.
+		 * Verifies per-instance replacements, as described in `docs/behavior/templates.md#placeholders-and-replacements`.
 		 * @param fixtures - Playwright fixtures; page is an isolated browser page.
 		 * @returns A promise that resolves after two uses of the same template retain distinct values.
 		 */
@@ -60,7 +60,8 @@ test.describe('Replacements', () => {
 
 	test.describe('Sibling template scopes', { tag: '@sibling-scope' }, () => {
 		/**
-		 * Verifies independent template scopes, as described in `docs/design/templates.md#nested-instance-forwarding`.
+		 * Verifies independent template scopes.
+		 * See `docs/behavior/templates.md#nested-expansion-and-forwarding`.
 		 * @param fixtures - Playwright fixtures; page is an isolated browser page.
 		 * @returns A promise that resolves after sibling templates resolve their same-named placeholders independently.
 		 */

@@ -5,17 +5,6 @@ copies, and `wic-dynamic-id`. Read [scopes](scopes.md) only for dynamic ID
 targets and [initialization](initialization.md#initialization-order) for binding
 order. Expression delimiters belong to their syntax owners.
 
-## Feature status
-
-| Subfeature | Status |
-| --- | --- |
-| Document-wide CSS targets and first-match suitability | Planned |
-| Standalone dynamic ID targets | Planned |
-| Fixed bindings with live target state | Planned |
-
-The narrower lookup in [src/logic.ts](../../src/logic.ts), `resolveQueryAction()`,
-does not implement this common targeting contract.
-
 ## Shared lookup contract
 
 For every target independently:
@@ -24,11 +13,9 @@ For every target independently:
 2. Select the first matching element in DOM order.
 3. Validate that element for the operation. An unsuitable first match rejects
    the use; do not continue to later matches for an eligible element.
-4. Save the binding during initialization.
+4. Fix the target under [binding lifetime](initialization.md#binding-lifetime).
 
-Later class, state, or attribute changes do not choose a different target. A
-state action continues to read the changing state of its bound instance.
-Forward references work because discovery uses the completed expanded DOM.
+Lookups use the shared [initialization phase](initialization.md#initialization-order).
 
 | Operation | Eligible target |
 | --- | --- |
@@ -38,10 +25,8 @@ Forward references work because discovery uses the completed expanded DOM.
 | Helper `for` | Ordinary receiving element, not WIC-controlled |
 | Helper `from` | Element with an available complete final ID |
 
-Missing, malformed, or unsuitable targets use
-[logged omission](diagnostics.md). A copy source without the requested
-declaration supplies nothing; the distinction between empty and absent source
-diagnostics is [open](open-decisions.md#empty-source-diagnostics).
+Missing, malformed, or unsuitable targets use [logged omission](diagnostics.md).
+Missing copy-source content follows [copy omission](diagnostics.md#copy-omission).
 
 ## CSS and dynamic targets
 
@@ -61,7 +46,3 @@ missing-level behavior come from [scope lookup](scopes.md#scope-lookup).
 Each source in a contribution-copy list is a separate target. Its scanner
 must protect CSS commas as specified in [copying](copying.md#contribution-copies).
 Action closing-brace scanning follows [expressions](expressions.md#action-scanning).
-
-All bindings observe final IDs but pre-normalization configuration attributes
-and pre-assignment helper destinations. The shared phase is mandatory even
-when selectors inspect attributes that WIC will subsequently rewrite.

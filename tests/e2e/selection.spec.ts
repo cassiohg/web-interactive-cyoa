@@ -18,8 +18,8 @@ test.describe('Click selection', () => {
 		for (const { name, markup, value } of selectedForms) {
 			/**
 			 * Checks attribute presence independently of contribution validity and selection state.
-			 * Covers docs/design/reactivity.md#click-selection and
-			 * docs/design/logic-configuration.md#counter-contributions.
+			 * Covers docs/technical/reactivity.md#current-click-handler and
+			 * docs/technical/initialization.md#current-configuration-cache.
 			 * @param fixtures - Playwright fixtures; page provides an isolated browser document.
 			 * @returns A promise that resolves after both click transitions preserve the attribute.
 			 */
@@ -53,7 +53,7 @@ test.describe('Click selection', () => {
 		for (const { name, markup } of nonOptInForms) {
 			/**
 			 * Checks that query and shared-contribution declarations do not opt their owner into clicking.
-			 * Covers docs/design/logic-configuration.md#logic-attributes.
+			 * Covers docs/technical/initialization.md#current-configuration-cache.
 			 * @param fixtures - Playwright fixtures; page provides an isolated browser document.
 			 * @returns A promise that resolves after clicks leave the passive instance unchanged.
 			 */
@@ -76,7 +76,7 @@ test.describe('Click selection', () => {
 		for (const tag of ['div', 'wic-undeclared']) {
 			/**
 			 * Checks that click eligibility does not depend on template-instance membership.
-			 * Covers docs/design/reactivity.md#click-selection.
+			 * Covers docs/technical/reactivity.md#current-click-handler.
 			 * @param fixtures - Playwright fixtures; page provides an isolated browser document.
 			 * @returns A promise that resolves after an ordinary or undeclared element toggles.
 			 */
@@ -94,7 +94,7 @@ test.describe('Click selection', () => {
 		}
 
 		/**
-		 * Checks descendant clicks against docs/design/reactivity.md#click-selection.
+		 * Checks descendant clicks against docs/technical/reactivity.md#current-click-handler.
 		 * @param fixtures - Playwright fixtures; page provides an isolated browser document.
 		 * @returns A promise that resolves after only the containing instance changes state.
 		 */
@@ -117,7 +117,7 @@ test.describe('Click selection', () => {
 
 		/**
 		 * Checks that an opted-in ordinary descendant takes precedence over its containing instance.
-		 * Covers docs/design/reactivity.md#click-selection.
+		 * Covers docs/technical/reactivity.md#current-click-handler.
 		 * @param fixtures - Playwright fixtures; page provides an isolated browser document.
 		 * @returns A promise that resolves after the nearest ordinary element and its ancestor toggle independently.
 		 */
@@ -140,8 +140,8 @@ test.describe('Click selection', () => {
 		});
 
 		/**
-		 * Checks initial class state independently of click opt-in, as defined in
-		 * docs/design/logic-configuration.md#counter-contributions.
+		 * Checks initial class state independently of click opt-in, as described in
+		 * docs/technical/reactivity.md#current-click-handler.
 		 * @param fixtures - Playwright fixtures; page provides an isolated browser document.
 		 * @returns A promise that resolves after only the opted-in initial selection is toggled.
 		 */
@@ -169,8 +169,8 @@ test.describe('Click selection', () => {
 	test.describe('Template opt-in', { tag: '@selection-attributes' }, () => {
 		/**
 		 * Checks template defaults and instance overrides for the selected attribute.
-		 * Covers docs/design/templates.md#template-attribute-inheritance and
-		 * docs/design/reactivity.md#click-selection.
+		 * Covers docs/behavior/templates.md#ordinary-attributes and
+		 * docs/technical/reactivity.md#current-click-handler.
 		 * @param fixtures - Playwright fixtures; page provides an isolated browser document.
 		 * @returns A promise that resolves after both inherited and overridden declarations permit clicking.
 		 */
@@ -199,7 +199,7 @@ test.describe('Click selection', () => {
 
 	test.describe('Nested instances', { tag: '@selection-nesting' }, () => {
 		/**
-		 * Checks nearest opted-in instance ownership under docs/design/reactivity.md#click-selection.
+		 * Checks nearest opted-in instance ownership under docs/technical/reactivity.md#current-click-handler.
 		 * @param fixtures - Playwright fixtures; page provides an isolated browser document.
 		 * @returns A promise that resolves after nested and parent instances toggle independently.
 		 */
@@ -226,7 +226,7 @@ test.describe('Click selection', () => {
 
 		/**
 		 * Checks that a passive nested instance allows lookup to reach an opted-in ancestor.
-		 * Covers docs/design/reactivity.md#click-selection.
+		 * Covers docs/technical/reactivity.md#current-click-handler.
 		 * @param fixtures - Playwright fixtures; page provides an isolated browser document.
 		 * @returns A promise that resolves after child-content clicks toggle only the parent.
 		 */
@@ -255,7 +255,7 @@ test.describe('Click selection', () => {
 	test.describe('Runtime lifecycle', { tag: '@selection-lifecycle' }, () => {
 		/**
 		 * Checks that current attribute presence controls clicks throughout the page lifetime.
-		 * Covers docs/design/reactivity.md#click-selection.
+		 * Covers docs/technical/reactivity.md#current-click-handler.
 		 * @param fixtures - Playwright fixtures; page provides an isolated browser document.
 		 * @returns A promise that resolves after opt-in changes take effect without another startup.
 		 */
@@ -286,8 +286,8 @@ test.describe('Click selection', () => {
 
 		/**
 		 * Checks delegated clicks on later insertions without automatic template expansion.
-		 * Covers docs/design/reactivity.md#click-selection and
-		 * docs/design/build-and-runtime.md#browser-startup-and-runtime-ownership.
+		 * Covers docs/technical/reactivity.md#current-click-handler and
+		 * docs/behavior/runtime.md#browser-startup-and-runtime-ownership.
 		 * @param fixtures - Playwright fixtures; page provides an isolated browser document.
 		 * @returns A promise that resolves after newly inserted elements toggle and existing DOM is retained.
 		 */
@@ -329,7 +329,7 @@ test.describe('Click selection', () => {
 
 		/**
 		 * Checks that refreshing the document restores authored content and starts a fresh runtime.
-		 * Covers docs/design/build-and-runtime.md#browser-startup-and-runtime-ownership.
+		 * Covers docs/behavior/runtime.md#browser-startup-and-runtime-ownership.
 		 * @param fixtures - Playwright fixtures; page provides an isolated browser document.
 		 * @returns A promise that resolves after reload restores initial markup and working click handling.
 		 */
@@ -364,7 +364,7 @@ test.describe('Click selection', () => {
 
 		/**
 		 * Checks the immediate startup path when the bundle loads after document readiness.
-		 * Covers docs/design/build-and-runtime.md#browser-startup-and-runtime-ownership.
+		 * Covers docs/behavior/runtime.md#browser-startup-and-runtime-ownership.
 		 * @param fixtures - Playwright fixtures; page provides an isolated browser document.
 		 * @returns A promise that resolves after the late-loaded bundle expands markup and handles clicks.
 		 */

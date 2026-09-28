@@ -1,32 +1,16 @@
 # Configuration attributes and merging
 
 This page owns element roles, attribute presence, and template/instance
-precedence. Read [initialization](initialization.md) for saved forms and timing;
+precedence. Read [initialization](initialization.md) for timing and binding lifetime;
 [expressions](expressions.md), [contributions](contributions.md), and
 [copying](copying.md) own the contents of declarations.
 
-## Feature status
-
-| Subfeature | Status |
-| --- | --- |
-| Individual query attributes and contribution text | Planned |
-| `wic-copy` and reserved designer-template prefix | Planned |
-| Presence independent of valid content | `selected` click opt-in implemented; `selectable` presence and parsing planned |
-| Template/instance configuration merges | Planned; ordinary template defaults implemented |
-
-Implementation points are [src/logic.ts](../../src/logic.ts),
-`initializeLogic()`, `resolveSelected()`, and `resolveQueryAction()`, and
-[src/templates.ts](../../src/templates.ts), `applyTemplateAttributes()`.
-They do not implement the specified configuration format or merge behavior.
-
 ## Element roles
 
-Only expanded instances have runtime selection, freezing, hiding, and counter
-contributions. Their five Boolean states are `selected`, `selectable`,
-`select`, `freeze`, and `hide`. Templates supply declarations that become
-effective on their instances. Every expanded instance receives a WIC-owned DOM
-marker; its exact spelling is an implementation detail. [Click selection](state.md#click-selection)
-uses that marker without requiring another instance-tree representation.
+Only expanded instances have [runtime state](state.md#state-constraints) and
+counter contributions. Templates supply declarations that become effective on
+their instances. The [technical instance marker](../technical/templates.md#instance-marker)
+identifies expanded instances for runtime integration.
 
 The `wic-` prefix is reserved for WIC custom-element names. Designer template
 IDs define instance tags and must not start with this prefix. Use names such
@@ -44,11 +28,9 @@ arbitrary element IDs beginning with `wic-`.
 ```
 
 It is hidden by default; designers can override its presentation with CSS.
-Showing it does not grant instance behavior. It has none of the five reactive
-states, contributes nothing by itself, and cannot be a state-action target.
-Its queries are recipes, not expressions to execute for the definition.
-Unused definitions add no effective instance counter
-dependencies. An ID is convenient for targeting, but CSS selectors also work.
+Showing it does not grant instance behavior. It has no reactive states or
+contributions of its own; its queries are recipes for consumers. An ID is
+convenient for targeting, but CSS selectors also work under [target selection](targets.md).
 
 ## Attributes and presence
 
@@ -73,10 +55,9 @@ Presence and saved content are separate facts:
 - On a marked expanded instance, presence of either `selected` or `selectable`
   opts into clicking, subject to [state constraints](state.md#state-constraints).
   This includes template-supplied, bare, empty, invalid, and recovered-empty
-  attributes. Invalid entries, unavailable copies, or rejected dependencies do not remove
-  this opt-in. When no other declaration supplies contributions, the instance
+  attributes. Invalid entries, unavailable copies, or rejected dependencies
+  do not remove this opt-in. When no other declaration supplies contributions, the instance
   is cost-free, subject to its selection constraints.
-- A valid zero contribution is allowed and has no counter effect.
 - Empty query content supplies no expression, neither `true` nor `false`.
 - `select`, `freeze`, and `hide` alone do not enable clicking. With neither
   `selected` nor `selectable` present, the instance has no click opt-in even
@@ -84,16 +65,14 @@ Presence and saved content are separate facts:
   effective merged query survives are defined in
   [state constraints](state.md#state-constraints).
 
-An empty string is sufficient when normalizing an attribute with no surviving
-content. See [inspector output](initialization.md#inspector-output).
+Attribute text after initialization follows [inspector output](initialization.md#inspector-output).
 
 ## Template and instance merging
 
-Merge on the expanded instance without modifying the template or another
-instance's recipe. Preserve the two authored declaration layers until their
-rules have been applied. Empty, absent, or wholly invalid content supplies no
-entries/expressions; invalid content still produces diagnostics. An empty
-instance attribute does not clear valid template configuration.
+Template and instance declarations both participate in the receiving instance's
+merge without modifying the template or another instance's recipe. Empty,
+absent, or wholly invalid content supplies no entries/expressions; invalid
+content follows [recovery and diagnostics](diagnostics.md).
 
 These merge rules apply to `selected`, `selectable`, `select`, `freeze`, and
 `hide`. `dynamic-scope` follows ordinary presence/default propagation, not
@@ -118,11 +97,10 @@ For example, template `gold += 2` beats an instance copy supplying `gold += 9`.
 An instance's direct `gold += 4` beats both. A malformed instance entry does
 not override the valid template value; direct `gold += 0` does.
 
-Copying an instance uses its merged reusable recipe. On the receiver, the
-whole supplied recipe belongs to a copy layer: the source's direct entries do
-not become direct entries on the receiver. Establish copying, scope binding,
-and precedence before [effective dependency validation](cycles.md#contribution-dependencies).
-Consumer rejection must not damage reusable source declarations.
+On the receiver, a [copied recipe](copying.md#sources-and-receiving-context)
+belongs wholly to a copy layer: the source's direct entries do not become
+direct entries on the receiver. [Dependency validation](cycles.md#contribution-dependencies)
+uses the resulting effective contributions.
 
 Repeated direct entries, repeated copy directives, and names collapsing to
 one dynamic label are [unspecified](open-decisions.md#duplicate-declarations).
@@ -136,8 +114,7 @@ instance and template expressions with AND, preserving internal grouping:
 (instanceQuery) & (templateQuery)
 ```
 
-With one surviving expression, use it; with none, save no expression. Preserve
-attribute presence if either side supplied it. A template `freeze=A` and
-instance `freeze=B` therefore freeze only when both hold. `hide` uses the same AND
-rule. [Explicit query copies](copying.md#query-copies) are inserted at their
+With one surviving expression, use it; with none, there is no expression.
+A template `freeze=A` and instance `freeze=B` therefore freeze only when both
+hold. `hide` uses the same AND rule. [Explicit query copies](copying.md#query-copies) are inserted at their
 authored positions; they do not themselves request this template merge.

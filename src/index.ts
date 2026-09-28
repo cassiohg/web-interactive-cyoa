@@ -12,7 +12,7 @@ export type {
 
 /**
  * Starts WIC once after the document-readiness gate opens.
- * Implements `docs/design/build-and-runtime.md#browser-startup-and-runtime-ownership`.
+ * Implements `docs/behavior/runtime.md#browser-startup-and-runtime-ownership`.
  *
  * @returns Nothing.
  */

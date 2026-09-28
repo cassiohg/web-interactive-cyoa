@@ -4,8 +4,8 @@ WIC is a TypeScript browser library for reusable HTML structures and declarative
 behavior. It enhances designer-authored pages and uses Solid 2 for internal
 reactivity. The designer owns the HTML and CSS.
 
-The [feature status](docs/design.md#feature-status) distinguishes implemented
-behavior from planned reactivity.
+The [technical feature map](docs/technical-design.md#feature-map) links to
+current implementation status, distinguishing supported behavior from planned work.
 
 ## Use on a page
 
@@ -65,6 +65,7 @@ For Chromium installation, test commands, coverage, and known gaps, see the
 - [Agent guide](AGENTS.md): working agreements, delegation, and verification authorization.
 - [Development guide](docs/development.md): implementation principles, tooling conventions, and code documentation.
 - [Task handoff](docs/work-handoff.md): model assignments, task scope, and handoff procedures for all project work.
-- [Design specification](docs/design.md): objectives, terminology, and the feature index.
-  Linked feature files contain detailed behavior, status, source pointers, and open decisions.
+- [Design documentation](docs/design.md): ownership and navigation between the two design layers.
+- [Behavioral specification](docs/behavior.md): objectives, terminology, observable rules, and open behavioral decisions.
+- [Technical design](docs/technical-design.md): architecture, representations, algorithms, implementation status, and source pointers.
 - [Testing guide](docs/testing.md): verification procedures and test conventions.

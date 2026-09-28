@@ -56,15 +56,14 @@ const counterContributionOrigins = new WeakMap<
 
 /**
  * Saves validated attributes and effective logic once, then reuses that configuration without reading the DOM again.
- * Implements `docs/design/logic-configuration.md#logic-attributes-and-inheritance`,
- * `docs/design/logic-configuration.md#counter-contributions`,
- * and `docs/design/logic-configuration.md#query-expressions`.
+ * Implements the current configuration cache in `docs/technical/initialization.md#current-configuration-cache`,
+ * using the current parser in `docs/technical/expressions.md#current-parser`.
  *
  * @param instance - The expanded element whose attributes already include template defaults.
  * @param instances - All expanded WIC instances, used to recognize sources independently of cached declarations.
  * @returns Saved queries and counter contributions, or undefined when both attributes are absent or unusable.
  * Errors are logged and skipped. Call validateCounterDependencies() after initializing every instance to reject
- * indirect cycles, as described in `docs/design/logic-configuration.md#counter-dependency-validation`.
+ * indirect cycles, as described in `docs/technical/validation.md#current-counter-validation`.
  */
 export function initializeLogic(
 	instance: HTMLElement,
@@ -103,7 +102,7 @@ function getInitialConfiguration(instance: HTMLElement): InitialConfiguration {
 
 /**
  * Logs and removes every cyclic reference from initialized counter contributions, independent of processing order.
- * Implements `docs/design/logic-configuration.md#counter-dependency-validation`.
+ * Implements `docs/technical/validation.md#current-counter-validation`.
  *
  * @param instances - All expanded WIC instances, after each has been processed by initializeLogic().
  * @returns Nothing. Cached local and effective declarations keep only surviving contributions; attributes are not reread.
@@ -206,7 +205,7 @@ function findCounterComponents(
 
 /**
  * Reads and resolves an instance's data-common once in its own ancestor context, then caches it for descendants.
- * Implements `docs/design/logic-configuration.md#logic-attributes-and-inheritance`.
+ * Implements `docs/technical/initialization.md#current-configuration-cache`.
  *
  * @param instance - The expanded WIC instance supplying the shared declarations.
  * @param instances - All expanded WIC instances, including ancestors whose shared declarations have not been read yet.
@@ -223,7 +222,7 @@ function readDataCommonAttribute(instance: HTMLElement, instances: ReadonlySet<H
 
 /**
  * Decodes and validates local or shared declarations, as described in
- * `docs/design/logic-configuration.md#logic-attributes-and-inheritance`.
+ * `docs/technical/initialization.md#current-configuration-cache`.
  *
  * @param instance - The element declaring the attribute.
  * @param attribute - Whether to read the element's own logic or the logic it provides to descendants.
@@ -270,7 +269,7 @@ export function readDataAttribute(
 
 /**
  * Reads, merges, and caches an instance's selected attribute counter contributions.
- * Implements `docs/design/logic-configuration.md#counter-contributions`.
+ * Implements `docs/technical/initialization.md#current-configuration-cache`.
  *
  * @param instance - The expanded instance whose selected attribute supplies counter contributions.
  * @param instances - All expanded WIC instances, used to recognize ancestor sources.

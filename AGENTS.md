@@ -29,9 +29,10 @@ Web interactive CYOA (WIC) enhances designer-authored HTML. Solid 2 supplies int
 - Before writing or modifying code, read [docs/development.md](docs/development.md)
   and follow its implementation principles, tooling conventions, and code
   documentation requirements.
-- Before changing a feature, use `docs/design.md#feature-status` to find its
-  design file. Read that file's subfeature status table and relevant sections;
-  follow dependency links only as needed for the task.
+- Start at `docs/design.md` for documentation ownership. Before changing a
+  feature, use `docs/technical-design.md#feature-map` to find its behavioral
+  owner and technical design. Read the technical page's subfeature status and
+  the relevant definitions; follow dependency links only as needed.
 - Treat documented status as authoritative. Planned behavior is not implemented.
 - Define required and permitted behavior explicitly. Behavior necessarily
   implied by those definitions is also part of the specification.
@@ -49,11 +50,14 @@ Web interactive CYOA (WIC) enhances designer-authored HTML. Solid 2 supplies int
   explain which existing rule it replaces and proceed.
 - Update the owning definition and affected references together, then review
   the affected design pages for consistency.
-- Update the owning feature file and its subfeature status when behavior or
-  implementation status changes. Keep the overview and terminology in
-  `docs/design.md` current, with implemented and planned behavior distinct.
+- Update the owning behavioral definition when observable behavior changes,
+  and the owning technical page when implementation decisions or subfeature
+  status change. Keep `docs/design.md`, the behavioral terminology in
+  `docs/behavior.md`, and the technical feature map current. Distinguish
+  implemented, planned, and deferred work in the technical status tables.
 - Keep each detailed rule in one owning section and link to it from related
-  features. Maintain implementation pointers using source paths and symbol names.
+  features. Technical designs reference behavioral contracts instead of
+  repeating them. Maintain source paths and symbol names in technical pages.
 
 ## Task recovery
 

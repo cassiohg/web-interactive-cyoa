@@ -4,18 +4,6 @@ This page owns scope ancestry and name generation. [Templates](templates.md)
 owns content placement; [initialization](initialization.md#initialization-order)
 owns phase ordering. [Targets](targets.md) owns target lookup after names exist.
 
-## Feature status
-
-| Subfeature | Status |
-| --- | --- |
-| Instance scope levels and dynamic counter names | Planned |
-| Automatic instance IDs and dynamic element IDs | Planned |
-| Missing-depth substitution and receiver-context binding | Planned |
-
-Inspect [src/templates.ts](../../src/templates.ts), `expandTemplates()` and
-`expandInstance()`, and [src/index.ts](../../src/index.ts), `start()`, for integration
-points. They do not currently assign these IDs or bind dynamic names.
-
 ## Scope lookup
 
 `dynamic-scope` can be declared on a template and passed to its instances, or
@@ -29,16 +17,13 @@ excluding itself:
 - Unmarked instances and ordinary ancestors do not count as levels.
 - Use the chosen owner's complete final ID, whether authored or automatic.
 
-A marked instance provides scope to descendants; its own declarations use
-enclosing scopes. Copies bind dynamic references from the receiver's ancestors.
-For a native-attribute helper, use the helper's enclosing scopes as specified
-in [dynamic-id.md](dynamic-id.md).
+The context for a [copied declaration](copying.md#sources-and-receiving-context)
+and a [native-attribute helper](dynamic-id.md#target-context-and-restrictions)
+is defined by those features.
 
 ## Final IDs
 
-First establish the completed containing DOM, including content moved through
-replacements. Resolve outer scope owners' final IDs before descendants need
-them. Detached clone ancestry is not the final binding context.
+Final-ID assignment follows [initialization order](initialization.md#initialization-order).
 
 | Declaration | Final name |
 | --- | --- |
@@ -59,12 +44,6 @@ An instance without an ID receives its instance tag name followed by an
 incrementing number, such as `my-week1`. An instance with an ID does not get a
 second automatic identity. Ordinary elements can have dynamic authored IDs;
 automatic instance naming does not promise automatic IDs for ordinary elements.
-
-Use these same final IDs to identify instances in
-[state-transition logs](diagnostics.md#state-transition-logging). Assignment
-precedes reactive evaluation under the
-[initialization order](initialization.md#initialization-order), including for
-instances that have no authored ID.
 
 ## Missing scopes and collisions
 

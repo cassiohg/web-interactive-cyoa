@@ -3,8 +3,10 @@
 This guide owns model assignments and delegation procedures for all project
 work. Read it before dividing work. [AGENTS.md](../AGENTS.md) supplies the
 working agreement and verification authorization rules; the
-[design specification](design.md#feature-status) owns product behavior.
-Implementation conventions are in the [development guide](development.md).
+[behavioral specification](behavior.md) owns product behavior. The
+[technical feature map](technical-design.md#feature-map) locates internal designs
+and current status. Implementation conventions are in the
+[development guide](development.md).
 
 ## Model assignments
 

@@ -1,5 +1,6 @@
 /**
- * Toggles the nearest element with a selected attribute, as described in `docs/design/reactivity.md#click-selection`.
+ * Toggles the nearest element with a selected attribute.
+ * Described in `docs/technical/reactivity.md#current-click-handler`.
  *
  * @param event - The click bubbling to the document.
  * @returns Nothing.

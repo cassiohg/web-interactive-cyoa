@@ -6,32 +6,12 @@ contexts, prospective selection, reactive propagation, and reset.
 [expressions](expressions.md) owns query operators, and
 [contributions](contributions.md) owns live amounts and counter updates.
 
-## Feature status
-
-| Subfeature | Status |
-| --- | --- |
-| Document click listener and selected-class toggling | Implemented; E2E verified |
-| Marked-instance lookup with either click opt-in attribute | Planned; current handler accepts broader elements |
-| Five live states, defaults, selection priority, and query evaluation | Planned |
-| State-driven classes and native hiding | Planned |
-| Counter evaluation and prospective dependency ordering | Planned |
-| Bounded propagation with browser yielding | Planned |
-| Instance state reset | Planned; trigger and snapshot open |
-
-Inspect [src/selection.ts](../../src/selection.ts), `handleSelectionClick()`, and
-[src/index.ts](../../src/index.ts), `start()`. The present handler only toggles a
-class. [tests/e2e/selection.spec.ts](../../tests/e2e/selection.spec.ts) records
-current behavior; restriction to marked instances is planned.
-No state/counter evaluator or reset implementation exists.
-
 ## Click selection
 
-One document listener handles bubbled clicks. From the clicked element, find
-the closest WIC-marked instance with a present `selected` or `selectable`
-attribute. Only that instance is affected, subject to the
-[state constraints](#state-constraints). Ordinary elements and `wic-copy` are
-ineligible even with either attribute; continue past them to an eligible
-ancestor. A DOM marker is sufficient and does not require a second instance tree.
+From the clicked element, find the closest expanded instance with
+[click opt-in](configuration.md#attributes-and-presence). Only that instance is
+affected, subject to the [state constraints](#state-constraints). Continue past
+elements without opt-in to find an eligible ancestor.
 
 - Clicking an eligible nested instance affects it without toggling an
   eligible ancestor. A nested instance with neither opt-in attribute does not
@@ -47,20 +27,15 @@ ancestor. A DOM marker is sufficient and does not require a second instance tree
   eligibility, but does not reparse saved queries or contributions.
 
 An unexpanded later element does not become an instance simply by carrying
-either attribute. [Automatic expansion](build-and-runtime.md#later-insertions) is separate.
-Templates may supply the opt-in; bare, empty, and invalid contents follow the
-same [presence rules](configuration.md#attributes-and-presence).
-
+either attribute. [Automatic expansion](runtime.md#later-insertions) is separate.
 The `selected` class represents selection; the attribute configures it.
-Designers supply the class's appearance. The public handler's signature is
-`handleSelectionClick(event: MouseEvent): void`. It must enforce the
-eligible-instance and state rules here.
+Designers supply the class's appearance.
 
 ## State constraints
 
-Each instance stores five live Boolean states separately from its saved
-configuration. The `selectable`, `hide`, `freeze`, and `select` states reflect
-their corresponding effective queries; `selected` holds actual selection.
+Each instance has five live Boolean states. The `selectable`, `hide`, `freeze`,
+and `select` states reflect their corresponding effective queries; `selected`
+holds actual selection.
 The `selected` attribute supplies contributions and click opt-in, not a query
 for the `selected` state.
 
@@ -100,11 +75,8 @@ it releases forced selection without itself deselecting; the remaining rules
 still apply. On unfreezing, apply the current query states without replaying
 changes that occurred while frozen.
 
-`hide` has no effect on selection. Hidden or frozen instances that remain
-selected still participate in counters. Their contribution amounts remain
-live under the [contribution rules](contributions.md#live-amounts-and-counters);
-freezing selection does not freeze those amounts. Forced or frozen selections
-can therefore remain selected despite a failed `selectable` counter limit.
+`hide` has no effect on selection. Counter participation and live amounts
+follow the [contribution rules](contributions.md#live-amounts-and-counters).
 
 `selectable` is the general counter-limit mechanism; do not add a separate
 limit format unless queries prove insufficient.
@@ -121,9 +93,8 @@ the appearance of the classes.
 | `hidden` attribute | Present exactly while `hide=true`; no class is associated with `hide` |
 | `.forceSelected` | Follows `select` while unfrozen; preserves its existing presence while frozen |
 
-WIC adds or removes the native `hidden` attribute. It owns that attribute on
-instances: `hide=false` removes it even if it was supplied by the designer or
-template. Hiding remains responsive while frozen and does not deselect.
+WIC owns the native `hidden` attribute on instances: `hide=false` removes it
+even if it was supplied by the designer or template.
 
 Freezing neither adds nor removes `.forceSelected`. If the class was present,
 it remains present; if absent, it remains absent, regardless of changes to
@@ -141,9 +112,9 @@ including repeated references and both comparison sides.
   extra addition of the evaluated instance's contribution.
 - Ordinary live contribution conditions also read actual current totals.
 
-Copied query syntax uses the receiving query/condition's context, not the
-source's evaluation context. Reading a state action instead reads the state of
-its bound target. The precise state values visible inside previews are
+Copied queries follow the [receiving-context rule](copying.md#sources-and-receiving-context).
+State actions retain their [read semantics](expressions.md#state-actions).
+The precise state values visible inside previews are
 [undecided](open-decisions.md#prospective-state-actions).
 
 ## Prospective selection
@@ -172,8 +143,7 @@ formula prevents double counting while dependency ordering handles amounts
 that themselves change during the preview.
 
 Prospective evaluation does not commit hypothetical states, counters, or DOM
-changes. Only the resulting real query-state change is eligible for
-[transition logging](diagnostics.md#state-transition-logging).
+changes. Its diagnostics follow [transition logging](diagnostics.md#state-transition-logging).
 
 ## Reactive propagation
 
@@ -181,13 +151,12 @@ Counter and state changes reevaluate dependent expressions and propagate
 their actual value changes. General state-feedback cycle validation is
 [deferred](cycles.md#state-feedback-cycles). Such feedback may continue without
 reaching a stable state; the runtime does not promise convergence or force a
-stable result. Copy and counter-contribution cycles must be rejected.
+stable result. Structural rejection follows the separate [cycle rules](cycles.md).
 
-Process live propagation in bounded batches and yield to the browser between
-batches. Resume pending work in later batches so a non-settling cascade does
-not monopolize the main thread and prevent the designer from inspecting the
-page or console. Batch budgets and the yielding mechanism are implementation
-details, not an additional designer-authored configuration format.
+Live propagation must periodically yield to the browser and resume pending
+updates so a non-settling cascade does not prevent interaction or inspection
+of the page and console. Batching mechanisms and budgets belong to the
+[technical scheduling design](../technical/reactivity.md#propagation-and-reset).
 
 [State-transition logs](diagnostics.md#state-transition-logging) expose actual
 changes. [Prolonged-update warnings](diagnostics.md#prolonged-updates) help the
@@ -195,13 +164,12 @@ designer notice continuing updates without claiming a cycle has been proved.
 
 ## Reset
 
-The planned user-triggered reset restores all instances to saved initial state
-within the existing page-lifetime runtime. Save each initial state snapshot
-separately from validated configuration. Interactions change live state while
-that snapshot remains the baseline for every reset.
+The user-triggered reset restores all instances to their initial state within
+the existing page-lifetime runtime. Interactions change live state while that
+initial baseline remains the same for every reset.
 
-Reset restores state in place, preserving expanded DOM, Solid ownership, and
-the document click listener. Reuse saved expressions and bindings without
+Reset restores state in place, preserving expanded DOM, runtime ownership,
+and click handling. Reuse initialized expressions and bindings without
 rereading attributes or resolving copies again. Counters, query results, and
 [DOM reflections](#dom-reflection), including any retained `.forceSelected`
 presence, must be consistent with restored state on completion.

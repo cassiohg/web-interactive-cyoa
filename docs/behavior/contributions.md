@@ -6,19 +6,6 @@ grammar, [configuration](configuration.md#contributions) for merging, and
 [cycles](cycles.md#contribution-dependencies) for dependency validation.
 Selection previews belong to [state](state.md#prospective-selection).
 
-## Feature status
-
-| Subfeature | Status |
-| --- | --- |
-| Contribution text and arithmetic values | Planned |
-| Live totals and contribution deltas | Planned |
-| First-match conditions and `sumif` | Planned |
-| Prospective dependency-ordered evaluation | Planned |
-
-Inspect [src/logic.ts](../../src/logic.ts), `resolveSelected()` and
-`validateCounterDependencies()`, for configuration plumbing. The source has no
-live counter or conditional evaluator.
-
 ## Declarations
 
 `selected` is a semicolon-separated list. Direct entries use
@@ -33,16 +20,15 @@ live counter or conditional evaluator.
 '></my-choice>
 ```
 
-Whitespace may improve readability. Split only at top-level semicolons,
-protecting quoted counter names, action/copy braces, function parentheses,
-and quoted or escaped selector content. An attribute selector containing `;`
-must remain intact. Counter destinations and references use
-[label rules](expressions.md#counter-labels), including dynamic names.
+Whitespace may improve readability. Only top-level semicolons separate
+entries; semicolons inside quoted counter names, action/copy braces, function
+parentheses, and quoted or escaped selector content belong to that content.
+An attribute selector containing `;` remains intact. Counter destinations and
+references use [label rules](expressions.md#counter-labels), including dynamic names.
 
 `+=` declares this instance's current amount; it is not a command to repeatedly
-add the whole amount on every update. Merging chooses one effective expression
-per label. Duplicate direct entries do not implicitly sum; their winner is
-[unspecified](open-decisions.md#duplicate-declarations).
+add the whole amount on every update. Effective declarations are selected by
+[configuration precedence](configuration.md#contributions).
 
 ## Live amounts and counters
 
@@ -57,14 +43,8 @@ For `wood += bonus * 2`, changing `bonus` from 3 to 4 changes the amount from
 6 to 8, increasing global wood by 2. Propagate through dependent contributions
 and queries. Deselecting removes the latest amount, not an initial amount.
 
-The effects of hiding, freezing, and forced selection on counter participation
-follow the [selection rules](state.md#state-constraints). Contribution amounts
-remain live for every instance whose actual `selected` state is true.
-
-Ordinary contribution conditions use actual current totals. Their numeric
-reads and values in a `selectable` preview use the
-[hypothetical evaluation context](state.md#prospective-selection). Saved
-expressions remain fixed while values change.
+Selection follows the [state constraints](state.md#state-constraints).
+Counter reads follow the receiving [evaluation context](state.md#query-evaluation-contexts).
 
 ## First-match conditional values
 
@@ -79,7 +59,7 @@ and values are numeric expressions:
 '></my-choice>
 ```
 
-The chain is right-associative:
+The [grammar's associativity](expressions.md#grammar-and-types) groups the chain as:
 
 ```text
 condition1 ? value1 : (condition2 ? value2 : defaultValue)
@@ -89,16 +69,7 @@ Use the first true condition's value, or the final fallback if none matches.
 The fallback is mandatory. Evaluate only the chosen value branch. Conditions
 and chosen amounts update reactively as their inputs change.
 
-If validation removes an entire condition or its associated left value is
-invalid, discard that case and use the right branch. A chain continues to the
-next case or final fallback. Log rejected content. An invalid final fallback
-invalidates the entire contribution.
-
-This recovery requires recognizable boundaries. Missing delimiters or a
-missing `:` are syntax errors; do not guess where branches begin or end.
-An invalid operand removed from a condition follows ordinary
-[Boolean recovery](diagnostics.md#query-recovery); the case disappears only
-when no condition survives or its value is invalid.
+Invalid cases follow [conditional recovery](#conditional-recovery).
 
 ## Sum of matching cases
 
@@ -130,12 +101,22 @@ The final value is used only when no condition matches. It is not an
 unconditional addition. If matching values sum to zero, keep zero rather
 than choosing the fallback.
 
-An invalid condition or associated value removes that case. An invalid final
-fallback invalidates the entire contribution. Validate every surviving case
-and fallback for [cycles](cycles.md#contribution-dependencies), regardless of
-which cases currently match.
+Invalid cases follow [conditional recovery](#conditional-recovery).
+Structural validation follows [contribution dependencies](cycles.md#contribution-dependencies).
 
 Outside `sumif`, conditional chains keep first-match behavior. Numeric
 conditionals can compose through arithmetic, for example
 `(condition1 ? value1 : 0) + (condition2 ? value2 : 0)` where the named
 conditions stand for Boolean expressions and values for numeric expressions.
+
+## Conditional recovery
+
+For both first-match chains and `sumif`, if validation removes an entire
+condition or its associated value is invalid, discard that case. A first-match
+chain continues to its right branch; `sumif` retains the other cases. Log
+rejected content. An invalid final fallback invalidates the entire contribution.
+
+Recovery requires recognizable boundaries. Missing delimiters or a missing
+`:` are syntax errors; do not guess where branches begin or end. Invalid
+operands within a condition follow [Boolean recovery](diagnostics.md#query-recovery);
+the case disappears only when no condition survives or its value is invalid.

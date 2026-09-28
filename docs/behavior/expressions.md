@@ -6,19 +6,6 @@ This page owns shared grammar, counter labels, state actions, and arithmetic.
 [diagnostics](diagnostics.md) when implementing parsing and recovery, and
 [state](state.md#query-evaluation-contexts) when implementing live evaluation.
 
-## Feature status
-
-| Subfeature | Status |
-| --- | --- |
-| Plain expression grammar and typed expression nodes | Planned |
-| CSS-targeted state actions and explicit query-copy actions | Planned |
-| Arithmetic, division rule, and decimal rounding | Planned |
-| Live Boolean and numeric evaluation | Planned |
-
-Inspect [src/queries.ts](../../src/queries.ts), `QueryExpression` and
-`parseQueryValue()`. Syntax validation is verified for its supported format;
-the specified parser and evaluator are not implemented.
-
 ## Grammar and types
 
 Queries combine numeric literals, counter references, actions, arithmetic,
@@ -54,9 +41,9 @@ numeric/Boolean coercion and no arbitrary JavaScript evaluation. Write
 `1 < gold & gold < 5`, not `1 < gold < 5`.
 
 Repeated reads are allowed, including both sides of a comparison:
-`gold + bonus >= gold * 2`. Each occurrence reads the same appropriate counter
-value in its evaluation context. Reading alone is not a contribution edge;
-[cycle validation](cycles.md) concerns structural dependencies.
+`gold + bonus >= gold * 2`. Counter values follow the
+[evaluation context](state.md#query-evaluation-contexts); structural dependencies
+follow [cycle validation](cycles.md#contribution-dependencies).
 
 ## Counter labels
 
@@ -72,10 +59,9 @@ Double quotes identify an entire counter name containing syntax characters:
 "monday__my-week1__slot" <= 1
 ```
 
-Quoted names are counter references, not string values. Keep bound names in
-counter-reference nodes. Never substitute a generated name into raw arithmetic
-text and reparse its hyphens as subtraction. The
-[serializer](initialization.md#inspector-output) quotes names unambiguously.
+Quoted names are counter references, not string values. A bound name remains
+one counter reference even when it contains punctuation used by operators.
+[Inspector output](initialization.md#inspector-output) quotes names unambiguously.
 HTML attribute quoting/escaping is necessary around the expression.
 
 `copy` is protected wherever a counter could be declared or referenced because
@@ -99,14 +85,11 @@ Actions use `${action:target}`:
 | `${freeze:target}` | Bound instance's `freeze` query state |
 | `${hide:target}` | Bound instance's `hide` query state |
 
-Only instances qualify. `wic-copy` and ordinary HTML elements do not. State
-actions read their bound target's live state without changing it. They can
-occur in any WIC query, including contribution conditions. `selectable` reads
-its query state rather than complete click eligibility, and `select` reads its
-forcing query state rather than selected state or DOM reflection. Negation uses
-the normal operator, for example `!${selected:#choice1}`. Lookup follows
-[targets](targets.md); state meanings and reflection are defined in
-[state constraints](state.md#state-constraints) and
+State actions read their bound target's live state without changing it.
+They can occur in any WIC query, including contribution conditions. Negation
+uses the normal operator, for example `!${selected:#choice1}`. Lookup and
+eligible targets follow [target selection](targets.md); state meanings and
+reflection are defined in [state constraints](state.md#state-constraints) and
 [DOM reflection](state.md#dom-reflection).
 
 The exact state values visible inside a prospective selection calculation
@@ -118,11 +101,11 @@ defined in [query copying](copying.md#query-copies). `copy` is not a query actio
 
 ### Action scanning
 
-Find an action's closing brace while respecting quoted text, escapes, and CSS
-comments. A brace inside `[data-symbol="}"]`, or an escaped brace, does not
-end the action. Selector-function parentheses are target syntax, not grouping
-in the surrounding expression. Reject malformed syntax through the
-[recovery rules](diagnostics.md), without inventing delimiter boundaries.
+An action's closing brace is the first closing brace outside quoted text,
+escapes, and CSS comments. A brace inside `[data-symbol="}"]`, or an escaped
+brace, does not end the action. Selector-function parentheses belong to target
+syntax rather than grouping in the surrounding expression. Malformed syntax
+follows [recovery rules](diagnostics.md).
 
 ## Division and rounding
 

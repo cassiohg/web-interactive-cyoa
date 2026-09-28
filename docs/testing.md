@@ -9,9 +9,10 @@ Syntax cases and their helpers live in `tests/syntax/`. E2E cases, their documen
 helper, the fixture server configuration, and HTML fixtures live in `tests/e2e/`.
 `playwright.config.ts` discovers only E2E cases in that directory.
 
-Public behavior and feature status are defined in the
-[design specification](design.md). Working agreements, including when to run
-verification, are in the [agent guide](../AGENTS.md#verification).
+Public behavior is defined in the [behavioral specification](behavior.md).
+The [technical feature map](technical-design.md#feature-map) links to current
+implementation status. Working agreements, including when to run verification,
+are in the [agent guide](../AGENTS.md#verification).
 
 ## Verification scope
 
@@ -229,7 +230,7 @@ their implementation or calling internal expansion functions. The helper's
 `after-load` startup option loads the real bundle after page load to exercise
 startup when the document is already ready.
 
-Use the [page-lifetime runtime contract](design/build-and-runtime.md#browser-startup-and-runtime-ownership)
+Use the [page-lifetime runtime contract](behavior/runtime.md#browser-startup-and-runtime-ownership)
 for startup expectations. Lifecycle tests exercise the existing runtime through
 DOM changes and create a fresh document through browser reload. Full-page examples
 in `tests/e2e/fixtures/` run through `tests/e2e/integration.spec.ts` after their prerequisites pass.
@@ -249,13 +250,19 @@ in `tests/e2e/fixtures/` run through `tests/e2e/integration.spec.ts` after their
 
 ## Known gaps
 
-Typechecking, the production build, the syntax hierarchy, and the E2E hierarchy
-pass. E2E selection coverage follows the current
-[click-selection contract](design/reactivity.md#click-selection) and
-[page-lifetime runtime contract](design/build-and-runtime.md#browser-startup-and-runtime-ownership).
+The previously recorded verification passed typechecking, the production
+build, the syntax hierarchy, and the E2E hierarchy. These are historical
+results, not evidence of a fresh run for subsequent changes.
+
+E2E selection coverage records the [current click handler](technical/reactivity.md#current-click-handler)
+and [page-lifetime runtime behavior](behavior/runtime.md#browser-startup-and-runtime-ownership).
+The planned [selection contract](behavior/state.md#click-selection) adds
+marked-instance eligibility, `selectable` opt-in, and reactive constraints;
+existing click tests do not establish those requirements.
 
 Counter evaluation, reactive state constraints, and
-[instance state reset](design/reactivity.md#instance-state-reset) remain planned
-and have no runtime test coverage. Automatic expansion of later insertions is
-also planned; current tests verify that such elements retain their authored
-content while the existing listener handles their clicks.
+[reset](behavior/state.md#reset) have no runtime test coverage. Automatic
+expansion of later insertions is also planned; current tests verify that such
+elements retain their authored content while the existing listener handles
+their clicks. The [technical status tables](technical-design.md#feature-map)
+remain authoritative for feature support.

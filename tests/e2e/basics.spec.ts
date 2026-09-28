@@ -5,8 +5,8 @@ test.describe('Templating basics', () => {
 	test.describe('Expansion', { tag: '@expansion' }, () => {
 		/**
 		 * Verifies automatic expansion using only literal template content.
-		 * Covers `docs/design/templates.md#template-discovery-and-expansion` and
-		 * `docs/design/build-and-runtime.md#browser-startup-and-runtime-ownership`.
+		 * Covers `docs/behavior/templates.md#discovery-and-expansion` and
+		 * `docs/behavior/runtime.md#browser-startup-and-runtime-ownership`.
 		 * @param fixtures - Playwright fixtures; page is an isolated browser page.
 		 * @returns A promise that resolves after the copied structure has been verified.
 		 */
@@ -22,7 +22,7 @@ test.describe('Templating basics', () => {
 
 	test.describe('Attributes', { tag: '@attributes' }, () => {
 		/**
-		 * Verifies template attribute defaults, as described in `docs/design/templates.md#template-attribute-inheritance`.
+		 * Verifies template attribute defaults, as described in `docs/behavior/templates.md#ordinary-attributes`.
 		 * @param fixtures - Playwright fixtures; page is an isolated browser page.
 		 * @returns A promise that resolves after the missing attribute has been inherited.
 		 */
@@ -35,7 +35,7 @@ test.describe('Templating basics', () => {
 		});
 
 		/**
-		 * Verifies instance overrides, as described in `docs/design/templates.md#template-attribute-inheritance`.
+		 * Verifies instance overrides, as described in `docs/behavior/templates.md#ordinary-attributes`.
 		 * @param fixtures - Playwright fixtures; page is an isolated browser page.
 		 * @returns A promise that resolves after the instance's attribute value has been preserved.
 		 */
@@ -50,7 +50,7 @@ test.describe('Templating basics', () => {
 		});
 
 		/**
-		 * Verifies additive classes, as described in `docs/design/templates.md#template-attribute-inheritance`.
+		 * Verifies additive classes, as described in `docs/behavior/templates.md#ordinary-attributes`.
 		 * @param fixtures - Playwright fixtures; page is an isolated browser page.
 		 * @returns A promise that resolves after both class sources are present without duplicate tokens.
 		 */
@@ -64,7 +64,7 @@ test.describe('Templating basics', () => {
 		});
 
 		/**
-		 * Verifies declaration IDs are not inherited, as described in `docs/design/templates.md#template-attribute-inheritance`.
+		 * Verifies declaration IDs are not inherited, as described in `docs/behavior/templates.md#ordinary-attributes`.
 		 * @param fixtures - Playwright fixtures; page is an isolated browser page.
 		 * @returns A promise that resolves after the expanded instance is confirmed to have no ID.
 		 */
@@ -78,7 +78,7 @@ test.describe('Templating basics', () => {
 		});
 
 		/**
-		 * Verifies instance identity, as described in `docs/design/templates.md#template-attribute-inheritance`.
+		 * Verifies instance identity, as described in `docs/behavior/templates.md#ordinary-attributes`.
 		 * @param fixtures - Playwright fixtures; page is an isolated browser page.
 		 * @returns A promise that resolves after the instance's own ID has been preserved.
 		 */
@@ -95,7 +95,8 @@ test.describe('Templating basics', () => {
 	test.describe('Placeholders', () => {
 		test.describe('Default content', { tag: '@placeholder-defaults' }, () => {
 			/**
-			 * Verifies default placeholder content, as described in `docs/design/templates.md#placeholder-replacement`.
+			 * Verifies default placeholder content.
+			 * See `docs/behavior/templates.md#placeholders-and-replacements`.
 			 * @param fixtures - Playwright fixtures; page is an isolated browser page.
 			 * @returns A promise that resolves after the default survives and the placeholder wrapper is removed.
 			 */
@@ -112,7 +113,7 @@ test.describe('Templating basics', () => {
 
 		test.describe('Supplied content', { tag: '@replacement' }, () => {
 			/**
-			 * Verifies one named replacement, as described in `docs/design/templates.md#placeholder-replacement`.
+			 * Verifies one named replacement, as described in `docs/behavior/templates.md#placeholders-and-replacements`.
 			 * @param fixtures - Playwright fixtures; page is an isolated browser page.
 			 * @returns A promise that resolves after supplied content replaces the destination and both wrappers disappear.
 			 */

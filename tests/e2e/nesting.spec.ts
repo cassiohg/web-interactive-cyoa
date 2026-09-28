@@ -4,7 +4,7 @@ import { openFixture } from './fixture';
 test.describe('Nested instances', () => {
 	test.describe('Expansion', { tag: '@nesting' }, () => {
 		/**
-		 * Verifies plain recursive expansion, as described in `docs/design/templates.md#template-discovery-and-expansion`.
+		 * Verifies plain recursive expansion, as described in `docs/behavior/templates.md#discovery-and-expansion`.
 		 * @param fixtures - Playwright fixtures; page is an isolated browser page.
 		 * @returns A promise that resolves after both instances have expanded without using placeholders.
 		 */
@@ -23,7 +23,7 @@ test.describe('Nested instances', () => {
 		for (const order of ['outer-first', 'inner-first'] as const) {
 			/**
 			 * Verifies declaration order independently from replacement processing.
-			 * Covers `docs/design/templates.md#template-discovery-and-expansion`.
+			 * Covers `docs/behavior/templates.md#discovery-and-expansion`.
 			 * @param fixtures - Playwright fixtures; page is an isolated browser page.
 			 * @returns A promise that resolves after a preceding instance expands in the current declaration order.
 			 */
@@ -40,7 +40,8 @@ test.describe('Nested instances', () => {
 	test.describe('Replacements', () => {
 		test.describe('Supplied content', { tag: '@nested-replacements' }, () => {
 			/**
-			 * Verifies replacements inside a nested instance, as described in `docs/design/templates.md#nested-instance-forwarding`.
+			 * Verifies replacements inside a nested instance.
+			 * See `docs/behavior/templates.md#nested-expansion-and-forwarding`.
 			 * @param fixtures - Playwright fixtures; page is an isolated browser page.
 			 * @returns A promise that resolves after the child receives its directly supplied value.
 			 */
@@ -60,7 +61,8 @@ test.describe('Nested instances', () => {
 
 		test.describe('Name isolation', { tag: '@nested-scope' }, () => {
 			/**
-			 * Verifies name isolation across nested scopes, as described in `docs/design/templates.md#nested-instance-forwarding`.
+			 * Verifies name isolation across nested scopes.
+			 * See `docs/behavior/templates.md#nested-expansion-and-forwarding`.
 			 * @param fixtures - Playwright fixtures; page is an isolated browser page.
 			 * @returns A promise that resolves after same-named parent and child destinations retain their own values.
 			 */
@@ -83,7 +85,7 @@ test.describe('Nested instances', () => {
 	test.describe('Forwarding', () => {
 		test.describe('One level', { tag: '@forwarding' }, () => {
 			/**
-			 * Verifies one forwarding bridge, as described in `docs/design/templates.md#nested-instance-forwarding`.
+			 * Verifies one forwarding bridge, as described in `docs/behavior/templates.md#nested-expansion-and-forwarding`.
 			 * @param fixtures - Playwright fixtures; page is an isolated browser page.
 			 * @returns A promise that resolves after a parent's supplied value reaches its nested instance.
 			 */
@@ -104,7 +106,7 @@ test.describe('Nested instances', () => {
 
 		test.describe('Several levels', { tag: '@multi-level-forwarding' }, () => {
 			/**
-			 * Verifies chained forwarding, as described in `docs/design/templates.md#nested-instance-forwarding`.
+			 * Verifies chained forwarding, as described in `docs/behavior/templates.md#nested-expansion-and-forwarding`.
 			 * @param fixtures - Playwright fixtures; page is an isolated browser page.
 			 * @returns A promise that resolves after content crosses two forwarding bridges in three template levels.
 			 */
@@ -131,7 +133,8 @@ test.describe('Nested instances', () => {
 
 		test.describe('Default content', { tag: '@forwarded-defaults' }, () => {
 			/**
-			 * Verifies fallback across a forwarding bridge, as described in `docs/design/templates.md#nested-instance-forwarding`.
+			 * Verifies fallback across a forwarding bridge.
+			 * See `docs/behavior/templates.md#nested-expansion-and-forwarding`.
 			 * @param fixtures - Playwright fixtures; page is an isolated browser page.
 			 * @returns A promise that resolves after the parent's default becomes the child's replacement.
 			 */
