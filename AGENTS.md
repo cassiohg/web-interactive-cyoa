@@ -1,6 +1,6 @@
-# WIC agent guide
+# Agent guide
 
-Web interactive CYOA (WIC) enhances designer-authored HTML. Solid 2 supplies internal reactivity.
+Web interactive CYOA (WIC) enhances designer-authored HTML to provided user interactivity. Solid 2 supplies internal reactivity.
 
 ## Working agreement
 

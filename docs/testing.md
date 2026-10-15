@@ -22,8 +22,8 @@ are in the [agent guide](../AGENTS.md#verification).
 - `bun run test:e2e` runs the configured Playwright projects. Its server setup
   rebuilds the bundle before serving the browser fixtures.
 - Changed public DOM behavior outside automated coverage needs a manual browser
-  check using `index.html` or an appropriate fixture. The exercise page provides
-  representative designer markup and styling.
+  check using `playground/index.html` or an appropriate fixture. The exercise
+  page provides representative designer markup and styling.
 
 ## Reporting failures and test changes
 

@@ -25,8 +25,8 @@ bun install
 bun run dev
 ```
 
-Vite serves the root `index.html` as a manual exercise page with representative
-designer markup. Library code starts at `src/index.ts`.
+Vite serves `playground/index.html` at `/` as a manual exercise page with
+representative designer markup. Library code starts at `src/index.ts`.
 
 ## Build
 

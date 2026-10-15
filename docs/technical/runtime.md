@@ -18,10 +18,13 @@ to [runtime behavior](../behavior/runtime.md).
 **Sources:** [package.json](../../package.json), [tsconfig.json](../../tsconfig.json),
 and [vite.config.ts](../../vite.config.ts).
 
-Vite serves the root [index.html](../../index.html) as an exercise page and
-builds the library. That HTML is designer markup for exercising WIC, not
-consumer application code. Dependency and generated-file conventions belong
-to the [development guide](../development.md#tooling-and-code-conventions).
+Vite uses `playground/` as its development root, serving
+[playground/index.html](../../playground/index.html) at `/` as an exercise page.
+The `/src` alias resolves to the repository's `src/` directory so the page can
+load the library source. Builds use the repository root and the library entry
+defined below. That HTML is designer markup for exercising WIC, not consumer
+application code. Dependency and generated-file conventions belong to the
+[development guide](../development.md#tooling-and-code-conventions).
 
 | Source | Current responsibility |
 | --- | --- |
