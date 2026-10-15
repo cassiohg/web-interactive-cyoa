@@ -1,4 +1,4 @@
-import { createRoot } from 'solid-js';
+import { createRoot } from '@solidjs/signals';
 import { initializeLogic, validateCounterDependencies } from './logic';
 import { handleSelectionClick } from './selection';
 import { expandTemplates } from './templates';
