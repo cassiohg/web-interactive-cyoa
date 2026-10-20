@@ -23,6 +23,7 @@ Web interactive CYOA (WIC) enhances designer-authored HTML to provided user inte
 - Record an open decision when an explicitly required or planned feature leaves a behavioral choice that existing definitions cannot resolve.
 - Check project discussions and proposed changes against the relevant design definitions and their necessary implications.
 
+
 ## Documentation style
 
 Write for both humans and agents encountering the project for the first time. Prioritize understanding and precision over minimizing word count.
