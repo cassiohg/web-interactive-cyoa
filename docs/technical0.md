@@ -50,6 +50,8 @@ Instance discovery will happen only after page load and if new instances appear,
 
 During instance initialization, the initial `locked`, `forceSelected`, `selectable`, and `selected` states, and their effects, and `color` classes should be calculated and applied until the initial game state settles before evaluating any `freeze` from any instance.
 
+After the required pre-freeze settling phase, freeze expressions participate in normal Solid reactivity. WIC does not guarantee an evaluation order across instances or choose between otherwise-valid settled outcomes.
+
 # Template expansion
 
 Templates should be defined using HTML template tags with an "id" attribute. The id should be the tag name of elements that will become the template's instances. Ids should not start with `wic-` because this should be reserved for WIC provided HTML elements.

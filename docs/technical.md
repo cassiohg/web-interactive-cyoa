@@ -227,7 +227,9 @@ While `freeze` is falsy, `frozen` state should be false, `.frozen` is removed an
 While `hide` is truthy, `hidden` state should be true, the instance element should receive attribute `hidden`.
 While `hide` is falsy, `hidden` attribute should be omitted. Default value is false when attribute is absent.
 
-State precedence order is `frozen` > `forceSelected` > `locked` > `selectable`. `hidden` is independent from any other state. State expressions are considered true whenever they resolve to a truthy value. During instance initialization, the initial `locked`, `forceSelected`, `selectable`, and `selected` states, and their effects, and `color` classes should be calculated and applied until the initial game state settles before evaluating any `freeze` from any instance.
+State precedence order is `frozen` > `forceSelected` > `locked` > `selectable`. `hidden` is independent from any other state. State expressions are considered true whenever they resolve to a truthy value. During instance initialization, the initial `locked`, `forceSelected`, `selectable`, and `selected` states, and their effects, and `color` classes should be calculated and applied until the initial game state settles before evaluating any `freeze` from any instance. After the required pre-freeze settling phase, freeze expressions participate in normal Solid reactivity.
+
+WIC does not guarantee an evaluation order across instances or choose between otherwise-valid settled outcomes.
 
 # Copying
 

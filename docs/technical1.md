@@ -278,6 +278,9 @@ While frozen, retain the current `selected`, `locked`, and `forceSelected` state
 
 Removing one restriction does not override another: toggling is allowed only when the instance is click-eligible and its states permit it. Initialization must settle non-freeze behavior before enabling freeze, as specified in section 2.1.
 
+After the required pre-freeze settling phase, freeze expressions participate in normal Solid reactivity.
+WIC does not guarantee an evaluation order across instances or choose between otherwise-valid settled outcomes.
+
 ### 7.2 Prospective counters in `selectable`
 
 For a deselected instance, its `selectable` expression reads each counter as the current total **plus that instance's own contribution to that counter**. Evaluate those contribution expressions against the actual current game state, not against the prospective totals. An absent contribution adds zero.
