@@ -1,4 +1,5 @@
-This is a technical guide on how to implement the project objectives. It defines required and permitted behavior, in terms of the technology being used in the project, including behavior necessarily implied by those definitions. Other behavior is unsupported. It also provides code ideas as examples in how to implement the objectives and the behaviors defined here. Don't take those codes as complete or exhaustive to fulfill a behavior, but a feasibility study.
+This is a technical guide on how to implement the project objectives. It defines required and permitted behavior, in terms of the technology being used in the project, including behavior necessarily implied by those definitions. Other behavior is unsupported.
+[technical guide](techinal-guide.md) provides code ideas as examples in how to implement the objectives and the behaviors defined here. Don't take those codes as complete or exhaustive to fulfill a behavior, but a feasibility study.
 
 # Runtime
 
@@ -94,38 +95,6 @@ Counters are numeric values that can be accessed inside expressions and are the 
 
 Because designers don't have to declare a counter creation, any contribution to a counter creates it, with default value being the first contribution if it doesn't already exists. Access to a counter never contributed to returns zero without creating it. Counters that receive contributions but are never configured to be accessed in any expression should be logged informing so and also counters that are accessed but never configured to receive any contribution. When the value of a counter overflows, an error should be logged and the counter is allowed to hold value `infinity` or `-infinity`.
 
-This is an example of how counters should interact with the context object to be passed to expressions.
-```javascript
-import { parse, evaluate } from 'jse-eval'
-import { createStore } from '@solidjs/signals'
-import { instances } from './otherfile'
-
-
-const [counters, setCounters] = createStore({})
-const rootContext = new Proxy({
-	selected: (id) => instances.get(id).selected(),
-	selectable: (id) => instances.get(id).selectable(),
-	locked: (id) => instances.get(id).lock(),
-	forceSelected: (id) => instances.get(id).forceSelect(),
-	hidden: (id) => instances.get(id).hide(),
-	frozen: (id) => instances.get(id).freeze(),
-	copy: (id, attribute) => evaluate(instances.get(id).parsedExpressions[attribute], rootContext),
-}, {
-	get(target, property, receiver) {
-		if (Object.hasOwn(target, property)) return Reflect.get(...arguments)
-		if (typeof property === "string") return property in counters ? counters[property] : 0
-	}
-})
-
-/*...*/
-
-const exp1 = parse('gold > 5') // Instance attribute expression saved.
-setCounters((draft) => {
-	draft.gold = (draft.gold ?? 0) + 10 // Hypothetical contribution.
-})
-evaluate(exp1, rootContext) // When evaluate is called, it should return true, for the current counter value.
-```
-
 # Instance attributes
 
 WIC configuration attributes should be saved after parsing and after having invalid expressions removed to allow for a reset to the initial state of the whole page. Then attributes are removed from final HTML so users can't see them.
@@ -160,60 +129,6 @@ While an instance `selected` state is true, it receives class `.selected`. Defau
 
 While `selectable` expression is falsy, `selectable` state should be false, the instance `selected` state should remain false, clicks don't toggle its selected state and it should receive class `.unselectable`.
 While `selectable` expression is truthy, `selectable` state should be true, the instance can receive clicks to toggle its selected state and it should lose its `.unselectable` class. Attribute presence opts the instance into being clickable. The state is true by default if the `selectable` attribute value is present (bare, `undefined` or empty string) and false by default if the attribute is absent.
-
-This is an example of how counters should interact with the context object to be passed to selectable expressions so the instance's own contributions are considered inside its selectable expression.
-```html
-<my-day id="oneday"
-	selectable="gold >= 0 && copy('day1', 'selectable')"
-	selected="gold += -2; wood += 4 + bonus; copy('day2', 'selected'); hoursWorked += tired ? 2 : 4"
-></my-day>
-```
-```javascript
-import { parse, evaluate } from 'jse-eval'
-import { createMemo, createEffect } from '@solidjs/signals'
-import { instances } from './otherfile1'
-import { rootContext } from './otherfile2'
-
-const id = "oneday"
-const instance = instances.get(id)
-instance.parsedExpressions = {
-	selectable: parse(instances.get(id).getAttribute('selectable')),
-	selected: {
-		gold: parse(instances.get(id).getAttribute('selected').split(';')[0].split('+=')[1]),
-		wood: parse(instances.get(id).getAttribute('selected').split(';')[1].split('+=')[1]),
-		hoursWorked: parse(instances.get(id).getAttribute('selected').split(';')[3].split('+=')[1]),
-	},
-}
-const copiedMemoContributions = instances.get("day2").contributions;
-instance.contributions = {
-	...copiedMemoContributions, // Other instance's contributions copied to this instance because of macro `copy('my-day2', 'selected')"`.
-	...Object.fromEntries(  // This instance's locally defined contributions, overwriting contributions to the same counter.
-		Object.entries(instance.parsedExpressions.selected)
-		.map(([label, expression]) => [label, createMemo((prev) => evaluate(expression, rootContext))])
-	),
-}
-
-const selectableContext = new Proxy({
-	copy: (id, attribute) => evaluate(instances.get(id).parsedExpressions[attribute], selectableContext),
-}, {
-	get: (target, property, receiver) => Reflect.get(Object.hasOwn(target, property) ? target : rootContext, property),
-})
-for (let label in instance.contributions) { // All instance's contributions as solid2 memos from saved evaluated expressions.
-	Object.defineProperty(selectableContext, label, {
-		// Redefining object getter to be solid2 memo getter, as the expressions don't define them as function calls.
-		get: createMemo(() => // Sum of current total with the instance contribution, if it is still not selected.
-			rootContext[label] + (instance.selected() ? 0 : instance.contributions[label]())),
-		enumerable: true,
-	})
-}
-instance.selectable = createMemo(() => evaluate(instance.parsedExpressions.selectable, selectableContext))
-
-/*...*/
-
-createEffect(instance.selectable, (isSelectable) => {
-	// Consequences of a change in selectable state
-})
-```
 
 While `lock` is truthy, `locked` state should be true, the instance selected state should remain false, even if `selectable` is truthy, clicks don't toggle its selected state and it should receive class `.locked`. `selectable` state should resolve to false.
 While `lock` is falsy, the instance can receive clicks to toggle its selected state and it should lose its `.locked` class. Default value is false when attribute is absent.
@@ -316,22 +231,7 @@ Three functions should be provided, in the root context for expressions, for rou
 - `floor(number, decimals)`
 - `ceil(number, decimals)`
 
-Example implementing these functions:
-```javascript
-const genericRounding = (fn, number, decimals=0) => {
-	const factor = 10**decimals
-	return fn(number*factor)/factor
-}
-const rootContext = new Proxy({
-	/*...*/
-	round: (number, decimals) => genericRounding(Math.round, number, decimals),
-	floor: (number, decimals) => genericRounding(Math.floor, number, decimals),
-	ceil: (number, decimals) => genericRounding(Math.ceil, number, decimals),
-	/*...*/
-}, {
-	/*...*/
-})
-```
+Decimals default to zero. Zero means the rounding happens in the integer part of the number, removing all decimals. Decimals being 1 means the final number will have only 1 decimal, the tenths, removing the cents and smaller values.
 
 # Provided elements
 
@@ -347,33 +247,9 @@ If wic-debug attribute `keep-configurations` is not active, after their configur
 
 ## wic-counter
  
-This element shows the current value of a counter on its content. It expects `expression` attribute being an expression that will be evaluated to set its content value, updating it whenever the expression result value changes. If that attribute is absent, an error is logged. If the expression is invalid the content to be assigned is an empty string. It also supports the `colors` configuration, which behaves just like an instance's `colors` configuration. Example of how the content of a wic-counter could be defined:
+This element shows the current value of a counter on its content. It expects `expression` attribute being an expression that will be evaluated to set its content value, updating it whenever the expression result value changes. If that attribute is absent, an error is logged. If the expression is invalid, or resolved to undefined, the content to be assigned is an empty string. It also supports the `colors` configuration, which behaves just like an instance's `colors` configuration. Example of how the content of a wic-counter could be defined:
 ```javascript
-import { parse, evaluate } from 'jse-eval'
-import { createEffect } from '@solidjs/signals'
-import { rootContext } from './otherfile2'
-
-const wicCounter = {
-	expression: validateExpression(parse(element.getAttribute("expression"))),
-}
-
-if (wicCounter.expression) {
-	createEffect(
-		() => {
-			try {
-				return evaluate(wicCounter.expression, rootContext)
-			} catch (e) {
-				// Log error.
-			}
-		},
-		(value) => {
-			element.textContent = value ?? ""
-		},
-	)
-} else {
-	element.textContent = ""
-	// Log error.
-}
+element.textContent = value ?? ""
 ```
 
 ## wic-cloner
@@ -394,28 +270,8 @@ Removing an instance keep their configuration saved so they could still be targe
 
 ## wic-summary
 
-Shows a summary of the selected instances. It has attribute `selector` that receives a CSS selector. All instances returned by that selector, that are not inside templates, are cloned to inside its own content and remain hidden. The order of the clones is the same order of the their targets in the document. The cloned instances are just HTML structure without instance behavior, in order to just be a visual copy of the instances. This clones are not considered instances. While an original targeted instance is selected, their respective clone is unhidden. WIC elements inside cloned instances don't have any behavior. When a `<wic-cloner>` adds instances that fits the CSS selector, this element add corresponding clones to its content, placed in the same order they would be if they where present since page load. When `<wic-cloner-remover>` removes these instances, this element removes its corresponding clone. Each cloned instance id will be: `summaryId__instanceId`, where summaryId is this element's ID and instanceId is the id from the original instance. Example:
-```html
-<wic-summary selector="choices"></wic-summary>
-```
-```javascript
-document.querySelectorAll(summaryElement.getAttribute("selector")).forEach((el) => {
-	const instanceId = el.getAttribute("id")
-	const instance = instances.get(instanceId)
-	const mirror = el.cloneNode(true)
-	mirror.id = summaryElement.getAttribute("id") + "__" + instanceId
+Shows a summary of the selected instances. It has attribute `selector` that receives a CSS selector. All instances returned by that selector, that are not inside templates, are cloned to inside its own content and remain hidden. The order of the clones is the same order of the their targets in the document. The cloned instances are just HTML structure without instance behavior, in order to just be a visual copy of the instances. This clones are not considered instances. While an original targeted instance is selected, their respective clone is unhidden. WIC elements inside cloned instances don't have any behavior. When a `<wic-cloner>` adds instances that fits the CSS selector, this element add corresponding clones to its content, placed in the same order they would be if they where present since page load. When `<wic-cloner-remover>` removes these instances, this element removes its corresponding clone. Each cloned instance id will be: `summaryId__instanceId`, where summaryId is this element's ID and instanceId is the id from the original instance.
 
-	/*
-		set observable to mirror the instance HTML structure inside the mirror structure.
-	*/
-
-	createEffect(instance.selected, (selected) => {
-			mirror.hidden = !selected
-		},
-	)
-	summaryElement.appendChild(mirror)
-})
-```
 When the content of an instance, targeted by summary select, changes, its clone should update its content to keep identical DOM structure. They are "live" clones, like mirrored images. State outside DOM mutations are ignored. The class and style attributes should also be mirrored but the WIC state classes `.frozen`, `.forceSelected`, `.locked`, `.unselectable` and `.selected` are excluded from the mirrored instance's root element.
 
 Summaries don't accept recursion. If a summary cycle is found, an error is logged and all summary nodes participating in that cycle are omitted from the clones.

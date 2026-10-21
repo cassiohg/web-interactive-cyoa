@@ -1,4 +1,5 @@
-This is a technical guide on how to implement the project objectives. It defines required and permitted behavior, in terms of the technology being used in the project, including behavior necessarily implied by those definitions. Other behavior is unsupported. It also provides code ideas as examples in how to implement the objectives and the behaviors defined here. Don't take those codes as complete or exhaustive to fulfill a behavior, but a feasibility study.
+This is a technical guide on how to implement the project objectives. It defines required and permitted behavior, in terms of the technology being used in the project, including behavior necessarily implied by those definitions. Other behavior is unsupported.
+[technical guide](techinal-guide.md) provides code ideas as examples in how to implement the objectives and the behaviors defined here. Don't take those codes as complete or exhaustive to fulfill a behavior, but a feasibility study.
 
 # Context
 
@@ -179,19 +180,7 @@ Three functions should be provided, in the root context for expressions, for rou
 - `floor(number, decimals)`
 - `ceil(number, decimals)`
 
-Example implementing these functions:
-```javascript
-const genericRounding = (fn, number, decimals=0) => {
-	const factor = 10**decimals
-	return fn(number*factor)/factor
-}
-const rootContext = new Proxy({
-	round: (number, decimals) => genericRounding(Math.round, number, decimals),
-	floor: (number, decimals) => genericRounding(Math.floor, number, decimals),
-	ceil: (number, decimals) => genericRounding(Math.ceil, number, decimals),
-}, {
-})
-```
+Decimals default to zero. Zero means the rounding happens in the integer part of the number, removing all decimals. Decimals being 1 means the final number will have only 1 decimal, the tenths, removing the cents and smaller values.
 
 # Copying
 
@@ -295,7 +284,7 @@ If wic-debug attribute `keep-configurations` is not active, after their configur
 
 ## wic-counter
  
-This element shows the current value of a counter on its content. It expects `expression` attribute being an expression that will be evaluated to set its content value, updating it whenever the expression result value changes. If that attribute is absent, an error is logged. If the expression is invalid the content to be assigned is an empty string. It also supports the `colors` configuration, which behaves just like an instance's `colors` configuration. Example of how the content of a wic-counter could be defined:
+This element shows the current value of a counter on its content. It expects `expression` attribute being an expression that will be evaluated to set its content value, updating it whenever the expression result value changes. If that attribute is absent, an error is logged. If the expression is invalid, or resolved to undefined, the content to be assigned is an empty string. It also supports the `colors` configuration, which behaves just like an instance's `colors` configuration. Example of how the content of a wic-counter could be defined:
 ```javascript
 element.textContent = value ?? ""
 ```
