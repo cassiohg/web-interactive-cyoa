@@ -86,13 +86,13 @@ createEffect(instance.selectable, (isSelectable) => {
 
 This is an example of how rounding function can be implemented.
 ```javascript
-const genericRounding = (fn, number, decimals=0) => {
-	const factor = 10**decimals
+const genericRounding = (fn, number, precision=0) => {
+	const factor = 10**precision
 	return fn(number*factor)/factor
 }
-const round = (number, decimals) => genericRounding(Math.round, number, decimals)
-const floor = (number, decimals) => genericRounding(Math.floor, number, decimals)
-const ceil = (number, decimals) => genericRounding(Math.ceil, number, decimals)
+const round = (number, precision) => genericRounding(Math.round, number, precision)
+const floor = (number, precision) => genericRounding(Math.floor, number, precision)
+const ceil = (number, precision) => genericRounding(Math.ceil, number, precision)
 ```
 
 Example of how the content of a wic-counter could be defined:
