@@ -6,6 +6,7 @@ Web interactive CYOA (WIC) enhances designer-authored HTML to provided user inte
 
 - Treat design questions and proposals as discussion.
 - Clarify unresolved public behavior when the task depends on it.
+- For small, explicit user-reported changes to a file already read, reconstruct the working version from the previously read contents and the reported changes instead of rereading the file. Treat that version as inferred, not verified on disk. Reread only when saved contents must be verified, the change is ambiguous, or the relevant content is no longer available in context. When rereading, explain why and limit the read to the relevant section where possible.
 
 ## Delegation
 
