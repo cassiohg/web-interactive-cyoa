@@ -4,7 +4,7 @@ Web Interactive CYOA (WIC) enhances designer-authored HTML with interactive choi
 
 This document divides implementation into ten stages, ordered by their dependencies. Detailed plans belong in separate files in this directory and should be linked from their corresponding stages when written.
 
-The behavioral specification remains [objectives.md](../objectives.md) and [behaviors.md](../behaviors.md), including behavior necessarily implied by their definitions. Runtime initialization must follow the specified [execution order](../behaviors.md#execution-order).
+The behavioral specification remains [objectives.md](../design/objectives.md) and [behaviors.md](../design/behaviors.md), including behavior necessarily implied by their definitions. Runtime initialization must follow the specified [execution order](../design/behaviors.md#execution-order).
 
 ## First working milestone
 
@@ -35,6 +35,8 @@ Establish the specified TypeScript/Vite build, minified IIFE distribution, bundl
 Completion: the generated script loads into a designer's HTML page, starts at the required time, saves debug settings, and provides consistent IDs and diagnostics.
 
 ### 2. Template expansion and dynamic parameters
+
+Detailed plan: [Stage 2: Template expansion and dynamic parameters](stage2.md).
 
 Recommended model: **GPT-6.1 Sol** (`gpt-6.1-sol`), **high** reasoning.
 
