@@ -4,14 +4,20 @@ export interface DebugSettings {
 	readonly stateChange: boolean;
 }
 
-/** Interprets a debug attribute value, including an absent element or attribute. */
-function isEnabled(value: string | null | undefined): boolean {
-	// An empty DOM value represents an enabled bare attribute; absence matches none of these values.
-	return value === '' || value === 'true' || value === 't' || value === '1';
+/** Returns enabled trimmed text, or undefined for an absent or disabled setting. */
+function getEnabledValue(value: string | null | undefined): string | undefined {
+	// Normalize surrounding whitespace before recognizing the enabled forms.
+	const trimmed = value?.trim();
+
+	// Preserve the accepted spelling, including the empty value that enables a bare attribute.
+	if (trimmed === '' || trimmed === 'true' || trimmed === 't' || trimmed === '1') {
+		return trimmed;
+	}
+	return undefined;
 }
 
 /**
- * Saves the initial debug settings and applies the debug-element removal rules.
+ * Saves the initial debug settings and applies accepted-value and element-removal rules.
  * Call once during initial startup, before template expansion, and retain the result.
  *
  * @param document Page document whose initial debug elements should be processed.
@@ -22,11 +28,21 @@ export function initializeDebugSettings(document: Document): DebugSettings {
 	const debugElements = document.querySelectorAll('wic-debug');
 	const first = debugElements[0];
 
-	// Save both flags before removing any element, keeping their values independent of the DOM.
+	// Normalize both values and save their flags before changing or removing any element.
+	const keepValue = getEnabledValue(first?.getAttribute('keep-configurations'));
+	const stateChangeValue = getEnabledValue(first?.getAttribute('state-change'));
 	const settings: DebugSettings = {
-		keepConfigurations: isEnabled(first?.getAttribute('keep-configurations')),
-		stateChange: isEnabled(first?.getAttribute('state-change')),
+		keepConfigurations: keepValue !== undefined,
+		stateChange: stateChangeValue !== undefined,
 	};
+
+	// Show accepted trimmed text only for enabled settings on the retained element.
+	if (first && keepValue !== undefined) {
+		first.setAttribute('keep-configurations', keepValue);
+		if (stateChangeValue !== undefined) {
+			first.setAttribute('state-change', stateChangeValue);
+		}
+	}
 
 	// Retain only the evaluated element when requested; otherwise remove every initial debug element.
 	debugElements.forEach(element => {

@@ -103,12 +103,12 @@ Each feature owns detection and the specified handling of its errors. The common
 
 Before template expansion, find the `wic-debug` elements present in the document and evaluate only the first in document order.
 
-For each recognized setting, use the specified interpretation:
+For each recognized setting, trim leading and trailing whitespace from its present attribute value, then use the specified interpretation:
 
-| Attribute definition | Saved setting |
+| Attribute value after trimming | Saved setting |
 | --- | --- |
 | Attribute absent | Disabled |
-| Bare attribute, represented by an empty value in the DOM | Enabled |
+| Empty value, including a bare or whitespace-only attribute | Enabled |
 | Value `true`, `t`, or `1` | Enabled |
 | Any other value | Disabled |
 
@@ -117,6 +117,7 @@ Apply this to `keep-configurations` and `state-change`. If there is no debug ele
 After reading the settings:
 
 - If `keep-configurations` is enabled, retain the evaluated element and remove all other debug elements found in the document.
+  On the retained element, replace each true setting's attribute value with its trimmed value; leave false settings' values as authored.
 - Otherwise, remove all debug elements found in the document.
 - Save the two resulting booleans independently of the DOM.
 - Use those saved settings throughout the runtime. Template expansion, cloning, reset, and later DOM edits must not cause them to be reevaluated.
@@ -127,7 +128,7 @@ Configuration parsing will later use `keep-configurations` to implement attribut
 
 **Deliverable:** saved debug settings and the initial debug-element processing operation.
 
-**Focused verification:** cover each value category, no debug element, and multiple elements with conflicting settings. Verify the retained element and removals. Change the retained element afterward and confirm that the saved settings and logging behavior remain unchanged.
+**Focused verification:** cover each value category, no debug element, and multiple elements with conflicting settings. Verify the retained element, conditional replacement with trimmed values, and removals. Change the retained element afterward and confirm that the saved settings and logging behavior remain unchanged.
 
 ### 5. Assemble the runtime context and one-time startup
 

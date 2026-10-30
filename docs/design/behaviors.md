@@ -380,7 +380,7 @@ Reset does not clear exclusions recorded by summary-cycle detection. Summary ele
 
 Before initial template expansion, WIC evaluates only the first `wic-debug` present in the document, in document order. If its `keep-configurations` setting is active, that evaluated element remains in the document and all other `wic-debug` elements are removed. Otherwise, all `wic-debug` elements are removed. The saved debug settings are not reevaluated during template expansion, runtime cloning, or reset.
 
-Attributes in this element turn a feature on or off. Attribute are considered true when they are bare (without a value) or when value is: `"true"`, `"t"` or `"1"`. Everything else is considered false.
+Attributes in this element turn a feature on or off. Trim leading and trailing whitespace from each present attribute value before evaluation. A bare attribute or an empty trimmed value is true, as are the trimmed values `"true"`, `"t"` and `"1"`. An absent attribute and every other trimmed value are false. If `keep-configurations` is true, write each true setting's trimmed value back to its attribute on the retained element; leave false settings' values as authored.
 
 ### `keep-configurations`
 
