@@ -21,6 +21,8 @@ Web interactive CYOA (WIC) enhances designer-authored HTML to provided user inte
 
 - Use `README.md` for setup and usage.
 - Define required and permitted behavior explicitly. Behavior necessarily implied by those definitions is also part of the specification.
+- Infer behavior from the existing definitions and their necessary implications before asking for clarification. Do not treat details that can be inferred as new behavioral decisions requiring confirmation.
+- Keep specifications and implementation plans focused on their purpose. Do not expand them merely to restate inferred behavior or describe implementation mechanics; let the code and concise comments explain those details. Change the governing definitions only when an actual behavioral gap or requested change requires it.
 - Record an open decision when an explicitly required or planned feature leaves a behavioral choice that existing definitions cannot resolve.
 - Check project discussions and proposed changes against the relevant design definitions and their necessary implications.
 
