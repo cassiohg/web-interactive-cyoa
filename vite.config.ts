@@ -14,7 +14,8 @@ export default defineConfig(({ command }) => ({
 		open: '/',
 	},
 	build: {
-		target: 'es2023',
+		// Generate syntax supported by WIC's minimum browser version.
+		target: 'chrome132',
 		minify: true,
 		lib: {
 			entry: 'src/index.ts',
