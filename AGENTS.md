@@ -2,30 +2,24 @@
 
 Web interactive CYOA (WIC) enhances designer-authored HTML to provided user interactivity.
 
+## Context
+
+- Use `README.md` for setup and usage.
+- Use [objectives](docs/design/objectives.md) and [behaviors](docs/design/behaviors.md) to understand the project and as context for design workflows where project behaviors and definitions are being discussed.
+- Use [implementation plan](docs/implementation/plan.md) as roadmap for implementing the project.
+- Use [development guide](docs/development.md) for implementation workflows and code conventions.
+- Use [test](docs/test.md) as a guide for project tests.
+
 ## Working agreement
 
 - Treat design questions and proposals as discussion.
 - Clarify unresolved public behavior when the task depends on it.
 - For small, explicit user-reported changes to a file already read, reconstruct the working version from the previously read contents and the reported changes instead of rereading the file. Treat that version as inferred, not verified on disk. Reread only when saved contents must be verified, the change is ambiguous, or the relevant content is no longer available in context. When rereading, explain why and limit the read to the relevant section where possible.
-
-## Delegation
-
-- Before dividing any work, read [docs/work-handoff.md](docs/work-handoff.md) and use its model assignments and handoff rules.
-- Delegate suitable, independent subtasks to cheaper models when delegation offers useful savings or parallel progress. Handle small tasks directly.
-- Keep requirements, architecture, acceptance criteria, difficult diagnosis, and final assessment with the main agent.
-- Select the worker's model and reasoning effort explicitly.
-- Delegate only work already authorized by the user. Existing verification rules still apply.
-- Review delegated results before relying on them or reporting completion.
-
-## Context and documentation
-
-- Use `README.md` for setup and usage.
-- Define required and permitted behavior explicitly. Behavior necessarily implied by those definitions is also part of the specification.
 - Infer behavior from the existing definitions and their necessary implications before asking for clarification. Do not treat details that can be inferred as new behavioral decisions requiring confirmation.
+- Define required and permitted behavior explicitly. Behavior necessarily implied by those definitions is also part of the specification.
 - Keep specifications and implementation plans focused on their purpose. Do not expand them merely to restate inferred behavior or describe implementation mechanics; let the code and concise comments explain those details. Change the governing definitions only when an actual behavioral gap or requested change requires it.
 - Record an open decision when an explicitly required or planned feature leaves a behavioral choice that existing definitions cannot resolve.
 - Check project discussions and proposed changes against the relevant design definitions and their necessary implications.
-
 
 ## Documentation style
 
@@ -41,6 +35,15 @@ Write for both humans and agents encountering the project for the first time. Pr
 - When rewriting documentation, preserve its meaning and requirements. Do not silently invent behavior or resolve ambiguities.
 
 Before finishing, check whether a new reader can explain the system’s purpose, main parts, and basic operation from the opening sections without reading the entire document. Scale the introduction and examples to the document’s scope.
+
+## Delegation
+
+- Before dividing any work, read [docs/work-handoff.md](docs/work-handoff.md) and use its model assignments and handoff rules.
+- Delegate suitable, independent subtasks to cheaper models when delegation offers useful savings or parallel progress. Handle small tasks directly.
+- Keep requirements, architecture, acceptance criteria, difficult diagnosis, and final assessment with the main agent.
+- Select the worker's model and reasoning effort explicitly.
+- Delegate only work already authorized by the user. Existing verification rules still apply.
+- Review delegated results before relying on them or reporting completion.
 
 ## Task recovery
 
