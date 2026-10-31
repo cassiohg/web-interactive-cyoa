@@ -5,7 +5,7 @@ Web interactive CYOA (WIC) enhances designer-authored HTML to provided user inte
 ## Context
 
 - Use `README.md` for setup and usage.
-- Use [objectives](docs/design/objectives.md) and [behaviors](docs/design/behaviors.md) to understand the project and as context for design workflows where project behaviors and definitions are being discussed.
+- Use the design docs [objectives](docs/design/objectives.md) and [behaviors](docs/design/behaviors.md) to understand the project and as context for design workflows where project behaviors and definitions are being discussed.
 - Use [implementation plan](docs/implementation/plan.md) as roadmap for implementing the project.
 - Use [development guide](docs/development.md) for implementation workflows and code conventions.
 - Use [test](docs/test.md) as a guide for project tests.
