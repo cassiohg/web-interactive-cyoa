@@ -89,17 +89,22 @@ These raw records precede parsed, accepted configuration. Reuse the shared ID al
 
 ### 2. Discover and snapshot template definitions
 
-Complete declaration discovery before expanding instances that depend on those declarations. Match saved template IDs to browser-normalized instance tag names. Declaration order must not affect recognition, including when the template used by a nested instance is declared later in the page.
+Discover all initial `template[id]` declarations recursively, including native template content and replacement markup, and save them in one document-level lookup before expansion. This implements the specified declaration hoisting: location does not limit a definition's visibility. Match saved template IDs to browser-normalized instance tag names. Declaration order must not affect recognition, including when the template used by a nested instance is declared later in the page.
 
 On first reading a definition, save its ID, attributes, and unexpanded content. Subsequent expansion must use that snapshot even if the original declaration's DOM attributes or content change or the declaration is removed. Every expansion starts with a fresh copy; instance replacements and dynamic substitution must never rewrite the saved definition.
 
 Keep WIC's reserved `wic-` namespace separate from designer template names. Apply the specification's requirements without adding a general HTML validator or repairing designer-supplied duplicate IDs.
 
-Distinguish reading a declaration from expanding an instance. Stored template content is a source for future copies, not a live instance subtree. Resolve the nested-declaration discovery question recorded under [Open decisions](#open-decisions) before implementing that boundary.
+Distinguish reading a declaration from expanding an instance. Stored template content is a source for future copies, not a live instance subtree. Later expansion and cloning reuse the saved lookup; copied declaration nodes must not replace saved definitions.
 
-**Deliverable:** a reusable template lookup that supplies stable definitions independently of declaration order and later DOM mutations.
+**Deliverable:** one document-level template lookup that supplies stable definitions independently of declaration location, order, and later DOM mutations.
 
-**Focused verification:** move a template declaration before and after its instances, resolve a nested instance whose definition appears later, and expand the same saved template more than once after modifying or removing its original declaration. Confirm that the original saved content remains unexpanded and unchanged.
+**Focused verification:**
+
+- Move a template declaration before and after its instances, and resolve a nested instance whose definition appears later.
+- Invoke a nested definition from outside its enclosing template, without ever instantiating the enclosing template. Repeat with more than one declaration nesting level and with an intervening native template without an ID.
+- Discover a definition inside replacement content even when that content is not inserted during expansion.
+- Expand the same saved definition, including a hoisted nested definition, more than once after modifying or removing its original declaration. Confirm that its saved content remains unexpanded and unchanged and that later copies do not replace it.
 
 ### 3. Identify template recursion before expansion
 
@@ -114,11 +119,11 @@ For each detected cycle:
 
 Cycle detection applies to definitions, including recursive references in default content; it must not depend on a particular instance happening to replace that content. A template that merely depends on a cyclic template is not itself a cycle participant unless a dependency path returns to it.
 
-The dependency traversal must distinguish invocation markup from nested declaration bodies according to the resolved discovery rule. Store invalidation information so a later cloner can reject an invalid saved template.
+Build each definition's dependencies from its own invocation markup, excluding nested declaration bodies. Analyze each nested definition separately using the same document-level lookup; declaration nesting alone creates no dependency. Store invalidation information so a later cloner can reject an invalid saved template.
 
 **Deliverable:** saved template validity and cycle diagnostics established before expansion can recurse.
 
-**Focused verification:** cover self-reference, a multi-template cycle, a valid template alongside a cycle, a valid caller outside a cycle, and a cycle in placeholder default content. Check that the exact cycle participants are invalidated.
+**Focused verification:** cover self-reference, a multi-template cycle, a valid template alongside a cycle, a valid caller outside a cycle, and a cycle in placeholder default content. Check that the exact cycle participants are invalidated. A nested definition that invokes its enclosing template must not create a cycle unless an invocation path leads back to that nested definition. Add the enclosing template's invocation of the nested definition and confirm that both become cycle participants.
 
 ### 4. Apply template defaults and resolve replacement content
 
@@ -207,6 +212,8 @@ Prioritize these combined scenarios:
 | Two instances of one template under different scopes | Independent replacements and correctly scoped IDs, links, and configuration strings. |
 | Nested replacement forwarding plus nested scopes | Content reaches the intended nested instance; names use the intended parent scope after expansion. |
 | Reordered declarations and a recursive definition alongside valid definitions | Declaration order does not change valid expansion; every cycle participant is isolated and reported. |
+| Hoisted declaration inside an unused template or unused replacement content | An earlier instance outside that content expands using the globally saved definition. |
+| Nested declarations with invocations between their definitions | Only invocation paths create cycle dependencies; declaration nesting alone does not invalidate templates. |
 | Explicit empty or invalid configuration overriding a template default | The override survives this preparation stage and click eligibility records its presence before later validation. |
 | Reusing a saved definition after changing or removing the authored template | Later preparation uses the original saved attributes and unexpanded content. |
 | Explicit new-subtree preparation within an existing scope | Only the new subtree is prepared; the outer scope supplies the expected prefix and existing instances remain unchanged. |
@@ -216,12 +223,11 @@ Run the relevant foundation checks when integration changes its startup or share
 
 ## Open decisions
 
-The following boundaries need explicit resolution before implementing or accepting their affected cases. The rest of the plan follows the defined behavior. These questions do not authorize the implementing agent to choose additional public behavior silently.
+The following boundary needs explicit resolution before implementing or accepting its affected cases. The rest of the plan follows the defined behavior. This question does not authorize the implementing agent to choose additional public behavior silently.
 
-1. **Discovery of declarations inside inert template content.** The specification requires discovery throughout the document and declaration-order independence for nested templates, but does not explicitly distinguish a template used by a nested instance from a `template[id]` declaration stored inside another template's `content`. Establish whether and when those stored declarations enter the saved lookup, including declarations supplied by replacement content. This determines the discovery traversal and ownership of dependencies in the cycle graph.
-2. **Placeholders introduced by replacement content.** The specification assigns placeholders already present in a cloned template scope to that template and defines forwarding through replacements for nested instances. It does not explicitly state whether a placeholder introduced by the supplied replacement content participates in that same placeholder pass. Define its ownership and processing boundary before implementing a traversal that either reprocesses or skips such inserted placeholders.
+**Placeholders introduced by replacement content.** The specification assigns placeholders already present in a cloned template scope to that template and defines forwarding through replacements for nested instances. It does not explicitly state whether a placeholder introduced by the supplied replacement content participates in that same placeholder pass. Define its ownership and processing boundary before implementing a traversal that either reprocesses or skips such inserted placeholders.
 
-When resolving either question, update the governing specification and this plan together, then add the corresponding focused acceptance cases. Do not treat designer-authored duplicate IDs or general invalid HTML as new validation requirements.
+When resolving this question, update the governing specification and this plan together, then add the corresponding focused acceptance cases. Do not treat designer-authored duplicate IDs or general invalid HTML as new validation requirements.
 
 ## Completion and handoff
 

@@ -19,7 +19,22 @@ Vite serves the root [index.html](../playground/index.html) as an exercise page 
 
 Templates should be defined using HTML template tags with an "id" attribute. The id should be the tag name of elements that will become the template's instances. Ids should not start with `wic-` because this should be reserved for WIC provided HTML elements.
 
-WIC discovers `template[id]` declarations throughout the document matches their IDs to browser-normalized instance tag names. Declaration order does not affect discovery, including nested templates declared after their instances.
+WIC hoists every initial `template[id]` declaration into one document-level template lookup, regardless of where it is defined. Discovery recursively includes native template content and replacement content and completes before initial expansion. Declaration placement does not create a local template lookup scope. WIC matches the saved IDs to browser-normalized instance tag names; declaration order does not affect recognition.
+
+For example, a nested declaration is available to an instance outside its enclosing template:
+
+```html
+<inner-choice></inner-choice>
+
+<template id="outer-choice">
+	<template id="inner-choice">
+		<p>A choice</p>
+	</template>
+</template>
+```
+
+Both definitions are saved before expansion. The `inner-choice` instance receives `<p>A choice</p>` even though `outer-choice` is never instantiated.
+
 When WIC first reads a template, it saves its ID, attributes, and unexpanded content. All subsequent expansions, including runtime cloning, use that saved definition. Placeholder replacement and dynamic-parameter substitution operate on copies, preserving the saved template.
 
 After cloning the content of a template to become the instance's content, "place-holder" elements inside the template should be replaced by the contents of the instance's `replacement` element that have matching value for attribute `for`.
@@ -52,6 +67,7 @@ Template attributes, except `id`, are copied to the instance, unless it is an at
 If the instance doesn't have an id, an automatic id should be given to it. This is to allow error logs to reference the element by an id and to allow local scopes to be defined by concatenating parent id to child id.
 
 Templates recursion is not allowed. When found, an error is logged and the instances of all templates, that participate in the recursion, are not expanded, so their HTML don't become instances (their tags are not recognizable). Cycles must be identified in template definitions.
+A nested declaration is a separate definition, not an invocation by its enclosing template. When identifying a template's expansion dependencies, exclude nested declaration bodies and analyze them as content of their own definitions. Declaration nesting alone does not create an expansion dependency.
 
 # Expressions
 
