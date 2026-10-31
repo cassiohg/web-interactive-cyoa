@@ -51,8 +51,9 @@ Every placeholder already in a cloned template scope belongs to that template, i
 Template attributes, except `id`, are copied to the instance, unless it is an attributed the instance already has, in which case the instance attribute value will remain untouched.
 If the instance doesn't have an id, an automatic id should be given to it. This is to allow error logs to reference the element by an id and to allow local scopes to be defined by concatenating parent id to child id.
 
-Templates recursion is not allowed. When found, an error is logged and the instances of all templates, that participate in the recursion, are not expanded, so their HTML don't become instances (their tags are not recognizable). Cycles must be identified in template definitions.
-When identifying a saved template's expansion dependencies, examine its saved content without entering the content of native templates nested within it.
+WIC detects template recursion during expansion by tracking the templates on the active expansion chain. If an invocation would expand a template already on that chain, WIC logs an error identifying the detected cycle. Only the repeated invocation remains unexpanded and is not registered as an instance.
+Expansions already started are retained, including those participating in the detected cycle. Detection does not invalidate saved definitions or prevent later independent invocations, including runtime cloning. Each invocation is checked against the chain active when it expands.
+WIC performs no separate search for template cycles. Only content reached during expansion is checked: unused definitions, defaults discarded by replacement, and nested native template content do not trigger cycle detection.
 
 # Expressions
 
@@ -320,7 +321,7 @@ element.textContent = value ?? ""
 
 This creates instances from a template during page runtime. This element will have attribute:
 - `location` that receives a CSS selector to become the place where template instances will be placed. If the selector returns more than one node, use the first. If no target is found, the selector is invalid.
-- `template` that should target a saved template, by id. If it doesn't target one it is considered invalid. If the targeted template has been invalidated this is also considered invalid.
+- `template` that should target a saved template, by id. If it doesn't target one it is considered invalid.
 - `limit` expects an integer to limit the amount of template clones, created by it, that can exist in the document at the same time.
 - `mode` expects either `"child"` or `"sibling"`, default is `"child"` for absent or invalid attribute, to define whether clones will be placed as child of, or sibling of, the element defined by `location`.
 - `order` expects either `before` or `after`, default is `after` for absent or invalid attribute, to define whether clones will be placed as first or last child of the element defined by `location` when `mode` is `child` or immediately before or after the element defined by `location` when `mode` is `sibling`.
@@ -395,7 +396,7 @@ When active, when a instance state changes, logs instance id, the state that cha
 
 # Errors
 
-Error logs should contain the element id, the attribute name where the error has originated from, the attribute value and, if possible, the part of the value that originated the error.
+Error logs must contain the element id and tag name. When an error originates in an attribute, they should also contain the attribute name, the attribute value and, if possible, the part of the value that originated the error.
 Every configuration error detected by WIC, including runtime errors, must be logged
 
 Configurations whose reactive state never settles are designer errors. WIC does not implement detection of nonsettling reactive updates. Solid may provide diagnostics, but detection and reporting are not guaranteed.

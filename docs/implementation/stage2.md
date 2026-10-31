@@ -59,8 +59,8 @@ Use the [stage 1 foundation](stage1.md#completion-and-handoff): one-time initial
 The stage's processing boundary is:
 
 1. Initial debug processing has completed.
-2. Discover and save template definitions, establish their dependencies, and identify recursive definitions.
-3. Expand eligible instances, applying template attributes and resolving placeholders before expanding nested instances.
+2. Discover and save template definitions.
+3. Expand eligible instances, checking the active expansion chain for recursion and applying template attributes and resolving placeholders before expanding nested instances.
 4. Resolve dynamic parameters against the resulting scope hierarchy.
 5. Supply expanded elements, resolved raw configuration, and instance metadata to subsequent configuration processing.
 
@@ -76,7 +76,7 @@ Inspect the current foundation and choose internal module boundaries that fit th
 
 Introduce the records this stage actually needs:
 
-- A saved template definition containing its ID, copied attributes, unexpanded content, and validity information.
+- A saved template definition containing its ID, copied attributes, and unexpanded content.
 - An instance record identifying the element and saved template used, plus the original presence of `selectable` and `selected` after template defaults were applied.
 - Source context for diagnostics and a way to identify which elements and attributes were processed during the current initialization operation.
 - A result describing the new instances and relevant elements handed to later configuration processing. An explicit subtree operation must distinguish its new records from existing document records so later clone ownership and cleanup can be connected.
@@ -106,24 +106,23 @@ Distinguish reading a declaration from expanding an instance. Stored template co
 - Do not discover declarations inside native template content, including through native templates without IDs. Confirm that copying them into the document during expansion does not add them to the saved lookup.
 - Expand the same saved definition more than once after modifying or removing its original declaration. Confirm that its saved content remains unexpanded and unchanged and that later copies do not replace it.
 
-### 3. Identify template recursion before expansion
+### 3. Guard against recursion during expansion
 
-Build the template dependency information from saved definitions. Detect direct self-reference and cycles involving several templates. A graph traversal or strongly connected component algorithm is an internal implementation choice; the required outcome is to identify every template participating in each cycle.
+Track the saved templates currently being expanded. Before starting an invocation, check whether its definition is on the active expansion chain. Keep normal membership checks constant-time; do not build a dependency graph, clone content for cycle discovery, or scan unused definitions.
 
-For each detected cycle:
+If a definition is already active:
 
-- Log an error identifying the participating definitions and useful source context.
-- Mark every participating template invalid for expansion.
-- Leave elements using those invalidated template tags unexpanded and unregistered as instances of those templates.
-- Preserve expansion of unrelated valid templates.
+- Log an error identifying the detected cycle segment from the definition's earlier occurrence through the end of the active chain, with the participating authored IDs and useful source context.
+- Leave only the repeated invocation unexpanded and unregistered. Do not invalidate its saved definition or block later independent invocations of the same templates.
+- Retain expansions already started and continue processing the remaining instances.
 
-Cycle detection applies to definitions, including recursive references in default content; it must not depend on a particular instance happening to replace that content. A template that merely depends on a cyclic template is not itself a cycle participant unless a dependency path returns to it.
+Enter a definition on the chain only when its invocation will expand, and leave it after its nested expansion finishes. Ensure the chain is unwound if expansion throws. Later invocations, including explicit subtree preparation, are checked against their own current active chain. A completed operation must leave no active chain entries behind.
 
-Build each saved definition's dependencies from its own invocation markup without entering nested native template content. Store invalidation information so a later cloner can reject an invalid saved template.
+Detection follows the content actually reached after placeholder resolution. A recursive default that replacement discards does not trigger an error; an unused definition is not checked. Native template content remains outside expansion. Do not promise discovery of every cycle present in the saved markup.
 
-**Deliverable:** saved template validity and cycle diagnostics established before expansion can recurse.
+**Deliverable:** an active-chain guard ready for expansion, with contextual diagnostics when a recursive invocation is encountered.
 
-**Focused verification:** cover self-reference, a multi-template cycle, a valid template alongside a cycle, a valid caller outside a cycle, and a cycle in placeholder default content. Check that the exact cycle participants are invalidated. References inside nested native template content must not create dependencies or invalidate the enclosing saved definition.
+**Focused verification:** cover direct self-reference, a multi-template cycle, a caller outside the cycle segment, and sibling or later independent invocations of the same templates. Confirm that only the repeated invocation is skipped, expansions already started remain registered, and earlier completed instances are unchanged. Check chain cleanup after success and failure, later subtree preparation trying the same definitions again, no diagnostics for unused definitions or discarded recursive defaults, and detection when a recursive default survives or replacement content introduces recursion.
 
 ### 4. Apply template defaults and resolve replacement content
 
@@ -155,7 +154,7 @@ Finish the current template's placeholder resolution before expanding nested ins
 
 Preserve the surrounding replacement intended for the nested instance. When the nested expansion begins, its surviving direct replacements become its own sources. This must support the [forwarding example](../design/behaviors.md#template-expansion), where a parent supplies `Tent` through an intermediate replacement to a nested choice's title.
 
-Traverse the resulting content rather than initializing nodes that have been discarded by replacement. Continue expansion through the supported nesting depth using fresh copies of saved definitions. The definition-cycle check must be in place before this recursive work begins.
+Traverse the resulting content rather than initializing nodes that have been discarded by replacement. Continue expansion through the supported nesting depth using fresh copies of saved definitions. Keep the current template on the active expansion chain until its nested expansion finishes, using the guard from step 3.
 
 Initial traversal may discover nested instances exposed by expansion and supplied replacement content. It must not become a general observer that initializes arbitrary nodes added later during runtime. Explicit clone preparation reuses this expansion operation for its own root and descendants.
 
@@ -216,9 +215,11 @@ Prioritize these combined scenarios:
 | Two instances of one template under different scopes | Independent replacements and correctly scoped IDs, links, and configuration strings. |
 | Nested replacement forwarding plus nested scopes | Content reaches the intended nested instance; names use the intended parent scope after expansion. |
 | Supplied replacement content containing another placeholder | The template's placeholder is resolved; the inserted placeholder retains its wrapper and content, regardless of a matching source on the instance. |
-| Reordered declarations and a recursive definition alongside valid definitions | Declaration order does not change valid expansion; every cycle participant is isolated and reported. |
+| Reordered declarations and an encountered recursive invocation alongside other instances | Declaration order does not change recognition; only the repeated invocation is stopped and reported, expansions already started are retained, and remaining instances are tried independently. |
+| Later instance of a template after an earlier instance hit recursion | It is attempted normally and can complete when replacement content avoids the recursive branch. |
+| Unused recursive definitions or recursive defaults discarded by replacement | No separate scan or cycle diagnostic; only content actually reached during expansion is checked. |
 | Declarations in ordinary document containers or unused replacement markup | The initial document query finds and saves them before expansion. |
-| Declarations and apparent recursive invocations inside nested native template content | Nested declarations are absent from the saved lookup; inert content creates no expansion dependency. |
+| Declarations and apparent recursive invocations inside nested native template content | Nested declarations are absent from the saved lookup; inert content is not expanded or checked for recursion. |
 | Explicit empty or invalid configuration overriding a template default | The override survives this preparation stage and click eligibility records its presence before later validation. |
 | Reusing a saved definition after changing or removing the authored template | Later preparation uses the original saved attributes and unexpanded content. |
 | Explicit new-subtree preparation within an existing scope | Only the new subtree is prepared; the outer scope supplies the expected prefix and existing instances remain unchanged. |
@@ -234,7 +235,7 @@ None currently identified. Record and clarify actual behavioral gaps before impl
 
 Stage 2 is complete when the supported expansion and substitution behavior passes the required verification, applicable open decisions are resolved, and subsequent stages can consume:
 
-- Stable saved template definitions and their validity information.
+- Stable saved template definitions.
 - Expanded instance content with resolved dynamic IDs and configuration strings.
 - Instance records preserving the original attribute presence used for click eligibility and selectable defaults.
 - Diagnostic context that survives subsequent configuration removal.
