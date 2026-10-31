@@ -50,13 +50,23 @@ try {
 	const firstId = first.allocateId(source);
 	first.diagnostics.stateChange(firstId, 'selected', true);
 
-	// Consumers own captured configuration values; later DOM edits must not change emitted context.
+	// Consumers capture source identity and configuration values before later DOM edits.
 	const error: ConfigurationDiagnostic = {
-		source: { elementId: firstId, attributeName: 'selected', attributeValue: source.getAttribute('selected') },
+		source: {
+			elementId: firstId,
+			elementTagName: source.localName,
+			attributeName: 'selected',
+			attributeValue: source.getAttribute('selected'),
+		},
 		reason: 'Invalid state expression',
 	};
 	const warning: ConfigurationDiagnostic = {
-		source: { elementId: firstId, attributeName: 'scope', attributeValue: source.getAttribute('scope') },
+		source: {
+			elementId: firstId,
+			elementTagName: source.localName,
+			attributeName: 'scope',
+			attributeValue: source.getAttribute('scope'),
+		},
 		reason: 'Values on scope are ignored',
 	};
 	source.id = 'changed';

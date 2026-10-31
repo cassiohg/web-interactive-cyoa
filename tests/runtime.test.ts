@@ -28,13 +28,17 @@ describe('prepared runtime services', () => {
 		expect(result.messages.warn).toHaveLength(1);
 		expect(result.messages.error[0]).toEqual(expect.arrayContaining([
 			expect.objectContaining({
-				source: { elementId: 'section_1', attributeName: 'selected', attributeValue: 'invalid(' },
+				source: {
+					elementId: 'section_1', elementTagName: 'section', attributeName: 'selected', attributeValue: 'invalid(',
+				},
 				reason: expect.any(String),
 			}),
 		]));
 		expect(result.messages.warn[0]).toEqual(expect.arrayContaining([
 			expect.objectContaining({
-				source: { elementId: 'section_1', attributeName: 'scope', attributeValue: 'ignored' },
+				source: {
+					elementId: 'section_1', elementTagName: 'section', attributeName: 'scope', attributeValue: 'ignored',
+				},
 				reason: expect.any(String),
 			}),
 		]));

@@ -1,9 +1,12 @@
-/** Saved configuration values retained independently of later DOM changes. */
+/** Saved element and optional attribute context retained independently of later DOM changes. */
 export interface ConfigurationSource {
 	readonly elementId: string;
-	readonly attributeName: string;
-	/** A missing attribute is null; an authored empty value remains an empty string. */
-	readonly attributeValue: string | null;
+	/** Local tag name of the element identified by elementId. */
+	readonly elementTagName: string;
+	/** Present when the error or warning originates in an attribute. */
+	readonly attributeName?: string;
+	/** Present with attributeName; null means missing, while an authored empty value remains an empty string. */
+	readonly attributeValue?: string | null;
 }
 
 /** A detected problem paired with its saved source and any available details. */

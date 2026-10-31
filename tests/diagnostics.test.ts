@@ -26,6 +26,7 @@ describe('createDiagnostics', () => {
 		// Supply the complete authored value, including the part that was accepted.
 		const source = {
 			elementId: 'choice-7',
+			elementTagName: 'my-choice',
 			attributeName: 'selectable',
 			attributeValue: "selected('first') && invalid('second')",
 		};
@@ -42,7 +43,9 @@ describe('createDiagnostics', () => {
 
 	test('reports configuration warnings with debug disabled', () => {
 		// Warning visibility does not depend on optional state-change logging.
-		const source = { elementId: 'choice-2', attributeName: 'scope', attributeValue: 'ignored-value' };
+		const source = {
+			elementId: 'choice-2', elementTagName: 'section', attributeName: 'scope', attributeValue: 'ignored-value',
+		};
 		createDiagnostics(false).warn({ source, reason: 'The scope attribute ignores its value' });
 
 		// Preserve warning context on its own console channel.
@@ -57,8 +60,8 @@ describe('createDiagnostics', () => {
 	test.each(['error', 'warn'] as const)('reports %s when optional diagnostic fields are absent', channel => {
 		// A detector may have only the saved source and a reason.
 		const source = channel === 'error'
-			? { elementId: '', attributeName: 'expression', attributeValue: null }
-			: { elementId: '', attributeName: 'scope', attributeValue: 'ignored-value' };
+			? { elementId: '', elementTagName: 'wic-counter', attributeName: 'expression', attributeValue: null }
+			: { elementId: '', elementTagName: 'section', attributeName: 'scope', attributeValue: 'ignored-value' };
 		const reason = channel === 'error' ? 'Required attribute is missing' : 'The scope attribute ignores its value';
 		createDiagnostics(false)[channel]({ source, reason });
 
@@ -75,7 +78,7 @@ describe('createDiagnostics', () => {
 		const diagnostics = createDiagnostics(false);
 		for (const attributeValue of [null, '']) {
 			diagnostics.error({
-				source: { elementId: 'counter-3', attributeName: 'expression', attributeValue },
+				source: { elementId: 'counter-3', elementTagName: 'wic-counter', attributeName: 'expression', attributeValue },
 				reason: 'Expression is unavailable',
 			});
 		}
@@ -85,7 +88,7 @@ describe('createDiagnostics', () => {
 		for (const [index, attributeValue] of [null, ''].entries()) {
 			expect(errorSpy.mock.calls[index]).toEqual(expect.arrayContaining([
 				expect.objectContaining({
-					source: { elementId: 'counter-3', attributeName: 'expression', attributeValue },
+					source: { elementId: 'counter-3', elementTagName: 'wic-counter', attributeName: 'expression', attributeValue },
 				}),
 			]));
 		}
@@ -100,6 +103,7 @@ describe('createDiagnostics', () => {
 		createDiagnostics(false).error({
 			source: {
 				elementId: 'choice-a',
+				elementTagName: 'my-choice',
 				attributeName: 'selectable',
 				attributeValue: "true && copy('choice-b', 'selectable')",
 			},
@@ -128,6 +132,7 @@ describe('createDiagnostics', () => {
 			window.document.body.append(element);
 			const source = {
 				elementId: element.id,
+				elementTagName: element.localName,
 				attributeName,
 				attributeValue: element.getAttribute(attributeName),
 			};
@@ -143,7 +148,7 @@ describe('createDiagnostics', () => {
 			element.remove();
 			diagnostics[channel](diagnostic);
 
-			// Every later report retains the caller's saved ID and full attribute value.
+			// Every later report retains the caller's saved ID, tag name and full attribute value.
 			const output = channel === 'error' ? errorSpy : warnSpy;
 			expect(output).toHaveBeenCalledTimes(3);
 			for (const call of output.mock.calls) {
@@ -151,6 +156,7 @@ describe('createDiagnostics', () => {
 					expect.objectContaining({
 						source: {
 							elementId: 'original-choice',
+							elementTagName: 'section',
 							attributeName,
 							attributeValue: originalValue,
 						},
@@ -168,7 +174,9 @@ describe('createDiagnostics', () => {
 		// Repeated detection remains observable even when the same diagnostic is reused.
 		const diagnostics = createDiagnostics(false);
 		const diagnostic = {
-			source: { elementId: 'choice-4', attributeName: 'selectable', attributeValue: 'invalid()' },
+			source: {
+				elementId: 'choice-4', elementTagName: 'my-choice', attributeName: 'selectable', attributeValue: 'invalid()',
+			},
 			reason: 'Unknown function',
 		};
 		diagnostics.error(diagnostic);
