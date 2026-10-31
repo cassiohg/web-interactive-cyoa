@@ -89,7 +89,7 @@ These raw records precede parsed, accepted configuration. Reuse the shared ID al
 
 ### 2. Discover and snapshot template definitions
 
-Discover all initial `template[id]` declarations recursively, including native template content and replacement markup, and save them in one document-level lookup before expansion. This implements the specified declaration hoisting: location does not limit a definition's visibility. Match saved template IDs to browser-normalized instance tag names. Declaration order must not affect recognition, including when the template used by a nested instance is declared later in the page.
+Capture the initial `template[id]` declarations with the Document as the selector root and save them in one document-level lookup before expansion. Do not recurse into native template content. Match saved template IDs to browser-normalized instance tag names. Declaration order must not affect recognition, including when the template used by a nested instance is declared later in the page.
 
 On first reading a definition, save its ID, attributes, and unexpanded content. Subsequent expansion must use that snapshot even if the original declaration's DOM attributes or content change or the declaration is removed. Every expansion starts with a fresh copy; instance replacements and dynamic substitution must never rewrite the saved definition.
 
@@ -97,14 +97,14 @@ Keep WIC's reserved `wic-` namespace separate from designer template names. Appl
 
 Distinguish reading a declaration from expanding an instance. Stored template content is a source for future copies, not a live instance subtree. Later expansion and cloning reuse the saved lookup; copied declaration nodes must not replace saved definitions.
 
-**Deliverable:** one document-level template lookup that supplies stable definitions independently of declaration location, order, and later DOM mutations.
+**Deliverable:** one document-level template lookup that supplies stable definitions independently of declaration order and later DOM mutations.
 
 **Focused verification:**
 
 - Move a template declaration before and after its instances, and resolve a nested instance whose definition appears later.
-- Invoke a nested definition from outside its enclosing template, without ever instantiating the enclosing template. Repeat with more than one declaration nesting level and with an intervening native template without an ID.
-- Discover a definition inside replacement content even when that content is not inserted during expansion.
-- Expand the same saved definition, including a hoisted nested definition, more than once after modifying or removing its original declaration. Confirm that its saved content remains unexpanded and unchanged and that later copies do not replace it.
+- Discover definitions inside ordinary document containers and replacement markup, even when that replacement content is not inserted during expansion.
+- Do not discover declarations inside native template content, including through native templates without IDs. Confirm that copying them into the document during expansion does not add them to the saved lookup.
+- Expand the same saved definition more than once after modifying or removing its original declaration. Confirm that its saved content remains unexpanded and unchanged and that later copies do not replace it.
 
 ### 3. Identify template recursion before expansion
 
@@ -119,11 +119,11 @@ For each detected cycle:
 
 Cycle detection applies to definitions, including recursive references in default content; it must not depend on a particular instance happening to replace that content. A template that merely depends on a cyclic template is not itself a cycle participant unless a dependency path returns to it.
 
-Build each definition's dependencies from its own invocation markup, excluding nested declaration bodies. Analyze each nested definition separately using the same document-level lookup; declaration nesting alone creates no dependency. Store invalidation information so a later cloner can reject an invalid saved template.
+Build each saved definition's dependencies from its own invocation markup without entering nested native template content. Store invalidation information so a later cloner can reject an invalid saved template.
 
 **Deliverable:** saved template validity and cycle diagnostics established before expansion can recurse.
 
-**Focused verification:** cover self-reference, a multi-template cycle, a valid template alongside a cycle, a valid caller outside a cycle, and a cycle in placeholder default content. Check that the exact cycle participants are invalidated. A nested definition that invokes its enclosing template must not create a cycle unless an invocation path leads back to that nested definition. Add the enclosing template's invocation of the nested definition and confirm that both become cycle participants.
+**Focused verification:** cover self-reference, a multi-template cycle, a valid template alongside a cycle, a valid caller outside a cycle, and a cycle in placeholder default content. Check that the exact cycle participants are invalidated. References inside nested native template content must not create dependencies or invalidate the enclosing saved definition.
 
 ### 4. Apply template defaults and resolve replacement content
 
@@ -217,8 +217,8 @@ Prioritize these combined scenarios:
 | Nested replacement forwarding plus nested scopes | Content reaches the intended nested instance; names use the intended parent scope after expansion. |
 | Supplied replacement content containing another placeholder | The template's placeholder is resolved; the inserted placeholder retains its wrapper and content, regardless of a matching source on the instance. |
 | Reordered declarations and a recursive definition alongside valid definitions | Declaration order does not change valid expansion; every cycle participant is isolated and reported. |
-| Hoisted declaration inside an unused template or unused replacement content | An earlier instance outside that content expands using the globally saved definition. |
-| Nested declarations with invocations between their definitions | Only invocation paths create cycle dependencies; declaration nesting alone does not invalidate templates. |
+| Declarations in ordinary document containers or unused replacement markup | The initial document query finds and saves them before expansion. |
+| Declarations and apparent recursive invocations inside nested native template content | Nested declarations are absent from the saved lookup; inert content creates no expansion dependency. |
 | Explicit empty or invalid configuration overriding a template default | The override survives this preparation stage and click eligibility records its presence before later validation. |
 | Reusing a saved definition after changing or removing the authored template | Later preparation uses the original saved attributes and unexpanded content. |
 | Explicit new-subtree preparation within an existing scope | Only the new subtree is prepared; the outer scope supplies the expected prefix and existing instances remain unchanged. |
