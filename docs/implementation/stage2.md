@@ -14,7 +14,7 @@ The governing definitions are [objectives.md](../design/objectives.md) and [beha
 
 ```html
 <template id="gear-choice" selected="@gold += -2">
-  <h2><place-holder for="title">Equipment</place-holder></h2>
+  <h2><placeholder for="title">Equipment</placeholder></h2>
   <a href="#@notes" wic-dynamic="href">Read notes</a>
 </template>
 
@@ -145,7 +145,7 @@ Keep original attribute values and relevant replacement context available for di
 
 Include these cases for the boundary between template placeholders and supplied content:
 
-- A template's `body` placeholder receives `<place-holder for="title">Fallback title</place-holder>` from a supplied replacement, while the instance also supplies a direct `title` replacement containing `Tent`. The inserted placeholder retains its wrapper and fallback content; it does not receive `Tent`.
+- A template's `body` placeholder receives `<placeholder for="title">Fallback title</placeholder>` from a supplied replacement, while the instance also supplies a direct `title` replacement containing `Tent`. The inserted placeholder retains its wrapper and fallback content; it does not receive `Tent`.
 - Repeat without the instance's `title` replacement. The inserted placeholder still retains its wrapper and content rather than undergoing default-content promotion.
 - Supply a placeholder whose `for` matches its containing replacement's `for`. The inserted placeholder remains unchanged and does not start a replacement chain.
 
