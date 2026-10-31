@@ -26,6 +26,11 @@ The recommendations apply [OpenAI's model-selection guidance](https://developers
 
 ### 1. Runtime foundation
 
+**Status: Completed (2026-10-31).**
+
+Verification passed: TypeScript/Vite build, focused Bun helper/component suites,
+Chrome 132 bundle/startup/playground checks, and automatic browser download/cache reuse.
+
 Detailed plan: [Stage 1: Runtime foundation](stage1.md).
 
 Recommended model: **GPT-6.1 Sol** (`gpt-6.1-sol`), **medium** reasoning.

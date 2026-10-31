@@ -8,7 +8,8 @@ lerna-debug.log*
 
 /node_modules
 /dist
-/test-results
+/agents
+/playground
 /playwright-report
 /tests/browsers/
 *.local
@@ -23,5 +24,3 @@ lerna-debug.log*
 *.sln
 *.sw?
 
-/agents
-/playground
