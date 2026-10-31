@@ -37,8 +37,7 @@ Both definitions are saved before expansion. The `inner-choice` instance receive
 
 When WIC first reads a template, it saves its ID, attributes, and unexpanded content. All subsequent expansions, including runtime cloning, use that saved definition. Placeholder replacement and dynamic-parameter substitution operate on copies, preserving the saved template.
 
-After cloning the content of a template to become the instance's content, "place-holder" elements inside the template should be replaced by the contents of the instance's `replacement` element that have matching value for attribute `for`.
-Only direct `replacement` children of the current instance are sources for its template scope.
+After cloning the content of a template to become the instance's content, "place-holder" elements inside the template should be replaced by the contents of the instance's `replacement` element that have matching value for attribute `for`. Only direct `replacement` children of the current instance are sources for its template scope.
 A `replacement` or `place-holder` without `for` attribute is ignored. If several direct `replacement` share a `for`, the last one in DOM order wins. A template may have several same-for placeholders, each receives a deep clone of the source's content. When no replacement matches, WIC removes the placeholder wrapper and promotes its own children as default content. Thus same-for placeholders may offer different defaults while using the same supplied replacement when present.
 
 Placeholder replacement happens before nested instances are expanded. A parent can therefore forward content by placing one of its placeholders inside a replacement intended for a nested instance:

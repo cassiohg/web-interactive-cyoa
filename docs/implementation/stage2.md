@@ -133,7 +133,7 @@ For an instance of a valid template, collect its direct `replacement` children b
 - Preserve the instance's ID or allocate one through the shared service if it lacks one. The template declaration's ID is not an instance ID.
 - Capture the presence of `selectable` and `selected` after these defaults have been applied and before configuration validation. Their presence establishes lifetime click eligibility and the later selectable default, even if their values are empty or invalid.
 - Use only direct replacement children as sources for the current instance. Ignore a replacement without `for`; when several direct sources have the same `for`, the last in DOM order wins.
-- Resolve each applicable placeholder against those sources. Each matched placeholder receives an independent deep copy of the chosen source's content.
+- Resolve each applicable placeholder from the cloned template against those sources. Each matched placeholder receives an independent deep copy of the chosen source's content.
 - When no source matches, remove that placeholder's wrapper and promote its own children as default content. Different same-name placeholders may therefore retain different defaults.
 - Ignore a placeholder without `for` under the specified rule.
 
@@ -142,6 +142,12 @@ Keep original attribute values and relevant replacement context available for di
 **Deliverable:** one-instance expansion with attribute precedence, isolated replacement copies, and saved attribute-presence metadata.
 
 **Focused verification:** cover inherited attributes, explicit and empty overrides, missing IDs, ignored missing-`for` sources, duplicate replacement sources, repeated placeholders, distinct defaults, and independent cloned nodes. Verify the four presence combinations of `selectable` and `selected`, including an invalid expression such as `selectable="("`.
+
+Include these cases for the boundary between template placeholders and supplied content:
+
+- A template's `body` placeholder receives `<place-holder for="title">Fallback title</place-holder>` from a supplied replacement, while the instance also supplies a direct `title` replacement containing `Tent`. The inserted placeholder retains its wrapper and fallback content; it does not receive `Tent`.
+- Repeat without the instance's `title` replacement. The inserted placeholder still retains its wrapper and content rather than undergoing default-content promotion.
+- Supply a placeholder whose `for` matches its containing replacement's `for`. The inserted placeholder remains unchanged and does not start a replacement chain.
 
 ### 5. Expand nested instances in the required order
 
@@ -152,8 +158,6 @@ Preserve the surrounding replacement intended for the nested instance. When the 
 Traverse the resulting content rather than initializing nodes that have been discarded by replacement. Continue expansion through the supported nesting depth using fresh copies of saved definitions. The definition-cycle check must be in place before this recursive work begins.
 
 Initial traversal may discover nested instances exposed by expansion and supplied replacement content. It must not become a general observer that initializes arbitrary nodes added later during runtime. Explicit clone preparation reuses this expansion operation for its own root and descendants.
-
-Do not silently choose whether newly supplied placeholder nodes participate in the receiving template's current placeholder pass; that ownership question is recorded under [Open decisions](#open-decisions).
 
 **Deliverable:** nested expansion that preserves replacement ownership and forwarding while keeping saved definitions reusable.
 
@@ -211,6 +215,7 @@ Prioritize these combined scenarios:
 | --- | --- |
 | Two instances of one template under different scopes | Independent replacements and correctly scoped IDs, links, and configuration strings. |
 | Nested replacement forwarding plus nested scopes | Content reaches the intended nested instance; names use the intended parent scope after expansion. |
+| Supplied replacement content containing another placeholder | The template's placeholder is resolved; the inserted placeholder retains its wrapper and content, regardless of a matching source on the instance. |
 | Reordered declarations and a recursive definition alongside valid definitions | Declaration order does not change valid expansion; every cycle participant is isolated and reported. |
 | Hoisted declaration inside an unused template or unused replacement content | An earlier instance outside that content expands using the globally saved definition. |
 | Nested declarations with invocations between their definitions | Only invocation paths create cycle dependencies; declaration nesting alone does not invalidate templates. |
@@ -223,11 +228,7 @@ Run the relevant foundation checks when integration changes its startup or share
 
 ## Open decisions
 
-The following boundary needs explicit resolution before implementing or accepting its affected cases. The rest of the plan follows the defined behavior. This question does not authorize the implementing agent to choose additional public behavior silently.
-
-**Placeholders introduced by replacement content.** The specification assigns placeholders already present in a cloned template scope to that template and defines forwarding through replacements for nested instances. It does not explicitly state whether a placeholder introduced by the supplied replacement content participates in that same placeholder pass. Define its ownership and processing boundary before implementing a traversal that either reprocesses or skips such inserted placeholders.
-
-When resolving this question, update the governing specification and this plan together, then add the corresponding focused acceptance cases. Do not treat designer-authored duplicate IDs or general invalid HTML as new validation requirements.
+None currently identified. Record and clarify actual behavioral gaps before implementing affected cases. Do not treat behavior necessarily implied by the governing definitions, designer-authored duplicate IDs, or general invalid HTML as new decisions or validation requirements.
 
 ## Completion and handoff
 
