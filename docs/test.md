@@ -1,127 +1,123 @@
-# WIC browser testing
+# Running WIC tests
 
-WIC must work in Chrome 132 without experimental browser features. Use the
-generated `dist/wic.min.js` to check the distributed library's classic-script
-loading, and the Vite playground to check development loading. The runtime
-requirements are defined in [behaviors.md](design/behaviors.md#runtime).
+WIC enhances designer-authored HTML. Its tests cover source components, the
+script a designer receives, and the Vite exercise page used during development.
+Use this guide to select and execute those checks. Product behavior is defined
+in [behaviors.md](design/behaviors.md#runtime); assertions live in the test files.
 
-A portable Chrome for Testing browser is retained outside the repository for
-these checks. Keeping it separate preserves the installed system browser and
-allows later checks to use the same version.
+## Prerequisites
 
-## Run the loading checks
+Run commands from the repository root. Use the Bun version declared in
+`package.json`. If dependencies are not installed, run:
 
-Install the declared dependencies with Bun, then run these commands from the
-checkout:
+```sh
+bun install
+```
+
+The browser scripts require Chrome for Testing **132.0.6834.159**. They launch
+that version explicitly because testing only a newer browser would not establish
+support for WIC's minimum browser version.
+
+Each browser command automatically downloads the pinned browser into
+`tests/browsers/` when it is missing, then reuses that installation on later
+runs. This directory is ignored by Git. The first download requires internet
+access; `bun install` and the source-only tests do not download Chrome.
+
+Provisioning uses [Chrome for Testing](https://github.com/GoogleChromeLabs/chrome-for-testing)
+through its browser installer. Chrome 132 builds are available for Linux x64,
+macOS Intel/Apple Silicon and Windows x86/x64. Unsupported platforms, including
+Linux ARM64, fail setup rather than selecting another browser version. Unpacking
+requires `unzip` on Linux/macOS or `tar.exe`/PowerShell on Windows. Chrome's OS
+runtime libraries must also be installed; the checks do not install system packages.
+
+An existing complete Chrome installation can populate the same cache instead
+of downloading again. On Linux x64, its executable belongs at
+`tests/browsers/chrome/linux-132.0.6834.159/chrome-linux64/chrome`.
+Keep the complete `chrome-linux64` folder together when moving it.
+
+To use an installation elsewhere and bypass automatic provisioning, set its
+executable path before running the browser commands:
+
+```sh
+export WIC_CHROME_PATH=/absolute/path/to/chrome
+"$WIC_CHROME_PATH" --version
+```
+
+Every browser check verifies the actual launched version, including overrides.
+Unset `WIC_CHROME_PATH` to return to the project-local browser.
+
+The playground check also requires the local `playground/` files and a free
+`127.0.0.1:3000` port.
+
+## Run the foundation checks
 
 ```sh
 bun run build
+bun test tests/*.test.ts
 bun run tests/check-bundle.cjs
+bun run tests/check-runtime.cjs
 bun run tests/check-playground.cjs
 ```
 
-Build again when source or build configuration changes. The checks use the
-existing distribution and do not rebuild it themselves.
+`build` includes TypeScript checking and regenerates `dist/wic.min.js`. Build
+before checking the distribution whenever source or build configuration changes;
+the browser scripts do not rebuild it. The playground script serves current
+source through Vite.
 
-`check-bundle.cjs` serves a minimal ordinary HTML fixture with a classic script
-tag. It verifies execution, browser errors, requests, and public globals. The
-served bundle must match the artifact read at the start of that run, and the
-artifact must remain unchanged during the check. There is no historical fixed
-bundle hash to update after a new build.
+The root `*.test.ts` files are the Bun unit/component suites. The standalone
+`.cjs` browser scripts run separately. The current `test:syntax` and `test:e2e`
+package aliases reference runners/fixtures absent from this checkout; they do
+not replace the foundation commands above.
 
-`check-playground.cjs` starts Vite on `127.0.0.1:3000`, with automatic browser
-opening disabled, and checks the existing page, stylesheet, source-module
-execution, and errors. Port 3000 must be free and the local `playground/` files
-must be present. Its content and style assertions describe the current foundation
-exercise page; review them when intentionally changing that page.
+## Run focused source checks
 
-Both commands resolve the checkout and dependencies from the script location.
-They use the retained browser described below and require version
-`132.0.6834.159`. On another machine, provide that browser's executable path:
+To check individual source components without building or launching Chrome:
 
 ```sh
-WIC_CHROME_PATH=/path/to/chrome bun run tests/check-bundle.cjs
-WIC_CHROME_PATH=/path/to/chrome bun run tests/check-playground.cjs
+bun run typecheck
+bun test tests/readiness.test.ts tests/runtime.test.ts
 ```
 
-Each run creates its own directory under the operating system's temporary
-directory. The printed JSON includes `outputDirectory`; that directory contains
-`report.json`, a browser profile, and generated fixtures or a playground
-screenshot. These artifacts remain available for inspection and can be deleted
-afterward. The reusable scripts stay in `tests/`. A failed check or harness error
-makes the command exit with a nonzero status.
+Change the file arguments to select other suites. Bun transpiles TypeScript
+when executing tests, so a passing test run does not replace typechecking.
+These suites use controlled DOM/event inputs and do not launch Chrome. The
+runtime component suite uses isolated Bun child processes so each case gets an
+independent page and module lifetime.
 
-## Local Chrome 132 setup
+## Choose browser checks
 
-- Version: **132.0.6834.159**.
-- Browser directory: `/home/cassio/coding/testing/chrome/chrome-linux64/`.
-- Executable: `/home/cassio/coding/testing/chrome/chrome-linux64/chrome`.
-- Source: [Google's Chrome for Testing Linux archive](https://storage.googleapis.com/chrome-for-testing-public/132.0.6834.159/linux64/chrome-linux64.zip).
+| Command | Purpose |
+| --- | --- |
+| `bun run tests/check-bundle.cjs` | Verify classic-script startup without dependency requests, runtime errors or added globals. |
+| `bun run tests/check-runtime.cjs` | Verify observable initialization timing and one-time initial debug processing using the built script. |
+| `bun run tests/check-playground.cjs` | Verify Vite serves and executes the current exercise page, styles and source modules. |
 
-Keep the complete browser directory: the executable needs the libraries,
-resources, and other files beside it. This is a local setup on this machine;
-other machines need their own Chrome 132 executable path.
+Development loading can work while production bundling is broken. A correct
+final page can also hide initialization at the wrong time. These checks keep
+those questions separate.
 
-Confirm the stored version with:
+The scripts configure their own Chrome launches and run independently of
+`playwright.config.ts`. No custom Playwright launch code is needed to execute
+them. Source component tests and browser checks provide different evidence;
+select the ones relevant to the change.
 
-```sh
-/home/cassio/coding/testing/chrome/chrome-linux64/chrome --version
-```
+## Read results and diagnose failures
 
-## Point Playwright at the browser
+Bun prints suite results and assertion failures in the terminal. Browser scripts
+print JSON with `passed`, `checks` and `outputDirectory`. Open `report.json` in
+that temporary directory for diagnostics and any generated HTML or screenshot.
+A nonzero exit status or `passed: false` means the check did not succeed.
 
-Set `executablePath` on the launch used for Chrome 132 checks. For example, with
-the installed Playwright 1.64.1:
+Distinguish an assertion failure from a setup or harness failure. Restricted
+environments can block local listeners, Chrome launches or captured child-process
+output. Resolve the required execution permissions before interpreting a blocked
+run as evidence about WIC behavior.
 
-```javascript
-import { chromium } from 'playwright';
+Browser preparation runs before local servers start. Installer status goes to
+stderr; download/extraction failures appear as setup errors in the JSON report.
+If an interrupted install leaves an incomplete version directory, remove only
+that directory identified by the installer error and rerun the browser command.
 
-// Use the retained browser with its sandbox and no optional feature-enabling switches.
-const browser = await chromium.launch({
-	executablePath: process.env.WIC_CHROME_PATH || '/home/cassio/coding/testing/chrome/chrome-linux64/chrome',
-	chromiumSandbox: true,
-	ignoreDefaultArgs: [
-		'--enable-features=CDPScreenshotNewSurface',
-		'--enable-unsafe-swiftshader',
-	],
-});
-
-try {
-	// Check the actual version before exercising WIC in this browser.
-	console.log(browser.version());
-} finally {
-	// Release the browser even if a check fails.
-	await browser.close();
-}
-```
-
-This example verifies browser launch only. A WIC check also needs its fixture or
-Vite server and assertions. Inspect the actual browser version and launch flags
-when running minimum-version checks. Playwright's default arguments can change
-when it is upgraded, so review the exclusions above after an upgrade. Custom
-browser versions may also require checking compatibility with Playwright itself.
-
-The repository's `playwright.config.ts` currently selects default Chromium.
-The two standalone checks above launch Chrome 132 explicitly and run separately
-from that configuration. Feature-specific Playwright Test suites and automatic
-browser provisioning remain later work.
-
-## Verification recorded so far
-
-On 2026-10-30, Chrome for Testing 132.0.6834.159 passed both focused loading checks:
-
-- The generated bundle executed through a classic script tag in ordinary HTML,
-  with no consumer JavaScript, dependency requests, runtime errors, or added
-  public globals.
-- The Vite playground loaded its HTML, stylesheet, source entry, and local
-  dependencies. Styles were applied and the entry executed without browser or
-  Vite errors. The page was also visually inspected.
-
-Both preserved scripts in `tests/` were rerun with Bun from outside the checkout
-using the persistent browser location, and both passed.
-
-These checks cover the initial build and loading scaffold. Later runtime features
-need their own checks as they are implemented. The browser and check sources are
-stored persistently; generated run artifacts and detailed reports are temporary.
-Task recovery evidence is recorded in
-`agents/20261029-stage1-step1-567756.md` in the local checkout.
+Record the command, exit status, relevant failure and report path in the task's
+recovery log. Keep per-run results in that log and the generated reports rather
+than this execution guide.

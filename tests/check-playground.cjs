@@ -1,4 +1,5 @@
 const { chromium } = require('playwright');
+const { CHROME_VERSION, ensureChrome } = require('./setup-chrome.cjs');
 const { mkdtempSync, readFileSync, writeFileSync } = require('node:fs');
 const { createHash } = require('node:crypto');
 const { join, resolve } = require('node:path');
@@ -8,7 +9,6 @@ const { tmpdir } = require('node:os');
 const outputDirectory = mkdtempSync(join(tmpdir(), 'wic-check-playground-'));
 const repo = resolve(__dirname, '..');
 process.chdir(repo);
-const browserPath = process.env.WIC_CHROME_PATH || '/home/cassio/coding/testing/chrome/chrome-linux64/chrome';
 const files = ['playground/index.html', 'playground/playground.css', 'src/index.ts', 'vite.config.ts',
 	'package.json', 'bun.lock', 'dist/wic.min.js'];
 // Compare authored inputs and the bundle before and after the browser exercise.
@@ -21,7 +21,7 @@ const launchArgs = [
 	'--disable-default-apps', '--disable-extensions', '--disable-sync', '--disable-dev-shm-usage',
 ];
 const report = {
-	outputDirectory, browserPath, launchArgs, initialHashes: hashes(), requests: [], responses: [], failedRequests: [],
+	outputDirectory, launchArgs, initialHashes: hashes(), requests: [], responses: [], failedRequests: [],
 	pageErrors: [], console: [], externalRequests: [], viteLogs: [], webSockets: [],
 };
 let browser;
@@ -29,6 +29,9 @@ let server;
 
 (async () => {
 	try {
+		// Prepare the pinned browser before starting Vite.
+		report.browserPath = await ensureChrome();
+
 		// Start the project server with captured diagnostics and a fixed local port.
 		const { createServer, createLogger } = await import('vite');
 		const logger = createLogger();
@@ -52,7 +55,7 @@ let server;
 		};
 		// Launch the pinned browser with explicit flags and capture browser and network diagnostics.
 		browser = await chromium.launch({
-			executablePath: browserPath, ignoreDefaultArgs: true, args: launchArgs, timeout: 20000,
+			executablePath: report.browserPath, ignoreDefaultArgs: true, args: launchArgs, timeout: 20000,
 		});
 		report.browserVersion = browser.version();
 		const browserCDP = await browser.newBrowserCDPSession();
@@ -107,7 +110,7 @@ let server;
 		await page.screenshot({ path: report.screenshot, fullPage: true });
 		// Check the rendered page, runtime execution, browser version, and absence of unexpected traffic or errors.
 		report.checks = {
-			correctBrowser: report.browserVersion === '132.0.6834.159',
+			correctBrowser: report.browserVersion === CHROME_VERSION,
 			viteUsesPlayground: server.config.root.endsWith('/playground') && server.config.server.open === false,
 			viteTargetsChrome132: server.config.build.target === 'chrome132',
 			resourcesLoaded: Object.values(report.resourceStatus).every(status => status === 200),

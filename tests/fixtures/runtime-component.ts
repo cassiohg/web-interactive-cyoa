@@ -1,0 +1,101 @@
+import { Window } from 'happy-dom';
+import type { DebugSettings } from '../../src/debug-settings.ts';
+import type { ConfigurationDiagnostic } from '../../src/diagnostics.ts';
+
+/** Serializable observations from one isolated page/module lifetime. */
+export interface RuntimeComponentResult {
+	settingsBefore: DebugSettings;
+	settingsAfter: DebugSettings;
+	correctDocument: boolean;
+	sameContext: boolean;
+	ids: string[];
+	initialDebug: { keep: string | null; state: string | null }[];
+	laterDebugRemains: boolean;
+	messages: Record<'error' | 'warn' | 'log', unknown[][]>;
+}
+
+// Each process supplies one independent page; importing runtime must use its existing singleton API.
+const enabled = process.argv[2] === 'true';
+const window = new Window();
+const document = window.document as unknown as Document;
+const originalConsole = { error: console.error, warn: console.warn, log: console.log };
+const messages: RuntimeComponentResult['messages'] = { error: [], warn: [], log: [] };
+
+try {
+	// Supply an already-loaded fixture. This tests service aggregation, not native lifecycle timing.
+	Object.assign(globalThis, { window, document });
+	Object.defineProperty(window.performance, 'getEntriesByType', {
+		configurable: true,
+		value: () => [{ domContentLoadedEventStart: 1, loadEventStart: 2 }],
+	});
+	document.body.innerHTML = `
+		<wic-debug keep-configurations=" t " state-change="${enabled ? ' 1 ' : ' false '}"></wic-debug>
+		<wic-debug state-change="${enabled ? 'false' : 'true'}"></wic-debug>
+	`;
+	console.error = (...values: unknown[]) => { messages.error.push(values); };
+	console.warn = (...values: unknown[]) => { messages.warn.push(values); };
+	console.log = (...values: unknown[]) => { messages.log.push(values); };
+
+	// Install globals before the dynamic import evaluates the real runtime module.
+	const { runtime } = await import('../../src/runtime.ts');
+	const first = await runtime;
+	const settingsBefore = { ...first.debugSettings };
+	const initialDebug = [...document.querySelectorAll('wic-debug')].map(element => ({
+		keep: element.getAttribute('keep-configurations'), state: element.getAttribute('state-change'),
+	}));
+	const source = document.createElement('section');
+	source.setAttribute('selected', 'invalid(');
+	source.setAttribute('scope', 'ignored');
+	document.body.append(source);
+	const firstId = first.allocateId(source);
+	first.diagnostics.stateChange(firstId, 'selected', true);
+
+	// Consumers own captured configuration values; later DOM edits must not change emitted context.
+	const error: ConfigurationDiagnostic = {
+		source: { elementId: firstId, attributeName: 'selected', attributeValue: source.getAttribute('selected') },
+		reason: 'Invalid state expression',
+	};
+	const warning: ConfigurationDiagnostic = {
+		source: { elementId: firstId, attributeName: 'scope', attributeValue: source.getAttribute('scope') },
+		reason: 'Values on scope are ignored',
+	};
+	source.id = 'changed';
+	source.setAttribute('selected', 'true');
+	source.removeAttribute('scope');
+	source.remove();
+	const retained = document.querySelector('wic-debug')!;
+	retained.setAttribute('keep-configurations', 'false');
+	retained.setAttribute('state-change', enabled ? 'false' : 'true');
+	const added = document.createElement('wic-debug');
+	added.setAttribute('state-change', 'true');
+	document.body.append(added);
+
+	// A later consumer uses the same prepared services after edits and removal of the first allocated ID.
+	const second = await runtime;
+	const div = document.createElement('div');
+	document.body.append(div);
+	const secondId = second.allocateId(div);
+	const nextSection = document.createElement('section');
+	document.body.append(nextSection);
+	const thirdId = first.allocateId(nextSection);
+	second.diagnostics.error(error);
+	second.diagnostics.warn(warning);
+	second.diagnostics.stateChange(secondId, 'selected', false);
+	const result: RuntimeComponentResult = {
+		settingsBefore,
+		settingsAfter: { ...second.debugSettings },
+		correctDocument: first.document === document && second.document === document,
+		sameContext: first === second,
+		ids: [firstId, secondId, thirdId],
+		initialDebug,
+		laterDebugRemains: retained.isConnected && added.isConnected,
+		messages,
+	};
+	process.stdout.write(JSON.stringify(result) + '\n');
+} finally {
+	// Keep console capture local and close the process-owned DOM even when preparation fails.
+	console.error = originalConsole.error;
+	console.warn = originalConsole.warn;
+	console.log = originalConsole.log;
+	await window.happyDOM.close();
+}

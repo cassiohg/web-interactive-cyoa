@@ -1,4 +1,5 @@
 const { chromium } = require('playwright');
+const { CHROME_VERSION, ensureChrome } = require('./setup-chrome.cjs');
 const { createServer } = require('node:http');
 const { mkdtempSync, readFileSync, writeFileSync } = require('node:fs');
 const { createHash } = require('node:crypto');
@@ -25,6 +26,8 @@ const html = script => `<!doctype html>
 	</head>
 	<body>
 		<h1>WIC classic script loading check</h1>
+		<wic-debug keep-configurations=" t " state-change=" 1 "></wic-debug>
+		<wic-debug keep-configurations="false" state-change="false"></wic-debug>
 ${script}	</body>
 </html>
 `;
@@ -65,7 +68,6 @@ const launchArgs = [
 ];
 const report = {
 	outputDirectory: root, bundlePath, bundleBytes: bundle.length, bundleHash: expectedHash, launchArgs,
-	browserExecutable: process.env.WIC_CHROME_PATH || '/home/cassio/coding/testing/chrome/chrome-linux64/chrome',
 	playwright: require('playwright/package.json').version,
 	requests: [], responses: [], failedRequests: [], pageErrors: [], console: [], externalRequests: [],
 };
@@ -81,12 +83,20 @@ async function snapshot(page) {
 		scripts: [...document.scripts].map(script => ({
 			src: script.getAttribute('src'), type: script.getAttribute('type'),
 		})),
+		debugCount: document.querySelectorAll('wic-debug').length,
+		debugAttributes: [...document.querySelectorAll('wic-debug')].map(element => ({
+			keepConfigurations: element.getAttribute('keep-configurations'),
+			stateChange: element.getAttribute('state-change'),
+		})),
 		readyState: document.readyState,
 	}));
 }
 
 (async () => {
 	try {
+		// Prepare the pinned browser before starting the fixture server.
+		report.browserExecutable = await ensureChrome();
+
 		// Start the fixture server on an available loopback port before opening the browser.
 		await new Promise((resolve, reject) => {
 			server.once('error', reject);
@@ -95,7 +105,7 @@ async function snapshot(page) {
 		const origin = `http://127.0.0.1:${server.address().port}`;
 		report.origin = origin;
 
-		// Use the retained Chrome executable and record its actual version and command line.
+		// Launch the prepared Chrome executable and record its actual version and command line.
 		browser = await chromium.launch({
 			executablePath: report.browserExecutable, ignoreDefaultArgs: true, args: launchArgs, timeout: 20000,
 		});
@@ -141,15 +151,23 @@ async function snapshot(page) {
 		} : null;
 		await cdp.send('Profiler.stopPreciseCoverage');
 
-		// Check execution, loading isolation and the absence of public exports against the baseline.
+		// Check initial debug processing, execution, loading isolation and the absence of public exports.
 		report.addedGlobals = report.loaded.globals.filter(name => !report.baseline.globals.includes(name));
 		report.removedGlobals = report.baseline.globals.filter(name => !report.loaded.globals.includes(name));
 		report.addedSymbols = report.loaded.symbols.filter(name => !report.baseline.symbols.includes(name));
 		report.checks = {
-			correctBrowser: report.browserVersion === '132.0.6834.159',
+			correctBrowser: report.browserVersion === CHROME_VERSION,
 			unchangedBundle: report.servedBundleHash === expectedHash,
 			classicScriptOnly: report.loaded.scripts.length === 1 && report.loaded.scripts[0].type === null,
 			bundleExecuted: report.coverage?.topLevelCount > 0 && report.coverage?.executedFunctions > 1,
+			baselineDebugUnchanged: report.baseline.debugCount === 2 &&
+				JSON.stringify(report.baseline.debugAttributes) === JSON.stringify([
+					{ keepConfigurations: ' t ', stateChange: ' 1 ' },
+					{ keepConfigurations: 'false', stateChange: 'false' },
+				]),
+			initialDebugProcessed: report.loaded.debugCount === 1 &&
+				report.loaded.debugAttributes[0].keepConfigurations === 't' &&
+				report.loaded.debugAttributes[0].stateChange === '1',
 			noRuntimeErrors: report.pageErrors.length === 0 && !report.console.some(item => item.type === 'error'),
 			noFailedRequests: report.failedRequests.length === 0,
 			noExternalDependencies: report.externalRequests.length === 0 && report.requests.length === 3,
