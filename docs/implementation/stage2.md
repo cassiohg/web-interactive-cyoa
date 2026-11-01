@@ -60,7 +60,7 @@ The stage's processing boundary is:
 
 1. Initial debug processing has completed.
 2. Discover and save template definitions.
-3. Expand eligible instances, checking the active expansion chain for recursion and applying template attributes and resolving placeholders before expanding nested instances.
+3. Expand eligible instances within the per-template nesting limit, applying template attributes and resolving placeholders before expanding nested instances.
 4. Resolve dynamic parameters against the resulting scope hierarchy.
 5. Supply expanded elements, resolved raw configuration, and instance metadata to subsequent configuration processing.
 
@@ -106,23 +106,19 @@ Distinguish reading a declaration from expanding an instance. Stored template co
 - Do not discover declarations inside native template content, including through native templates without IDs. Confirm that copying them into the document during expansion does not add them to the saved lookup.
 - Expand the same saved definition more than once after modifying or removing its original declaration. Confirm that its saved content remains unexpanded and unchanged and that later copies do not replace it.
 
-### 3. Guard against recursion during expansion
+### 3. Enforce the template nesting limit
 
-Track the saved templates currently being expanded. Before starting an invocation, check whether its definition is on the active expansion chain. Keep normal membership checks constant-time; do not build a dependency graph, clone content for cycle discovery, or scan unused definitions.
+Use one shared map keyed by saved template to track active invocation counts during depth-first expansion. The map represents the current expansion path. Retain the active instance context needed to identify the most recent active invocation of each template for diagnostics.
 
-If a definition is already active:
+Before starting an invocation, check its template's active count. If the count is already 30, report a nesting-limit error using the 30th active invocation's existing ID and tag name as its source, and include the refused invocation's saved template ID. Leave the refused invocation unexpanded and unregistered, without processing its descendants or assigning it an ID for this diagnostic. In indirect nesting, the error source may be an ancestor other than the immediate parent.
 
-- Log an error identifying the detected cycle segment from the definition's earlier occurrence through the end of the active chain, with the participating authored IDs and useful source context.
-- Leave only the repeated invocation unexpanded and unregistered. Do not invalidate its saved definition or block later independent invocations of the same templates.
-- Retain expansions already started and continue processing the remaining instances.
+Otherwise, increment the count before expanding the instance. Keep that occurrence counted while expanding its descendants, then decrement the count and restore the preceding instance context when the subtree finishes or throws. A completed expansion operation must leave no active counts or instance context behind.
 
-Enter a definition on the chain only when its invocation will expand, and leave it after its nested expansion finishes. Ensure the chain is unwound if expansion throws. Later invocations, including explicit subtree preparation, are checked against their own current active chain. A completed operation must leave no active chain entries behind.
+Retain expansions already started when the limit is exceeded. Keep saved definitions reusable and continue processing other eligible instances. Check only invocations reached after placeholder resolution; do not build a dependency graph or scan unused definitions for cycles. Native template content remains outside expansion.
 
-Detection follows the content actually reached after placeholder resolution. A recursive default that replacement discards does not trigger an error; an unused definition is not checked. Native template content remains outside expansion. Do not promise discovery of every cycle present in the saved markup.
+**Deliverable:** an expansion guard that enforces the per-template nesting limit, preserves started work, reports the specified source and template, and releases active counts and context after success or failure.
 
-**Deliverable:** an active-chain guard ready for expansion, with contextual diagnostics when a recursive invocation is encountered.
-
-**Focused verification:** cover direct self-reference, a multi-template cycle, a caller outside the cycle segment, and sibling or later independent invocations of the same templates. Confirm that only the repeated invocation is skipped, expansions already started remain registered, and earlier completed instances are unchanged. Check chain cleanup after success and failure, later subtree preparation trying the same definitions again, no diagnostics for unused definitions or discarded recursive defaults, and detection when a recursive default survives or replacement content introduces recursion.
+**Focused verification:** cover finite same-template nesting from saved defaults and supplied content, including forwarding that terminates within the limit. Check exactly 30 and 31 occurrences, direct and indirect recursion, and recursion with growing replacement content. Confirm that only the would-be 31st invocation is skipped, started expansions remain registered, and the diagnostic identifies the 30th same-template invocation and the refused invocation's saved template ID. Exercise authored and automatic source IDs, sibling branches beneath an active ancestor, later independent subtree preparation, and count/context cleanup after success and failure. Unused definitions, discarded defaults, and native template content must not produce nesting-limit errors.
 
 ### 4. Apply template defaults and resolve replacement content
 
@@ -154,7 +150,7 @@ Finish the current template's placeholder resolution before expanding nested ins
 
 Preserve the surrounding replacement intended for the nested instance. When the nested expansion begins, its surviving direct replacements become its own sources. This must support the [forwarding example](../design/behaviors.md#template-expansion), where a parent supplies `Tent` through an intermediate replacement to a nested choice's title.
 
-Traverse the resulting content rather than initializing nodes that have been discarded by replacement. Continue expansion through the supported nesting depth using fresh copies of saved definitions. Keep the current template on the active expansion chain until its nested expansion finishes, using the guard from step 3.
+Traverse the resulting content rather than initializing nodes that have been discarded by replacement. Continue expansion within the per-template nesting limit using fresh copies of saved definitions. Keep the current invocation counted and its instance context available until its nested expansion finishes, using the guard from step 3.
 
 Initial traversal may discover nested instances exposed by expansion and supplied replacement content. It must not become a general observer that initializes arbitrary nodes added later during runtime. Explicit clone preparation reuses this expansion operation for its own root and descendants.
 
@@ -215,11 +211,16 @@ Prioritize these combined scenarios:
 | Two instances of one template under different scopes | Independent replacements and correctly scoped IDs, links, and configuration strings. |
 | Nested replacement forwarding plus nested scopes | Content reaches the intended nested instance; names use the intended parent scope after expansion. |
 | Supplied replacement content containing another placeholder | The template's placeholder is resolved; the inserted placeholder retains its wrapper and content, regardless of a matching source on the instance. |
-| Reordered declarations and an encountered recursive invocation alongside other instances | Declaration order does not change recognition; only the repeated invocation is stopped and reported, expansions already started are retained, and remaining instances are tried independently. |
-| Later instance of a template after an earlier instance hit recursion | It is attempted normally and can complete when replacement content avoids the recursive branch. |
-| Unused recursive definitions or recursive defaults discarded by replacement | No separate scan or cycle diagnostic; only content actually reached during expansion is checked. |
+| Finite same-template nesting within the limit, in defaults or supplied content | Every reached instance expands normally, including nesting terminated by forwarded replacements; no nesting-limit error is reported. |
+| Finite nesting with exactly 30 and 31 occurrences of one template | All 30 occurrences expand; the would-be 31st is left unexpanded and unregistered. The error names the 30th active invocation by its existing ID and tag, and includes the refused invocation's saved template ID. |
+| Direct recursion or recursion with growing replacement content | The first 30 active occurrences expand; the next invocation is stopped and reported at the same boundary. |
+| Alternating invocations of templates A and B | Counts remain separate: 30 active occurrences of each are allowed; the next A is refused, with the 30th A as the source even when its immediate parent is B. |
+| Sibling branches beneath an active ancestor | Each branch uses the ancestor counts without accumulating completed sibling counts, and diagnostic context is restored when a sibling finishes. |
+| Reordered declarations and an exceeded nesting limit alongside other instances | Declaration order does not change recognition; only the invocation exceeding the limit is stopped, started expansions remain, and other instances are tried independently. |
+| Later independent expansion after an earlier operation reached the limit or threw | No stale counts or instance context affect the later operation; the same saved templates remain usable. |
+| Unused cyclic definitions or default branches discarded by replacement | No separate scan or nesting-limit diagnostic; only invocations actually reached during expansion are counted. |
 | Declarations in ordinary document containers or unused replacement markup | The initial document query finds and saves them before expansion. |
-| Declarations and apparent recursive invocations inside nested native template content | Nested declarations are absent from the saved lookup; inert content is not expanded or checked for recursion. |
+| Declarations and instance markup inside nested native template content | Nested declarations are absent from the saved lookup; inert content is not expanded or counted toward the nesting limit. |
 | Explicit empty or invalid configuration overriding a template default | The override survives this preparation stage and click eligibility records its presence before later validation. |
 | Reusing a saved definition after changing or removing the authored template | Later preparation uses the original saved attributes and unexpanded content. |
 | Explicit new-subtree preparation within an existing scope | Only the new subtree is prepared; the outer scope supplies the expected prefix and existing instances remain unchanged. |

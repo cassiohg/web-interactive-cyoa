@@ -1,4 +1,4 @@
-import type { createTemplateCycleGuard } from './template-cycles';
+import type { createTemplateNestingGuard } from './template-nesting';
 import type { SavedTemplate } from './template-discovery';
 
 /** One expanded instance and the configuration presence retained for its lifetime. */
@@ -13,7 +13,7 @@ export interface InstanceRecord {
 
 /**
  * Applies one saved template's defaults and resolved content to an instance.
- * Nested expansion belongs to the caller, which must guard the entire nested operation against cycles.
+ * Nested expansion belongs to the caller, which enforces the nesting limit throughout the nested operation.
  *
  * @param element Instance whose direct replacements supply content for this expansion.
  * @param template Saved definition already matched to this instance by its caller.
@@ -76,14 +76,14 @@ export function expandInstance(
  * @param root Initial document, new subtree root, or fragment whose instances are ready for expansion.
  * @param templates Previously discovered definitions keyed by browser-normalized HTML tag names.
  * @param allocateId Shared runtime allocator reused by every expansion.
- * @param guard Shared cycle guard that keeps definitions active through their complete nested expansion.
- * @returns Records for started expansions in parent-before-child order, excluding skipped recursive invocations.
+ * @param guard Shared nesting guard that counts occurrences through their complete nested expansion.
+ * @returns Records for started expansions in parent-before-child order, excluding invocations above the nesting limit.
  */
 export function expandInstances(
 	root: Document | DocumentFragment | Element,
 	templates: ReadonlyMap<string, SavedTemplate>,
 	allocateId: (element: Element) => string,
-	guard: ReturnType<typeof createTemplateCycleGuard>,
+	guard: ReturnType<typeof createTemplateNestingGuard>,
 ): InstanceRecord[] {
 	// Keep this operation's records separate from any instances prepared by earlier operations.
 	const instances: InstanceRecord[] = [];
@@ -102,8 +102,8 @@ export function expandInstances(
 		// Ordinary containers contribute no instance record but can contain eligible descendants.
 		if (!template) return visitChildren(element);
 
-		// A rejected invocation stays untouched; an accepted parent remains active through all descendants.
-		guard(template, () => {
+		// Refuse excess occurrences before preparation; accepted instance IDs exist before descendants are visited.
+		guard(template, element, () => {
 			instances.push(expandInstance(element, template, allocateId));
 			visitChildren(element);
 		});

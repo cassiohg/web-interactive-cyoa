@@ -45,15 +45,16 @@ Placeholder replacement happens before nested instances are expanded. A parent c
 </my-day>
 ```
 
-`my-day` first resolves `first-title` while preserving the surrounding `replacement for="title"`. The nested `my-choice` then reads that surviving direct replacement and resolves its own `title` placeholder. Alternating placeholder and replacement layers forward content through any nesting depth without an extra scope attribute.
+`my-day` first resolves `first-title` while preserving the surrounding `replacement for="title"`. The nested `my-choice` then reads that surviving direct replacement and resolves its own `title` placeholder. Alternating placeholder and replacement layers forward content through nested template scopes without an extra scope attribute.
 
 Every placeholder already in a cloned template scope belongs to that template, including one inside a replacement for a nested instance. The nested expansion then establishes the nested scope from the surviving replacement elements.
 Template attributes, except `id`, are copied to the instance, unless it is an attributed the instance already has, in which case the instance attribute value will remain untouched.
 If the instance doesn't have an id, an automatic id should be given to it. This is to allow error logs to reference the element by an id and to allow local scopes to be defined by concatenating parent id to child id.
 
-WIC detects template recursion during expansion by tracking the templates on the active expansion chain. If an invocation would expand a template already on that chain, WIC logs an error identifying the detected cycle. Only the repeated invocation remains unexpanded and is not registered as an instance.
-Expansions already started are retained, including those participating in the detected cycle. Detection does not invalidate saved definitions or prevent later independent invocations, including runtime cloning. Each invocation is checked against the chain active when it expands.
-WIC performs no separate search for template cycles. Only content reached during expansion is checked: unused definitions, defaults discarded by replacement, and nested native template content do not trigger cycle detection.
+WIC limits each saved template to 30 active invocations on the current expansion path, counting its first occurrence as 1. An invocation remains active until expansion of its descendants finishes. The limit applies to direct and indirect nesting, including instances introduced through supplied replacement content.
+If starting an invocation would exceed this limit, WIC logs an error stating that the template nesting limit was exceeded. The error contains the tag name and ID of the 30th active invocation of that template, and the saved template ID of the refused 31st invocation. The refused invocation remains unexpanded and unregistered. The limit applies even when the expansion would otherwise finish.
+Expansions already started are retained. Completed sibling branches do not consume each other's allowance, and later independent expansions, including runtime cloning, are checked against their own active paths. Exceeding the limit does not invalidate saved definitions.
+WIC performs no separate search for template cycles. Only invocations reached during expansion count toward the limit: unused definitions, defaults discarded by replacement, and nested native template content do not trigger nesting-limit errors.
 
 # Expressions
 

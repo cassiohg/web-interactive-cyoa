@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { Window } from 'happy-dom';
 import type { ConfigurationDiagnostic, Diagnostics } from '../src/diagnostics.ts';
 import { createIdAllocator } from '../src/id-allocator.ts';
-import { createTemplateCycleGuard } from '../src/template-cycles.ts';
+import { createTemplateNestingGuard, TEMPLATE_NESTING_LIMIT as limit } from '../src/template-nesting.ts';
 import { expandInstance, expandInstances } from '../src/template-expansion.ts';
 import { discoverTemplates } from '../src/template-discovery.ts';
 
@@ -166,15 +166,15 @@ describe('expandInstance', () => {
 		const saved = discoverTemplates(document, diagnostics).get('my-choice')!;
 		const [defaults, supplied] = Array.from(document.querySelectorAll('my-choice'));
 		const source = supplied!.querySelector('replacement')!;
-		const sourceText = source.textContent;
+		const sourceMarkup = source.innerHTML;
 		expandInstance(defaults!, saved, allocateId);
 		expandInstance(supplied!, saved, allocateId);
 		const header = supplied!.querySelector('header')!;
 		const footer = supplied!.querySelector('footer')!;
 
-		// Mutating one destination leaves the other destination and detached source unchanged.
-		expect(header.textContent).toBe(sourceText);
-		expect(footer.textContent).toBe(sourceText);
+		// Source markup survives alongside template indentation; mutations stay local to each destination.
+		expect(header.innerHTML).toContain(sourceMarkup);
+		expect(footer.innerHTML).toContain(sourceMarkup);
 		header.querySelector('span')!.setAttribute('data-note', 'changed');
 		header.querySelector('b')!.textContent = 'Changed';
 		expect(footer.querySelector('span')?.getAttribute('data-note')).toBe('original');
@@ -375,7 +375,7 @@ describe('nested instances', () => {
 	let errors: ConfigurationDiagnostic[];
 	let diagnostics: Diagnostics;
 	let allocateId: (element: Element) => string;
-	let guard: ReturnType<typeof createTemplateCycleGuard>;
+	let guard: ReturnType<typeof createTemplateNestingGuard>;
 
 	beforeEach(() => {
 		// Share runtime services within each isolated document, including later subtree preparation.
@@ -389,7 +389,7 @@ describe('nested instances', () => {
 			stateChange: () => {},
 		};
 		allocateId = createIdAllocator(document);
-		guard = createTemplateCycleGuard(diagnostics);
+		guard = createTemplateNestingGuard(diagnostics);
 	});
 
 	afterEach(async () => {
@@ -473,7 +473,7 @@ describe('nested instances', () => {
 		expect(errors).toEqual([]);
 	});
 
-	test('ignores unused and discarded recursive definitions but reports recursion when the default survives', () => {
+	test('ignores unused and discarded recursive definitions but limits nesting when the default survives', () => {
 		// Neither saving a recursive definition nor discarding its invocation starts a recursive expansion.
 		document.body.innerHTML = `
 			<template id="unused-loop"><unused-loop></unused-loop></template>
@@ -490,20 +490,21 @@ describe('nested instances', () => {
 		expect(document.querySelector('branch-choice p')?.textContent).toBe('Safe');
 		expect(errors).toEqual([]);
 
-		// The same saved definition reports its cycle when a later instance retains the recursive default.
+		// The same saved definition reaches the limit when a later instance retains the recursive default.
 		const later = document.createElement('branch-choice');
 		const laterRecords = expandInstances(later, templates, allocateId, guard);
-		expect(laterRecords.map(record => record.element)).toEqual([later]);
-		expect(later.querySelector('branch-choice')?.hasAttribute('id')).toBe(false);
+		expect(laterRecords).toHaveLength(limit);
+		expect(laterRecords[0]!.element).toBe(later);
+		expect(laterRecords[limit - 1]!.element.querySelector('branch-choice')?.hasAttribute('id')).toBe(false);
 		expect(errors).toEqual([{
-			source: { elementId: 'branch-choice', elementTagName: 'template' },
-			reason: 'Template expansion cycle detected.',
-			details: { templateIds: ['branch-choice'] },
+			source: { elementId: laterRecords[limit - 1]!.element.id, elementTagName: 'branch-choice' },
+			reason: 'Template nesting limit exceeded.',
+			details: { templateId: 'branch-choice', limit },
 		}]);
 	});
 
-	test('detects recursion introduced by supplied content in an otherwise nonrecursive definition', () => {
-		// The saved definition has no recursive invocation; expansion encounters one only after source insertion.
+	test('expands finite same-template nesting introduced by supplied content', () => {
+		// Supplied content can nest another instance of the active template and still terminate normally.
 		document.body.innerHTML = `
 			<template id="my-choice">
 				<article>
@@ -521,22 +522,178 @@ describe('nested instances', () => {
 		const templates = discoverTemplates(document, diagnostics);
 		const records = expandInstances(document, templates, allocateId, guard);
 		const parent = document.querySelector('my-choice')!;
-		const repeated = parent.querySelector('article > my-choice')!;
+		const nested = parent.querySelector('article > my-choice')!;
 
-		// The active parent remains registered while the supplied repeated invocation retains its authored content.
-		expect(records.map(record => record.element)).toEqual([parent]);
-		expect(repeated.getAttribute('class')).toBe('authored');
-		expect(repeated.hasAttribute('id')).toBe(false);
-		expect(repeated.querySelector('replacement[for="body"] b')?.textContent).toBe('Nested source');
+		// Both reached instances expand and register, consuming the nested replacement in its own scope.
+		expect(records.map(record => record.element)).toEqual([parent, nested]);
+		expect(nested.getAttribute('class')).toBe('authored');
+		expect(nested.id).toBe('my-choice_2');
+		expect(nested.querySelector('article > b')?.textContent).toBe('Nested source');
+		expect(nested.querySelector('replacement')).toBeNull();
+		expect(errors).toEqual([]);
+	});
+
+	test.each([limit, limit + 1])('enforces the fixed limit on finite supplied nesting with %i authored instances', count => {
+		// Build a finite chain whose authored IDs distinguish the diagnostic source from the refused instance.
+		document.body.innerHTML = `
+			<template id="MiXeD-Choice" selectable>
+				<article><placeholder for="body">Default</placeholder></article>
+			</template>
+		`;
+		const templates = discoverTemplates(document, diagnostics);
+		const root = document.createElement('mixed-choice');
+		root.id = 'finite-1';
+		let deepest = root;
+		for (let depth = 2; depth <= count; depth += 1) {
+			const source = document.createElement('replacement');
+			source.setAttribute('for', 'body');
+			const child = document.createElement('mixed-choice');
+			child.id = `finite-${depth}`;
+			source.append(child);
+			deepest.append(source);
+			deepest = child;
+		}
+		deepest.innerHTML = '<replacement for="body"><b>Finite end</b></replacement>';
+		const deepestMarkup = deepest.outerHTML;
+		document.body.append(root);
+		const records = expandInstances(root, templates, allocateId, guard);
+
+		// The full allowance registers normally even when the next instance would have terminated the expansion.
+		expect(records).toHaveLength(limit);
+		expect(records.map(record => record.element.id)).toEqual(
+			Array.from({ length: limit }, (_, index) => `finite-${index + 1}`),
+		);
+		expect(records.every(record => record.selectablePresent)).toBe(true);
+		if (count === limit) {
+			expect(root.querySelector(`#finite-${limit} article b`)?.textContent).toBe('Finite end');
+			expect(root.querySelector('replacement')).toBeNull();
+			expect(errors).toEqual([]);
+		} else {
+			const refused = root.querySelector(`#finite-${limit + 1}`)!;
+			expect(refused.outerHTML).toBe(deepestMarkup);
+			expect(refused.hasAttribute('selectable')).toBe(false);
+			expect(errors).toEqual([{
+				source: { elementId: `finite-${limit}`, elementTagName: 'mixed-choice' },
+				reason: 'Template nesting limit exceeded.',
+				details: { templateId: 'MiXeD-Choice', limit },
+			}]);
+		}
+	});
+
+	test.each([false, true])('terminates same-template defaults with a forwarded replacement list = %j', supplied => {
+		// The original default invokes the same template with a replacement that terminates its own default.
+		document.body.innerHTML = `
+			<template id="list-choice">
+				<placeholder for="body">
+					<list-choice>
+						<replacement for="body">
+							<placeholder for="rest"><b>Default end</b></placeholder>
+						</replacement>
+					</list-choice>
+				</placeholder>
+			</template>
+			<list-choice></list-choice>
+		`;
+		const root = document.querySelector('list-choice')!;
+		if (supplied) {
+			root.innerHTML = `
+				<replacement for="rest">
+					<list-choice>
+						<replacement for="body"><i>Forwarded end</i></replacement>
+					</list-choice>
+				</replacement>
+			`;
+		}
+		const templates = discoverTemplates(document, diagnostics);
+		const records = expandInstances(root, templates, allocateId, guard);
+
+		// Defaults and forwarded lists can revisit a template without exhausting its active allowance.
+		expect(records).toHaveLength(supplied ? 3 : 2);
+		expect(records.every(record => record.element.localName === 'list-choice')).toBe(true);
+		expect(root.querySelector(supplied ? 'i' : 'b')?.textContent).toBe(supplied ? 'Forwarded end' : 'Default end');
+		expect(root.querySelector('placeholder, replacement')).toBeNull();
+		expect(errors).toEqual([]);
+	});
+
+	test('limits recursive replacement growth without requiring repeated identical content', () => {
+		// Each level forwards the previous body beneath one more div, keeping fixture growth linear.
+		document.body.innerHTML = `
+			<template id="growing-choice">
+				<growing-choice>
+					<replacement for="body">
+						<div>
+							<placeholder for="body"><b>Seed</b></placeholder>
+						</div>
+					</replacement>
+				</growing-choice>
+			</template>
+			<growing-choice></growing-choice>
+		`;
+		const templates = discoverTemplates(document, diagnostics);
+		const records = expandInstances(document, templates, allocateId, guard);
+		const refused = records[limit - 1]!.element.querySelector('growing-choice')!;
+
+		// Content growth does not evade the nesting bound or process the refused invocation's source.
+		expect(records).toHaveLength(limit);
+		expect(refused.hasAttribute('id')).toBe(false);
+		expect(refused.querySelectorAll('replacement > div')).toHaveLength(1);
+		expect(refused.querySelectorAll('div')).toHaveLength(limit);
+		expect(refused.querySelector('b')?.textContent).toBe('Seed');
 		expect(errors).toEqual([{
-			source: { elementId: 'my-choice', elementTagName: 'template' },
-			reason: 'Template expansion cycle detected.',
-			details: { templateIds: ['my-choice'] },
+			source: { elementId: records[limit - 1]!.element.id, elementTagName: 'growing-choice' },
+			reason: 'Template nesting limit exceeded.',
+			details: { templateId: 'growing-choice', limit },
 		}]);
 	});
 
-	test('retains direct-cycle parents and allows siblings and later independent attempts', () => {
-		// A repeated invocation includes authored content and a valid descendant that must remain untouched.
+	test('releases sibling counts while retaining the same-template ancestor in each branch allowance', () => {
+		// Each finite branch could fill the allowance, but its active parent already consumes one slot.
+		document.body.innerHTML = `
+			<template id="branch-choice" selectable><placeholder for="body">Default end</placeholder></template>
+		`;
+		const templates = discoverTemplates(document, diagnostics);
+		const root = document.createElement('branch-choice');
+		root.id = 'parent';
+		const source = document.createElement('replacement');
+		source.setAttribute('for', 'body');
+		root.append(source);
+		for (const name of ['left', 'right']) {
+			const section = document.createElement('section');
+			source.append(section);
+			let container: Element = section;
+			for (let depth = 1; depth <= limit; depth += 1) {
+				const child = document.createElement('branch-choice');
+				child.id = `${name}-${depth}`;
+				container.append(child);
+				const body = document.createElement('replacement');
+				body.setAttribute('for', 'body');
+				child.append(body);
+				container = body;
+			}
+			container.innerHTML = '<b>Branch end</b>';
+		}
+		const records = expandInstances(root, templates, allocateId, guard);
+
+		// Each branch gets the remaining slots and reports its own latest active instance rather than a stale sibling.
+		expect(records.map(record => record.element.id)).toEqual([
+			'parent',
+			...Array.from({ length: limit - 1 }, (_, index) => `left-${index + 1}`),
+			...Array.from({ length: limit - 1 }, (_, index) => `right-${index + 1}`),
+		]);
+		for (const name of ['left', 'right']) {
+			const refused = root.querySelector(`#${name}-${limit}`)!;
+			expect(refused.hasAttribute('selectable')).toBe(false);
+			expect(refused.querySelector('replacement b')?.textContent).toBe('Branch end');
+		}
+		expect(errors).toEqual(['left', 'right'].map(name => ({
+			source: { elementId: `${name}-${limit - 1}`, elementTagName: 'branch-choice' },
+			reason: 'Template nesting limit exceeded.',
+			details: { templateId: 'branch-choice', limit },
+		})));
+	});
+
+	test('retains the full direct recursive allowance per path and allows later independent attempts', () => {
+		// The refused invocation includes authored content and a valid descendant that must remain untouched.
 		document.body.innerHTML = `
 			<template id="loop-choice" selectable>
 				<p>Started</p>
@@ -554,10 +711,15 @@ describe('nested instances', () => {
 		const records = expandInstances(document, templates, allocateId, guard);
 		const roots = Array.from(document.body.children).filter(element => element.localName === 'loop-choice');
 
-		// Both siblings start independently, retaining their DOM and records while only repeated invocations are skipped.
-		expect(records.map(record => record.element.localName)).toEqual(['loop-choice', 'loop-choice', 'leaf-choice']);
+		// Completed siblings release their allowance; each fills it with started records before refusing its next child.
+		expect(records).toHaveLength(2 * limit + 1);
+		expect(records.filter(record => record.element.localName === 'loop-choice')).toHaveLength(2 * limit);
 		for (const root of roots) {
-			const repeated = root.querySelector('loop-choice')!;
+			const started = records.filter(record => record.element === root || root.contains(record.element));
+			expect(started).toHaveLength(limit);
+			expect(started.every(record => record.selectablePresent && record.element.hasAttribute('id'))).toBe(true);
+			expect(started.every(record => record.element.firstElementChild?.textContent === 'Started')).toBe(true);
+			const repeated = started[limit - 1]!.element.querySelector('loop-choice')!;
 			expect(root.querySelector('p')?.textContent).toBe('Started');
 			expect(root.hasAttribute('selectable')).toBe(true);
 			expect(repeated.hasAttribute('id')).toBe(false);
@@ -566,22 +728,27 @@ describe('nested instances', () => {
 			expect(repeated.querySelector('b')?.textContent).toBe('Repeated authored content');
 			expect(repeated.querySelector('leaf-choice')?.hasAttribute('id')).toBe(false);
 		}
-		expect(records[2]!.element.querySelector('p')?.textContent).toBe('Leaf');
-		expect(errors.map(error => error.details)).toEqual([
-			{ templateIds: ['loop-choice'] }, { templateIds: ['loop-choice'] },
-		]);
+		expect(records[2 * limit]!.element.querySelector('p')?.textContent).toBe('Leaf');
+		expect(records[2 * limit]!.element.id).toBe(`leaf-choice_${2 * limit + 1}`);
+		expect(errors).toEqual([records[limit - 1]!, records[2 * limit - 1]!].map(record => ({
+			source: { elementId: record.element.id, elementTagName: 'loop-choice' },
+			reason: 'Template nesting limit exceeded.',
+			details: { templateId: 'loop-choice', limit },
+		})));
 
 		// Reusing the guard for another subtree is independent of earlier recursive attempts.
 		const later = document.createElement('loop-choice');
 		const laterRecords = expandInstances(later, templates, allocateId, guard);
-		expect(laterRecords.map(record => record.element)).toEqual([later]);
+		expect(laterRecords).toHaveLength(limit);
+		expect(laterRecords[0]!.element).toBe(later);
 		expect(later.querySelector('p')?.textContent).toBe('Started');
 		expect(errors).toHaveLength(3);
-		expect(errors[2]!.details).toEqual({ templateIds: ['loop-choice'] });
+		expect(errors[2]!.source).toEqual({ elementId: laterRecords[limit - 1]!.element.id, elementTagName: 'loop-choice' });
+		expect(errors[2]!.details).toEqual({ templateId: 'loop-choice', limit });
 	});
 
-	test('reports only the multi-template cycle segment and retains all expansions already started', () => {
-		// The unrelated caller leads into A -> B -> A, with an authored ID on the skipped invocation.
+	test('allows each alternating template its full allowance and reports the latest same-template ancestor', () => {
+		// A -> B -> A nesting counts each template independently, excluding the unrelated caller from the source.
 		document.body.innerHTML = `
 			<template id="my-caller">
 				<header>Caller</header>
@@ -593,31 +760,34 @@ describe('nested instances', () => {
 			</template>
 			<template id="choice-b" selected>
 				<h3>B</h3>
-				<choice-a id="repeated" class="authored"><b>Unexpanded</b></choice-a>
+				<choice-a class="authored"><b>Unexpanded</b></choice-a>
 			</template>
 			<my-caller></my-caller>
 		`;
 		const templates = discoverTemplates(document, diagnostics);
 		const records = expandInstances(document, templates, allocateId, guard);
-		const repeated = document.getElementById('repeated')!;
+		const aRecords = records.filter(record => record.element.localName === 'choice-a');
+		const bRecords = records.filter(record => record.element.localName === 'choice-b');
+		const repeated = bRecords[limit - 1]!.element.querySelector('choice-a')!;
 
-		// Every started ancestor remains registered and expanded; the repeated invocation keeps its authored surfaces.
-		expect(records.map(record => record.element.localName)).toEqual(['my-caller', 'choice-a', 'choice-b']);
-		expect(records.map(record => record.element.id)).toEqual(['my-caller_1', 'choice-a_2', 'choice-b_3']);
+		// All started ancestors remain registered; the source A is above the immediate parent B of the refused A.
+		expect(records).toHaveLength(2 * limit + 1);
+		expect(aRecords).toHaveLength(limit);
+		expect(bRecords).toHaveLength(limit);
 		expect(document.querySelector('my-caller header')?.textContent).toBe('Caller');
 		expect(document.querySelector('my-caller choice-a h2')?.textContent).toBe('A');
 		expect(document.querySelector('my-caller choice-b h3')?.textContent).toBe('B');
 		expect(records[1]!.selectablePresent).toBe(true);
 		expect(records[2]!.selectedPresent).toBe(true);
-		expect(repeated.id).toBe('repeated');
+		expect(repeated.hasAttribute('id')).toBe(false);
 		expect(repeated.getAttribute('class')).toBe('authored');
 		expect(repeated.hasAttribute('selectable')).toBe(false);
 		expect(repeated.children).toHaveLength(1);
 		expect(repeated.querySelector('b')?.textContent).toBe('Unexpanded');
 		expect(errors).toEqual([{
-			source: { elementId: 'choice-a', elementTagName: 'template' },
-			reason: 'Template expansion cycle detected.',
-			details: { templateIds: ['choice-a', 'choice-b'] },
+			source: { elementId: aRecords[limit - 1]!.element.id, elementTagName: 'choice-a' },
+			reason: 'Template nesting limit exceeded.',
+			details: { templateId: 'choice-a', limit },
 		}]);
 	});
 
@@ -670,7 +840,7 @@ describe('nested instances', () => {
 		declaration.innerHTML = '<p>Changed definition</p>';
 		declaration.remove();
 
-		// A later root can reuse its completed DOM ancestor's template; only active expansion calls cause cycles.
+		// A later root can reuse its completed DOM ancestor's template; only active calls consume the allowance.
 		const later = document.createElement('my-choice');
 		original.append(later);
 		const laterRecords = expandInstances(later, templates, allocateId, guard);
@@ -705,7 +875,9 @@ describe('nested instances', () => {
 				<p>Parent started</p>
 				<my-choice></my-choice>
 			</template>
-			<template id="my-choice"><h2>Recovered</h2></template>
+			<template id="my-choice">
+				<placeholder for="body"><h2>Recovered</h2></placeholder>
+			</template>
 		`;
 		const templates = new Map(discoverTemplates(document, diagnostics));
 		const saved = templates.get('my-choice')!;
@@ -721,12 +893,27 @@ describe('nested instances', () => {
 		expect(() => expandInstances(failed, templates, allocateId, guard)).toThrow('Controlled content failure');
 		expect(failed.querySelector('p')?.textContent).toBe('Parent started');
 
-		// Retrying through a fresh subtree succeeds for both definitions rather than reporting a false cycle.
+		// Retrying through a fresh subtree succeeds for both definitions without stale counts or source context.
 		fail = false;
 		const later = document.createElement('my-panel');
 		const records = expandInstances(later, templates, allocateId, guard);
 		expect(records.map(record => record.element.localName)).toEqual(['my-panel', 'my-choice']);
 		expect(later.querySelector('my-choice h2')?.textContent).toBe('Recovered');
+
+		// A full finite allowance remains available after the failure and successful retry.
+		const chain = document.createElement('my-choice');
+		let deepest = chain;
+		for (let depth = 2; depth <= limit; depth += 1) {
+			const source = document.createElement('replacement');
+			source.setAttribute('for', 'body');
+			const child = document.createElement('my-choice');
+			source.append(child);
+			deepest.append(source);
+			deepest = child;
+		}
+		const chainRecords = expandInstances(chain, templates, allocateId, guard);
+		expect(chainRecords).toHaveLength(limit);
+		expect(chainRecords[limit - 1]!.element.querySelector('h2')?.textContent).toBe('Recovered');
 		expect(errors).toEqual([]);
 	});
 });
