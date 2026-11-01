@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, mock, test } from 'bun:test';
 import { Window } from 'happy-dom';
 import type { ConfigurationDiagnostic, Diagnostics } from '../src/diagnostics.ts';
 import { createTemplateCycleGuard } from '../src/template-cycles.ts';
-import { discoverTemplates, type SavedTemplate } from '../src/templates.ts';
+import { discoverTemplates, type SavedTemplate } from '../src/template-discovery.ts';
 
 /** Creates a frozen definition whose content must never be inspected by the guard. */
 function savedTemplate(id: string): SavedTemplate {

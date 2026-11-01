@@ -1,4 +1,5 @@
-import type { SavedTemplate } from './templates';
+import type { createTemplateCycleGuard } from './template-cycles';
+import type { SavedTemplate } from './template-discovery';
 
 /** One expanded instance and the configuration presence retained for its lifetime. */
 export interface InstanceRecord {
@@ -66,4 +67,50 @@ export function expandInstance(
 	// Replace only this instance's content, preserving nested replacement wrappers for their later callers.
 	element.replaceChildren(content);
 	return record;
+}
+
+/**
+ * Expands instances in an initial document or an explicitly supplied unprepared subtree.
+ * Callers retain the saved definitions and shared services; this operation visits only the supplied root and descendants.
+ *
+ * @param root Initial document, new subtree root, or fragment whose instances are ready for expansion.
+ * @param templates Previously discovered definitions keyed by browser-normalized HTML tag names.
+ * @param allocateId Shared runtime allocator reused by every expansion.
+ * @param guard Shared cycle guard that keeps definitions active through their complete nested expansion.
+ * @returns Records for started expansions in parent-before-child order, excluding skipped recursive invocations.
+ */
+export function expandInstances(
+	root: Document | DocumentFragment | Element,
+	templates: ReadonlyMap<string, SavedTemplate>,
+	allocateId: (element: Element) => string,
+	guard: ReturnType<typeof createTemplateCycleGuard>,
+): InstanceRecord[] {
+	// Keep this operation's records separate from any instances prepared by earlier operations.
+	const instances: InstanceRecord[] = [];
+
+	// Read children only after their parent's expansion has produced the content that will survive.
+	function visitChildren(parent: ParentNode): void {
+		Array.from(parent.children).forEach(visit);
+	}
+
+	function visit(element: Element): void {
+		// Native declarations and their contents remain inert, even when copied into the live subtree.
+		const isHtml = element.namespaceURI === 'http://www.w3.org/1999/xhtml';
+		if (isHtml && element.localName === 'template') return;
+		const template = isHtml ? templates.get(element.localName) : undefined;
+
+		// Ordinary containers contribute no instance record but can contain eligible descendants.
+		if (!template) return visitChildren(element);
+
+		// A rejected invocation stays untouched; an accepted parent remains active through all descendants.
+		guard(template, () => {
+			instances.push(expandInstance(element, template, allocateId));
+			visitChildren(element);
+		});
+	}
+
+	// Include an element root itself, while documents and fragments supply only their child elements.
+	if ('localName' in root) visit(root);
+	else visitChildren(root);
+	return instances;
 }

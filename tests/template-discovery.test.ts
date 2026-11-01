@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { Window } from 'happy-dom';
 import type { ConfigurationDiagnostic, Diagnostics } from '../src/diagnostics.ts';
-import { discoverTemplates } from '../src/templates.ts';
+import { discoverTemplates } from '../src/template-discovery.ts';
 
 describe('discoverTemplates', () => {
 	let window: Window;
@@ -45,10 +45,15 @@ describe('discoverTemplates', () => {
 				<template id="outer-choice"><inner-choice></inner-choice></template>
 			</section>
 			<replacement for="unused">
-				<div><template id="inner-choice"><p>Inner definition</p></template></div>
+				<div>
+					<template id="inner-choice"><p>Inner definition</p></template>
+				</div>
 			</replacement>
 		`;
-		const instances = '<outer-choice>Authored content</outer-choice><inner-choice></inner-choice>';
+		const instances = `
+			<outer-choice>Authored content</outer-choice>
+			<inner-choice></inner-choice>
+		`;
 		document.body.innerHTML = before ? declarations + instances : instances + declarations;
 		const originalMarkup = document.body.innerHTML;
 		const templates = discoverTemplates(document, diagnostics);
@@ -81,7 +86,9 @@ describe('discoverTemplates', () => {
 	test('keeps the saved lookup fixed when copied declarations and later definitions enter the document', () => {
 		// Save an outer definition before its nested declaration is exposed to document selectors.
 		document.body.innerHTML = `
-			<template id="outer-choice"><template id="nested-choice"><p>Nested</p></template></template>
+			<template id="outer-choice">
+				<template id="nested-choice"><p>Nested</p></template>
+			</template>
 		`;
 		const templates = discoverTemplates(document, diagnostics);
 		document.body.append(templates.get('outer-choice')!.cloneContent());
@@ -98,7 +105,10 @@ describe('discoverTemplates', () => {
 
 	test('matches browser-normalized instance names while preserving the authored ID', () => {
 		// HTML instance names normalize ASCII case, while the declaration ID retains its authored spelling.
-		document.body.innerHTML = '<template id="MiXeD-Choice"><p>Saved</p></template><MiXeD-Choice></MiXeD-Choice>';
+		document.body.innerHTML = `
+			<template id="MiXeD-Choice"><p>Saved</p></template>
+			<MiXeD-Choice></MiXeD-Choice>
+		`;
 		const instance = document.querySelector('mixed-choice')!;
 		const templates = discoverTemplates(document, diagnostics);
 		const saved = templates.get(instance.localName)!;
@@ -113,7 +123,10 @@ describe('discoverTemplates', () => {
 
 	test.each(['wic-counter', 'WIC-Custom'])('reserves WIC names and retains diagnostic context for %s', id => {
 		// Keep an unrelated valid definition beside the declaration using a reserved name.
-		document.body.innerHTML = `<template id="${id}"></template><template id="my-choice"><p>Valid</p></template>`;
+		document.body.innerHTML = `
+			<template id="${id}"></template>
+			<template id="my-choice"><p>Valid</p></template>
+		`;
 		const declaration = document.querySelector('template')!;
 		const templates = discoverTemplates(document, diagnostics);
 		declaration.id = 'changed-choice';
@@ -172,7 +185,9 @@ describe('discoverTemplates', () => {
 		// Saved content includes ordinary descendants and an inert nested template that must also be copied deeply.
 		document.body.innerHTML = `
 			<template id="my-choice">
-				<article class="original"><placeholder for="title"><b>Original</b></placeholder></article>
+				<article class="original">
+					<placeholder for="title"><b>Original</b></placeholder>
+				</article>
 				<template id="nested-only"><i>Nested original</i></template>
 			</template>
 		`;

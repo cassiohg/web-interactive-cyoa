@@ -59,7 +59,11 @@ describe('createIdAllocator', () => {
 
 	test('skips occupied full IDs regardless of their elements and advances the shared sequence', () => {
 		// Occupy successive section candidates on other tag types; article_3 must not block section_3.
-		document.body.innerHTML = '<div id="section_1"></div><p id="section_2"></p><aside id="article_3"></aside>';
+		document.body.innerHTML = `
+			<div id="section_1"></div>
+			<p id="section_2"></p>
+			<aside id="article_3"></aside>
+		`;
 		const section = document.createElement('section');
 		const article = document.createElement('article');
 

@@ -39,20 +39,26 @@ function fixture(name) {
 	if (name === 'parser' || name === 'deferred') {
 		const defer = name === 'deferred' ? ' defer' : '';
 		// The load marker belongs to the fixture. The following blocked script keeps native DCL pending.
-		scripts = `<script${defer} src="/wic.min.js" onload="document.body.dataset.wicLoaded='true'"></script>
-<script${defer} src="/script-gate.js?case=${name}"></script>`;
+		scripts = `		<script${defer} src="/wic.min.js" onload="document.body.dataset.wicLoaded='true'"></script>
+		<script${defer} src="/script-gate.js?case=${name}"></script>`;
 	} else if (name === 'during-dcl') {
 		const code = JSON.stringify(bundle.toString()).replace(/</g, '\\u003c');
-		scripts = `<script>(${installDuringDcl.toString()})(${code});</script>`;
+		scripts = `		<script>(${installDuringDcl.toString()})(${code});</script>`;
 	}
 	return `<!doctype html>
-<html lang="en"><head><meta charset="utf-8" /><link rel="icon" href="data:," />
-<title>WIC initialization: ${name}</title></head><body>
-<wic-debug data-fixture="first" keep-configurations=" t " state-change=" 1 "></wic-debug>
-<wic-debug data-fixture="later" keep-configurations="false" state-change="false"></wic-debug>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<link rel="icon" href="data:," />
+		<title>WIC initialization: ${name}</title>
+	</head>
+	<body>
+		<wic-debug data-fixture="first" keep-configurations=" t " state-change=" 1 "></wic-debug>
+		<wic-debug data-fixture="later" keep-configurations="false" state-change="false"></wic-debug>
 ${scripts}
-<img src="/image-gate.png?case=${name}" alt="" />
-</body></html>`;
+		<img src="/image-gate.png?case=${name}" alt="" />
+	</body>
+</html>`;
 }
 
 const image = Buffer.from(

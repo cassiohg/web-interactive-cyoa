@@ -1,5 +1,5 @@
 import type { Diagnostics } from './diagnostics';
-import type { SavedTemplate } from './templates';
+import type { SavedTemplate } from './template-discovery';
 
 /**
  * Creates a synchronous guard for actual template expansion, without scanning saved definitions.
