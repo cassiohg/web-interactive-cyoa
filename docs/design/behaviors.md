@@ -49,11 +49,11 @@ Placeholder replacement happens before nested instances are expanded. A parent c
 
 Every placeholder already in a cloned template scope belongs to that template, including one inside a replacement for a nested instance. The nested expansion then establishes the nested scope from the surviving replacement elements.
 Template attributes, except `id`, are copied to the instance, unless it is an attributed the instance already has, in which case the instance attribute value will remain untouched.
-If the instance doesn't have an id, an automatic id should be given to it. This is to allow error logs to reference the element by an id and to allow local scopes to be defined by concatenating parent id to child id.
+If the instance doesn't have an id, an automatic id should be given to it. This supplies an instance identity and allows local scopes to be defined by concatenating parent id to child id.
 
 In order to prevent infinite expansions, WIC limits the current expansion path to 100 active template invocations in total, shared by all saved templates and counting the first instance as 1. This is because predicting whether an expansion would be infinite is too complex.
 An invocation remains active until expansion of its descendants finishes. The limit applies to direct and indirect nesting, including instances introduced through supplied replacement content. Ordinary HTML containers do not count toward the limit.
-If starting an invocation would exceed this limit, WIC logs an error stating that the template nesting limit was exceeded. The error contains the tag name and ID of the 100th active invocation, regardless of its template, and the saved template ID of the refused 101st invocation. The refused invocation remains unexpanded and unregistered. The limit applies even when the expansion would otherwise finish.
+If starting an invocation would exceed this limit, WIC logs an error stating that the template nesting limit was exceeded. Its source is the element of the 100th active invocation, regardless of its template; the error also contains the saved template ID of the refused 101st invocation. The refused invocation remains unexpanded and unregistered. The limit applies even when the expansion would otherwise finish.
 Expansions already started are retained. Completed sibling branches do not consume each other's allowance, and later independent expansions, including runtime cloning, are checked against their own active paths. Exceeding the limit does not invalidate saved definitions.
 WIC performs no separate search for template cycles. Only invocations reached during expansion count toward the limit: unused definitions, defaults discarded by replacement, and nested native template content do not trigger nesting-limit errors.
 
@@ -134,7 +134,7 @@ A selected instance can add a numerical contribution to labeled counters by havi
 One item in the list is defined by a counter label followed by `+=` and then followed by an expression that should always resolve to a number to contribute to the sum total of that label it is paired with.
 A counter label must be a valid javascript identifier.
 If the expression has been discarded, the contribution is discarded.
-If the expression is invalid or resolves to a value that isn't a finite number, the contribution should be considered zero and an error is logged showing the element id, attribute, item label where it happened and the resolved value, if it had one.
+If the expression is invalid or resolves to a value that isn't a finite number, the contribution should be considered zero and an error is logged showing the source element, attribute, item label where it happened and the resolved value, if it had one.
 When the expression resolves to a different number, while the instance remains selected, the contribution should update its counter, undoing the previous contribution (or applying the difference between the previous and the current contribution).
 
 Example:
@@ -398,7 +398,7 @@ When active, when a instance state changes, logs instance id, the state that cha
 
 # Errors
 
-Error logs must contain the element id and tag name. When an error originates in an attribute, they should also contain the attribute name, the attribute value and, if possible, the part of the value that originated the error.
+Error and warn logs must contain the actual source DOM element as `source`. When an error originates in an attribute, they should also contain the attribute name, the attribute original value. Include the offending part of the value when it can be identified. A missing attribute value is `null`; an authored empty value remains an empty string.
 Every configuration error detected by WIC, including runtime errors, must be logged
 
 Configurations whose reactive state never settles are designer errors. WIC does not implement detection of nonsettling reactive updates. Solid may provide diagnostics, but detection and reporting are not guaranteed.

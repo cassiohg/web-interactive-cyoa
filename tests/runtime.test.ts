@@ -23,23 +23,25 @@ describe('prepared runtime services', () => {
 		expect(result.settingsAfter).toEqual(result.settingsBefore);
 		expect(result.laterDebugRemains).toBe(true);
 
-		// Required errors/warnings use captured source even when optional logs are disabled and the element is gone.
+		// Required diagnostics retain the element and captured attributes after the source is edited and removed.
 		expect(result.messages.error).toHaveLength(1);
 		expect(result.messages.warn).toHaveLength(1);
 		expect(result.messages.error[0]).toEqual(expect.arrayContaining([
 			expect.objectContaining({
 				source: {
-					elementId: 'section_1', elementTagName: 'section', attributeName: 'selected', attributeValue: 'invalid(',
+					isOriginalElement: true, id: 'changed', isConnected: false, selected: 'true', scope: null,
 				},
-				reason: expect.any(String),
+				attributeName: 'selected', attributeValue: 'invalid(',
+				reason: 'Invalid state expression',
 			}),
 		]));
 		expect(result.messages.warn[0]).toEqual(expect.arrayContaining([
 			expect.objectContaining({
 				source: {
-					elementId: 'section_1', elementTagName: 'section', attributeName: 'scope', attributeValue: 'ignored',
+					isOriginalElement: true, id: 'changed', isConnected: false, selected: 'true', scope: null,
 				},
-				reason: expect.any(String),
+				attributeName: 'scope', attributeValue: 'ignored',
+				reason: 'Values on scope are ignored',
 			}),
 		]));
 

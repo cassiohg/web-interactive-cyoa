@@ -34,12 +34,9 @@ export function discoverTemplates(document: Document, diagnostics: Diagnostics):
 		// Keep WIC-provided element names unavailable to designer template expansion.
 		if (tagName.startsWith('wic-')) {
 			diagnostics.error({
-				source: {
-					elementId: id,
-					elementTagName: declaration.localName,
-					attributeName: 'id',
-					attributeValue: id,
-				},
+				source: declaration,
+				attributeName: 'id',
+				attributeValue: id,
 				reason: 'Template IDs must not use the reserved "wic-" prefix.',
 			});
 			return;

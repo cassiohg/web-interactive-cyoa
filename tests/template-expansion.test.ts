@@ -496,8 +496,9 @@ describe('expandInstances', () => {
 		expect(laterRecords).toHaveLength(limit);
 		expect(laterRecords[0]!.element).toBe(later);
 		expect(laterRecords[limit - 1]!.element.querySelector('branch-choice')?.hasAttribute('id')).toBe(false);
+		expect(errors[0]?.source).toBe(laterRecords[limit - 1]!.element);
 		expect(errors).toEqual([{
-			source: { elementId: laterRecords[limit - 1]!.element.id, elementTagName: 'branch-choice' },
+			source: laterRecords[limit - 1]!.element,
 			reason: 'Template nesting limit exceeded.',
 			details: { templateId: 'branch-choice', limit },
 		}]);
@@ -572,8 +573,9 @@ describe('expandInstances', () => {
 			const refused = root.querySelector(`#finite-${limit + 1}`)!;
 			expect(refused.outerHTML).toBe(deepestMarkup);
 			expect(refused.hasAttribute('selectable')).toBe(false);
+			expect(errors[0]?.source).toBe(records[limit - 1]!.element);
 			expect(errors).toEqual([{
-				source: { elementId: `finite-${limit}`, elementTagName: 'mixed-choice' },
+				source: records[limit - 1]!.element,
 				reason: 'Template nesting limit exceeded.',
 				details: { templateId: 'MiXeD-Choice', limit },
 			}]);
@@ -639,8 +641,9 @@ describe('expandInstances', () => {
 		expect(refused.querySelectorAll('replacement > div')).toHaveLength(1);
 		expect(refused.querySelectorAll('div')).toHaveLength(limit);
 		expect(refused.querySelector('b')?.textContent).toBe('Seed');
+		expect(errors[0]?.source).toBe(records[limit - 1]!.element);
 		expect(errors).toEqual([{
-			source: { elementId: records[limit - 1]!.element.id, elementTagName: 'growing-choice' },
+			source: records[limit - 1]!.element,
 			reason: 'Template nesting limit exceeded.',
 			details: { templateId: 'growing-choice', limit },
 		}]);
@@ -685,8 +688,11 @@ describe('expandInstances', () => {
 			expect(refused.hasAttribute('selectable')).toBe(false);
 			expect(refused.querySelector('replacement b')?.textContent).toBe('Branch end');
 		}
+		for (const [index, name] of ['left', 'right'].entries()) {
+			expect(errors[index]?.source).toBe(root.querySelector(`#${name}-${limit - 1}`));
+		}
 		expect(errors).toEqual(['left', 'right'].map(name => ({
-			source: { elementId: `${name}-${limit - 1}`, elementTagName: 'branch-choice' },
+			source: root.querySelector(`#${name}-${limit - 1}`)!,
 			reason: 'Template nesting limit exceeded.',
 			details: { templateId: 'branch-choice', limit },
 		})));
@@ -730,8 +736,10 @@ describe('expandInstances', () => {
 		}
 		expect(records[2 * limit]!.element.querySelector('p')?.textContent).toBe('Leaf');
 		expect(records[2 * limit]!.element.id).toBe(`leaf-choice_${2 * limit + 1}`);
+		expect(errors[0]?.source).toBe(records[limit - 1]!.element);
+		expect(errors[1]?.source).toBe(records[2 * limit - 1]!.element);
 		expect(errors).toEqual([records[limit - 1]!, records[2 * limit - 1]!].map(record => ({
-			source: { elementId: record.element.id, elementTagName: 'loop-choice' },
+			source: record.element,
 			reason: 'Template nesting limit exceeded.',
 			details: { templateId: 'loop-choice', limit },
 		})));
@@ -743,7 +751,7 @@ describe('expandInstances', () => {
 		expect(laterRecords[0]!.element).toBe(later);
 		expect(later.querySelector('p')?.textContent).toBe('Started');
 		expect(errors).toHaveLength(3);
-		expect(errors[2]!.source).toEqual({ elementId: laterRecords[limit - 1]!.element.id, elementTagName: 'loop-choice' });
+		expect(errors[2]!.source).toBe(laterRecords[limit - 1]!.element);
 		expect(errors[2]!.details).toEqual({ templateId: 'loop-choice', limit });
 	});
 
@@ -787,8 +795,9 @@ describe('expandInstances', () => {
 		expect(repeated.hasAttribute('selected')).toBe(false);
 		expect(repeated.children).toHaveLength(1);
 		expect(repeated.querySelector('b')?.textContent).toBe('Unexpanded');
+		expect(errors[0]?.source).toBe(last);
 		expect(errors).toEqual([{
-			source: { elementId: last.id, elementTagName: last.localName },
+			source: last,
 			reason: 'Template nesting limit exceeded.',
 			details: { templateId: refusedTag, limit },
 		}]);

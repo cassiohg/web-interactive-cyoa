@@ -26,7 +26,7 @@ export function createTemplateNestingGuard(
 		// Attribute refusal to the last permitted active occurrence, leaving the refused element entirely untouched.
 		if (activeElement && activeCount >= limit) {
 			diagnostics.error({
-				source: { elementId: activeElement.id, elementTagName: activeElement.localName },
+				source: activeElement,
 				reason: 'Template nesting limit exceeded.',
 				details: { templateId: template.id, limit },
 			});

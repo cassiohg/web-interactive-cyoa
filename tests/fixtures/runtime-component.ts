@@ -52,21 +52,15 @@ try {
 
 	// Consumers capture source identity and configuration values before later DOM edits.
 	const error: ConfigurationDiagnostic = {
-		source: {
-			elementId: firstId,
-			elementTagName: source.localName,
-			attributeName: 'selected',
-			attributeValue: source.getAttribute('selected'),
-		},
+		source,
+		attributeName: 'selected',
+		attributeValue: source.getAttribute('selected'),
 		reason: 'Invalid state expression',
 	};
 	const warning: ConfigurationDiagnostic = {
-		source: {
-			elementId: firstId,
-			elementTagName: source.localName,
-			attributeName: 'scope',
-			attributeValue: source.getAttribute('scope'),
-		},
+		source,
+		attributeName: 'scope',
+		attributeValue: source.getAttribute('scope'),
 		reason: 'Values on scope are ignored',
 	};
 	source.id = 'changed';
@@ -91,6 +85,21 @@ try {
 	second.diagnostics.error(error);
 	second.diagnostics.warn(warning);
 	second.diagnostics.stateChange(secondId, 'selected', false);
+	// Encode source identity and current DOM state only at the child-process serialization boundary.
+	const serializeMessage = (values: unknown[]): unknown[] => values.map(value => {
+		if (typeof value !== 'object' || value === null || !('source' in value)) return value;
+		const diagnostic = value as ConfigurationDiagnostic;
+		return {
+			...diagnostic,
+			source: {
+				isOriginalElement: diagnostic.source === source,
+				id: diagnostic.source.id,
+				isConnected: diagnostic.source.isConnected,
+				selected: diagnostic.source.getAttribute('selected'),
+				scope: diagnostic.source.getAttribute('scope'),
+			},
+		};
+	});
 	const result: RuntimeComponentResult = {
 		settingsBefore,
 		settingsAfter: { ...second.debugSettings },
@@ -99,7 +108,11 @@ try {
 		ids: [firstId, secondId, thirdId],
 		initialDebug,
 		laterDebugRemains: retained.isConnected && added.isConnected,
-		messages,
+		messages: {
+			error: messages.error.map(serializeMessage),
+			warn: messages.warn.map(serializeMessage),
+			log: messages.log,
+		},
 	};
 	process.stdout.write(JSON.stringify(result) + '\n');
 } finally {

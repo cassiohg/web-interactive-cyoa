@@ -135,9 +135,9 @@ describe('discoverTemplates', () => {
 		// Reserved names are unavailable without invalidating other definitions or losing the original source.
 		expect(new Set(templates.keys())).toEqual(new Set(['my-choice']));
 		expect(errors).toHaveLength(1);
-		expect(errors[0]?.source).toEqual({
-			elementId: id, elementTagName: 'template', attributeName: 'id', attributeValue: id,
-		});
+		expect(errors[0]?.source).toBe(declaration);
+		expect(errors[0]?.attributeName).toBe('id');
+		expect(errors[0]?.attributeValue).toBe(id);
 		expect(errors[0]?.reason).toContain('wic-');
 	});
 

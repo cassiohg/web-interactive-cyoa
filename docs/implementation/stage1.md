@@ -82,14 +82,14 @@ Provide common reporting functions for configuration errors, configuration warni
 
 A configuration diagnostic must carry:
 
-- The element ID.
+- The actual source DOM element in `source`, retained by reference.
 - The attribute name where the error originated.
 - The attribute value being processed.
 - The reason for the error.
 - The offending portion of the value, when it can be identified.
 - Additional relevant details when supplied, such as evaluated arguments or the participants in a cycle.
 
-Represent the source context as saved values rather than depending on later reads from the element. Parsing and evaluation stages will retain that context so runtime errors can still identify their source after configuration attributes have been removed or changed.
+Keep `attributeName` and the original `attributeValue` as saved fields alongside `reason`, independently of later DOM reads. Retain the source element itself by reference so authors can inspect it in the console, including after it changes or is removed. Parsing and evaluation stages retain both the element reference and captured attribute context for later diagnostics.
 
 Configuration errors must be reported independently of debug settings. Debug settings control the optional state-change messages. Do not suppress required errors through a debug flag or an error-deduplication policy.
 
@@ -162,7 +162,7 @@ The integrated verification must establish that:
 - Debug settings are saved before subsequent initialization work can consume them.
 - All consumers share the same ID sequence and saved debug settings.
 - Optional state-change messages follow the saved setting, while required error reports remain enabled.
-- Attribute changes after source-context capture do not make later diagnostics lose their original context.
+- Attribute changes preserve captured attribute context and the source element reference in later diagnostics.
 - Repeated startup requests do not repeat debug processing or create another runtime initialization.
 - The generated artifact runs in Chrome 132 without experimental flags or designer-supplied dependency code.
 
@@ -177,7 +177,7 @@ Stage 1 is complete when its build, startup, ID, diagnostic, and debug requireme
 - A working distributed entry and a single initialization boundary after document readiness.
 - Saved debug settings already applied to the initial debug elements.
 - A shared automatic-ID allocator.
-- Diagnostic reporting that can preserve source context independently of the DOM.
+- Diagnostic reporting that retains source elements and preserves original attribute context independently of later DOM edits.
 - A separate load-readiness operation available for later summary initialization.
 
 Template expansion can then be implemented at the prepared initialization boundary, using these services and following the specification's runtime execution order.

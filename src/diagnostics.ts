@@ -1,17 +1,11 @@
-/** Saved element and optional attribute context retained independently of later DOM changes. */
-export interface ConfigurationSource {
-	readonly elementId: string;
-	/** Local tag name of the element identified by elementId. */
-	readonly elementTagName: string;
+/** A detected problem paired with its actual source element and captured attribute context. */
+export interface ConfigurationDiagnostic {
+	/** Element retained by reference, including after edits or removal from the document. */
+	readonly source: Element;
 	/** Present when the error or warning originates in an attribute. */
 	readonly attributeName?: string;
 	/** Present with attributeName; null means missing, while an authored empty value remains an empty string. */
 	readonly attributeValue?: string | null;
-}
-
-/** A detected problem paired with its saved source and any available details. */
-export interface ConfigurationDiagnostic {
-	readonly source: ConfigurationSource;
 	readonly reason: string;
 	readonly offendingPart?: string;
 	readonly details?: unknown;
@@ -21,12 +15,12 @@ export interface ConfigurationDiagnostic {
 export interface Diagnostics {
 	/**
 	 * Reports a configuration error independently of debug settings.
-	 * @param diagnostic Saved source, reason, and optional details supplied by the detecting feature.
+	 * @param diagnostic Source element, captured attribute context, reason and optional details supplied by the feature.
 	 */
 	error(diagnostic: ConfigurationDiagnostic): void;
 	/**
 	 * Reports a configuration warning independently of debug settings.
-	 * @param diagnostic Saved source, reason, and optional details supplied by the detecting feature.
+	 * @param diagnostic Source element, captured attribute context, reason and optional details supplied by the feature.
 	 */
 	warn(diagnostic: ConfigurationDiagnostic): void;
 	/**
@@ -40,7 +34,7 @@ export interface Diagnostics {
 
 /**
  * Creates reporting functions using one runtime's saved state-change setting.
- * Callers retain source values and own error detection and recovery.
+ * Callers retain source element references and original attribute values, and own error detection and recovery.
  *
  * @param stateChangeEnabled Whether the evaluated initial debug setting enables state-change messages.
  * @returns Reporting functions that use saved context without reading or modifying the DOM.
