@@ -369,7 +369,7 @@ describe('expandInstance', () => {
 	});
 });
 
-describe('nested instances', () => {
+describe('expandInstances', () => {
 	let window: Window;
 	let document: Document;
 	let errors: ConfigurationDiagnostic[];
@@ -545,13 +545,13 @@ describe('nested instances', () => {
 		root.id = 'finite-1';
 		let deepest = root;
 		for (let depth = 2; depth <= count; depth += 1) {
-			const source = document.createElement('replacement');
-			source.setAttribute('for', 'body');
-			const child = document.createElement('mixed-choice');
-			child.id = `finite-${depth}`;
-			source.append(child);
-			deepest.append(source);
-			deepest = child;
+			const replacement = document.createElement('replacement');
+			replacement.setAttribute('for', 'body');
+			const instance = document.createElement('mixed-choice');
+			instance.id = `finite-${depth}`;
+			replacement.append(instance);
+			deepest.append(replacement);
+			deepest = instance;
 		}
 		deepest.innerHTML = '<replacement for="body"><b>Finite end</b></replacement>';
 		const deepestMarkup = deepest.outerHTML;
@@ -607,7 +607,7 @@ describe('nested instances', () => {
 		const templates = discoverTemplates(document, diagnostics);
 		const records = expandInstances(root, templates, allocateId, guard);
 
-		// Defaults and forwarded lists can revisit a template without exhausting its active allowance.
+		// Forwarded replacements terminate the recursive default after the expected finite nesting.
 		expect(records).toHaveLength(supplied ? 3 : 2);
 		expect(records.every(record => record.element.localName === 'list-choice')).toBe(true);
 		expect(root.querySelector(supplied ? 'i' : 'b')?.textContent).toBe(supplied ? 'Forwarded end' : 'Default end');
@@ -654,12 +654,12 @@ describe('nested instances', () => {
 		const templates = discoverTemplates(document, diagnostics);
 		const root = document.createElement('branch-choice');
 		root.id = 'parent';
-		const source = document.createElement('replacement');
-		source.setAttribute('for', 'body');
-		root.append(source);
+		const replacement = document.createElement('replacement');
+		replacement.setAttribute('for', 'body');
+		root.append(replacement);
 		for (const name of ['left', 'right']) {
 			const section = document.createElement('section');
-			source.append(section);
+			replacement.append(section);
 			let container: Element = section;
 			for (let depth = 1; depth <= limit; depth += 1) {
 				const child = document.createElement('branch-choice');
@@ -747,8 +747,8 @@ describe('nested instances', () => {
 		expect(errors[2]!.details).toEqual({ templateId: 'loop-choice', limit });
 	});
 
-	test('allows each alternating template its full allowance and reports the latest same-template ancestor', () => {
-		// A -> B -> A nesting counts each template independently, excluding the unrelated caller from the source.
+	test('shares the nesting allowance across the caller and alternating templates', () => {
+		// The caller and every A or B invocation consume one slot on the same active expansion path.
 		document.body.innerHTML = `
 			<template id="my-caller">
 				<header>Caller</header>
@@ -756,7 +756,7 @@ describe('nested instances', () => {
 			</template>
 			<template id="choice-a" selectable>
 				<h2>A</h2>
-				<choice-b></choice-b>
+				<choice-b class="authored"><b>Unexpanded</b></choice-b>
 			</template>
 			<template id="choice-b" selected>
 				<h3>B</h3>
@@ -768,12 +768,14 @@ describe('nested instances', () => {
 		const records = expandInstances(document, templates, allocateId, guard);
 		const aRecords = records.filter(record => record.element.localName === 'choice-a');
 		const bRecords = records.filter(record => record.element.localName === 'choice-b');
-		const repeated = bRecords[limit - 1]!.element.querySelector('choice-a')!;
+		const last = records[limit - 1]!.element;
+		const refusedTag = limit % 2 === 0 ? 'choice-b' : 'choice-a';
+		const repeated = last.querySelector(refusedTag)!;
 
-		// All started ancestors remain registered; the source A is above the immediate parent B of the refused A.
-		expect(records).toHaveLength(2 * limit + 1);
-		expect(aRecords).toHaveLength(limit);
-		expect(bRecords).toHaveLength(limit);
+		// The combined allowance retains all started ancestors and attributes refusal to its last active instance.
+		expect(records).toHaveLength(limit);
+		expect(aRecords).toHaveLength(Math.ceil((limit - 1) / 2));
+		expect(bRecords).toHaveLength(Math.floor((limit - 1) / 2));
 		expect(document.querySelector('my-caller header')?.textContent).toBe('Caller');
 		expect(document.querySelector('my-caller choice-a h2')?.textContent).toBe('A');
 		expect(document.querySelector('my-caller choice-b h3')?.textContent).toBe('B');
@@ -782,12 +784,13 @@ describe('nested instances', () => {
 		expect(repeated.hasAttribute('id')).toBe(false);
 		expect(repeated.getAttribute('class')).toBe('authored');
 		expect(repeated.hasAttribute('selectable')).toBe(false);
+		expect(repeated.hasAttribute('selected')).toBe(false);
 		expect(repeated.children).toHaveLength(1);
 		expect(repeated.querySelector('b')?.textContent).toBe('Unexpanded');
 		expect(errors).toEqual([{
-			source: { elementId: aRecords[limit - 1]!.element.id, elementTagName: 'choice-a' },
+			source: { elementId: last.id, elementTagName: last.localName },
 			reason: 'Template nesting limit exceeded.',
-			details: { templateId: 'choice-a', limit },
+			details: { templateId: refusedTag, limit },
 		}]);
 	});
 

@@ -120,49 +120,55 @@ describe('createTemplateNestingGuard', () => {
 		}
 	});
 
-	test('allows each alternating template its full allowance and reports the indirect same-template ancestor', () => {
-		// Both templates can reach their allowance; the last B is the immediate parent of the refused A.
+	test('shares the allowance across alternating templates and reports the last active instance', () => {
+		// Alternating definitions consume the same slots; the last B supplies the source for the refused A.
 		const first = savedTemplate('A-Choice');
 		const second = savedTemplate('B-Choice');
-		const firstElements = createInstances(limit, 'a', 'a-choice');
-		const secondElements = createInstances(limit, 'b', 'b-choice');
+		const elements = Array.from({ length: limit }, (_, index) => {
+			const tagName = index % 2 === 0 ? 'a-choice' : 'b-choice';
+			return createInstances(1, `active-${index + 1}`, tagName)[0]!;
+		});
 		const refused = document.createElement('a-choice');
 		const blocked = mock(() => {});
 		const started: string[] = [];
 		const descend = (index: number): void => {
-			expect(guard(first, firstElements[index]!, () => {
-				started.push(`a-${index + 1}`);
-				expect(guard(second, secondElements[index]!, () => {
-					started.push(`b-${index + 1}`);
-					if (index < limit - 1) descend(index + 1);
-					else expect(guard(first, refused, blocked)).toBe(false);
-				})).toBe(true);
+			const template = index % 2 === 0 ? first : second;
+			expect(guard(template, elements[index]!, () => {
+				started.push(elements[index]!.id);
+				if (index < limit - 1) descend(index + 1);
+				else expect(guard(first, refused, blocked)).toBe(false);
 			})).toBe(true);
 		};
 		descend(0);
 
-		// Counts are per template, and neither content inspection nor the immediate B parent supplies the source.
-		expect(started).toHaveLength(2 * limit);
+		// The combined depth reaches the limit even though neither definition uses that many slots alone.
+		expect(started).toHaveLength(limit);
 		expect(blocked).not.toHaveBeenCalled();
-		expect(first.cloneContent).not.toHaveBeenCalled();
-		expect(second.cloneContent).not.toHaveBeenCalled();
 		expect(errors).toEqual([{
-			source: { elementId: `a-${limit}`, elementTagName: 'a-choice' },
+			source: { elementId: elements[limit - 1]!.id, elementTagName: 'b-choice' },
 			reason: 'Template nesting limit exceeded.',
 			details: { templateId: 'A-Choice', limit },
 		}]);
 	});
 
-	test('counts distinct saved definitions independently even when their authored IDs match', () => {
-		// Identity, rather than the authored string ID, determines which active occurrences share an allowance.
-		const first = savedTemplate('same-choice');
-		const second = savedTemplate('same-choice');
-		const reached = mock(() => {});
-		nestedOccurrences(first, createInstances(limit, 'first'), () => {
-			nestedOccurrences(second, createInstances(limit, 'second'), reached);
-		});
-		expect(reached).toHaveBeenCalledTimes(1);
-		expect(errors).toEqual([]);
+	test('shares the allowance even when no saved definition repeats on the path', () => {
+		// A path of distinct templates still refuses the next invocation at the combined limit.
+		const templates = Array.from({ length: limit + 1 }, (_, index) => savedTemplate(`choice-${index + 1}`));
+		const elements = createInstances(limit + 1, 'distinct');
+		const blocked = mock(() => {});
+		const descend = (index: number): void => {
+			expect(guard(templates[index]!, elements[index]!, () => {
+				if (index < limit - 1) descend(index + 1);
+				else expect(guard(templates[limit]!, elements[limit]!, blocked)).toBe(false);
+			})).toBe(true);
+		};
+		descend(0);
+		expect(blocked).not.toHaveBeenCalled();
+		expect(errors).toEqual([{
+			source: { elementId: `distinct-${limit}`, elementTagName: 'my-choice' },
+			reason: 'Template nesting limit exceeded.',
+			details: { templateId: `choice-${limit + 1}`, limit },
+		}]);
 	});
 
 	test('releases completed sibling branches while retaining the active ancestor allowance', () => {
@@ -197,24 +203,23 @@ describe('createTemplateNestingGuard', () => {
 		}
 		expect(blocked).not.toHaveBeenCalled();
 		expect(errors.map(error => error.source.elementId)).toEqual([`earlier-${limit}`, `later-${limit}`]);
-		expect(template.cloneContent).not.toHaveBeenCalled();
 	});
 
 	test('propagates expansion failures and unwinds all same-template and different-template frames', () => {
-		// Throw with both templates at their limits, forcing every active frame to unwind.
+		// Throw at the combined limit with two active templates, forcing every frame to unwind.
 		const first = savedTemplate('first-choice');
 		const second = savedTemplate('second-choice');
 		const failure = new Error('Expansion failed');
 		let caught: unknown;
 		try {
-			nestedOccurrences(first, createInstances(limit, 'failed-first'), () => {
-				nestedOccurrences(second, createInstances(limit, 'failed-second'), () => { throw failure; });
+			nestedOccurrences(first, createInstances(limit - 1, 'failed-first'), () => {
+				nestedOccurrences(second, createInstances(1, 'failed-second'), () => { throw failure; });
 			});
 		} catch (error) {
 			caught = error;
 		}
 
-		// A stale count on either template would refuse a callback on these full-length retries.
+		// A stale shared count would refuse a callback on these full-length retries of either definition.
 		expect(caught).toBe(failure);
 		const completed = mock(() => {});
 		for (const template of [first, second]) {

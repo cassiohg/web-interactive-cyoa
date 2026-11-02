@@ -45,7 +45,7 @@ Detailed plan: [Stage 2: Template expansion and dynamic parameters](stage2.md).
 
 Recommended model: **GPT-6.1 Sol** (`gpt-6.1-sol`), **high** reasoning.
 
-Discover and save template definitions, apply attribute defaults, and resolve placeholders and replacements before expanding nested instances. Enforce the limit of 30 active occurrences of each template on an expansion path. Stop only the invocation that would exceed the limit, retain expansions already started, and check sibling branches and later independent invocations against their current active paths. Resolve scoped dynamic parameters, including `wic-dynamic`. Preserve the attribute presence that determines click eligibility and selectable defaults before configuration validation.
+Discover and save template definitions, apply attribute defaults, and resolve placeholders and replacements before expanding nested instances. Enforce the limit of 100 active template invocations on an expansion path, shared by all templates. Stop only the invocation that would exceed the limit, retain expansions already started, and check sibling branches and later independent invocations against their current active paths. Resolve scoped dynamic parameters, including `wic-dynamic`. Preserve the attribute presence that determines click eligibility and selectable defaults before configuration validation.
 
 Completion: eligible templates expand with the specified replacement, nesting-limit, scope, and ID behavior; nesting-limit violations are reported without a separate definition scan or persistent template invalidation; saved definitions remain reusable for later cloning.
 

@@ -60,7 +60,7 @@ The stage's processing boundary is:
 
 1. Initial debug processing has completed.
 2. Discover and save template definitions.
-3. Expand eligible instances within the per-template nesting limit, applying template attributes and resolving placeholders before expanding nested instances.
+3. Expand eligible instances within the shared template nesting limit, applying template attributes and resolving placeholders before expanding nested instances.
 4. Resolve dynamic parameters against the resulting scope hierarchy.
 5. Supply expanded elements, resolved raw configuration, and instance metadata to subsequent configuration processing.
 
@@ -108,17 +108,17 @@ Distinguish reading a declaration from expanding an instance. Stored template co
 
 ### 3. Enforce the template nesting limit
 
-Use one shared map keyed by saved template to track active invocation counts during depth-first expansion. The map represents the current expansion path. Retain the active instance context needed to identify the most recent active invocation of each template for diagnostics.
+Track the total active template invocations during depth-first expansion, regardless of their saved definitions. Retain the most recent active instance as diagnostic context for the current expansion path.
 
-Before starting an invocation, check its template's active count. If the count is already 30, report a nesting-limit error using the 30th active invocation's existing ID and tag name as its source, and include the refused invocation's saved template ID. Leave the refused invocation unexpanded and unregistered, without processing its descendants or assigning it an ID for this diagnostic. In indirect nesting, the error source may be an ancestor other than the immediate parent.
+Before starting an invocation, check the shared active count. If the count is already 100, report a nesting-limit error using the last active invocation's existing ID and tag name as its source, and include the refused invocation's saved template ID. The source may use a different template from the refused invocation. Leave the refused invocation unexpanded and unregistered, without processing its descendants or assigning it an ID for this diagnostic.
 
-Otherwise, increment the count before expanding the instance. Keep that occurrence counted while expanding its descendants, then decrement the count and restore the preceding instance context when the subtree finishes or throws. A completed expansion operation must leave no active counts or instance context behind.
+Otherwise, increment the count before expanding the instance. Keep that occurrence counted while expanding its descendants, then decrement the count and restore the preceding instance context when the subtree finishes or throws. A completed expansion operation must leave no active count or instance context behind.
 
 Retain expansions already started when the limit is exceeded. Keep saved definitions reusable and continue processing other eligible instances. Check only invocations reached after placeholder resolution; do not build a dependency graph or scan unused definitions for cycles. Native template content remains outside expansion.
 
-**Deliverable:** an expansion guard that enforces the per-template nesting limit, preserves started work, reports the specified source and template, and releases active counts and context after success or failure.
+**Deliverable:** an expansion guard that enforces the shared nesting limit, preserves started work, reports the specified source and template, and releases the active count and context after success or failure.
 
-**Focused verification:** cover finite same-template nesting from saved defaults and supplied content, including forwarding that terminates within the limit. Check exactly 30 and 31 occurrences, direct and indirect recursion, and recursion with growing replacement content. Confirm that only the would-be 31st invocation is skipped, started expansions remain registered, and the diagnostic identifies the 30th same-template invocation and the refused invocation's saved template ID. Exercise authored and automatic source IDs, sibling branches beneath an active ancestor, later independent subtree preparation, and count/context cleanup after success and failure. Unused definitions, discarded defaults, and native template content must not produce nesting-limit errors.
+**Focused verification:** cover finite nesting from saved defaults and supplied content, including forwarding that terminates within the limit. Check exactly 100 and 101 active invocations across repeated, alternating and distinct templates, direct and indirect recursion, and recursion with growing replacement content. Confirm that only the would-be 101st invocation is skipped, started expansions remain registered, and the diagnostic identifies the 100th active invocation and the refused invocation's saved template ID. Exercise authored and automatic source IDs, sibling branches beneath an active ancestor, later independent subtree preparation, and count/context cleanup after success and failure. Ordinary containers, unused definitions, discarded defaults, and native template content must not consume the allowance or produce nesting-limit errors.
 
 ### 4. Apply template defaults and resolve replacement content
 
@@ -150,7 +150,7 @@ Finish the current template's placeholder resolution before expanding nested ins
 
 Preserve the surrounding replacement intended for the nested instance. When the nested expansion begins, its surviving direct replacements become its own sources. This must support the [forwarding example](../design/behaviors.md#template-expansion), where a parent supplies `Tent` through an intermediate replacement to a nested choice's title.
 
-Traverse the resulting content rather than initializing nodes that have been discarded by replacement. Continue expansion within the per-template nesting limit using fresh copies of saved definitions. Keep the current invocation counted and its instance context available until its nested expansion finishes, using the guard from step 3.
+Traverse the resulting content rather than initializing nodes that have been discarded by replacement. Continue expansion within the shared nesting limit using fresh copies of saved definitions. Keep the current invocation counted and its instance context available until its nested expansion finishes, using the guard from step 3.
 
 Initial traversal may discover nested instances exposed by expansion and supplied replacement content. It must not become a general observer that initializes arbitrary nodes added later during runtime. Explicit clone preparation reuses this expansion operation for its own root and descendants.
 
@@ -212,12 +212,12 @@ Prioritize these combined scenarios:
 | Nested replacement forwarding plus nested scopes | Content reaches the intended nested instance; names use the intended parent scope after expansion. |
 | Supplied replacement content containing another placeholder | The template's placeholder is resolved; the inserted placeholder retains its wrapper and content, regardless of a matching source on the instance. |
 | Finite same-template nesting within the limit, in defaults or supplied content | Every reached instance expands normally, including nesting terminated by forwarded replacements; no nesting-limit error is reported. |
-| Finite nesting with exactly 30 and 31 occurrences of one template | All 30 occurrences expand; the would-be 31st is left unexpanded and unregistered. The error names the 30th active invocation by its existing ID and tag, and includes the refused invocation's saved template ID. |
-| Direct recursion or recursion with growing replacement content | The first 30 active occurrences expand; the next invocation is stopped and reported at the same boundary. |
-| Alternating invocations of templates A and B | Counts remain separate: 30 active occurrences of each are allowed; the next A is refused, with the 30th A as the source even when its immediate parent is B. |
-| Sibling branches beneath an active ancestor | Each branch uses the ancestor counts without accumulating completed sibling counts, and diagnostic context is restored when a sibling finishes. |
+| Finite nesting with exactly 100 and 101 active invocations, including distinct templates | All 100 invocations expand; the would-be 101st is left unexpanded and unregistered. The error names the 100th active invocation by its existing ID and tag, and includes the refused invocation's saved template ID. |
+| Direct recursion or recursion with growing replacement content | The first 100 active invocations expand; the next invocation is stopped and reported at the same boundary. |
+| Alternating invocations of templates A and B | The shared count allows 100 active invocations in total; the next invocation is refused, with the last active instance as its source regardless of template. |
+| Sibling branches beneath an active ancestor | Each branch uses the shared ancestor count without accumulating completed sibling invocations, and diagnostic context is restored when a sibling finishes. |
 | Reordered declarations and an exceeded nesting limit alongside other instances | Declaration order does not change recognition; only the invocation exceeding the limit is stopped, started expansions remain, and other instances are tried independently. |
-| Later independent expansion after an earlier operation reached the limit or threw | No stale counts or instance context affect the later operation; the same saved templates remain usable. |
+| Later independent expansion after an earlier operation reached the limit or threw | No stale count or instance context affects the later operation; the same saved templates remain usable. |
 | Unused cyclic definitions or default branches discarded by replacement | No separate scan or nesting-limit diagnostic; only invocations actually reached during expansion are counted. |
 | Declarations in ordinary document containers or unused replacement markup | The initial document query finds and saves them before expansion. |
 | Declarations and instance markup inside nested native template content | Nested declarations are absent from the saved lookup; inert content is not expanded or counted toward the nesting limit. |
