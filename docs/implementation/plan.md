@@ -49,6 +49,8 @@ Completion: eligible templates expand with the specified replacement, nesting-li
 
 ### 3. Expression engine
 
+Detailed plan: [Stage 3: Expression engine](stage3.md).
+
 Recommended model: **GPT-6.1 Sol** (`gpt-6.1-sol`), **medium** reasoning.
 
 Configure the expression syntax, validate parsed trees, implement rounding functions, and establish evaluation through a supplied context for counter reads, instance-state calls, and copies. Apply the specified parsing and evaluation error rules. Subsequent stages connect saved configuration and reactive state to this engine.
@@ -56,6 +58,8 @@ Configure the expression syntax, validate parsed trees, implement rounding funct
 Completion: permitted expressions can be parsed, saved, validated, and evaluated with the required operators, function validation, and diagnostics.
 
 ### 4. Configuration parsing and copying
+
+Detailed plan: [Stage 4: Configuration parsing and copying](stage4.md).
 
 Recommended model: **GPT-6.1 Sol** (`gpt-6.1-sol`), **high** reasoning.
 
