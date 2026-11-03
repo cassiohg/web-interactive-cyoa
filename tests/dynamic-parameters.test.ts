@@ -171,8 +171,8 @@ describe('substituteOrdinaryDynamicAttributes', () => {
 		element.innerHTML = '<span title="@title">@body</span>';
 		if (list !== undefined) element.setAttribute('wic-dynamic', list);
 		const original = element.outerHTML;
-		const expected = list === undefined ? undefined : [];
-		expect(substituteOrdinaryDynamicAttributes(element, ['trip-a'], diagnostics)).toEqual(expected);
+		const expected = list !== undefined;
+		expect(substituteOrdinaryDynamicAttributes(element, ['trip-a'], diagnostics)).toBe(expected);
 		expect(element.outerHTML).toBe(original);
 		expect(errors).toEqual([]);
 	});
@@ -184,25 +184,20 @@ describe('substituteOrdinaryDynamicAttributes', () => {
 		element.setAttribute('title', '@title / @@heading');
 		const list = ' ; href ; \t title;;';
 		element.setAttribute('wic-dynamic', list);
-		const records = substituteOrdinaryDynamicAttributes(element, ['week-2', 'trip-a'], diagnostics);
+		const optedIn = substituteOrdinaryDynamicAttributes(element, ['week-2', 'trip-a'], diagnostics);
 		expect(element.getAttribute('href')).toBe('#week_2__notes');
 		expect(element.getAttribute('title')).toBe('week_2__title / trip_a__heading');
 		expect(element.getAttribute('wic-dynamic')).toBe(list);
-		expect(records).toEqual([
-			{ element, attributeName: 'href', rawValue: '#@notes', resolvedValue: '#week_2__notes' },
-			{ element, attributeName: 'title', rawValue: '@title / @@heading', resolvedValue: 'week_2__title / trip_a__heading' },
-		]);
+		expect(optedIn).toBe(true);
 		expect(errors).toEqual([]);
 	});
 
 	test('skips missing attributes without creating them or skipping later listed values', () => {
-		// A missing named attribute has no value to resolve or include in the returned records.
+		// A missing named attribute has no value to resolve; later listed values still participate.
 		const element = document.createElement('p');
 		element.setAttribute('wic-dynamic', 'missing; data-label');
 		element.setAttribute('data-label', '@caption');
-		expect(substituteOrdinaryDynamicAttributes(element, ['trip-a'], diagnostics)).toEqual([
-			{ element, attributeName: 'data-label', rawValue: '@caption', resolvedValue: 'trip_a__caption' },
-		]);
+		expect(substituteOrdinaryDynamicAttributes(element, ['trip-a'], diagnostics)).toBe(true);
 		expect(element.hasAttribute('missing')).toBe(false);
 		expect(element.getAttribute('data-label')).toBe('trip_a__caption');
 		expect(errors).toEqual([]);
@@ -213,9 +208,7 @@ describe('substituteOrdinaryDynamicAttributes', () => {
 		const element = document.createElement('a');
 		element.setAttribute('href', '#@notes');
 		element.setAttribute('wic-dynamic', list);
-		expect(substituteOrdinaryDynamicAttributes(element, ['kept-@scope'], diagnostics)).toEqual([
-			{ element, attributeName: 'href', rawValue: '#@notes', resolvedValue: '#kept_@scope__notes' },
-		]);
+		expect(substituteOrdinaryDynamicAttributes(element, ['kept-@scope'], diagnostics)).toBe(true);
 		expect(element.getAttribute('href')).toBe('#kept_@scope__notes');
 		expect(errors).toEqual([]);
 	});
@@ -229,54 +222,35 @@ describe('substituteOrdinaryDynamicAttributes', () => {
 		`;
 		const element = document.body.firstElementChild!;
 		const originalContent = element.innerHTML;
-		const records = substituteOrdinaryDynamicAttributes(element, ['trip-a'], diagnostics);
+		const optedIn = substituteOrdinaryDynamicAttributes(element, ['trip-a'], diagnostics);
 		expect(element.getAttribute('href')).toBe('#trip_a__notes');
 		expect(element.id).toBe('@link');
 		expect(element.getAttribute('title')).toBe('@title');
 		expect(element.innerHTML).toBe(originalContent);
-		expect(records?.map(record => record.attributeName)).toEqual(['href']);
+		expect(optedIn).toBe(true);
 	});
 
 	test('resolves an ordinary ID when it is explicitly listed', () => {
-		// Keep the original ID in the records even after the owning element receives its resolved ID.
+		// Explicitly listing the ID allows it to resolve alongside other listed attributes.
 		const element = document.createElement('p');
 		element.id = '@notes';
 		element.setAttribute('data-label', '@caption');
 		element.setAttribute('wic-dynamic', 'id;data-label');
-		expect(substituteOrdinaryDynamicAttributes(element, ['trip-a'], diagnostics)).toEqual([
-			{ element, attributeName: 'id', rawValue: '@notes', resolvedValue: 'trip_a__notes' },
-			{ element, attributeName: 'data-label', rawValue: '@caption', resolvedValue: 'trip_a__caption' },
-		]);
+		expect(substituteOrdinaryDynamicAttributes(element, ['trip-a'], diagnostics)).toBe(true);
 		expect(element.id).toBe('trip_a__notes');
 		expect(element.getAttribute('data-label')).toBe('trip_a__caption');
 	});
 
 	test('skips empty and plain listed values without requiring a scope', () => {
-		// Listed values without dynamic runs remain unchanged and produce no retained records.
+		// Listed values without dynamic runs remain unchanged while the opt-in is still reported.
 		const element = document.createElement('p');
 		element.setAttribute('data-empty', '');
 		element.setAttribute('title', 'Plain-text');
 		element.setAttribute('wic-dynamic', 'data-empty;title');
 		const original = element.outerHTML;
-		expect(substituteOrdinaryDynamicAttributes(element, [], diagnostics)).toEqual([]);
+		expect(substituteOrdinaryDynamicAttributes(element, [], diagnostics)).toBe(true);
 		expect(element.outerHTML).toBe(original);
 		expect(errors).toEqual([]);
-	});
-
-	test('retains raw and resolved record values after the DOM attribute changes or is removed', () => {
-		// Later processing may rewrite or remove an attribute without replacing these saved strings.
-		const element = document.createElement('a');
-		element.setAttribute('href', '#@notes');
-		element.setAttribute('wic-dynamic', 'href');
-		const records = substituteOrdinaryDynamicAttributes(element, ['trip-a'], diagnostics);
-		element.setAttribute('href', '#edited');
-		expect(records).toEqual([
-			{ element, attributeName: 'href', rawValue: '#@notes', resolvedValue: '#trip_a__notes' },
-		]);
-		element.removeAttribute('href');
-		expect(records).toEqual([
-			{ element, attributeName: 'href', rawValue: '#@notes', resolvedValue: '#trip_a__notes' },
-		]);
 	});
 
 	test('reports each missing scope using its owning attribute and original value while applying fallbacks', () => {
@@ -286,13 +260,10 @@ describe('substituteOrdinaryDynamicAttributes', () => {
 		element.setAttribute('href', '#@notes?outer=@@title');
 		element.setAttribute('data-extra', '@@@extra');
 		element.setAttribute('wic-dynamic', 'href;data-extra');
-		const records = substituteOrdinaryDynamicAttributes(element, ['trip-a'], diagnostics);
+		const optedIn = substituteOrdinaryDynamicAttributes(element, ['trip-a'], diagnostics);
 		expect(element.getAttribute('href')).toBe('#trip_a__notes?outer=__title');
 		expect(element.getAttribute('data-extra')).toBe('__extra');
-		expect(records).toEqual([
-			{ element, attributeName: 'href', rawValue: '#@notes?outer=@@title', resolvedValue: '#trip_a__notes?outer=__title' },
-			{ element, attributeName: 'data-extra', rawValue: '@@@extra', resolvedValue: '__extra' },
-		]);
+		expect(optedIn).toBe(true);
 		expect(errors).toEqual([
 			{
 				source: element,
@@ -350,13 +321,12 @@ describe('substituteInstanceDynamicAttributes', () => {
 		['freeze', 'selected("@trigger")', 'selected("trip_a__trigger")'],
 		['hide', '@days <= 0', 'trip_a__days <= 0'],
 	] as const)('resolves supported instance attribute %s without an opt-in list', (name, rawValue, resolvedValue) => {
-		// Each supported surface resolves its own raw value and retains the owning element in its record.
+		// Each supported surface resolves its value and retains the original authored string by attribute name.
 		const element = document.createElement('gear-choice');
 		element.id = 'authored-choice';
 		element.setAttribute(name, rawValue);
-		expect(substituteInstanceDynamicAttributes(element, ['trip-a', 'season'], diagnostics)).toEqual([
-			{ element, attributeName: name, rawValue, resolvedValue },
-		]);
+		expect(substituteInstanceDynamicAttributes(element, ['trip-a', 'season'], diagnostics))
+			.toEqual(new Map([[name, rawValue]]));
 		expect(element.getAttribute(name)).toBe(resolvedValue);
 		expect(errors).toEqual([]);
 	});
@@ -387,9 +357,9 @@ describe('substituteInstanceDynamicAttributes', () => {
 		element.setAttribute('wic-dynamic', 'title;class');
 		element.innerHTML = '<span selected="@child += 1">@body</span>';
 		const originalContent = element.innerHTML;
-		expect(substituteInstanceDynamicAttributes(element, ['trip-a'], diagnostics)).toEqual([
-			{ element, attributeName: 'selected', rawValue: '@gold += 1', resolvedValue: 'trip_a__gold += 1' },
-		]);
+		expect(substituteInstanceDynamicAttributes(element, ['trip-a'], diagnostics))
+			.toEqual(new Map([['selected', '@gold += 1']]));
+		expect(element.getAttribute('selected')).toBe('trip_a__gold += 1');
 		for (const name of excluded) expect(element.getAttribute(name)).toBe('@untouched');
 		expect(element.getAttribute('wic-dynamic')).toBe('title;class');
 		expect(element.innerHTML).toBe(originalContent);
@@ -405,13 +375,13 @@ describe('substituteInstanceDynamicAttributes', () => {
 			reportedIds.push(diagnostic.source.id);
 			errors.push(diagnostic);
 		};
-		const records = substituteInstanceDynamicAttributes(element, ['trip-a'], diagnostics);
+		const rawValues = substituteInstanceDynamicAttributes(element, ['trip-a'], diagnostics);
 		expect(element.id).toBe('trip_a__choice');
 		expect(element.getAttribute('selectable')).toBe('__gold > 0');
-		expect(records).toEqual([
-			{ element, attributeName: 'id', rawValue: '@choice', resolvedValue: 'trip_a__choice' },
-			{ element, attributeName: 'selectable', rawValue: '@@gold > 0', resolvedValue: '__gold > 0' },
-		]);
+		expect(rawValues).toEqual(new Map([
+			['id', '@choice'],
+			['selectable', '@@gold > 0'],
+		]));
 		expect(errors).toEqual([{
 			source: element,
 			attributeName: 'selectable',
@@ -434,10 +404,10 @@ describe('substituteInstanceDynamicAttributes', () => {
 			reportedIds.push(diagnostic.source.id);
 			errors.push(diagnostic);
 		};
-		expect(substituteInstanceDynamicAttributes(element, [], diagnostics)).toEqual([
-			{ element, attributeName: 'id', rawValue: '@choice', resolvedValue: '__choice' },
-			{ element, attributeName: 'selected', rawValue: '@gold += 1', resolvedValue: '__gold += 1' },
-		]);
+		expect(substituteInstanceDynamicAttributes(element, [], diagnostics)).toEqual(new Map([
+			['id', '@choice'],
+			['selected', '@gold += 1'],
+		]));
 		expect(element.id).toBe('__choice');
 		expect(element.getAttribute('selected')).toBe('__gold += 1');
 		expect(errors).toEqual([
@@ -462,16 +432,15 @@ describe('substituteInstanceDynamicAttributes', () => {
 		expect(reportedIds).toEqual(['@choice', '__choice']);
 	});
 
-	test('retains instance raw and resolved values after the configuration attribute is removed', () => {
+	test('retains instance raw values after the configuration attribute is removed', () => {
 		// Later configuration cleanup must not replace the strings retained by this substitution pass.
 		const element = document.createElement('gear-choice');
 		element.id = 'authored-choice';
 		element.setAttribute('selected', '@gold += 1');
-		const records = substituteInstanceDynamicAttributes(element, ['trip-a'], diagnostics);
+		const rawValues = substituteInstanceDynamicAttributes(element, ['trip-a'], diagnostics);
+		expect(element.getAttribute('selected')).toBe('trip_a__gold += 1');
 		element.removeAttribute('selected');
-		expect(records).toEqual([
-			{ element, attributeName: 'selected', rawValue: '@gold += 1', resolvedValue: 'trip_a__gold += 1' },
-		]);
+		expect(rawValues).toEqual(new Map([['selected', '@gold += 1']]));
 	});
 });
 
@@ -502,14 +471,11 @@ describe('substituteProvidedDynamicAttributes', () => {
 	test.each([
 		'wic-clipboard', 'wic-counter', 'wic-cloner', 'wic-cloner-remover', 'wic-summary', 'wic-reset',
 	])('resolves the ID of %s without an opt-in list', tag => {
-		// Every supported provided element retains its original ID alongside its resolved identity.
+		// Every supported provided element retains its original ID string by attribute name.
 		const element = document.createElement(tag);
 		element.id = '@control';
-		const records = substituteProvidedDynamicAttributes(element, ['trip-a'], diagnostics);
-		expect(records).toEqual([
-			{ element, attributeName: 'id', rawValue: '@control', resolvedValue: 'trip_a__control' },
-		]);
-		expect(records?.[0]?.element).toBe(element);
+		const rawValues = substituteProvidedDynamicAttributes(element, ['trip-a'], diagnostics);
+		expect(rawValues).toEqual(new Map([['id', '@control']]));
 		expect(element.id).toBe('trip_a__control');
 		expect(element.hasAttribute('wic-dynamic')).toBe(false);
 		expect(errors).toEqual([]);
@@ -526,14 +492,13 @@ describe('substituteProvidedDynamicAttributes', () => {
 		['wic-clipboard', 'selected-choice', '@gold += -2', 'trip_a__gold += -2'],
 		['wic-clipboard', 'exclusive-choice', '@tools; @@gear', 'trip_a__tools; season__gear'],
 		['wic-clipboard', 'colors-theme', '@accent: @@gold > 0', 'trip_a__accent: season__gold > 0'],
-	] as const)('resolves %s %s while retaining its name and strings', (tag, name, rawValue, resolvedValue) => {
+	] as const)('resolves %s %s while retaining its name and raw string', (tag, name, rawValue, resolvedValue) => {
 		// Each fixed field or clipboard prefix resolves values against the supplied nearest and outer scopes.
 		const element = document.createElement(tag);
 		element.id = 'authored-control';
 		element.setAttribute(name, rawValue);
-		const records = substituteProvidedDynamicAttributes(element, ['trip-a', 'season'], diagnostics);
-		expect(records).toEqual([{ element, attributeName: name, rawValue, resolvedValue }]);
-		expect(records?.[0]?.element).toBe(element);
+		const rawValues = substituteProvidedDynamicAttributes(element, ['trip-a', 'season'], diagnostics);
+		expect(rawValues).toEqual(new Map([[name, rawValue]]));
 		expect(element.getAttribute(name)).toBe(resolvedValue);
 		expect(element.id).toBe('authored-control');
 		expect(errors).toEqual([]);
@@ -547,7 +512,7 @@ describe('substituteProvidedDynamicAttributes', () => {
 		['wic-summary', ['selector']],
 		['wic-reset', []],
 	] as const)('skips absent, empty and plain eligible values on %s', (tag, names) => {
-		// No eligible dynamic value means no records, even when supported fields are present.
+		// No eligible dynamic value means no raw map, even when supported fields are present.
 		const element = document.createElement(tag);
 		expect(substituteProvidedDynamicAttributes(element, [], diagnostics)).toBeUndefined();
 		for (const value of ['', 'plain-value']) {
@@ -610,9 +575,9 @@ describe('substituteProvidedDynamicAttributes', () => {
 		element.setAttribute('wic-dynamic', 'title;class;href;data-label');
 		element.innerHTML = '<wic-counter id="@child" expression="@silver">@body</wic-counter>';
 		const originalContent = element.innerHTML;
-		expect(substituteProvidedDynamicAttributes(element, ['trip-a'], diagnostics)).toEqual([
-			{ element, attributeName: 'expression', rawValue: '@gold', resolvedValue: 'trip_a__gold' },
-		]);
+		expect(substituteProvidedDynamicAttributes(element, ['trip-a'], diagnostics))
+			.toEqual(new Map([['expression', '@gold']]));
+		expect(element.getAttribute('expression')).toBe('trip_a__gold');
 		for (const name of ['title', 'class', 'href', 'data-label']) {
 			expect(element.getAttribute(name)).toBe('@untouched');
 		}
@@ -634,10 +599,10 @@ describe('substituteProvidedDynamicAttributes', () => {
 			reportedIds.push(diagnostic.source.id);
 			errors.push(diagnostic);
 		};
-		expect(substituteProvidedDynamicAttributes(element, ['trip-a'], diagnostics)).toEqual([
-			{ element, attributeName: 'id', rawValue: '@control', resolvedValue: 'trip_a__control' },
-			{ element, attributeName: name, rawValue: '@gold + @@silver', resolvedValue: 'trip_a__gold + __silver' },
-		]);
+		expect(substituteProvidedDynamicAttributes(element, ['trip-a'], diagnostics)).toEqual(new Map([
+			['id', '@control'],
+			[name, '@gold + @@silver'],
+		]));
 		expect(element.id).toBe('trip_a__control');
 		expect(element.getAttribute(name)).toBe('trip_a__gold + __silver');
 		expect(errors).toEqual([{
@@ -662,10 +627,10 @@ describe('substituteProvidedDynamicAttributes', () => {
 			reportedIds.push(diagnostic.source.id);
 			errors.push(diagnostic);
 		};
-		expect(substituteProvidedDynamicAttributes(element, [], diagnostics)).toEqual([
-			{ element, attributeName: 'id', rawValue: '@counter', resolvedValue: '__counter' },
-			{ element, attributeName: 'expression', rawValue: '@gold', resolvedValue: '__gold' },
-		]);
+		expect(substituteProvidedDynamicAttributes(element, [], diagnostics)).toEqual(new Map([
+			['id', '@counter'],
+			['expression', '@gold'],
+		]));
 		expect(element.id).toBe('__counter');
 		expect(element.getAttribute('expression')).toBe('__gold');
 		expect(errors).toEqual([
@@ -696,20 +661,16 @@ describe('substituteProvidedDynamicAttributes', () => {
 		expect(errors[1]?.attributeValue).toBe('@gold');
 	});
 
-	test('retains raw and resolved records after DOM edits and attribute removal', () => {
+	test('retains raw values after DOM edits and attribute removal', () => {
 		// Saved strings remain available when later parsing rewrites or removes provided configuration.
 		const element = document.createElement('wic-clipboard');
 		element.setAttribute('selected-choice', '@gold += 1');
-		const records = substituteProvidedDynamicAttributes(element, ['trip-a'], diagnostics);
+		const rawValues = substituteProvidedDynamicAttributes(element, ['trip-a'], diagnostics);
+		expect(element.getAttribute('selected-choice')).toBe('trip_a__gold += 1');
 		element.setAttribute('selected-choice', 'edited');
-		expect(records).toEqual([
-			{ element, attributeName: 'selected-choice', rawValue: '@gold += 1', resolvedValue: 'trip_a__gold += 1' },
-		]);
+		expect(rawValues).toEqual(new Map([['selected-choice', '@gold += 1']]));
 		element.removeAttribute('selected-choice');
-		expect(records).toEqual([
-			{ element, attributeName: 'selected-choice', rawValue: '@gold += 1', resolvedValue: 'trip_a__gold += 1' },
-		]);
-		expect(records?.[0]?.element).toBe(element);
+		expect(rawValues).toEqual(new Map([['selected-choice', '@gold += 1']]));
 		expect(errors).toEqual([]);
 	});
 });

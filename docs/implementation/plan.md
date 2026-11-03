@@ -1,7 +1,5 @@
 # Implementation plan
 
-Web Interactive CYOA (WIC) enhances designer-authored HTML with interactive choices, counters, and behaviors while preserving the designer's control over the page layout. Designers supply HTML, CSS, and WIC configuration; the distributed JavaScript bundle supplies the interactivity.
-
 This document divides implementation into ten stages, ordered by their dependencies. Detailed plans belong in separate files in this directory and should be linked from their corresponding stages when written.
 
 The behavioral specification remains [objectives.md](../design/objectives.md) and [behaviors.md](../design/behaviors.md), including behavior necessarily implied by their definitions. Runtime initialization must follow the specified [execution order](../design/behaviors.md#execution-order).

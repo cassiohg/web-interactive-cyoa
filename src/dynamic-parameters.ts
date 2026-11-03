@@ -1,16 +1,5 @@
 import type { Diagnostics } from './diagnostics';
 
-/** A substituted attribute retained for later configuration handling, independently of subsequent DOM attribute changes. */
-export interface DynamicAttributeRecord {
-	readonly element: Element;
-	/** Attribute name as reported by the browser. */
-	readonly attributeName: string;
-	/** Original value before dynamic substitution. */
-	readonly rawValue: string;
-	/** Value produced by this substitution pass. */
-	readonly resolvedValue: string;
-}
-
 /** Resolve instance IDs first so later configuration diagnostics use the resolved identity. */
 const INSTANCE_DYNAMIC_ATTRIBUTE_NAMES = [
 	'id', 'selected', 'exclusive', 'colors',
@@ -26,6 +15,16 @@ const PROVIDED_DYNAMIC_ATTRIBUTE_NAMES = new Map<string, readonly string[]>([
 	['wic-summary', ['id', 'selector']],
 	['wic-reset', ['id']],
 ]);
+
+/**
+ * Recognizes provided HTML elements whose configuration is processed after initial debug handling.
+ * @param element Element classified during document or subtree preparation.
+ * @returns Whether the element is a supported provided element other than wic-debug.
+ */
+export function isProvidedConfigurationElement(element: Element): boolean {
+	return element.namespaceURI === 'http://www.w3.org/1999/xhtml'
+		&& PROVIDED_DYNAMIC_ATTRIBUTE_NAMES.has(element.localName);
+}
 
 /**
  * Substitutes consecutive @ runs using already-resolved ancestor scope IDs without modifying the DOM.
@@ -108,18 +107,17 @@ export function prepareScope(
  * @param element Ordinary HTML element selected by the caller, excluding WIC-provided elements and instances.
  * @param scopeIds Resolved ancestor scope IDs, nearest first, excluding the element itself.
  * @param diagnostics Shared reporting service for missing scope depth in listed attributes.
- * @returns Undefined without wic-dynamic; otherwise records for attributes containing @, possibly an empty array.
+ * @returns Whether wic-dynamic is present, identifying a processed directive for later cleanup.
  * The caller prevents repeated processing across an initialization operation and owns later configuration cleanup.
  */
 export function substituteOrdinaryDynamicAttributes(
 	element: Element,
 	scopeIds: readonly string[],
 	diagnostics: Diagnostics,
-): DynamicAttributeRecord[] | undefined {
+): boolean {
 	// Read the opt-in list once so rewriting a listed attribute cannot change which names this pass visits.
 	const configuredNames = element.getAttribute('wic-dynamic');
-	if (configuredNames === null) return undefined;
-	const records: DynamicAttributeRecord[] = [];
+	if (configuredNames === null) return false;
 	const processedAttributes = new Set<Attr>();
 
 	// Resolve names through the browser and deduplicate actual nodes, including differently cased HTML names.
@@ -129,7 +127,7 @@ export function substituteOrdinaryDynamicAttributes(
 		const attribute = element.getAttributeNode(name);
 		if (!attribute || processedAttributes.has(attribute)) continue;
 
-		// Values without dynamic runs need neither substitution nor a retained record.
+		// Values without dynamic runs need no substitution.
 		const rawValue = attribute.value;
 		if (!rawValue.includes('@')) continue;
 		processedAttributes.add(attribute);
@@ -137,13 +135,32 @@ export function substituteOrdinaryDynamicAttributes(
 		// Diagnostic payloads are constructed only when an error occurs.
 		const resolvedValue = substituteDynamicValue(rawValue, scopeIds, element, attribute.name, diagnostics);
 
-		// Update only the opted-in value and retain both strings for later parsing and diagnostics.
+		// Ordinary values have no later WIC parser; immediate diagnostics already received the original string.
 		if (resolvedValue !== rawValue) attribute.value = resolvedValue;
-		records.push({ element, attributeName: attribute.name, rawValue, resolvedValue });
 	}
 
 	// Unlisted attributes, element content and the directive itself remain available to later processing.
-	return records;
+	return true;
+}
+
+/** Resolves one WIC attribute and indexes its original value directly, allocating the lookup only when needed. */
+function substituteConfigurationAttribute(
+	element: Element,
+	attribute: Attr | null,
+	scopeIds: readonly string[],
+	diagnostics: Diagnostics,
+	originalValues: Map<string, string> | undefined,
+): Map<string, string> | undefined {
+	// Missing and plain attributes require no substitution or original-value entry.
+	if (!attribute) return originalValues;
+	const rawValue = attribute.value;
+	if (!rawValue.includes('@')) return originalValues;
+
+	// Preserve authored strings for later configuration diagnostics before replacing the DOM value.
+	(originalValues ??= new Map()).set(attribute.name, rawValue);
+	const resolvedValue = substituteDynamicValue(rawValue, scopeIds, element, attribute.name, diagnostics);
+	if (resolvedValue !== rawValue) attribute.value = resolvedValue;
+	return originalValues;
 }
 
 /**
@@ -153,49 +170,21 @@ export function substituteOrdinaryDynamicAttributes(
  * @param element Caller-selected HTML template instance whose defaults and presence metadata are already prepared.
  * @param scopeIds Resolved ancestor scope IDs, nearest first, excluding the instance itself.
  * @param diagnostics Shared reporting service for missing scope depth in instance attributes.
- * @returns Records for attributes containing @, or undefined when no supported attribute contains a dynamic run.
+ * @returns Original values indexed by attribute name, or undefined when no supported attribute contains a dynamic run.
  * The caller prevents repeated processing across an initialization operation.
  */
 export function substituteInstanceDynamicAttributes(
 	element: Element,
 	scopeIds: readonly string[],
 	diagnostics: Diagnostics,
-): DynamicAttributeRecord[] | undefined {
-	// Defer result allocation until a supported attribute actually needs dynamic substitution.
-	let records: DynamicAttributeRecord[] | undefined;
+): ReadonlyMap<string, string> | undefined {
+	// Resolve IDs first and index original values as each supported dynamic attribute is discovered.
+	let originalValues: Map<string, string> | undefined;
 	for (const name of INSTANCE_DYNAMIC_ATTRIBUTE_NAMES) {
-		// Leave absent and plain values untouched for the later configuration parser.
-		const attribute = element.getAttributeNode(name);
-		if (!attribute) continue;
-		const rawValue = attribute.value;
-		if (!rawValue.includes('@')) continue;
-
-		// Resolve the ID before other values, constructing diagnostic payloads only when errors occur.
-		const resolvedValue = substituteDynamicValue(rawValue, scopeIds, element, attribute.name, diagnostics);
-		if (resolvedValue !== rawValue) attribute.value = resolvedValue;
-
-		// Retain the original string independently of later DOM edits without changing presence metadata.
-		(records ??= []).push({ element, attributeName: attribute.name, rawValue, resolvedValue });
+		const attribute = element.getAttributeNode(name)
+		originalValues = substituteConfigurationAttribute(element, attribute, scopeIds, diagnostics, originalValues);
 	}
-	return records;
-}
-
-/** Resolves one existing dynamic attribute for a provided element, allocating a record only when needed. */
-function substituteProvidedAttribute(
-	element: Element,
-	attribute: Attr | null,
-	scopeIds: readonly string[],
-	diagnostics: Diagnostics,
-): DynamicAttributeRecord | undefined {
-	// Missing and plain attributes have nothing to substitute or retain.
-	if (!attribute) return undefined;
-	const rawValue = attribute.value;
-	if (!rawValue.includes('@')) return undefined;
-
-	// Preserve raw context while the shared core reports any missing scope against the actual element.
-	const resolvedValue = substituteDynamicValue(rawValue, scopeIds, element, attribute.name, diagnostics);
-	if (resolvedValue !== rawValue) attribute.value = resolvedValue;
-	return { element, attributeName: attribute.name, rawValue, resolvedValue };
+	return originalValues;
 }
 
 /**
@@ -206,24 +195,24 @@ function substituteProvidedAttribute(
  * @param element WIC-provided HTML element whose configured values should be substituted before later parsing.
  * @param scopeIds Resolved ancestor scope IDs, nearest first, excluding the element itself.
  * @param diagnostics Shared reporting service for missing scope depth in provided-element attributes.
- * @returns Records for attributes containing @, or undefined for unrecognized elements or no dynamic values.
+ * @returns Original values indexed by attribute name, or undefined for unrecognized elements or no dynamic values.
  * The caller prevents repeated processing across an initialization operation and owns later configuration cleanup.
  */
 export function substituteProvidedDynamicAttributes(
 	element: Element,
 	scopeIds: readonly string[],
 	diagnostics: Diagnostics,
-): DynamicAttributeRecord[] | undefined {
-	// Recognize only defined WIC elements and keep result allocation conditional on actual dynamic values.
+): ReadonlyMap<string, string> | undefined {
+	// Recognize only defined WIC elements and allocate original-value storage only for dynamic attributes.
 	if (element.namespaceURI !== 'http://www.w3.org/1999/xhtml') return undefined;
 	const names = PROVIDED_DYNAMIC_ATTRIBUTE_NAMES.get(element.localName);
 	if (!names) return undefined;
-	let records: DynamicAttributeRecord[] | undefined;
+	let originalValues: Map<string, string> | undefined;
 
 	// Process fixed configuration names with the ID first, retaining all attributes for later parsing.
 	for (const name of names) {
-		const record = substituteProvidedAttribute(element, element.getAttributeNode(name), scopeIds, diagnostics);
-		if (record) (records ??= []).push(record);
+		const attribute = element.getAttributeNode(name)
+		originalValues = substituteConfigurationAttribute(element, attribute, scopeIds, diagnostics, originalValues);
 	}
 
 	// Clipboard configurations use authored suffixes, so select their values by the required prefixes.
@@ -232,9 +221,8 @@ export function substituteProvidedDynamicAttributes(
 			const name = attribute.name;
 			if (!name.startsWith('expression-') && !name.startsWith('selected-')
 				&& !name.startsWith('exclusive-') && !name.startsWith('colors-')) continue;
-			const record = substituteProvidedAttribute(element, attribute, scopeIds, diagnostics);
-			if (record) (records ??= []).push(record);
+			originalValues = substituteConfigurationAttribute(element, attribute, scopeIds, diagnostics, originalValues);
 		}
 	}
-	return records;
+	return originalValues;
 }

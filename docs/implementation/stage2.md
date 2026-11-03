@@ -60,9 +60,8 @@ The stage's processing boundary is:
 
 1. Initial debug processing has completed.
 2. Discover and save template definitions.
-3. Expand eligible instances within the shared template nesting limit, applying template attributes and resolving placeholders before expanding nested instances.
-4. Resolve dynamic parameters against the resulting scope hierarchy.
-5. Supply expanded elements, resolved raw configuration, and instance metadata to subsequent configuration processing.
+3. Expand eligible instances within the shared template nesting limit and resolve dynamic parameters in the same traversal. Apply each instance's template attributes and resolve its placeholders before substituting its attributes and visiting its descendants.
+4. Supply the collected elements, resolved raw configuration, and instance metadata to subsequent configuration processing.
 
 Initial document processing runs once. Later runtime cloning must be able to invoke expansion and substitution for an explicitly supplied new subtree using saved templates. Ordinary runtime DOM insertion does not trigger discovery. Summary mirrors remain inert and must not enter this initialization path.
 
@@ -160,7 +159,7 @@ Initial traversal may discover nested instances exposed by expansion and supplie
 
 ### 6. Resolve scopes and dynamic parameters
 
-Run substitution after expansion and before parsing expressions or lists. Process the scope hierarchy from ancestors toward descendants so a child's prefix uses its scope ancestor's resolved ID.
+Resolve dynamic parameters during the expansion traversal, after expanding the current instance and before visiting its descendants. Process the scope hierarchy from ancestors toward descendants so a child's prefix uses its scope ancestor's resolved ID. Configuration parsing follows the completed traversal.
 
 Apply the required scope rules:
 
@@ -188,7 +187,7 @@ For explicit subtree preparation, use the subtree's actual placement context, in
 
 ### 7. Complete the stage handoff and preserve lifecycle boundaries
 
-Supply the expanded DOM and preparation records to expression and configuration processing. The later parsing stage must receive resolved strings and source context, and it must retain the captured attribute-presence metadata when invalid configuration is discarded or attributes are removed.
+Collect expanded instances, recognized WIC-provided elements, and processed directives during the shared traversal. Supply these records, resolved strings, and source context to later configuration processing so it can process the identified elements directly. Retain the captured attribute-presence metadata when invalid configuration is discarded or attributes are removed.
 
 Keep scope information available until all required substitution has completed. Coordinate later removal or retention of processed WIC attributes with stage 4 so `keep-configurations` reflects accepted designer configuration and does not expose invented internal defaults. This stage must not remove information that later parsing still needs.
 

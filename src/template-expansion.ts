@@ -1,3 +1,11 @@
+import type { Diagnostics } from './diagnostics';
+import {
+	isProvidedConfigurationElement,
+	prepareScope,
+	substituteInstanceDynamicAttributes,
+	substituteOrdinaryDynamicAttributes,
+	substituteProvidedDynamicAttributes,
+} from './dynamic-parameters';
 import type { createTemplateNestingGuard } from './template-nesting';
 import type { SavedTemplate } from './template-discovery';
 
@@ -9,6 +17,17 @@ export interface InstanceRecord {
 	readonly selectablePresent: boolean;
 	/** Captured after template defaults, before later validation or attribute removal. */
 	readonly selectedPresent: boolean;
+}
+
+/** New elements and source values collected for later configuration processing without another document traversal. */
+export interface PreparationResult {
+	readonly instances: InstanceRecord[];
+	/** Recognized provided elements, including those with no dynamic attributes; excludes the already handled wic-debug. */
+	readonly providedElements: Element[];
+	/** Authored WIC values indexed during substitution; resolved values remain in the element's attributes. */
+	readonly originalAttributeValues: WeakMap<Element, ReadonlyMap<string, string>>;
+	/** Elements with processed scope or ordinary wic-dynamic directives retained for later cleanup. */
+	readonly directiveElements: Element[];
 }
 
 /**
@@ -70,47 +89,95 @@ export function expandInstance(
 }
 
 /**
- * Expands instances in an initial document or an explicitly supplied unprepared subtree.
- * Callers retain the saved definitions and shared services; this operation visits only the supplied root and descendants.
+ * Creates one expansion and dynamic-substitution operation for an initial document and later new subtrees.
+ * Each instance expands before its own substitution; its resolved scope ID is available before visiting descendants.
+ * Retain this operation so later calls reuse saved scope IDs after configuration cleanup or DOM attribute changes.
  *
- * @param root Initial document, new subtree root, or fragment whose instances are ready for expansion.
  * @param templates Previously discovered definitions keyed by browser-normalized HTML tag names.
  * @param allocateId Shared runtime allocator reused by every expansion.
  * @param guard Shared nesting guard that counts occurrences through their complete nested expansion.
- * @returns Records for started expansions in parent-before-child order, excluding invocations above the nesting limit.
+ * @param diagnostics Shared reporting service for scope settings and missing dynamic scope depth.
+ * @returns An operation accepting a document, fragment or element root and returning only its new preparation records.
+ * Prepare the initial document before later subtree calls; external ancestor scopes use their saved IDs and actual positions.
+ * Already prepared elements are traversed without expanding or substituting them again.
  */
-export function expandInstances(
-	root: Document | DocumentFragment | Element,
+export function createPreparation(
 	templates: ReadonlyMap<string, SavedTemplate>,
 	allocateId: (element: Element) => string,
 	guard: ReturnType<typeof createTemplateNestingGuard>,
-): InstanceRecord[] {
-	// Keep this operation's records separate from any instances prepared by earlier operations.
-	const instances: InstanceRecord[] = [];
+	diagnostics: Diagnostics,
+): (root: Document | DocumentFragment | Element) => PreparationResult {
+	// Preserve prepared identities and scope values without keeping removed elements alive.
+	const preparedElements = new WeakSet<Element>();
+	const preparedScopeIds = new WeakMap<Element, string>();
 
-	// Read children only after their parent's expansion has produced the content that will survive.
-	function visitChildren(parent: ParentNode): void {
-		Array.from(parent.children).forEach(visit);
-	}
+	return root => {
+		// Keep records for this preparation separate from all earlier instances and provided elements.
+		const result: PreparationResult = {
+			instances: [], providedElements: [], originalAttributeValues: new WeakMap(), directiveElements: [],
+		};
 
-	function visit(element: Element): void {
-		// Native declarations and their contents remain inert, even when copied into the live subtree.
-		const isHtml = element.namespaceURI === 'http://www.w3.org/1999/xhtml';
-		if (isHtml && element.localName === 'template') return;
-		const template = isHtml ? templates.get(element.localName) : undefined;
+		// Follow actual external ancestry using saved scopes, even after their attributes have been removed or edited.
+		const ancestorScopeIds: string[] = [];
+		for (let ancestor = root.parentElement; ancestor; ancestor = ancestor.parentElement) {
+			const scopeId = preparedScopeIds.get(ancestor);
+			if (scopeId !== undefined) ancestorScopeIds.push(scopeId);
+		}
 
-		// Ordinary containers contribute no instance record but can contain eligible descendants.
-		if (!template) return visitChildren(element);
+		// Read children only after their parent's expansion has produced the content that will survive.
+		function visitChildren(parent: ParentNode, scopeIds: readonly string[]): void {
+			Array.from(parent.children).forEach(child => visit(child, scopeIds));
+		}
 
-		// Refuse excess occurrences before preparation; accepted instance IDs exist before descendants are visited.
-		guard(template, element, () => {
-			instances.push(expandInstance(element, template, allocateId));
-			visitChildren(element);
-		});
-	}
+		function prepareElement(element: Element, scopeIds: readonly string[], instance?: InstanceRecord): void {
+			// Classify once for substitution and collect provided elements even when none of their values contain @.
+			const scopeId = prepareScope(element, allocateId, diagnostics);
+			let originalValues: ReadonlyMap<string, string> | undefined;
+			let ordinaryDirective = false;
+			if (instance) {
+				originalValues = substituteInstanceDynamicAttributes(element, scopeIds, diagnostics);
+			} else if (isProvidedConfigurationElement(element)) {
+				result.providedElements.push(element);
+				originalValues = substituteProvidedDynamicAttributes(element, scopeIds, diagnostics);
+			} else if (element.namespaceURI === 'http://www.w3.org/1999/xhtml'
+				&& !element.localName.startsWith('wic-')) {
+				ordinaryDirective = substituteOrdinaryDynamicAttributes(element, scopeIds, diagnostics);
+			}
 
-	// Include an element root itself, while documents and fragments supply only their child elements.
-	if ('localName' in root) visit(root);
-	else visitChildren(root);
-	return instances;
+			// Keep the lookup built during substitution directly; later diagnostics need no record scan or reindexing.
+			if (originalValues) result.originalAttributeValues.set(element, originalValues);
+			if (scopeId !== undefined || ordinaryDirective) result.directiveElements.push(element);
+
+			// Descendants use this element's final scope ID after its own attributes have resolved against ancestors.
+			if (scopeId !== undefined) preparedScopeIds.set(element, element.id);
+			preparedElements.add(element);
+			visitChildren(element, scopeId === undefined ? scopeIds : [element.id, ...scopeIds]);
+		}
+
+		function visit(element: Element, scopeIds: readonly string[]): void {
+			// Native declarations remain inert; previously prepared elements retain their configuration and instance records.
+			const isHtml = element.namespaceURI === 'http://www.w3.org/1999/xhtml';
+			if (isHtml && element.localName === 'template') return;
+			if (preparedElements.has(element)) {
+				const scopeId = preparedScopeIds.get(element);
+				return visitChildren(element, scopeId === undefined ? scopeIds : [scopeId, ...scopeIds]);
+			}
+
+			// Ordinary and provided elements share the same scope-aware walk without creating instance records.
+			const template = isHtml ? templates.get(element.localName) : undefined;
+			if (!template) return prepareElement(element, scopeIds);
+
+			// Refuse excess invocations before any preparation; accepted parents remain active through their descendants.
+			guard(template, element, () => {
+				const instance = expandInstance(element, template, allocateId);
+				result.instances.push(instance);
+				prepareElement(element, scopeIds, instance);
+			});
+		}
+
+		// Include an element root itself; documents and fragments supply their child elements.
+		if ('localName' in root) visit(root, ancestorScopeIds);
+		else visitChildren(root, ancestorScopeIds);
+		return result;
+	};
 }

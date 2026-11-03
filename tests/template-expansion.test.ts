@@ -3,7 +3,7 @@ import { Window } from 'happy-dom';
 import type { ConfigurationDiagnostic, Diagnostics } from '../src/diagnostics.ts';
 import { createIdAllocator } from '../src/id-allocator.ts';
 import { createTemplateNestingGuard, TEMPLATE_NESTING_LIMIT as limit } from '../src/template-nesting.ts';
-import { expandInstance, expandInstances } from '../src/template-expansion.ts';
+import { expandInstance, createPreparation } from '../src/template-expansion.ts';
 import { discoverTemplates } from '../src/template-discovery.ts';
 
 describe('expandInstance', () => {
@@ -369,7 +369,7 @@ describe('expandInstance', () => {
 	});
 });
 
-describe('expandInstances', () => {
+describe('createPreparation', () => {
 	let window: Window;
 	let document: Document;
 	let errors: ConfigurationDiagnostic[];
@@ -421,8 +421,9 @@ describe('expandInstances', () => {
 			</my-day>
 		`;
 		const templates = discoverTemplates(document, diagnostics);
+		const prepare = createPreparation(templates, allocateId, guard, diagnostics);
 		const source = document.querySelector('my-day > replacement b')!;
-		const records = expandInstances(document, templates, allocateId, guard);
+		const records = prepare(document).instances;
 		const choices = Array.from(document.querySelectorAll('my-choice'));
 
 		// Records follow the surviving parent-before-child hierarchy and preserve inherited configuration presence.
@@ -462,8 +463,9 @@ describe('expandInstances', () => {
 			</my-panel>
 		`;
 		const templates = discoverTemplates(document, diagnostics);
+		const prepare = createPreparation(templates, allocateId, guard, diagnostics);
 		const discarded = document.querySelector('my-panel > replacement[for="unused"] > discarded-choice')!;
-		const records = expandInstances(document, templates, allocateId, guard);
+		const records = prepare(document).instances;
 
 		// Only content reached after parent resolution receives records or IDs.
 		expect(records.map(record => record.element.localName)).toEqual(['my-panel', 'my-choice']);
@@ -485,14 +487,15 @@ describe('expandInstances', () => {
 			</branch-choice>
 		`;
 		const templates = discoverTemplates(document, diagnostics);
-		const safeRecords = expandInstances(document, templates, allocateId, guard);
+		const prepare = createPreparation(templates, allocateId, guard, diagnostics);
+		const safeRecords = prepare(document).instances;
 		expect(safeRecords.map(record => record.element.localName)).toEqual(['branch-choice']);
 		expect(document.querySelector('branch-choice p')?.textContent).toBe('Safe');
 		expect(errors).toEqual([]);
 
 		// The same saved definition reaches the limit when a later instance retains the recursive default.
 		const later = document.createElement('branch-choice');
-		const laterRecords = expandInstances(later, templates, allocateId, guard);
+		const laterRecords = prepare(later).instances;
 		expect(laterRecords).toHaveLength(limit);
 		expect(laterRecords[0]!.element).toBe(later);
 		expect(laterRecords[limit - 1]!.element.querySelector('branch-choice')?.hasAttribute('id')).toBe(false);
@@ -521,7 +524,8 @@ describe('expandInstances', () => {
 			</my-choice>
 		`;
 		const templates = discoverTemplates(document, diagnostics);
-		const records = expandInstances(document, templates, allocateId, guard);
+		const prepare = createPreparation(templates, allocateId, guard, diagnostics);
+		const records = prepare(document).instances;
 		const parent = document.querySelector('my-choice')!;
 		const nested = parent.querySelector('article > my-choice')!;
 
@@ -542,6 +546,7 @@ describe('expandInstances', () => {
 			</template>
 		`;
 		const templates = discoverTemplates(document, diagnostics);
+		const prepare = createPreparation(templates, allocateId, guard, diagnostics);
 		const root = document.createElement('mixed-choice');
 		root.id = 'finite-1';
 		let deepest = root;
@@ -557,7 +562,7 @@ describe('expandInstances', () => {
 		deepest.innerHTML = '<replacement for="body"><b>Finite end</b></replacement>';
 		const deepestMarkup = deepest.outerHTML;
 		document.body.append(root);
-		const records = expandInstances(root, templates, allocateId, guard);
+		const records = prepare(root).instances;
 
 		// The full allowance registers normally even when the next instance would have terminated the expansion.
 		expect(records).toHaveLength(limit);
@@ -607,7 +612,8 @@ describe('expandInstances', () => {
 			`;
 		}
 		const templates = discoverTemplates(document, diagnostics);
-		const records = expandInstances(root, templates, allocateId, guard);
+		const prepare = createPreparation(templates, allocateId, guard, diagnostics);
+		const records = prepare(root).instances;
 
 		// Forwarded replacements terminate the recursive default after the expected finite nesting.
 		expect(records).toHaveLength(supplied ? 3 : 2);
@@ -632,7 +638,8 @@ describe('expandInstances', () => {
 			<growing-choice></growing-choice>
 		`;
 		const templates = discoverTemplates(document, diagnostics);
-		const records = expandInstances(document, templates, allocateId, guard);
+		const prepare = createPreparation(templates, allocateId, guard, diagnostics);
+		const records = prepare(document).instances;
 		const refused = records[limit - 1]!.element.querySelector('growing-choice')!;
 
 		// Content growth does not evade the nesting bound or process the refused invocation's source.
@@ -655,6 +662,7 @@ describe('expandInstances', () => {
 			<template id="branch-choice" selectable><placeholder for="body">Default end</placeholder></template>
 		`;
 		const templates = discoverTemplates(document, diagnostics);
+		const prepare = createPreparation(templates, allocateId, guard, diagnostics);
 		const root = document.createElement('branch-choice');
 		root.id = 'parent';
 		const replacement = document.createElement('replacement');
@@ -675,7 +683,7 @@ describe('expandInstances', () => {
 			}
 			container.innerHTML = '<b>Branch end</b>';
 		}
-		const records = expandInstances(root, templates, allocateId, guard);
+		const records = prepare(root).instances;
 
 		// Each branch gets the remaining slots and reports its own latest active instance rather than a stale sibling.
 		expect(records.map(record => record.element.id)).toEqual([
@@ -689,7 +697,7 @@ describe('expandInstances', () => {
 			expect(refused.querySelector('replacement b')?.textContent).toBe('Branch end');
 		}
 		for (const [index, name] of ['left', 'right'].entries()) {
-			expect(errors[index]?.source).toBe(root.querySelector(`#${name}-${limit - 1}`));
+			expect(errors[index]?.source).toBe(root.querySelector(`#${name}-${limit - 1}`)!);
 		}
 		expect(errors).toEqual(['left', 'right'].map(name => ({
 			source: root.querySelector(`#${name}-${limit - 1}`)!,
@@ -714,7 +722,8 @@ describe('expandInstances', () => {
 			<leaf-choice></leaf-choice>
 		`;
 		const templates = discoverTemplates(document, diagnostics);
-		const records = expandInstances(document, templates, allocateId, guard);
+		const prepare = createPreparation(templates, allocateId, guard, diagnostics);
+		const records = prepare(document).instances;
 		const roots = Array.from(document.body.children).filter(element => element.localName === 'loop-choice');
 
 		// Completed siblings release their allowance; each fills it with started records before refusing its next child.
@@ -746,7 +755,7 @@ describe('expandInstances', () => {
 
 		// Reusing the guard for another subtree is independent of earlier recursive attempts.
 		const later = document.createElement('loop-choice');
-		const laterRecords = expandInstances(later, templates, allocateId, guard);
+		const laterRecords = prepare(later).instances;
 		expect(laterRecords).toHaveLength(limit);
 		expect(laterRecords[0]!.element).toBe(later);
 		expect(later.querySelector('p')?.textContent).toBe('Started');
@@ -773,7 +782,8 @@ describe('expandInstances', () => {
 			<my-caller></my-caller>
 		`;
 		const templates = discoverTemplates(document, diagnostics);
-		const records = expandInstances(document, templates, allocateId, guard);
+		const prepare = createPreparation(templates, allocateId, guard, diagnostics);
+		const records = prepare(document).instances;
 		const aRecords = records.filter(record => record.element.localName === 'choice-a');
 		const bRecords = records.filter(record => record.element.localName === 'choice-b');
 		const last = records[limit - 1]!.element;
@@ -817,7 +827,8 @@ describe('expandInstances', () => {
 			<my-panel></my-panel>
 		`;
 		const templates = discoverTemplates(document, diagnostics);
-		const records = expandInstances(document, templates, allocateId, guard);
+		const prepare = createPreparation(templates, allocateId, guard, diagnostics);
+		const records = prepare(document).instances;
 		const panels = Array.from(document.querySelectorAll('my-panel'));
 		const firstTemplate = panels[0]!.querySelector('template')!;
 		const secondTemplate = panels[1]!.querySelector('template')!;
@@ -842,7 +853,8 @@ describe('expandInstances', () => {
 			<my-choice></my-choice>
 		`;
 		const templates = discoverTemplates(document, diagnostics);
-		const originalRecords = expandInstances(document, templates, allocateId, guard);
+		const prepare = createPreparation(templates, allocateId, guard, diagnostics);
+		const originalRecords = prepare(document).instances;
 		const original = originalRecords[0]!.element;
 		original.querySelector('p')!.textContent = 'Player content';
 		const originalParagraph = original.querySelector('p')!;
@@ -855,13 +867,13 @@ describe('expandInstances', () => {
 		// A later root can reuse its completed DOM ancestor's template; only active calls consume the allowance.
 		const later = document.createElement('my-choice');
 		original.append(later);
-		const laterRecords = expandInstances(later, templates, allocateId, guard);
+		const laterRecords = prepare(later).instances;
 		// Fragment traversal also reaches instances inside ordinary containers.
 		const fragment = document.createDocumentFragment();
 		const container = document.createElement('section');
 		container.innerHTML = '<my-choice></my-choice>';
 		fragment.append(container, document.createElement('my-choice'));
-		const fragmentRecords = expandInstances(fragment, templates, allocateId, guard);
+		const fragmentRecords = prepare(fragment).instances;
 
 		// Each operation returns only its own records and continues the same ID sequence from unchanged saved defaults.
 		expect(laterRecords.map(record => record.element)).toEqual([later]);
@@ -892,6 +904,7 @@ describe('expandInstances', () => {
 			</template>
 		`;
 		const templates = new Map(discoverTemplates(document, diagnostics));
+		const prepare = createPreparation(templates, allocateId, guard, diagnostics);
 		const saved = templates.get('my-choice')!;
 		let fail = true;
 		templates.set('my-choice', {
@@ -902,13 +915,13 @@ describe('expandInstances', () => {
 			},
 		});
 		const failed = document.createElement('my-panel');
-		expect(() => expandInstances(failed, templates, allocateId, guard)).toThrow('Controlled content failure');
+		expect(() => prepare(failed).instances).toThrow('Controlled content failure');
 		expect(failed.querySelector('p')?.textContent).toBe('Parent started');
 
 		// Retrying through a fresh subtree succeeds for both definitions without stale counts or source context.
 		fail = false;
 		const later = document.createElement('my-panel');
-		const records = expandInstances(later, templates, allocateId, guard);
+		const records = prepare(later).instances;
 		expect(records.map(record => record.element.localName)).toEqual(['my-panel', 'my-choice']);
 		expect(later.querySelector('my-choice h2')?.textContent).toBe('Recovered');
 
@@ -923,7 +936,7 @@ describe('expandInstances', () => {
 			deepest.append(source);
 			deepest = child;
 		}
-		const chainRecords = expandInstances(chain, templates, allocateId, guard);
+		const chainRecords = prepare(chain).instances;
 		expect(chainRecords).toHaveLength(limit);
 		expect(chainRecords[limit - 1]!.element.querySelector('h2')?.textContent).toBe('Recovered');
 		expect(errors).toEqual([]);
