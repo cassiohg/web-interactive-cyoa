@@ -40,4 +40,5 @@ The agent coordinating the design chat owns that discussion and its agreed defin
 
 - Document public functions, their parameters, and return values. Explain non-obvious helper behavior and implementation decisions.
 - Comment the major logical steps inside functions, explaining how each step contributes to the function's objective.
-- Place each comment before the relevant block of code. Explain the block's purpose, important ordering, and assumptions. Keep comments concise and group related statements under one step comment.
+- Place each comment before the relevant block of code and group related statements under one step comment. Explain the block's purpose, important ordering, and assumptions with enough detail for readers to check the explanation against the code without inferring missing actors, actions, or connections. Do not shorten comments at the expense of understanding.
+- Write explanatory sentences with explicit subjects. Name who or what performs an action, which operation it performs, and what it acts on. For example, a comment about a retry should identify the caller, the operation being retried, and what changed since the previous attempt.
