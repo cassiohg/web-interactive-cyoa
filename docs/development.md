@@ -4,6 +4,10 @@
 
 - Prefer small, direct solutions. Avoid speculative abstractions.
 
+## Before implementation
+
+Before implementation, review execution timing and data flow. Identify existing algorithms and traversals that can perform the work. For each deferred operation, explain what dependency prevents doing it earlier. For each retained value or collection, identify its consumer and required lifetime. Flag conflicts with the governing execution order and propose any necessary specification changes before coding.
+
 ## Complex design discussions
 
 This workflow applies only when an implementation chat encounters a decision requiring substantial discussion of ambiguous behavior, architecture, compatibility, or interacting tradeoffs.
