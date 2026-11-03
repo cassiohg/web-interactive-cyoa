@@ -1,4 +1,4 @@
-import { createRoot } from 'solid-js';
+import { createRoot } from '@solidjs/signals';
 import { runtime } from './runtime';
 
 // Begin reactive initialization after the shared runtime is prepared.
