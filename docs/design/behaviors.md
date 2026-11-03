@@ -88,8 +88,8 @@ And it needs exponential added to it. Designers can use either `**` or `^` in th
 import { jsep, addBinaryOp } from 'jse-eval'
 addBinaryOp('**', 11, true, (a, b) => a ** b)
 addBinaryOp('^', 11, true, (a, b) => a ** b)
-addBinaryOp('|', 1, true, (a, b) => a || b)
-addBinaryOp('&', 2, true, (a, b) => a && b)
+addBinaryOp('|', 1, (a, b) => a || b)
+addBinaryOp('&', 2, (a, b) => a && b)
 ```
 
 The parsed tree data structure nodes are all objects. If a node that is not allowed is found, the node is logged as an error and the expression is considered with an error. Therefore, a tree search has to be execute in the data structure. The only allowed nodes are:

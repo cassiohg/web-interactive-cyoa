@@ -68,8 +68,8 @@ Define the supplied operations needed for counter reads, instance-state lookup, 
 Configure `jse-eval` before parsing WIC configuration. Remove the binary operators `&`, `|`, `^`, `??`, `<<`, `>>`, and `>>>`, the unary operator `~`, and the `null` literal as specified. Add WIC's replacement meanings only after removing the conflicting defaults:
 
 - `**` and `^` are right-associative exponentiation with precedence 11.
-- `&` is an alias of logical AND, using the specified precedence 2.
-- `|` is an alias of logical OR, using the specified precedence 1.
+- `&` is a left-associative alias of logical AND, using the specified precedence 2.
+- `|` is a left-associative alias of logical OR, using the specified precedence 1.
 
 Retain the specification's parser configuration for the aliases and the existing supported arithmetic, comparisons, logical operations, and conditional expressions. Verify the installed API's precedence and associativity behavior rather than assuming the example registration alone proves the resulting language.
 
