@@ -7,6 +7,7 @@ Web interactive CYOA (WIC) enhances designer-authored HTML to provided user inte
 - Use `README.md` for setup and usage.
 - Use the design docs [objectives](docs/design/objectives.md) and [behaviors](docs/design/behaviors.md) to understand the project and as context for design workflows where project behaviors and definitions are being discussed.
 - Use the [implementation map](docs/implementation-map.md) as the primary reference for current implementation coverage, execution/data flow, records, and source/test pointers.
+- Use the [unfinished work index](agents/index.md) to locate ongoing tasks and their recovery records.
 - Use [development guide](docs/development.md) for implementation workflows and code conventions.
 - Use the [testing guide](docs/test.md) for verification procedures and test conventions.
 
@@ -65,11 +66,15 @@ Before finishing, check whether a new reader can explain the system’s purpose,
 
 - For long-running or substantial multi-step tasks, maintain a recovery log at `agents/<task-id>.md`, relative to the repository root.
 - Generate the task ID once using `YYYYMMDD-<short-description>-<random-suffix>`. Record it inside the file and report it to the user when creating the log. Keep the same ID and file when resuming.
-- Before starting work, record the objective, requested scope, constraints, accepted decisions, authorized verification stages, workspace and branch, relevant files, and ordered steps with completion criteria.
+- Register unfinished work in `agents/index.md` when its recovery log is created, before starting work. Each entry must provide a plain-language objective, recorded status, workspace/branch, current stopping point, and a link to its recovery record.
+- Before starting work, record the objective, requested scope, constraints, accepted decisions, authorized changes and verification, workspace/branch and starting commit, relevant pre-existing changes, relevant files, and ordered steps with completion criteria.
 - Track each step as `pending`, `in_progress`, `completed`, or `blocked`. Save `in_progress` before executing a step. Mark it completed only after observing its result, recording the changes, relevant outputs, and verification status.
+- Record what implementation actually exists, its production connections, passing/failed checks, unresolved decisions, and pending user input. Distinguish implemented/tested work from accepted implementation using the map's acceptance definition. State whether later changes invalidate earlier verification.
 - Update the log after meaningful progress within a long step and whenever the user changes the scope or a decision. Keep an explicit next action and enough context to continue without the original conversation.
-- Write checkpoints through a temporary file and atomic replacement so an interrupted write preserves the previous checkpoint. The coordinating agent owns the log and records delegated work and its results.
-- When asked to continue, locate the log by the supplied ID or match unfinished logs against the task context. Ask which task only when the match is ambiguous.
+- Keep the index summary synchronized when the task's objective, status, workspace/branch, or stopping point changes. Update the detailed recovery record first, then its index entry, preserving other tasks' entries. Remove an entry when its record is completed, historical, or superseded; retain the detailed record as evidence. Keep the index file and explicitly state when no unfinished work remains.
+- Write recovery checkpoints and index updates through temporary files and atomic replacement so an interrupted write preserves the previous version. The coordinating agent owns its log and index entry and records delegated work and its results.
+- Start unfinished-work discovery with `agents/index.md`; do not scan every recovery log during routine discovery. Read the relevant indexed records in detail. If the index is absent or evidently inconsistent, use record status and supersession summaries to repair it, excluding completed, historical, and superseded records before reading candidate logs in detail.
+- A general request to continue or resume unfinished project work is sufficient; the user does not need to remember a task name or recovery ID. Match the index summaries against the request and current workspace, using a supplied ID when available. Resume the sole relevant unfinished task; if several plausibly match, summarize their objectives and stopping points in plain language and ask the user to choose. Do not require the user to identify files or remember IDs.
 - Before resuming, read current project instructions and reconcile the log with the actual workspace, running commands, and recorded external actions. Determine whether the interrupted step already completed or partly succeeded. Continue or safely rerun unfinished work without duplicating completed effects.
-- Existing authorization and verification rules apply during recovery. Keep completed steps unless changes or new evidence invalidate their results.
+- Existing authorization and verification rules apply during recovery. Keep completed steps unless changes or new evidence invalidate their results. Discovery uses relevant unfinished records as context without automatically resuming their tasks.
 - Keep the log concise, preserve important decisions and completion evidence, and mark the task completed when the requested scope is finished.
