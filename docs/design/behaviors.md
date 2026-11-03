@@ -57,6 +57,8 @@ If starting an invocation would exceed this limit, WIC logs an error stating tha
 Expansions already started are retained. Completed sibling branches do not consume each other's allowance, and later independent expansions, including runtime cloning, are checked against their own active paths. Exceeding the limit does not invalidate saved definitions.
 WIC performs no separate search for template cycles. Only invocations reached during expansion count toward the limit: unused definitions, defaults discarded by replacement, and nested native template content do not trigger nesting-limit errors.
 
+WIC begins initial template expansion after `DOMContentLoaded`. If a required native event has already occurred, initialization proceeds without waiting for it again.
+
 # Expressions
 
 Several configurations expect expressions to return either a boolean, numeric or string value. Expressions should be defined by the designer as a valid JavaScript expression. The values that can be used in expression are numbers, true or false, strings and the following:
@@ -194,6 +196,7 @@ While `hide` is falsy, `hidden` attribute should be omitted. Default value is fa
 State precedence order is `frozen` > `forceSelected` > `locked` > `selectable`. `hidden` is independent from any other state. State expressions are considered true whenever they resolve to a truthy value. During instance initialization, the initial `locked`, `forceSelected`, `selectable`, and `selected` states, and their effects, and `color` classes should be calculated and applied until the initial game state settles before evaluating any `freeze` from any instance. After the required pre-freeze settling phase, freeze expressions participate in normal Solid reactivity.
 
 WIC does not guarantee an evaluation order across instances or choose between otherwise-valid settled outcomes.
+Allow the initial instance states, counter contributions, colors, and corresponding DOM effects to settle before evaluating any freeze expression from the instances being initialized. Then enable those freeze expressions and allow their resulting state changes and DOM effects to settle.
 
 # Copying
 
@@ -225,9 +228,6 @@ Solid’s batching and settling govern when resulting state changes and DOM effe
 Target availability for expression copies and instance-state functions is not a reactive dependency. A target appearing or being removed does not itself schedule reevaluation, and a failed call does not schedule a retry. Changes to tracked counters or instance states caused by those operations can still trigger reevaluation. Whenever reevaluation occurs, each call is validated using its current arguments and the instances and configuration then available.
 
 # Dynamic parameters
-
-`wic-debug` does not participate in dynamic-parameter substitution.
-Attributes that expect a WIC-defined set of values do not participate in dynamic-parameter substitution. The `wic-cloner` `limit` attribute is also excluded.
 
 WIC attribute values, and the `id` attribute, in wic elements and instances, may contain dynamic parameters that start with `@`. That symbol should be replaced by the ID of the closest parent element, not considering itself, that has an attribute called `scope`, replacing each `-` by a `_`, followed by the separator `__`. This is to try to make these parameters unique in the whole webpage, creating the appearance that they only existing in a local scope, when in reality they are being elongated to become more specific. Example:
 ```html
@@ -276,30 +276,12 @@ If the amount of `@` is too big that for the amount of found parents, the replac
 For non-WIC elements, an attribute called `wic-dynamic` can be provided as a list of attribute names separated by `;`.Within each listed attribute’s value, WIC replaces every sequence of one or more consecutive @ symbols according to the scope rules above.
 If the designer intentionally defined duplicate IDs in their webpage or if they define an id that, after replacement, becomes duplicate or if they define a configuration parameter that unintentionally is reproduced by dynamic replacements, these are problems they would have to solve themselves.
 
+`wic-debug` does not participate in dynamic-parameter substitution.
+Attributes that expect a WIC-defined set of values do not participate in dynamic-parameter substitution. The `wic-cloner` `limit` attribute is also excluded.
+
 # Automatic ID
 
 Automatic ID are in the format `<tag name>_<incrementalNumber>`, where incrementalNumber is shared across all tag names. Examples: `section_1`, `my-choice_2`, `h_3`.
-
-# Execution order
-
-1. Read `wic-debug` configuration and apply the removal rules defined in [wic-debug](#wic-debug).
-2. Perform template expansion and dynamic parameters replacement. Expand each instance before substituting its attributes, and resolve its scope ID before processing descendants. Collect the reached instances and WIC-provided elements for subsequent configuration processing. Remove each processed `scope` or `wic-dynamic` attribute during this step unless the saved `keep-configurations` setting is active.
-3. Read and parse configuration from the collected elements. Validate configuration syntax and make parsed configurations available for cross-element validation, including standalone list copies. Save accepted configuration and apply the configuration removal or `keep-configurations` rules. Validation that depends on expression evaluation happens when the expression is evaluated, according to its defined rules.
-4. Prepare the shared counter state and create and register the state signals for every instance being initialized. Complete configuration and instance-state registration before evaluating reactive expressions, so references to other instances and configurations can find their targets.
-5. Set up reactivity for instance states, counter contributions, mutual exclusion groups, colors, and reactive WIC-provided elements. Evaluate saved parsed configuration inside Solid’s reactive computations. Counter and instance-state reads establish reactive dependencies. Later evaluations use saved configuration without rereading configuration attributes or reparsing expressions. Keep freeze expressions for instances being initialized disabled during this step.
-6. Allow the initial instance states, counter contributions, colors, and corresponding DOM effects to settle before evaluating any freeze expression from the instances being initialized. Then enable those freeze expressions and allow their resulting state changes and DOM effects to settle.
-7. Initialize WIC-provided elements that use CSS selectors and evaluate those selectors after instance states and their DOM effects have settled. Summary initialization additionally waits for the window’s `load` event.
-8. After initial setup and all resulting state changes and DOM effects have settled, including those caused by freeze expressions, record the original settled WIC state as the reset baseline. Record it only once; clone initialization and resets must not replace it.
-9. Enable user click capture.
-10. When the player triggers a reset, restore the recorded baseline according to the [wic-reset](#wic-reset) procedure.
-
-WIC begins initial template expansion after `DOMContentLoaded`. If a required native event has already occurred, initialization proceeds without waiting for it again. Initial document setup runs only once.
-Runtime cloning applies steps 2–7 to the new subtree, reusing the saved template definitions and shared runtime state. Existing instances continue normal reactivity, and the delayed freeze initialization applies only to the new instances. Clone initialization does not reevaluate debug settings or replace the original reset baseline.
-
-# Clicks
-
-WIC determines an template instance’s click eligibility after template attributes have been applied and before configuration validation. A template instance with a selectable or selected attribute remains eligible even if validation later discards the attribute or its contents. This eligibility is saved for the instance’s lifetime. The same saved attribute presence determines the selectable default described in [Instance states](#instance-states). The instance’s current behavior states determine whether a click can change its selection.
-Starting with the clicked element and proceeding through its ancestors, WIC chooses the first element eligible to receive clicks as the click’s only WIC target. That element remains the target even if it currently cannot perform its action; WIC does not try an ancestor instead.
 
 # Provided elements
 
@@ -344,6 +326,7 @@ While the amount of existing created clones is equal, or greater than, the set l
 When `<wic-reset>` resets the game, all clones should be removed and the limit counter should return to 0.
 WIC performs removal cleanup only for removals it initiates. When WIC removes a cloner, directly or as part of a removed subtree, it also removes all clones created by that cloner. External DOM removals do not trigger WIC cleanup.
 Cloners must not insert clones into a summary’s shadow tree, including its authored content and mirrors. Validate the actual insertion point for both child and sibling modes, including when reusing a retained location target.
+Clone initialization does not reevaluate debug settings.
 
 ## wic-cloner-remover
 
@@ -374,7 +357,8 @@ Recursive mirroring is not allowed. If a summary cycle is found, an error is log
 
 ## wic-reset
 
-When clicked, this element restores the original settled WIC state of the remaining instances and provided elements, including values retained by freezing, subject to the reset rules below. This baseline is recorded once after initial setup and all resulting state changes and DOM effects have settled, including those caused by freeze expressions. Runtime changes and subsequent resets do not replace the baseline.
+After initial setup and all resulting state changes and DOM effects have settled, including those caused by freeze expressions, record the original settled WIC state as the reset baseline. Record it only once. Clone initialization, runtime changes and subsequent resets do not replace the baseline.
+When clicked, this element restores the original settled WIC state of the remaining instances and provided elements, including values retained by freezing, subject to the reset rules below.
 
 Reset proceeds in this order:
 1. Remove all instances created by cloners, including their nested instances, following the normal removal cleanup rules. Remove their registered behaviors, associated data, saved configurations and IDs, and withdraw their active counter contributions. Summaries remove the corresponding mirrors. Each remaining cloner's clone count returns to zero.
@@ -400,6 +384,12 @@ Discarding an expression that occupies an entire attribute removes that attribut
 ### `state-change`
 
 When active, when a instance state changes, logs instance id, the state that changed and the new value it has assumed.
+
+# Clicks
+
+WIC determines an template instance’s click eligibility after template attributes have been applied and before configuration validation. A template instance with a selectable or selected attribute remains eligible even if validation later discards the attribute or its contents. This eligibility is saved for the instance’s lifetime. The same saved attribute presence determines the selectable default described in [Instance states](#instance-states). The instance’s current behavior states determine whether a click can change its selection.
+Starting with the clicked element and proceeding through its ancestors, WIC chooses the first element eligible to receive clicks as the click’s only WIC target. That element remains the target even if it currently cannot perform its action; WIC does not try an ancestor instead.
+Enable user click capture after the reset baseline has been established.
 
 # Errors
 
