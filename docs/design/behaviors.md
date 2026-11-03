@@ -283,15 +283,18 @@ Automatic ID are in the format `<tag name>_<incrementalNumber>`, where increment
 # Execution order
 
 1. Read `wic-debug` configuration and apply the removal rules defined in [wic-debug](#wic-debug).
-2. Template expansion and dynamic parameters replacement
-3. Configuration parsing, validation, removal and saving
-4. Reactivity setup from states expressions, contributions, mutual exclusive groups and colors
-5. After all instance states have settled and their DOM effects have been applied, initialize WIC-provided elements that use CSS selectors and evaluate those selectors
-6. After initial setup and all resulting state changes and DOM effects have settled, including those caused by freeze expressions, record the original settled WIC state as the reset baseline. Record it only once; clone initialization and resets must not replace it.
-7. Enable user click capture.
-8. When the player triggers a reset, restore the recorded baseline according to the wic-reset procedure.
+2. Perform template expansion and dynamic parameters replacement. Expand each instance before substituting its attributes, and resolve its scope ID before processing descendants. Collect the reached instances and WIC-provided elements for subsequent configuration processing.
+3. Read and parse configuration from the collected elements. Validate configuration syntax and make parsed configurations available for cross-element validation, including standalone list copies. Save accepted configuration and apply the configuration removal or `keep-configurations` rules. Validation that depends on expression evaluation happens when the expression is evaluated, according to its defined rules.
+4. Prepare the shared counter state and create and register the state signals for every instance being initialized. Complete configuration and instance-state registration before evaluating reactive expressions, so references to other instances and configurations can find their targets.
+5. Set up reactivity for instance states, counter contributions, mutual exclusion groups, colors, and reactive WIC-provided elements. Evaluate saved parsed configuration inside Solid’s reactive computations. Counter and instance-state reads establish reactive dependencies. Later evaluations use saved configuration without rereading configuration attributes or reparsing expressions. Keep freeze expressions for instances being initialized disabled during this step.
+6. Allow the initial instance states, counter contributions, colors, and corresponding DOM effects to settle before evaluating any freeze expression from the instances being initialized. Then enable those freeze expressions and allow their resulting state changes and DOM effects to settle.
+7. Initialize WIC-provided elements that use CSS selectors and evaluate those selectors after instance states and their DOM effects have settled. Summary initialization additionally waits for the window’s `load` event.
+8. After initial setup and all resulting state changes and DOM effects have settled, including those caused by freeze expressions, record the original settled WIC state as the reset baseline. Record it only once; clone initialization and resets must not replace it.
+9. Enable user click capture.
+10. When the player triggers a reset, restore the recorded baseline according to the [wic-reset](#wic-reset) procedure.
 
-WIC begins initial template expansion after DOMContentLoaded. Summary initialization additionally waits until the window’s load event has occurred and WIC’s instance states and corresponding DOM effects have settled. If a required event has already occurred, initialization proceeds without waiting for it again. Initial document setup runs only once.
+WIC begins initial template expansion after `DOMContentLoaded`. If a required native event has already occurred, initialization proceeds without waiting for it again. Initial document setup runs only once.
+Runtime cloning applies steps 2–7 to the new subtree, reusing the saved template definitions and shared runtime state. Existing instances continue normal reactivity, and the delayed freeze initialization applies only to the new instances. Clone initialization does not reevaluate debug settings or replace the original reset baseline.
 
 # Clicks
 
