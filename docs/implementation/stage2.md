@@ -241,4 +241,4 @@ Stage 2 is complete when the supported expansion and substitution behavior passe
 - Diagnostic context that survives subsequent configuration removal.
 - A reusable preparation path for explicitly initialized new subtrees, with results that can be assigned to clone ownership later.
 
-[Stage 3](plan.md#3-expression-engine) supplies expression parsing and evaluation. Stage 4 then integrates that engine with the prepared configuration, copying rules, saved accepted values, and debug-dependent cleanup. Stage 7 later connects the same preparation operation to runtime cloner controls and removal.
+[Stage 3](plan.md#3-configuration-capture-parsing-and-saved-configuration) captures and parses the prepared configuration, resolves list copies, saves accepted values, and applies debug-dependent cleanup. [Stage 4](plan.md#4-live-game-state-expression-evaluation-and-settled-effects) then evaluates that saved configuration against live game state. Stage 7 later connects the same preparation operation to runtime cloner controls and removal.

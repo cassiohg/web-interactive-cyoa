@@ -8,7 +8,7 @@ WIC runs inside a designer's HTML page. Its foundation must load without requiri
 
 At the end of this stage, the generated bundle will start once, save the initial debug settings, allocate automatic IDs when requested, and report errors with enough configuration context to diagnose them. A small internal runtime context will make these services available to subsequent initialization work.
 
-The governing requirements are in [objectives.md](../objectives.md) and [behaviors.md](../behaviors.md), especially [Runtime](../behaviors.md#runtime), [Automatic ID](../behaviors.md#automatic-id), [Execution order](../behaviors.md#execution-order), [wic-debug](../behaviors.md#wic-debug), and [Errors](../behaviors.md#errors).
+The governing requirements are in [objectives.md](../design/objectives.md) and [behaviors.md](../design/behaviors.md), especially [Runtime](../design/behaviors.md#runtime), [Automatic ID](../design/behaviors.md#automatic-id), [Execution order](../design/behaviors.md#execution-order), [wic-debug](../design/behaviors.md#wic-debug), and [Errors](../design/behaviors.md#errors).
 
 ## Example: loading a page with debug configuration
 
