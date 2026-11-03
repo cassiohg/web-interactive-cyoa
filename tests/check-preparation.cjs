@@ -1,0 +1,712 @@
+const { chromium } = require('playwright');
+const { CHROME_VERSION, ensureChrome } = require('./setup-chrome.cjs');
+const { createServer } = require('node:http');
+const { mkdtempSync, readFileSync, writeFileSync } = require('node:fs');
+const { createHash } = require('node:crypto');
+const { isDeepStrictEqual } = require('node:util');
+const { tmpdir } = require('node:os');
+const { join, resolve } = require('node:path');
+
+// The harness serves the actual distributed artifact and keeps its fixtures, profile and report outside the checkout.
+const repo = resolve(__dirname, '..');
+const root = mkdtempSync(join(tmpdir(), 'wic-check-preparation-'));
+const bundlePath = join(repo, 'dist/wic.min.js');
+const hash = value => createHash('sha256').update(value).digest('hex');
+const routes = new Map();
+const serverRequests = [];
+const launchArgs = [
+	'--headless=new', '--remote-debugging-pipe', '--no-startup-window',
+	`--user-data-dir=${join(root, 'profile')}`,
+	'--enable-automation', '--no-first-run', '--no-default-browser-check',
+	'--disable-background-networking', '--disable-component-update', '--disable-default-apps',
+	'--disable-extensions', '--disable-sync', '--disable-dev-shm-usage',
+];
+const report = {
+	outputDirectory: root, bundlePath, launchArgs,
+	playwright: require('playwright/package.json').version,
+	cases: [], cleanupErrors: [], serverErrors: [],
+};
+let browser;
+let context;
+let expectedHash;
+
+/** The fixture generator builds a finite supplied chain whose source IDs identify each branch and authored depth. */
+function suppliedChain(tag, count, prefix, terminal = '<b data-terminal>Finite end</b>') {
+	let content = terminal;
+	// The authoring helper wraps the terminal from the deepest instance outward, preserving each direct replacement source.
+	for (let depth = count; depth >= 1; depth -= 1) {
+		const replacement = depth < count || terminal !== ''
+			? `<replacement for="body">\n${content}\n</replacement>` : '';
+		content = `<${tag} id="${prefix}-${depth}">\n${replacement}\n</${tag}>`;
+	}
+	return content;
+}
+
+/** The fixture generator supplies the same expansion and dynamic parameter inputs to both saved debug settings. */
+function expansionMarkup(keep) {
+	return `
+<wic-debug data-initial-debug keep-configurations="${keep ? ' t ' : 'false'}"></wic-debug>
+<template id="sample-choice" class="default" title="Default" data-default="saved" scope
+	selected="@points += 2" exclusive="@club" colors="warm: @points > 0" selectable="@ready"
+	lock="@lock" force-select="@force" freeze="@freeze" hide="@hide">
+	<header>
+		<placeholder for="title"><b>First default</b></placeholder>
+	</header>
+	<footer>
+		<placeholder for="title"><i>Second default</i></placeholder>
+	</footer>
+	<aside><placeholder for="empty">Empty default</placeholder></aside>
+	<article id="@inner" scope wic-dynamic="id">
+		<a href="#@target/@@target/@@@target" title="@literal" wic-dynamic=" href ; HREF ; missing ; ">Link @text</a>
+	</article>
+	<wic-counter id="@counter" expression="@points" colors="warm: @points > 0" rounding="@rounding"></wic-counter>
+	<wic-cloner id="@cloner" location="#@target" template="@template" limit="@limit" mode="@mode"></wic-cloner>
+	<wic-cloner-remover id="@remover" for="@cloner" order="@order"></wic-cloner-remover>
+	<wic-summary id="@summary" selector="#@target" mode="@mode"></wic-summary>
+	<wic-reset id="@reset" mode="@mode"></wic-reset>
+	<wic-clipboard id="@clipboard" expression-test="@points" selected-test="@points += 1"
+		exclusive-test="@club" colors-test="warm: @points > 0" mode="@mode"></wic-clipboard>
+	<wic-debug data-copied-debug id="@debug" keep-configurations="${keep ? 'false' : 'true'}"
+		scope wic-dynamic="id"></wic-debug>
+	<template data-native scope wic-dynamic="id">
+		<sample-choice id="@inert" scope></sample-choice>
+		<wic-counter expression="@@inert" scope></wic-counter>
+		<placeholder for="title">Inert default</placeholder>
+	</template>
+</template>
+<section id="first-area" scope>
+	<sample-choice id="@choice" class="authored" title="" selected="" data-literal="@unchanged">
+		<replacement for="title"><b>Earlier source</b></replacement>
+		<div><replacement for="title">Nested ignored source</replacement></div>
+		<replacement for="title"><b data-copy="original">Supplied</b></replacement>
+		<replacement for="empty"></replacement>
+	</sample-choice>
+</section>
+<section id="second-area" scope>
+	<sample-choice id="@choice" data-literal="@unchanged"></sample-choice>
+</section>`;
+}
+
+const fixtures = [
+	{ name: 'expansion-cleanup', markup: expansionMarkup(false) },
+	{ name: 'expansion-keep', markup: expansionMarkup(true) },
+	{
+		name: 'forwarded-placeholders',
+		markup: `
+<template id="forward-parent" scope>
+	<forward-child id="@child" scope>
+		<replacement for="body">
+			<placeholder for="forwarded">Parent default</placeholder>
+		</replacement>
+	</forward-child>
+</template>
+<template id="forward-child">
+	<main><placeholder for="body">Child default</placeholder></main>
+</template>
+<section id="outer-area" scope>
+	<forward-parent id="@parent">
+		<replacement for="forwarded">
+			<placeholder for="body"><a id="@target" href="#@@target" wic-dynamic="id;href">Supplied @text</a></placeholder>
+		</replacement>
+		<replacement for="body"><b>Must not replace supplied placeholder</b></replacement>
+	</forward-parent>
+</section>`,
+	},
+	{
+		name: 'discovery-and-discarded-branches',
+		markup: `
+<rescued-choice id="rescued"></rescued-choice>
+<ordinary-choice id="ordinary"></ordinary-choice>
+<native-only data-native-outside></native-only>
+<div>
+	<template id="Ordinary-Choice"><b>Ordinary declaration</b></template>
+</div>
+<template id="discard-shell">
+	<placeholder for="body"><unused-cycle></unused-cycle></placeholder>
+</template>
+<template id="unused-cycle"><unused-cycle></unused-cycle></template>
+<discard-shell id="shell">
+	<replacement for="unused">
+		<template id="ReScUeD-Choice" title="Saved before discard"><b>Rescued declaration</b></template>
+	</replacement>
+	<replacement for="body"><strong>Surviving replacement</strong></replacement>
+</discard-shell>
+<rescued-choice id="rescued-after"></rescued-choice>
+<template data-native-container>
+	<template id="native-only" title="Never discovered"><b>Native declaration</b></template>
+	<unused-cycle scope selected="@@inert"></unused-cycle>
+	<a href="#@inert" wic-dynamic="href">Inert link</a>
+</template>`,
+	},
+	{
+		name: 'finite-depth-100',
+		markup: `
+<template id="finite-choice" selectable>
+	<placeholder for="body">
+		<finite-choice>
+			<replacement for="body">
+				<placeholder for="rest"><b data-terminal>Default end</b></placeholder>
+			</replacement>
+		</finite-choice>
+	</placeholder>
+</template>
+${suppliedChain('finite-choice', 99, 'finite', '')}`,
+	},
+	{
+		name: 'finite-depth-101-distinct',
+		markup: `<step-1></step-1>\n` + Array.from({ length: 101 }, (_, index) => {
+			const depth = 101 - index;
+			const child = depth === 100 ? `
+	<step-101 scope selected="@untouched">
+		<wic-counter expression="@untouched" scope></wic-counter>
+		<a href="#@untouched" wic-dynamic="href">Untouched</a>
+	</step-101>` : depth < 101 ? `\n\t<step-${depth + 1}></step-${depth + 1}>` : '\n\t<b>Finite end</b>';
+			return `<template id="StEp-${depth}" title="Saved" selectable>${child}\n</template>`;
+		}).join('\n'),
+	},
+	{
+		name: 'direct-and-growing-recursion',
+		markup: `
+<template id="direct-choice" selectable>
+	<p>Started</p>
+	<direct-choice selected=""><b>Authored refusal content</b></direct-choice>
+</template>
+<template id="growing-choice" selectable>
+	<growing-choice>
+		<replacement for="body">
+			<div>
+				<placeholder for="body"><b>Seed</b></placeholder>
+			</div>
+		</replacement>
+	</growing-choice>
+</template>
+<direct-choice data-root="direct"></direct-choice>
+<growing-choice data-root="growing"></growing-choice>`,
+	},
+	{
+		name: 'alternating-recursion',
+		markup: `
+<template id="choice-a" selectable>
+	<h2>A</h2>
+	<choice-b class="authored"><b>Unexpanded</b></choice-b>
+</template>
+<template id="choice-b" selected>
+	<h3>B</h3>
+	<choice-a class="authored"><b>Unexpanded</b></choice-a>
+</template>
+<choice-a data-root="alternating"></choice-a>`,
+	},
+	{
+		name: 'sibling-and-independent-branches',
+		markup: `
+<template id="branch-choice" selectable><placeholder for="body">Default end</placeholder></template>
+<branch-choice id="parent">
+	<replacement for="body">
+		<section>
+${suppliedChain('branch-choice', 100, 'left')}
+		</section>
+		<section>
+${suppliedChain('branch-choice', 100, 'right')}
+		</section>
+	</replacement>
+</branch-choice>
+${suppliedChain('branch-choice', 100, 'later')}`,
+	},
+	{
+		name: 'scope-diagnostics',
+		markup: `
+<template id="diagnostic-choice" selected="@tokens += 1"><b>Expanded despite errors</b></template>
+<a data-source="ordinary" id="original-link" scope=" ignored " href="#@@missing/@also"
+	wic-dynamic="href;HREF;missing">Original link</a>
+<diagnostic-choice data-source="instance" id="@choice"></diagnostic-choice>
+<section data-source="valued" scope=" "><b>Automatic scope ID</b></section>
+<section id="valid-area" scope>
+	<diagnostic-choice id="@valid"></diagnostic-choice>
+	<a data-valid href="#@valid" title="@literal" wic-dynamic="href">Valid</a>
+</section>
+<section id="" scope>
+	<a data-empty href="#@valid" wic-dynamic="href">Empty scope</a>
+</section>`,
+	},
+];
+
+/** Each fixture includes an ordinary completion marker after its authored content to expose the end of preparation. */
+function fixtureHtml(fixture) {
+	return `<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8" />
+	<link rel="icon" href="data:," />
+	<title>WIC preparation: ${fixture.name}</title>
+	<script defer src="/wic.min.js"></script>
+</head>
+<body>
+${fixture.markup}
+<section id="completion-scope" scope>
+	<span data-completion data-ready="@done" wic-dynamic="data-ready"></span>
+</section>
+</body>
+</html>`;
+}
+
+const server = createServer((request, response) => {
+	// The server records every route and serves only fixture HTML and the captured bundle bytes.
+	const route = routes.get(request.url);
+	const status = route ? 200 : 404;
+	serverRequests.push({ method: request.method, url: request.url, status });
+	response.writeHead(status, { 'Content-Type': route?.type ?? 'text/plain', 'Cache-Control': 'no-store' });
+	response.end(route?.body ?? 'Not found');
+});
+server.on('error', error => report.serverErrors.push({ message: error.message, stack: error.stack }));
+
+/** The observer checks public DOM results without importing product modules or exposing a production test API. */
+async function observe(page, name) {
+	return page.evaluate(name => {
+		const checks = {};
+		const check = (label, condition) => { checks[label] = Boolean(condition); };
+		const attr = (element, name) => element?.getAttribute(name);
+		const all = selector => [...document.querySelectorAll(selector)];
+		if (name === 'expansion-cleanup' || name === 'expansion-keep') {
+			const keep = name === 'expansion-keep';
+			const first = document.querySelector('section#first-area > sample-choice');
+			const second = document.querySelector('section#second-area > sample-choice');
+			check('resolvedInstanceIds', first.id === 'first_area__choice' && second.id === 'second_area__choice');
+			check('defaultsAndEmptyOverrides', attr(first, 'class') === 'authored' && attr(first, 'title') === ''
+				&& attr(first, 'selected') === '' && attr(first, 'data-default') === 'saved'
+				&& attr(second, 'class') === 'default' && attr(second, 'title') === 'Default'
+				&& attr(second, 'selected') === 'second_area__points += 2');
+			check('directLastReplacementWins', first.querySelector('header b')?.textContent === 'Supplied'
+				&& first.querySelector('footer b')?.textContent === 'Supplied');
+			check('distinctDefaultsAndEmptySource', second.querySelector('header b')?.textContent === 'First default'
+				&& second.querySelector('footer i')?.textContent === 'Second default'
+				&& first.querySelector('aside')?.textContent === ''
+				&& second.querySelector('aside')?.textContent === 'Empty default');
+			for (const [instance, outer] of [[first, 'first_area'], [second, 'second_area']]) {
+				const prefix = `${outer}__choice`;
+				const article = instance.querySelector('article');
+				const link = article.querySelector('a');
+				check(`${outer}:nestedScopes`, article.id === `${prefix}__inner`
+					&& attr(link, 'href') === `#${prefix}__inner__target/${prefix}__target/${outer}__target`);
+				check(`${outer}:ordinaryOptIn`, attr(link, 'title') === '@literal' && link.textContent === 'Link @text'
+					&& attr(instance, 'data-literal') === '@unchanged');
+				check(`${outer}:instanceSurfaces`, ['selectable', 'lock', 'force-select', 'freeze', 'hide']
+					.every(attribute => attr(instance, attribute) === `${outer}__${attribute === 'selectable' ? 'ready'
+						: attribute === 'force-select' ? 'force' : attribute}`)
+					&& attr(instance, 'exclusive') === `${outer}__club`
+					&& attr(instance, 'colors') === `warm: ${outer}__points > 0`);
+				const counter = instance.querySelector('wic-counter');
+				const cloner = instance.querySelector('wic-cloner');
+				const remover = instance.querySelector('wic-cloner-remover');
+				const summary = instance.querySelector('wic-summary');
+				const reset = instance.querySelector('wic-reset');
+				const clipboard = instance.querySelector('wic-clipboard');
+				check(`${outer}:providedIds`, [
+					[counter, 'counter'], [cloner, 'cloner'], [remover, 'remover'],
+					[summary, 'summary'], [reset, 'reset'], [clipboard, 'clipboard'],
+				].every(([element, suffix]) => element.id === `${prefix}__${suffix}`));
+				check(`${outer}:providedDynamicSurfaces`, attr(counter, 'expression') === `${prefix}__points`
+					&& attr(counter, 'colors') === `warm: ${prefix}__points > 0`
+					&& attr(cloner, 'location') === `#${prefix}__target` && attr(cloner, 'template') === `${prefix}__template`
+					&& attr(remover, 'for') === `${prefix}__cloner` && attr(summary, 'selector') === `#${prefix}__target`
+					&& attr(clipboard, 'expression-test') === `${prefix}__points`
+					&& attr(clipboard, 'selected-test') === `${prefix}__points += 1`
+					&& attr(clipboard, 'exclusive-test') === `${prefix}__club`
+					&& attr(clipboard, 'colors-test') === `warm: ${prefix}__points > 0`);
+				check(`${outer}:excludedValues`, attr(cloner, 'limit') === '@limit' && attr(cloner, 'mode') === '@mode'
+					&& attr(remover, 'order') === '@order' && attr(counter, 'rounding') === '@rounding'
+					&& [summary, reset, clipboard].every(element => attr(element, 'mode') === '@mode'));
+				check(`${outer}:processedDirectivePolicy`,
+					[instance, article].every(element => element.hasAttribute('scope') === keep)
+					&& link.hasAttribute('wic-dynamic') === keep && article.hasAttribute('wic-dynamic') === keep);
+				const debug = instance.querySelector('[data-copied-debug]');
+				check(`${outer}:copiedDebugIsNotEvaluated`, debug.id === '@debug'
+					&& attr(debug, 'keep-configurations') === (keep ? 'false' : 'true')
+					&& attr(debug, 'wic-dynamic') === 'id' && debug.hasAttribute('scope') === keep);
+				const native = instance.querySelector('template[data-native]');
+				const inert = native.content.querySelector('sample-choice');
+				check(`${outer}:nativeContentInert`, native.hasAttribute('scope') && attr(native, 'wic-dynamic') === 'id'
+					&& inert.id === '@inert' && inert.hasAttribute('scope') && !inert.hasAttribute('class')
+					&& attr(native.content.querySelector('wic-counter'), 'expression') === '@@inert'
+					&& native.content.querySelector('placeholder')?.textContent === 'Inert default');
+				check(`${outer}:consumedWrappersRemoved`, !instance.querySelector('replacement, placeholder'));
+			}
+			check('initialDebugSettingSaved', all('[data-initial-debug]').length === Number(keep)
+				&& all('[data-copied-debug]').length === 2
+				&& all('#first-area, #second-area').every(element => element.hasAttribute('scope') === keep));
+			// The page changes one supplied clone so the harness can observe independence from its sibling and saved declaration.
+			first.querySelector('header b').textContent = 'Changed';
+			first.querySelector('header b').setAttribute('data-copy', 'changed');
+			const declaration = document.querySelector('template#sample-choice');
+			check('independentContentCopies', first.querySelector('footer b')?.textContent === 'Supplied'
+				&& attr(first.querySelector('footer b'), 'data-copy') === 'original'
+				&& second.querySelector('header b')?.textContent === 'First default'
+				&& declaration.content.querySelector('header placeholder b')?.textContent === 'First default');
+			check('savedDeclarationUnchanged', attr(declaration, 'selected') === '@points += 2'
+				&& declaration.content.querySelector('article').id === '@inner'
+				&& attr(declaration.content.querySelector('article a'), 'href') === '#@target/@@target/@@@target');
+		} else if (name === 'forwarded-placeholders') {
+			const parent = document.querySelector('forward-parent');
+			const child = parent.querySelector('forward-child');
+			const supplied = child.querySelector('main > placeholder');
+			const link = supplied?.querySelector('a');
+			check('forwardedScopeIds', parent.id === 'outer_area__parent' && child.id === 'outer_area__parent__child');
+			check('suppliedPlaceholderRetained', attr(supplied, 'for') === 'body'
+				&& link?.textContent === 'Supplied @text' && child.querySelectorAll('placeholder').length === 1);
+			check('forwardedDynamicContent', link?.id === 'outer_area__parent__child__target'
+				&& attr(link, 'href') === '#outer_area__parent__target');
+			check('forwardingWrappersConsumed', !parent.querySelector('replacement') && !parent.querySelector('b')
+				&& !parent.hasAttribute('scope') && !child.hasAttribute('scope') && !link.hasAttribute('wic-dynamic'));
+		} else if (name === 'discovery-and-discarded-branches') {
+			check('initialDeclarationsSaved', document.querySelector('#rescued b')?.textContent === 'Rescued declaration'
+				&& attr(document.querySelector('#rescued'), 'title') === 'Saved before discard'
+				&& document.querySelector('#rescued-after b')?.textContent === 'Rescued declaration'
+				&& attr(document.querySelector('#rescued-after'), 'title') === 'Saved before discard'
+				&& document.querySelector('#ordinary b')?.textContent === 'Ordinary declaration');
+			check('unusedAndDiscardedCyclesNotReached',
+				document.querySelector('#shell strong')?.textContent === 'Surviving replacement'
+				&& !document.querySelector('#shell unused-cycle, #shell replacement, #shell template')
+				&& !document.querySelector('template#ReScUeD-Choice'));
+			const native = document.querySelector('template[data-native-container]');
+			const cyclic = native.content.querySelector('unused-cycle');
+			check('nativeDeclarationsUndiscovered', !document.querySelector('[data-native-outside]').hasAttribute('id')
+				&& !document.querySelector('[data-native-outside]').hasAttribute('title')
+				&& native.content.querySelector('template#native-only').content.querySelector('b')?.textContent
+					=== 'Native declaration');
+			check('nativeInstancesAndDirectivesInert', !cyclic.hasAttribute('id') && cyclic.hasAttribute('scope')
+				&& attr(cyclic, 'selected') === '@@inert'
+				&& attr(native.content.querySelector('a'), 'href') === '#@inert'
+				&& native.content.querySelector('a').hasAttribute('wic-dynamic'));
+		} else if (name === 'finite-depth-100') {
+			const instances = all('body finite-choice');
+			check('exactly100Accepted', instances.length === 100
+				&& instances.every(element => element.hasAttribute('id') && element.hasAttribute('selectable')));
+			check('finiteDefaultTerminates', instances[99]?.querySelector('[data-terminal]')?.textContent === 'Default end'
+				&& !document.querySelector('body replacement, body placeholder'));
+			check('suppliedPathPreserved', instances.slice(0, 99)
+				.every((element, index) => element.id === `finite-${index + 1}`));
+		} else if (name === 'finite-depth-101-distinct') {
+			const instances = all('body *').filter(element => /^step-\d+$/.test(element.localName));
+			check('100DistinctInvocationsAccepted', instances.length === 101
+				&& instances.slice(0, 100).every(element => element.hasAttribute('id')
+					&& attr(element, 'title') === 'Saved' && element.hasAttribute('selectable')));
+			const refused = document.querySelector('step-101');
+			check('refusalPrecedesAllPreparation', !refused.hasAttribute('id') && !refused.hasAttribute('title')
+				&& !refused.hasAttribute('selectable') && refused.hasAttribute('scope')
+				&& attr(refused, 'selected') === '@untouched'
+				&& attr(refused.querySelector('wic-counter'), 'expression') === '@untouched'
+				&& refused.querySelector('wic-counter').hasAttribute('scope')
+				&& attr(refused.querySelector('a'), 'href') === '#@untouched'
+				&& refused.querySelector('a').hasAttribute('wic-dynamic'));
+		} else if (name === 'direct-and-growing-recursion') {
+			for (const tag of ['direct-choice', 'growing-choice']) {
+				const instances = all(`body ${tag}`);
+				const refused = instances[100];
+				check(`${tag}:100Accepted`, instances.length === 101
+					&& instances.slice(0, 100).every(element => element.hasAttribute('id') && element.hasAttribute('selectable')));
+				check(`${tag}:refusedUntouched`, refused && !refused.hasAttribute('id') && !refused.hasAttribute('selectable'));
+				if (tag === 'direct-choice') {
+					check('directAuthoredRefusalPreserved', attr(refused, 'selected') === ''
+						&& refused.querySelector('b')?.textContent === 'Authored refusal content'
+						&& instances.slice(0, 100).every(element => element.firstElementChild?.textContent === 'Started'));
+				} else {
+					check('replacementGrowthBounded', refused.querySelectorAll('replacement > div').length === 1
+						&& refused.querySelectorAll('div').length === 100 && refused.querySelector('b')?.textContent === 'Seed');
+				}
+			}
+		} else if (name === 'alternating-recursion') {
+			const instances = all('body choice-a, body choice-b');
+			const refused = instances[100];
+			check('shared100Allowance', instances.length === 101
+				&& instances.slice(0, 100).every((element, index) => element.hasAttribute('id')
+					&& element.localName === (index % 2 === 0 ? 'choice-a' : 'choice-b'))
+				&& instances.slice(0, 100).filter(element => element.localName === 'choice-a').length === 50
+				&& instances.slice(0, 100).filter(element => element.localName === 'choice-b').length === 50);
+			check('alternatingRefusalUntouched', refused?.localName === 'choice-a' && !refused.hasAttribute('id')
+				&& !refused.hasAttribute('selectable') && attr(refused, 'class') === 'authored'
+				&& refused.querySelector('b')?.textContent === 'Unexpanded');
+		} else if (name === 'sibling-and-independent-branches') {
+			for (const branch of ['left', 'right']) {
+				const instances = all(`#parent branch-choice[id^="${branch}-"]`);
+				const refused = document.getElementById(`${branch}-100`);
+				check(`${branch}:ancestorConsumesOneSlot`, instances.length === 100
+					&& instances.slice(0, 99).every(element => element.hasAttribute('selectable'))
+					&& !refused.hasAttribute('selectable')
+					&& refused.querySelector('replacement b')?.textContent === 'Finite end');
+			}
+			const later = all('#later-1, #later-1 branch-choice');
+			check('independentRootRetainsFullAllowance', later.length === 100
+				&& later.every(element => element.hasAttribute('selectable'))
+				&& document.querySelector('#later-100 > b')?.textContent === 'Finite end'
+				&& !document.querySelector('#later-1 replacement'));
+			check('activeAncestorRetained', document.getElementById('parent').hasAttribute('selectable'));
+		} else if (name === 'scope-diagnostics') {
+			const ordinary = document.querySelector('[data-source="ordinary"]');
+			const instance = document.querySelector('[data-source="instance"]');
+			const valued = document.querySelector('[data-source="valued"]');
+			check('scopeAndOrdinaryDirectivesRemoved', !ordinary.hasAttribute('scope')
+				&& !ordinary.hasAttribute('wic-dynamic') && !valued.hasAttribute('scope'));
+			check('missingDepthUsesEmptyPrefix', attr(ordinary, 'href') === '#__missing/__also'
+				&& instance.id === '__choice' && attr(instance, 'selected') === '__tokens += 1');
+			check('valuedScopeStillAllocatesId', /^section_\d+$/.test(valued.id));
+			check('unrelatedValidMarkupPrepared',
+				document.getElementById('valid_area__valid')?.querySelector('b')?.textContent
+				=== 'Expanded despite errors' && attr(document.querySelector('[data-valid]'), 'href') === '#valid_area__valid'
+				&& attr(document.querySelector('[data-valid]'), 'title') === '@literal');
+			check('emptyAuthoredScopeIdIsValid', attr(document.querySelector('[data-empty]'), 'href') === '#__valid'
+				&& document.querySelector('[data-empty]').parentElement.hasAttribute('id')
+				&& document.querySelector('[data-empty]').parentElement.id === '');
+		}
+		return checks;
+	}, name);
+}
+
+/** The expected diagnostics identify source selectors and complete payload fields for comparison with live elements. */
+function expectedDiagnostics(name) {
+	const guard = (selector, templateId) => ({
+		type: 'error', selector, payload: { reason: 'Template nesting limit exceeded.', details: { templateId, limit: 100 } },
+	});
+	if (name === 'finite-depth-101-distinct') return [guard('body step-100', 'StEp-101')];
+	if (name === 'direct-and-growing-recursion') return [
+		guard('body direct-choice[id]:not(:has(direct-choice[id]))', 'direct-choice'),
+		guard('body growing-choice[id]:not(:has(growing-choice[id]))', 'growing-choice'),
+	];
+	if (name === 'alternating-recursion') return [guard('body choice-b[id]:not(:has(choice-a[id]))', 'choice-a')];
+	if (name === 'sibling-and-independent-branches') return [
+		guard('#left-99', 'branch-choice'), guard('#right-99', 'branch-choice'),
+	];
+	if (name !== 'scope-diagnostics') return [];
+	const depth = (selector, attributeName, attributeValue, offendingPart, requestedDepth) => ({
+		type: 'error', selector, payload: {
+			attributeName, attributeValue, offendingPart,
+			reason: 'Dynamic parameter scope depth exceeds the available ancestor scopes.',
+			details: { requestedDepth, availableDepth: 0 },
+		},
+	});
+	return [
+		{ type: 'warning', selector: '[data-source="ordinary"]', payload: {
+			attributeName: 'scope', attributeValue: ' ignored ', reason: 'The scope attribute ignores its value.',
+		} },
+		depth('[data-source="ordinary"]', 'href', '#@@missing/@also', '@@', 2),
+		depth('[data-source="ordinary"]', 'href', '#@@missing/@also', '@', 1),
+		depth('[data-source="instance"]', 'id', '@choice', '@', 1),
+		depth('[data-source="instance"]', 'selected', '@tokens += 1', '@', 1),
+		{ type: 'warning', selector: '[data-source="valued"]', payload: {
+			attributeName: 'scope', attributeValue: ' ', reason: 'The scope attribute ignores its value.',
+		} },
+	];
+}
+
+/** The inspector compares a live diagnostic with its actual source before serializing the remaining public fields. */
+async function inspectDiagnostic(message, source, expected) {
+	if (message.args.length !== 2) return { sourceIdentity: false, expectedArgumentCount: false };
+	const prefix = await message.args[0].jsonValue();
+	const observed = await message.args[1].evaluate((payload, source) => {
+		// The browser performs the identity comparison while both values are still actual DOM objects.
+		const sourceIdentity = source instanceof Element && payload.source === source;
+		const { source: ignored, ...fields } = payload;
+		return { sourceIdentity, fields, sourceKeyPresent: Object.hasOwn(payload, 'source') };
+	}, source);
+	return {
+		...observed,
+		typeMatches: message.type === expected.type,
+		prefixMatches: prefix === (expected.type === 'warning'
+			? '[WIC] Configuration warning:' : '[WIC] Configuration error:'),
+		payloadMatches: isDeepStrictEqual(observed.fields, expected.payload),
+	};
+}
+
+/**
+ * Each case loads the distribution in an isolated page and checks its prepared DOM and exact diagnostics.
+ * The case retains original console and source handles until every identity comparison has completed.
+ */
+async function checkCase(origin, fixture) {
+	const result = {
+		name: fixture.name, checks: {}, console: [], pageErrors: [], failedRequests: [], externalRequests: [],
+		requests: [], responses: [], cleanupErrors: [],
+	};
+	report.cases.push(result);
+	let page;
+	let scriptResponse;
+	const messages = [];
+	const sources = [];
+	const expected = expectedDiagnostics(fixture.name);
+	try {
+		page = await context.newPage();
+		page.setDefaultTimeout(10000);
+		page.on('console', message => {
+			// The harness retains the original console arguments until it has compared every diagnostic's Element source.
+			result.console.push({ type: message.type(), text: message.text() });
+			messages.push({ type: message.type(), text: message.text(), args: message.args() });
+		});
+		page.on('pageerror', error => result.pageErrors.push({ message: error.message, stack: error.stack }));
+		page.on('request', request => result.requests.push({ url: request.url(), type: request.resourceType() }));
+		page.on('response', response => {
+			result.responses.push({ url: response.url(), status: response.status() });
+			if (response.url() === `${origin}/wic.min.js`) scriptResponse = response;
+		});
+		page.on('requestfailed', request => result.failedRequests.push({
+			url: request.url(), error: request.failure()?.errorText,
+		}));
+		await page.route('**/*', route => {
+			if (new URL(route.request().url()).origin === origin) return route.continue();
+			result.externalRequests.push(route.request().url());
+			return route.abort();
+		});
+
+		// The fixture uses a normal deferred classic script and exposes completion through the last prepared DOM attribute.
+		await page.goto(`${origin}/${fixture.name}.html`, { waitUntil: 'load' });
+		await page.waitForFunction(() =>
+			document.querySelector('[data-completion]')?.getAttribute('data-ready') === 'completion_scope__done');
+		if (!scriptResponse) throw new Error('The fixture did not receive the distributed script response.');
+		result.servedBundleHash = hash(await scriptResponse.body());
+		result.checks = await observe(page, fixture.name);
+
+		// The harness compares each expected console object with the real reached source Element and its full public payload.
+		const diagnostics = messages.filter(message => message.type === 'error' || message.type === 'warning');
+		result.diagnostics = [];
+		for (const [index, item] of expected.entries()) {
+			const source = await page.$(item.selector);
+			sources.push(source);
+			const observation = diagnostics[index] && source
+				? await inspectDiagnostic(diagnostics[index], source, item) : { sourceIdentity: false };
+			result.diagnostics.push({ expected: item, observed: observation });
+		}
+		result.checks.exactExpectedDiagnostics = diagnostics.length === expected.length
+			&& result.diagnostics.every(({ observed }) => observed.sourceIdentity && observed.sourceKeyPresent
+				&& observed.typeMatches && observed.prefixMatches && observed.payloadMatches);
+
+		if (fixture.name === 'scope-diagnostics') {
+			// The page changes and removes the actual sources while retained diagnostic objects must preserve their references.
+			await page.evaluate(() => {
+				for (const element of document.querySelectorAll('[data-source]')) {
+					element.id = 'deliberately-edited';
+					element.setAttribute('scope', 'edited');
+					element.setAttribute('href', 'edited');
+					element.setAttribute('selected', 'edited');
+					element.remove();
+				}
+			});
+			result.afterSourceRemoval = [];
+			for (const [index, item] of expected.entries()) {
+				result.afterSourceRemoval.push(await inspectDiagnostic(diagnostics[index], sources[index], item));
+			}
+			result.checks.sourceAndOriginalPayloadSurviveEdits = result.afterSourceRemoval.every(observed =>
+				observed.sourceIdentity && observed.sourceKeyPresent && observed.payloadMatches);
+		}
+		if (fixture.name === 'expansion-cleanup') {
+			// The page adds ordinary lookalike markup after startup without calling an internal preparation operation.
+			await page.evaluate(() => {
+				const later = document.createElement('sample-choice');
+				later.setAttribute('data-later', '');
+				later.setAttribute('scope', '');
+				later.setAttribute('selected', '@later');
+				later.innerHTML = '<replacement for="title"><b>Later authored content</b></replacement>';
+				document.getElementById('first-area').append(later);
+			});
+			await page.evaluate(() => new Promise(resolve => {
+				const channel = new MessageChannel();
+				channel.port1.onmessage = () => {
+					channel.port1.close();
+					channel.port2.close();
+					resolve();
+				};
+				channel.port2.postMessage(null);
+			}));
+			result.checks.laterLookalikeStaysUninitialized = await page.evaluate(() => {
+				const later = document.querySelector('[data-later]');
+				return !later.hasAttribute('id') && !later.hasAttribute('class') && later.hasAttribute('scope')
+					&& later.getAttribute('selected') === '@later'
+					&& later.querySelector('replacement b')?.textContent === 'Later authored content';
+			});
+		}
+		result.checks.exactServedBundle = result.servedBundleHash === expectedHash && scriptResponse.status() === 200;
+		result.checks.noPageErrors = result.pageErrors.length === 0;
+		result.checks.noFailedOrExternalRequests = result.failedRequests.length === 0 && result.externalRequests.length === 0;
+		result.checks.onlyFixtureAndBundleRequested = result.requests.length === 2
+			&& result.responses.length === 2 && result.responses.every(response => response.status === 200);
+		result.checks.noUnexpectedLateDiagnostics = messages.filter(message =>
+			message.type === 'error' || message.type === 'warning').length === expected.length;
+	} catch (error) {
+		result.harnessError = { message: error.message, stack: error.stack };
+	} finally {
+		// The harness disposes its console and source handles before closing this page, recording every cleanup failure.
+		for (const handle of [...messages.flatMap(message => message.args), ...sources].filter(Boolean)) {
+			try { await handle.dispose(); }
+			catch (error) { result.cleanupErrors.push(String(error)); }
+		}
+		try { if (page) await page.close(); }
+		catch (error) { result.cleanupErrors.push(String(error)); }
+		result.checks.noPageErrors = result.pageErrors.length === 0;
+		result.checks.noUnexpectedLateDiagnostics = messages.filter(message =>
+			message.type === 'error' || message.type === 'warning').length === expected.length;
+		result.passed = !result.harnessError && result.cleanupErrors.length === 0
+			&& Object.keys(result.checks).length > 0 && Object.values(result.checks).every(Boolean);
+	}
+}
+
+(async () => {
+	try {
+		// The harness captures the current artifact before provisioning Chrome or starting any loopback resources.
+		const bundle = readFileSync(bundlePath);
+		expectedHash = hash(bundle);
+		report.bundleHash = expectedHash;
+		report.bundleBytes = bundle.length;
+		routes.set('/wic.min.js', { type: 'application/javascript; charset=utf-8', body: bundle });
+		report.browserExecutable = await ensureChrome();
+		for (const fixture of fixtures) {
+			const html = fixtureHtml(fixture);
+			writeFileSync(join(root, `${fixture.name}.html`), html);
+			routes.set(`/${fixture.name}.html`, { type: 'text/html; charset=utf-8', body: html });
+		}
+		await new Promise((resolve, reject) => {
+			server.once('error', reject);
+			server.listen(0, '127.0.0.1', resolve);
+		});
+		const origin = `http://127.0.0.1:${server.address().port}`;
+		report.origin = origin;
+		browser = await chromium.launch({
+			executablePath: report.browserExecutable, ignoreDefaultArgs: true, args: launchArgs, timeout: 20000,
+		});
+		report.browserVersion = browser.version();
+		const cdp = await browser.newBrowserCDPSession();
+		try {
+			report.version = await cdp.send('Browser.getVersion');
+			report.commandLine = (await cdp.send('Browser.getBrowserCommandLine')).arguments;
+		} finally {
+			try { await cdp.detach(); }
+			catch (error) { report.cleanupErrors.push(String(error)); }
+		}
+		context = await browser.newContext({ serviceWorkers: 'block' });
+		for (const fixture of fixtures) await checkCase(origin, fixture);
+	} catch (error) {
+		report.harnessError = { message: error.message, stack: error.stack };
+	} finally {
+		// The harness closes every resource it owns and preserves startup, page, server and cleanup errors in the final report.
+		try { if (context) await context.close(); }
+		catch (error) { report.cleanupErrors.push(String(error)); }
+		try { if (browser) await browser.close(); }
+		catch (error) { report.cleanupErrors.push(String(error)); }
+		try {
+			if (server.listening) {
+				await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+			}
+		}
+		catch (error) { report.cleanupErrors.push(String(error)); }
+		try { report.finalBundleHash = hash(readFileSync(bundlePath)); }
+		catch (error) { report.cleanupErrors.push(String(error)); }
+		report.serverRequests = serverRequests;
+		report.checks = {
+			correctBrowser: report.browserVersion === CHROME_VERSION,
+			noExperimentalFlags: Boolean(report.commandLine) && !report.commandLine.some(argument =>
+				/^--(enable-features|enable-blink-features|js-flags|enable-experimental)/.test(argument)),
+			allCasesPassed: report.cases.length === fixtures.length && report.cases.every(item => item.passed),
+			unchangedBundle: Boolean(expectedHash) && report.finalBundleHash === expectedHash,
+			noHarnessServerOrCleanupErrors: !report.harnessError
+				&& report.serverErrors.length === 0 && report.cleanupErrors.length === 0,
+		};
+		report.passed = Object.values(report.checks).every(Boolean);
+		if (!report.passed) process.exitCode = 1;
+		writeFileSync(join(root, 'report.json'), JSON.stringify(report, null, 2) + '\n');
+		console.log(JSON.stringify(report, null, 2));
+	}
+})();

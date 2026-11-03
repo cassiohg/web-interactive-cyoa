@@ -56,6 +56,7 @@ bun run build
 bun test tests/*.test.ts
 bun run tests/check-bundle.cjs
 bun run tests/check-runtime.cjs
+bun run tests/check-preparation.cjs
 bun run tests/check-playground.cjs
 ```
 
@@ -89,7 +90,8 @@ independent page and module lifetime.
 | Command | Purpose |
 | --- | --- |
 | `bun run tests/check-bundle.cjs` | Verify classic-script startup without dependency requests, runtime errors or added globals. |
-| `bun run tests/check-runtime.cjs` | Verify observable initialization timing and one-time initial debug processing using the built script. |
+| `bun run tests/check-runtime.cjs` | Verify native initialization timing and one-time debug processing and template expansion using the built script. |
+| `bun run tests/check-preparation.cjs` | Verify combined template expansion, scoped substitution, directive cleanup and diagnostic sources using the built script. |
 | `bun run tests/check-playground.cjs` | Verify Vite serves and executes the current exercise page, styles and source modules. |
 
 Development loading can work while production bundling is broken. A correct

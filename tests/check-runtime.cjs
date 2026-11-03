@@ -24,6 +24,21 @@ const edited = [
 	{ element: 'first', keep: 'false', state: 'false' },
 	{ element: 'added', keep: null, state: 'true' },
 ];
+const authoredContent = [
+	{ tag: 'replacement', attributes: { for: 'title' }, children: [
+		{ tag: 'strong', attributes: {}, children: ['Authored title'] },
+	] },
+	{ tag: 'b', attributes: { 'data-fixture': 'authored-only' }, children: ['Authored only'] },
+];
+const expandedContent = [
+	{ tag: 'h2', attributes: {}, children: [{ tag: 'strong', attributes: {}, children: ['Authored title'] }] },
+	{ tag: 'p', attributes: {}, children: ['Default detail'] },
+	{ tag: 'span', attributes: { id: 'runtime_instance__label', 'wic-dynamic': 'id' }, children: ['Scoped label'] },
+];
+const editedContent = [
+	{ tag: 'h2', attributes: {}, children: ['Edited title'] },
+	...expandedContent.slice(1),
+];
 
 // Insert the unchanged artifact synchronously inside native DCL without exposing WIC internals.
 function installDuringDcl(source) {
@@ -55,6 +70,15 @@ function fixture(name) {
 	<body>
 		<wic-debug data-fixture="first" keep-configurations=" t " state-change=" 1 "></wic-debug>
 		<wic-debug data-fixture="later" keep-configurations="false" state-change="false"></wic-debug>
+		<template id="runtime-choice" data-default="template" data-own="template">
+			<h2><placeholder for="title">Default title</placeholder></h2>
+			<p><placeholder for="detail">Default detail</placeholder></p>
+			<span id="@label" wic-dynamic="id">Scoped label</span>
+		</template>
+		<runtime-choice id="runtime-instance" scope data-own="instance">
+			<replacement for="title"><strong>Authored title</strong></replacement>
+			<b data-fixture="authored-only">Authored only</b>
+		</runtime-choice>
 ${scripts}
 		<img src="/image-gate.png?case=${name}" alt="" />
 	</body>
@@ -80,7 +104,7 @@ const release = (name, kind) => {
 	gate.responses.length = 0;
 };
 
-// Only fixture gates control event ordering; the assertions below inspect WIC's debug-element effects.
+// Only fixture gates control event ordering; the assertions inspect debug settings and actual template expansion.
 const serverRequests = [];
 const server = createServer((request, response) => {
 	const url = new URL(request.url, 'http://fixture');
@@ -117,12 +141,36 @@ const report = {
 };
 let browser;
 
-async function snapshot(page) {
-	return page.evaluate(() => [...document.querySelectorAll('wic-debug')].map(element => ({
-		element: element.getAttribute('data-fixture'),
-		keep: element.getAttribute('keep-configurations'),
-		state: element.getAttribute('state-change'),
-	})));
+async function snapshot(page, references = null) {
+	return page.evaluate(references => {
+		// The snapshot records authored DOM structure without formatting-only text nodes.
+		const content = parent => [...parent.childNodes].flatMap(node => {
+			if (node.nodeType === Node.TEXT_NODE) return node.textContent.trim() ? [node.textContent.trim()] : [];
+			return [{
+				tag: node.localName,
+				attributes: Object.fromEntries([...node.attributes].map(attribute => [attribute.name, attribute.value])),
+				children: content(node),
+			}];
+		});
+		const instance = document.getElementById('runtime-instance');
+		const later = document.getElementById('later-choice');
+		return {
+			debug: [...document.querySelectorAll('wic-debug')].map(element => ({
+				element: element.getAttribute('data-fixture'),
+				keep: element.getAttribute('keep-configurations'),
+				state: element.getAttribute('state-change'),
+			})),
+			instanceAttributes: Object.fromEntries([...instance.attributes].map(attribute => [attribute.name, attribute.value])),
+			template: {
+				id: instance.id, scope: instance.getAttribute('scope'),
+				default: instance.getAttribute('data-default'), own: instance.getAttribute('data-own'),
+				content: content(instance),
+				sameInstance: references ? instance === references.instance : null,
+				sameFirstChild: references ? instance.firstElementChild === references.firstChild : null,
+			},
+			later: later ? { default: later.getAttribute('data-default'), content: content(later) } : null,
+		};
+	}, references);
 }
 
 async function checkCase(context, origin, name) {
@@ -145,35 +193,53 @@ async function checkCase(context, origin, name) {
 	try {
 		const early = name === 'parser' || name === 'deferred';
 		const afterLoad = name === 'after-load';
+		let authoredReferences;
 		await page.goto(`${origin}/${name}.html`, {
 			waitUntil: early ? 'commit' : afterLoad ? 'load' : 'domcontentloaded',
 		});
 		if (early) {
 			// WIC has executed, but the next blocked script prevents native DCL from occurring yet.
 			await page.waitForFunction(() => document.body?.dataset.wicLoaded === 'true');
-			result.beforeDcl = await snapshot(page);
+			authoredReferences = await page.evaluateHandle(() => {
+				const instance = document.getElementById('runtime-instance');
+				return { instance, firstChild: instance.firstElementChild };
+			});
+			result.beforeDcl = await snapshot(page, authoredReferences);
 			await page.evaluate(async () => {
 				document.dispatchEvent(new Event('DOMContentLoaded', { bubbles: true }));
 				window.dispatchEvent(new Event('load'));
 				await Promise.resolve();
 			});
-			result.afterSyntheticEvents = await snapshot(page);
+			result.afterSyntheticEvents = await snapshot(page, authoredReferences);
 			release(name, 'script');
 			await page.waitForLoadState('domcontentloaded');
 		} else if (name !== 'during-dcl') {
 			// This document's real DCL has already happened; adding WIC must not wait for it again.
-			result.beforeLateEntry = await snapshot(page);
+			authoredReferences = await page.evaluateHandle(() => {
+				const instance = document.getElementById('runtime-instance');
+				return { instance, firstChild: instance.firstElementChild };
+			});
+			result.beforeLateEntry = await snapshot(page, authoredReferences);
 			await page.addScriptTag({ url: `${origin}/wic.min.js` });
 		}
 
-		// Wait for an observable WIC result. The held image keeps load pending for every pre-load case.
+		// The checkpoint waits for debug processing and expansion. The held image keeps native load pending
+		// for every pre-load case.
 		await page.waitForFunction(() => {
 			const elements = document.querySelectorAll('wic-debug');
+			const instance = document.getElementById('runtime-instance');
 			return elements.length === 1 && elements[0].getAttribute('keep-configurations') === 't'
-				&& elements[0].getAttribute('state-change') === '1';
+				&& elements[0].getAttribute('state-change') === '1'
+				&& instance.querySelector('span')?.id === 'runtime_instance__label'
+				&& instance.querySelector('h2 strong')?.textContent === 'Authored title'
+				&& instance.querySelector('p')?.textContent === 'Default detail';
 		});
-		result.initialized = await snapshot(page);
+		result.initialized = await snapshot(page, authoredReferences);
 		result.processedWithLoadHeld = !afterLoad && !gates.get(name).image.open;
+		const preparedReferences = await page.evaluateHandle(() => {
+			const instance = document.getElementById('runtime-instance');
+			return { instance, firstChild: instance.firstElementChild };
+		});
 
 		// Later authored changes must survive both the window load and a subsequent task checkpoint.
 		await page.evaluate(() => {
@@ -184,6 +250,12 @@ async function checkCase(context, origin, name) {
 			added.setAttribute('data-fixture', 'added');
 			added.setAttribute('state-change', 'true');
 			document.body.append(added);
+			// The original title edit exposes re-expansion; the ordinary insertion must remain authored.
+			document.querySelector('#runtime-instance h2').textContent = 'Edited title';
+			const later = document.createElement('runtime-choice');
+			later.id = 'later-choice';
+			later.innerHTML = '<replacement for="title"><strong>Later authored title</strong></replacement>';
+			document.body.append(later);
 		});
 		release(name, 'image');
 		await page.waitForLoadState('load');
@@ -196,14 +268,35 @@ async function checkCase(context, origin, name) {
 			};
 			channel.port2.postMessage(null);
 		}));
-		result.afterEditsAndLoad = await snapshot(page);
+		result.afterEditsAndLoad = await snapshot(page, preparedReferences);
+		// Each case checks the same authored, expanded and edited DOM contracts at its existing checkpoints.
+		const stillAuthored = value => isDeepStrictEqual(value.debug, authored)
+			&& isDeepStrictEqual(value.instanceAttributes, { id: 'runtime-instance', scope: '', 'data-own': 'instance' })
+			&& isDeepStrictEqual(value.template, {
+				id: 'runtime-instance', scope: '', default: null, own: 'instance', content: authoredContent,
+				sameInstance: true, sameFirstChild: true,
+			}) && value.later === null;
+		const initialTemplate = result.initialized.template;
+		const finalTemplate = result.afterEditsAndLoad.template;
 		result.checks = {
-			unchangedBeforeNativeDcl: !early || isDeepStrictEqual(result.beforeDcl, authored),
-			syntheticEventsDoNotInitialize: !early || isDeepStrictEqual(result.afterSyntheticEvents, authored),
-			lateFixtureStillAuthored: !result.beforeLateEntry || isDeepStrictEqual(result.beforeLateEntry, authored),
-			initialDebugProcessed: isDeepStrictEqual(result.initialized, initialized),
+			unchangedBeforeNativeDcl: !early || stillAuthored(result.beforeDcl),
+			syntheticEventsDoNotInitialize: !early || stillAuthored(result.afterSyntheticEvents),
+			lateFixtureStillAuthored: !result.beforeLateEntry || stillAuthored(result.beforeLateEntry),
+			initialDebugProcessed: isDeepStrictEqual(result.initialized.debug, initialized),
+			initialTemplateExpanded: isDeepStrictEqual(initialTemplate, {
+				id: 'runtime-instance', scope: '', default: 'template', own: 'instance', content: expandedContent,
+				sameInstance: authoredReferences ? true : null, sameFirstChild: authoredReferences ? false : null,
+			}),
 			doesNotWaitForWindowLoad: afterLoad || result.processedWithLoadHeld,
-			noSecondPassAfterEditsAndLoad: isDeepStrictEqual(result.afterEditsAndLoad, edited),
+			noSecondPassAfterEditsAndLoad: isDeepStrictEqual(result.afterEditsAndLoad.debug, edited),
+			noSecondTemplatePassAfterEditsAndLoad: isDeepStrictEqual(finalTemplate, {
+				id: 'runtime-instance', scope: '', default: 'template', own: 'instance', content: editedContent,
+				sameInstance: true, sameFirstChild: true,
+			}) && isDeepStrictEqual(result.afterEditsAndLoad.later, {
+				default: null, content: [{ tag: 'replacement', attributes: { for: 'title' }, children: [
+					{ tag: 'strong', attributes: {}, children: ['Later authored title'] },
+				] }],
+			}),
 			noRuntimeErrors: result.pageErrors.length === 0 && !result.console.some(message => message.type === 'error'),
 			noFailedOrExternalRequests: result.failedRequests.length === 0 && result.externalRequests.length === 0,
 		};
