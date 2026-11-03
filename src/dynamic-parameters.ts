@@ -67,7 +67,7 @@ export function substituteDynamicValue(
 
 /**
  * Recognizes an element's scope setting, ensures it has an ID and reports ignored non-empty scope values.
- * Retains authored attributes for later configuration processing.
+ * The caller resolves any supported dynamic ID and saves the final scope identity before applying directive cleanup.
  *
  * @param element Element whose own scope attribute should be inspected.
  * @param allocateId Shared allocator that preserves authored IDs, including empty values.
@@ -107,8 +107,8 @@ export function prepareScope(
  * @param element Ordinary HTML element selected by the caller, excluding WIC-provided elements and instances.
  * @param scopeIds Resolved ancestor scope IDs, nearest first, excluding the element itself.
  * @param diagnostics Shared reporting service for missing scope depth in listed attributes.
- * @returns Whether wic-dynamic is present, identifying a processed directive for later cleanup.
- * The caller prevents repeated processing across an initialization operation and owns later configuration cleanup.
+ * @returns Whether wic-dynamic is present, identifying a processed directive for the caller's immediate cleanup.
+ * The caller prevents repeated processing across initialization and applies the saved keepConfigurations setting.
  */
 export function substituteOrdinaryDynamicAttributes(
 	element: Element,
@@ -139,7 +139,7 @@ export function substituteOrdinaryDynamicAttributes(
 		if (resolvedValue !== rawValue) attribute.value = resolvedValue;
 	}
 
-	// Unlisted attributes, element content and the directive itself remain available to later processing.
+	// This helper leaves unlisted attributes and content untouched; the caller removes or retains the processed directive.
 	return true;
 }
 

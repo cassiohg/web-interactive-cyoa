@@ -65,7 +65,7 @@ The stage's processing boundary is:
 
 Initial document processing runs once. Later runtime cloning must be able to invoke expansion and substitution for an explicitly supplied new subtree using saved templates. Ordinary runtime DOM insertion does not trigger discovery. Summary mirrors remain inert and must not enter this initialization path.
 
-Stage 2 preserves the information needed for later parsing and cleanup. Final configuration validation, accepted-value retention under `keep-configurations`, and configuration-attribute removal belong to stage 4. Cloner controls and removal lifecycle belong to stage 7.
+Stage 2 applies the removal or retention rules to the `scope` and ordinary `wic-dynamic` directives it processes. It preserves other configuration for stage 4 parsing, validation and cleanup, including accepted-value retention under `keep-configurations`. Cloner controls and removal lifecycle belong to stage 7.
 
 ## Implementation steps
 
@@ -187,9 +187,9 @@ For explicit subtree preparation, use the subtree's actual placement context, in
 
 ### 7. Complete the stage handoff and preserve lifecycle boundaries
 
-Collect expanded instances, recognized WIC-provided elements, and processed directives during the shared traversal. Supply these records, resolved strings, and source context to later configuration processing so it can process the identified elements directly. Retain the captured attribute-presence metadata when invalid configuration is discarded or attributes are removed.
+Collect expanded instances and recognized WIC-provided elements during the shared traversal. Supply these records, resolved strings, and source context to later configuration processing so it can process the identified elements directly. Retain the captured attribute-presence metadata when invalid configuration is discarded or attributes are removed.
 
-Keep scope information available until all required substitution has completed. Coordinate later removal or retention of processed WIC attributes with stage 4 so `keep-configurations` reflects accepted designer configuration and does not expose invented internal defaults. This stage must not remove information that later parsing still needs.
+Retain resolved scope identities for descendant substitution and later subtree preparation. Remove each processed `scope` or ordinary `wic-dynamic` attribute during preparation unless the saved `keep-configurations` setting is active. Leave other configuration attributes available for stage 4 parsing and cleanup; this stage must not remove information that later parsing still needs.
 
 Prepare the shared operation for later cloning: it must reuse saved definitions, process only the new root and its descendants, and identify the new records for ownership. Its callers will perform the remaining parsing, reactive setup, settling, and provided-element initialization in the specified order.
 

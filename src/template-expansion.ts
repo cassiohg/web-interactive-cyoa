@@ -26,8 +26,6 @@ export interface PreparationResult {
 	readonly providedElements: Element[];
 	/** Authored WIC values indexed during substitution; resolved values remain in the element's attributes. */
 	readonly originalAttributeValues: WeakMap<Element, ReadonlyMap<string, string>>;
-	/** Elements with processed scope or ordinary wic-dynamic directives retained for later cleanup. */
-	readonly directiveElements: Element[];
 }
 
 /**
@@ -97,6 +95,7 @@ export function expandInstance(
  * @param allocateId Shared runtime allocator reused by every expansion.
  * @param guard Shared nesting guard that counts occurrences through their complete nested expansion.
  * @param diagnostics Shared reporting service for scope settings and missing dynamic scope depth.
+ * @param keepConfigurations Saved initial debug flag; false removes processed directives and true preserves them.
  * @returns An operation accepting a document, fragment or element root and returning only its new preparation records.
  * Prepare the initial document before later subtree calls; external ancestor scopes use their saved IDs and actual positions.
  * Already prepared elements are traversed without expanding or substituting them again.
@@ -106,6 +105,7 @@ export function createPreparation(
 	allocateId: (element: Element) => string,
 	guard: ReturnType<typeof createTemplateNestingGuard>,
 	diagnostics: Diagnostics,
+	keepConfigurations: boolean,
 ): (root: Document | DocumentFragment | Element) => PreparationResult {
 	// Preserve prepared identities and scope values without keeping removed elements alive.
 	const preparedElements = new WeakSet<Element>();
@@ -114,7 +114,7 @@ export function createPreparation(
 	return root => {
 		// Keep records for this preparation separate from all earlier instances and provided elements.
 		const result: PreparationResult = {
-			instances: [], providedElements: [], originalAttributeValues: new WeakMap(), directiveElements: [],
+			instances: [], providedElements: [], originalAttributeValues: new WeakMap(),
 		};
 
 		// Follow actual external ancestry using saved scopes, even after their attributes have been removed or edited.
@@ -146,10 +146,19 @@ export function createPreparation(
 
 			// Keep the lookup built during substitution directly; later diagnostics need no record scan or reindexing.
 			if (originalValues) result.originalAttributeValues.set(element, originalValues);
-			if (scopeId !== undefined || ordinaryDirective) result.directiveElements.push(element);
 
-			// Descendants use this element's final scope ID after its own attributes have resolved against ancestors.
+			// Preparation saves this element's final scope ID after its attributes resolve against ancestor scopes.
+			// Descendants and later subtree calls use this saved identity after directive removal or later ID edits.
 			if (scopeId !== undefined) preparedScopeIds.set(element, element.id);
+
+			// This visit removes only the directives it processed because later configuration parsing does not use them.
+			// The saved debug flag preserves those directives without requiring preparation to read debug elements again.
+			if (!keepConfigurations) {
+				if (scopeId !== undefined) element.removeAttribute('scope');
+				if (ordinaryDirective) element.removeAttribute('wic-dynamic');
+			}
+
+			// Preparation records this element before visiting its children so later calls cannot process it again.
 			preparedElements.add(element);
 			visitChildren(element, scopeId === undefined ? scopeIds : [element.id, ...scopeIds]);
 		}

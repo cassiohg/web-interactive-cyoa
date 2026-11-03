@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { Window } from 'happy-dom';
 import type { ConfigurationDiagnostic, Diagnostics } from '../src/diagnostics.ts';
+import { initializeDebugSettings } from '../src/debug-settings.ts';
 import { createIdAllocator } from '../src/id-allocator.ts';
 import { createTemplateNestingGuard, TEMPLATE_NESTING_LIMIT as limit } from '../src/template-nesting.ts';
 import { expandInstance, createPreparation } from '../src/template-expansion.ts';
@@ -421,7 +422,7 @@ describe('createPreparation', () => {
 			</my-day>
 		`;
 		const templates = discoverTemplates(document, diagnostics);
-		const prepare = createPreparation(templates, allocateId, guard, diagnostics);
+		const prepare = createPreparation(templates, allocateId, guard, diagnostics, false);
 		const source = document.querySelector('my-day > replacement b')!;
 		const records = prepare(document).instances;
 		const choices = Array.from(document.querySelectorAll('my-choice'));
@@ -459,11 +460,13 @@ describe('createPreparation', () => {
 						</my-choice>
 					</section>
 				</replacement>
-				<replacement for="unused"><discarded-choice></discarded-choice></replacement>
+				<replacement for="unused">
+					<discarded-choice scope wic-dynamic="title" title="@untouched"></discarded-choice>
+				</replacement>
 			</my-panel>
 		`;
 		const templates = discoverTemplates(document, diagnostics);
-		const prepare = createPreparation(templates, allocateId, guard, diagnostics);
+		const prepare = createPreparation(templates, allocateId, guard, diagnostics, false);
 		const discarded = document.querySelector('my-panel > replacement[for="unused"] > discarded-choice')!;
 		const records = prepare(document).instances;
 
@@ -472,6 +475,9 @@ describe('createPreparation', () => {
 		expect(document.querySelector('my-panel main my-choice h2 b')?.textContent).toBe('Supplied');
 		expect(document.querySelector('discarded-choice')).toBeNull();
 		expect(discarded.hasAttribute('id')).toBe(false);
+		expect(discarded.getAttribute('scope')).toBe('');
+		expect(discarded.getAttribute('wic-dynamic')).toBe('title');
+		expect(discarded.getAttribute('title')).toBe('@untouched');
 		expect(errors).toEqual([]);
 	});
 
@@ -487,7 +493,7 @@ describe('createPreparation', () => {
 			</branch-choice>
 		`;
 		const templates = discoverTemplates(document, diagnostics);
-		const prepare = createPreparation(templates, allocateId, guard, diagnostics);
+		const prepare = createPreparation(templates, allocateId, guard, diagnostics, false);
 		const safeRecords = prepare(document).instances;
 		expect(safeRecords.map(record => record.element.localName)).toEqual(['branch-choice']);
 		expect(document.querySelector('branch-choice p')?.textContent).toBe('Safe');
@@ -524,7 +530,7 @@ describe('createPreparation', () => {
 			</my-choice>
 		`;
 		const templates = discoverTemplates(document, diagnostics);
-		const prepare = createPreparation(templates, allocateId, guard, diagnostics);
+		const prepare = createPreparation(templates, allocateId, guard, diagnostics, false);
 		const records = prepare(document).instances;
 		const parent = document.querySelector('my-choice')!;
 		const nested = parent.querySelector('article > my-choice')!;
@@ -546,7 +552,7 @@ describe('createPreparation', () => {
 			</template>
 		`;
 		const templates = discoverTemplates(document, diagnostics);
-		const prepare = createPreparation(templates, allocateId, guard, diagnostics);
+		const prepare = createPreparation(templates, allocateId, guard, diagnostics, false);
 		const root = document.createElement('mixed-choice');
 		root.id = 'finite-1';
 		let deepest = root;
@@ -612,7 +618,7 @@ describe('createPreparation', () => {
 			`;
 		}
 		const templates = discoverTemplates(document, diagnostics);
-		const prepare = createPreparation(templates, allocateId, guard, diagnostics);
+		const prepare = createPreparation(templates, allocateId, guard, diagnostics, false);
 		const records = prepare(root).instances;
 
 		// Forwarded replacements terminate the recursive default after the expected finite nesting.
@@ -638,7 +644,7 @@ describe('createPreparation', () => {
 			<growing-choice></growing-choice>
 		`;
 		const templates = discoverTemplates(document, diagnostics);
-		const prepare = createPreparation(templates, allocateId, guard, diagnostics);
+		const prepare = createPreparation(templates, allocateId, guard, diagnostics, false);
 		const records = prepare(document).instances;
 		const refused = records[limit - 1]!.element.querySelector('growing-choice')!;
 
@@ -662,7 +668,7 @@ describe('createPreparation', () => {
 			<template id="branch-choice" selectable><placeholder for="body">Default end</placeholder></template>
 		`;
 		const templates = discoverTemplates(document, diagnostics);
-		const prepare = createPreparation(templates, allocateId, guard, diagnostics);
+		const prepare = createPreparation(templates, allocateId, guard, diagnostics, false);
 		const root = document.createElement('branch-choice');
 		root.id = 'parent';
 		const replacement = document.createElement('replacement');
@@ -722,7 +728,7 @@ describe('createPreparation', () => {
 			<leaf-choice></leaf-choice>
 		`;
 		const templates = discoverTemplates(document, diagnostics);
-		const prepare = createPreparation(templates, allocateId, guard, diagnostics);
+		const prepare = createPreparation(templates, allocateId, guard, diagnostics, false);
 		const records = prepare(document).instances;
 		const roots = Array.from(document.body.children).filter(element => element.localName === 'loop-choice');
 
@@ -782,7 +788,7 @@ describe('createPreparation', () => {
 			<my-caller></my-caller>
 		`;
 		const templates = discoverTemplates(document, diagnostics);
-		const prepare = createPreparation(templates, allocateId, guard, diagnostics);
+		const prepare = createPreparation(templates, allocateId, guard, diagnostics, false);
 		const records = prepare(document).instances;
 		const aRecords = records.filter(record => record.element.localName === 'choice-a');
 		const bRecords = records.filter(record => record.element.localName === 'choice-b');
@@ -827,7 +833,7 @@ describe('createPreparation', () => {
 			<my-panel></my-panel>
 		`;
 		const templates = discoverTemplates(document, diagnostics);
-		const prepare = createPreparation(templates, allocateId, guard, diagnostics);
+		const prepare = createPreparation(templates, allocateId, guard, diagnostics, false);
 		const records = prepare(document).instances;
 		const panels = Array.from(document.querySelectorAll('my-panel'));
 		const firstTemplate = panels[0]!.querySelector('template')!;
@@ -853,7 +859,7 @@ describe('createPreparation', () => {
 			<my-choice></my-choice>
 		`;
 		const templates = discoverTemplates(document, diagnostics);
-		const prepare = createPreparation(templates, allocateId, guard, diagnostics);
+		const prepare = createPreparation(templates, allocateId, guard, diagnostics, false);
 		const originalRecords = prepare(document).instances;
 		const original = originalRecords[0]!.element;
 		original.querySelector('p')!.textContent = 'Player content';
@@ -892,6 +898,91 @@ describe('createPreparation', () => {
 		expect(errors).toEqual([]);
 	});
 
+	for (const keepConfigurations of [false, true]) {
+		test(`uses saved keep-configurations=${keepConfigurations} for initial and later directive processing`, () => {
+			// The initial debug element supplies the setting before preparation captures it for all later operations.
+			document.body.innerHTML = `
+				<wic-debug${keepConfigurations ? ' keep-configurations=" t "' : ''}></wic-debug>
+				<template id="my-choice" scope selected="@tokens += 1" wic-dynamic="title" title="@untouched">
+					<a href="#@tokens" wic-dynamic="href">Nested</a>
+				</template>
+				<section id="year" scope>
+					<my-choice id="@choice"></my-choice>
+					<wic-counter id="@display" scope expression="@tokens" wic-dynamic="title" title="@untouched">
+					</wic-counter>
+					<wic-unknown id="unknown" scope wic-dynamic="title" title="@untouched"></wic-unknown>
+					<a href="#@tokens" wic-dynamic="href">Dynamic</a>
+					<a href="#plain" wic-dynamic="href">Plain</a>
+					<span wic-dynamic="missing"></span>
+					<span wic-dynamic></span>
+				</section>
+			`;
+			const settings = initializeDebugSettings(document);
+			const templates = discoverTemplates(document, diagnostics);
+			const prepare = createPreparation(templates, allocateId, guard, diagnostics, settings.keepConfigurations);
+			const section = document.querySelector('section')!;
+			const ordinary = Array.from(section.querySelectorAll('a, span'));
+			const directives = ordinary.map(element => element.getAttribute('wic-dynamic'));
+
+			// Later debug DOM edits request the opposite setting but cannot change the operation's saved flag.
+			if (keepConfigurations) document.querySelector('wic-debug')!.remove();
+			else document.body.insertAdjacentHTML('afterbegin', '<wic-debug keep-configurations></wic-debug>');
+			const result = prepare(document);
+			const choice = section.querySelector('my-choice')!;
+			const counter = section.querySelector('wic-counter')!;
+			const unknown = section.querySelector('wic-unknown')!;
+			const nestedLink = choice.querySelector('a')!;
+
+			// Preparation removes only directives that it processes and retains other configuration for later stages.
+			for (const element of [section, choice, counter, unknown]) {
+				expect(element.hasAttribute('scope')).toBe(keepConfigurations);
+			}
+			ordinary.forEach((element, index) => {
+				expect(element.getAttribute('wic-dynamic')).toBe(keepConfigurations ? directives[index]! : null);
+			});
+			expect(nestedLink.getAttribute('wic-dynamic')).toBe(keepConfigurations ? 'href' : null);
+			expect(choice.id).toBe('year__choice');
+			expect(nestedLink.getAttribute('href')).toBe('#year__choice__tokens');
+			expect(ordinary[0]!.getAttribute('href')).toBe('#year__tokens');
+			expect(ordinary[1]!.getAttribute('href')).toBe('#plain');
+			for (const element of [choice, counter, unknown]) {
+				expect(element.getAttribute('wic-dynamic')).toBe('title');
+				expect(element.getAttribute('title')).toBe('@untouched');
+			}
+			expect(choice.getAttribute('selected')).toBe('year__tokens += 1');
+			expect(counter.getAttribute('expression')).toBe('year__tokens');
+			expect(result.instances[0]!.element).toBe(choice);
+			expect(result.instances[0]!.template).toBe(templates.get('my-choice')!);
+			expect(result.instances[0]!.selectedPresent).toBe(true);
+			expect(result.providedElements).toEqual([counter]);
+			expect(Array.from(result.originalAttributeValues.get(choice)!)).toEqual([
+				['id', '@choice'], ['selected', '@tokens += 1'],
+			]);
+			expect(Array.from(result.originalAttributeValues.get(counter)!)).toEqual([
+				['id', '@display'], ['expression', '@tokens'],
+			]);
+			expect(templates.get('my-choice')!.attributes.get('scope')).toBe('');
+			expect(templates.get('my-choice')!.attributes.get('wic-dynamic')).toBe('title');
+			expect(templates.get('my-choice')!.cloneContent().querySelector('a')!.getAttribute('wic-dynamic')).toBe('href');
+
+			// Later subtree preparation follows the same saved flag and the cached ancestor identity.
+			section.id = 'edited';
+			const later = document.createElement('my-choice');
+			later.id = '@later';
+			section.append(later);
+			prepare(later);
+			const laterLink = later.querySelector('a')!;
+			expect(later.id).toBe('year__later');
+			expect(later.hasAttribute('scope')).toBe(keepConfigurations);
+			expect(later.getAttribute('selected')).toBe('year__tokens += 1');
+			expect(later.getAttribute('wic-dynamic')).toBe('title');
+			expect(laterLink.getAttribute('href')).toBe('#year__later__tokens');
+			expect(laterLink.getAttribute('wic-dynamic')).toBe(keepConfigurations ? 'href' : null);
+			expect(settings.keepConfigurations).toBe(keepConfigurations);
+			expect(errors).toEqual([]);
+		});
+	}
+
 	test('resolves expanded defaults and replacements using each instance ancestor scope', () => {
 		// Defaults and supplied content join the traversal before their dynamic values are resolved.
 		document.body.innerHTML = `
@@ -909,7 +1000,7 @@ describe('createPreparation', () => {
 			</section>
 		`;
 		const templates = discoverTemplates(document, diagnostics);
-		const result = createPreparation(templates, allocateId, guard, diagnostics)(document);
+		const result = createPreparation(templates, allocateId, guard, diagnostics, false)(document);
 		const week = document.querySelector('my-week')!;
 		const counter = week.querySelector('wic-counter')!;
 		const [link, plain] = Array.from(week.querySelectorAll('a'));
@@ -930,7 +1021,12 @@ describe('createPreparation', () => {
 		expect(result.originalAttributeValues.get(counter)?.get('expression')).toBe('@tokens');
 		expect(result.originalAttributeValues.get(link!)).toBeUndefined();
 		expect(result.originalAttributeValues.get(plain!)).toBeUndefined();
-		expect(result.directiveElements).toEqual([document.querySelector('section')!, week, link!]);
+		for (const element of [document.querySelector('section')!, week]) {
+			expect(element.hasAttribute('scope')).toBe(false);
+		}
+		expect(link!.hasAttribute('wic-dynamic')).toBe(false);
+		expect(templates.get('my-week')!.attributes.get('scope')).toBe('');
+		expect(templates.get('my-week')!.attributes.get('selected')).toBe('@tokens += 1');
 		expect(errors).toEqual([]);
 	});
 
@@ -948,7 +1044,7 @@ describe('createPreparation', () => {
 			</aside>
 		`;
 		const templates = discoverTemplates(document, diagnostics);
-		const result = createPreparation(templates, allocateId, guard, diagnostics)(document);
+		const result = createPreparation(templates, allocateId, guard, diagnostics, false)(document);
 		const section = document.querySelector('section')!;
 		const choice = document.querySelector('my-choice')!;
 		const emptyScope = document.querySelector('aside')!;
@@ -961,7 +1057,8 @@ describe('createPreparation', () => {
 		expect(emptyScope.id).toBe('');
 		expect(counter.getAttribute('expression')).toBe('__tokens + __missing');
 		expect(result.originalAttributeValues.get(counter)?.get('expression')).toBe('@tokens + @@missing');
-		expect(result.directiveElements).toEqual([section, emptyScope]);
+		expect(section.hasAttribute('scope')).toBe(false);
+		expect(emptyScope.hasAttribute('scope')).toBe(false);
 		expect(warnings[0]?.source).toBe(section);
 		expect(warnings).toEqual([{
 			source: section,
@@ -981,7 +1078,7 @@ describe('createPreparation', () => {
 	});
 
 	test('collects every provided type and indexes only supported dynamic configuration values', () => {
-		// Plain configurations and empty cleanup directives still need later processing.
+		// Preparation collects plain configurations and removes processed ordinary directives immediately.
 		document.body.innerHTML = `
 			<section id="bag-a" scope>
 				<wic-counter expression="tokens"></wic-counter>
@@ -994,13 +1091,13 @@ describe('createPreparation', () => {
 				<wic-clipboard expression-test="@tokens" selected-test="@tokens += 1"></wic-clipboard>
 				<a href="#plain" wic-dynamic="href">Plain directive</a>
 				<span wic-dynamic></span>
-				<wic-debug id="@debug" keep-configurations="@keep"></wic-debug>
-				<wic-unknown id="@unknown" expression="@tokens"></wic-unknown>
+				<wic-debug id="@debug" scope wic-dynamic="id" keep-configurations="@keep"></wic-debug>
+				<wic-unknown id="@unknown" scope wic-dynamic="id" expression="@tokens"></wic-unknown>
 				<template id="my-choice"><wic-reset></wic-reset></template>
 			</section>
 		`;
 		const templates = discoverTemplates(document, diagnostics);
-		const result = createPreparation(templates, allocateId, guard, diagnostics)(document);
+		const result = createPreparation(templates, allocateId, guard, diagnostics, false)(document);
 		const section = document.querySelector('section')!;
 		const provided = Array.from(section.children).slice(0, 8);
 		const counter = provided[6]!;
@@ -1025,10 +1122,15 @@ describe('createPreparation', () => {
 		expect(provided[3]!.getAttribute('order')).toBe('@order');
 		for (const element of section.querySelectorAll('wic-debug, wic-unknown')) {
 			expect(element.id).toBe(element.localName === 'wic-debug' ? '@debug' : '@unknown');
+			expect(element.hasAttribute('scope')).toBe(false);
+			expect(element.getAttribute('wic-dynamic')).toBe('id');
 			expect(result.originalAttributeValues.get(element)).toBeUndefined();
 		}
 		expect(document.querySelector('wic-debug')!.getAttribute('keep-configurations')).toBe('@keep');
-		expect(result.directiveElements).toEqual([section, section.querySelector('a')!, section.querySelector('span')!]);
+		expect(section.hasAttribute('scope')).toBe(false);
+		for (const element of section.querySelectorAll('a, span')) {
+			expect(element.hasAttribute('wic-dynamic')).toBe(false);
+		}
 		expect(errors).toEqual([]);
 	});
 
@@ -1036,15 +1138,21 @@ describe('createPreparation', () => {
 		// Only surviving replacement content participates in preparation.
 		document.body.innerHTML = `
 			<template id="my-panel">
-				<template scope><wic-counter id="@inert" expression="@tokens"></wic-counter></template>
-				<placeholder for="body"><wic-counter expression="@@discarded"></wic-counter></placeholder>
+				<template scope wic-dynamic="id">
+					<wic-counter id="@inert" expression="@tokens" scope wic-dynamic="id"></wic-counter>
+					<a href="#@inert" wic-dynamic="href">Inert</a>
+				</template>
+				<placeholder for="body">
+					<wic-counter expression="@@discarded" scope wic-dynamic="id"></wic-counter>
+				</placeholder>
 			</template>
 			<my-panel>
 				<replacement for="body"><wic-reset></wic-reset></replacement>
 			</my-panel>
 		`;
 		const templates = discoverTemplates(document, diagnostics);
-		const result = createPreparation(templates, allocateId, guard, diagnostics)(document);
+		const saved = templates.get('my-panel')!;
+		const result = createPreparation(templates, allocateId, guard, diagnostics, false)(document);
 		const panel = document.querySelector('my-panel')!;
 		const inertTemplate = panel.querySelector('template')!;
 		const inertCounter = inertTemplate.content.querySelector('wic-counter')!;
@@ -1052,10 +1160,17 @@ describe('createPreparation', () => {
 
 		// Native content keeps its authored attributes and never enters any preparation collection.
 		expect(result.providedElements).toEqual([reset]);
-		expect(result.directiveElements).toEqual([]);
 		expect(inertTemplate.hasAttribute('id')).toBe(false);
+		expect(inertTemplate.getAttribute('scope')).toBe('');
+		expect(inertTemplate.getAttribute('wic-dynamic')).toBe('id');
 		expect(inertCounter.id).toBe('@inert');
 		expect(inertCounter.getAttribute('expression')).toBe('@tokens');
+		expect(inertCounter.getAttribute('scope')).toBe('');
+		expect(inertCounter.getAttribute('wic-dynamic')).toBe('id');
+		expect(inertTemplate.content.querySelector('a')!.getAttribute('wic-dynamic')).toBe('href');
+		const discarded = saved.cloneContent().querySelector('placeholder > wic-counter')!;
+		expect(discarded.getAttribute('scope')).toBe('');
+		expect(discarded.getAttribute('wic-dynamic')).toBe('id');
 		expect(result.originalAttributeValues.get(inertCounter)).toBeUndefined();
 		expect(panel.querySelector('wic-counter')).toBeNull();
 		expect(errors).toEqual([]);
@@ -1075,7 +1190,7 @@ describe('createPreparation', () => {
 		`;
 		const templates = discoverTemplates(document, diagnostics);
 		const shortGuard = createTemplateNestingGuard(diagnostics, 1);
-		const result = createPreparation(templates, allocateId, shortGuard, diagnostics)(document);
+		const result = createPreparation(templates, allocateId, shortGuard, diagnostics, false)(document);
 		const parent = document.querySelector('my-parent')!;
 		const refused = parent.querySelector('child-choice')!;
 		const counter = refused.querySelector('wic-counter')!;
@@ -1084,7 +1199,6 @@ describe('createPreparation', () => {
 		// Refusal reports the last active source and saved declaration ID, leaving the refused subtree unregistered.
 		expect(result.instances.map(record => record.element)).toEqual([parent]);
 		expect(result.providedElements).toEqual([]);
-		expect(result.directiveElements).toEqual([]);
 		expect(refused.hasAttribute('id')).toBe(false);
 		expect(refused.hasAttribute('selectable')).toBe(false);
 		expect(refused.getAttribute('scope')).toBe('');
@@ -1102,7 +1216,7 @@ describe('createPreparation', () => {
 	});
 
 	test('prepares later subtrees using saved scope IDs along their current ancestor chain', () => {
-		// Prepare scopes once before configuration cleanup, ID edits and an external DOM move.
+		// Preparation saves scope identities before removing their attributes and before external DOM edits.
 		document.body.innerHTML = `
 			<template id="my-choice" selected="@tokens += 1" exclusive="@@group"><p>Saved</p></template>
 			<section id="first-year" scope>
@@ -1111,15 +1225,16 @@ describe('createPreparation', () => {
 			<aside id="second-year" scope></aside>
 		`;
 		const templates = discoverTemplates(document, diagnostics);
-		const prepare = createPreparation(templates, allocateId, guard, diagnostics);
+		const prepare = createPreparation(templates, allocateId, guard, diagnostics, false);
+		const scopes = Array.from(document.querySelectorAll('[scope]'));
 		const initial = prepare(document);
 		const original = document.querySelector('my-choice')!;
 		const paragraph = original.querySelector('p')!;
 		const originalMarkup = original.outerHTML;
 		const inner = document.querySelector('article')!;
 		const destination = document.querySelector('aside')!;
-		for (const scope of document.querySelectorAll('[scope]')) {
-			scope.removeAttribute('scope');
+		for (const scope of scopes) {
+			expect(scope.hasAttribute('scope')).toBe(false);
 			scope.id = `edited-${scope.localName}`;
 		}
 		destination.append(inner);
@@ -1139,7 +1254,6 @@ describe('createPreparation', () => {
 		expect(result.originalAttributeValues.get(later)?.get('exclusive')).toBe('@@group');
 		expect(result.originalAttributeValues.get(original)).toBeUndefined();
 		expect(result.providedElements).toEqual([]);
-		expect(result.directiveElements).toEqual([]);
 		expect(original.outerHTML).toBe(originalMarkup);
 		expect(original.firstElementChild).toBe(paragraph);
 		expect(initial.instances[0]!.element).toBe(original);
@@ -1159,7 +1273,7 @@ describe('createPreparation', () => {
 			</section>
 		`;
 		const templates = discoverTemplates(document, diagnostics);
-		const prepare = createPreparation(templates, allocateId, guard, diagnostics);
+		const prepare = createPreparation(templates, allocateId, guard, diagnostics, false);
 		const initial = prepare(document);
 		const root = document.querySelector('section')!;
 		const choice = root.querySelector('my-choice')!;
@@ -1172,7 +1286,6 @@ describe('createPreparation', () => {
 		// Previously returned metadata and live nodes retain their original identities and resolved configuration.
 		expect(repeated.instances).toEqual([]);
 		expect(repeated.providedElements).toEqual([]);
-		expect(repeated.directiveElements).toEqual([]);
 		for (const element of [root, choice, counter, link]) {
 			expect(repeated.originalAttributeValues.get(element)).toBeUndefined();
 		}
@@ -1202,7 +1315,7 @@ describe('createPreparation', () => {
 			</template>
 		`;
 		const templates = new Map(discoverTemplates(document, diagnostics));
-		const prepare = createPreparation(templates, allocateId, guard, diagnostics);
+		const prepare = createPreparation(templates, allocateId, guard, diagnostics, false);
 		const saved = templates.get('my-choice')!;
 		let fail = true;
 		templates.set('my-choice', {
