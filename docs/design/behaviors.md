@@ -226,6 +226,9 @@ Target availability for expression copies and instance-state functions is not a 
 
 # Dynamic parameters
 
+`wic-debug` does not participate in dynamic-parameter substitution.
+Attributes that expect a WIC-defined set of values do not participate in dynamic-parameter substitution. The `wic-cloner` `limit` attribute is also excluded.
+
 WIC attribute values, and the `id` attribute, in wic elements and instances, may contain dynamic parameters that start with `@`. That symbol should be replaced by the ID of the closest parent element, not considering itself, that has an attribute called `scope`, replacing each `-` by a `_`, followed by the separator `__`. This is to try to make these parameters unique in the whole webpage, creating the appearance that they only existing in a local scope, when in reality they are being elongated to become more specific. Example:
 ```html
 <my-month id="month1" scope>
@@ -280,14 +283,13 @@ Automatic ID are in the format `<tag name>_<incrementalNumber>`, where increment
 # Execution order
 
 1. Read `wic-debug` configuration and apply the removal rules defined in [wic-debug](#wic-debug).
-2. Template expansion
-3. Dynamic parameters replacement
-4. Configuration parsing, validation, removal and saving
-5. Reactivity setup from states expressions, contributions, mutual exclusive groups and colors
-6. After all instance states have settled and their DOM effects have been applied, initialize WIC-provided elements that use CSS selectors and evaluate those selectors
-7. After initial setup and all resulting state changes and DOM effects have settled, including those caused by freeze expressions, record the original settled WIC state as the reset baseline. Record it only once; clone initialization and resets must not replace it.
-8. Enable user click capture.
-9. When the player triggers a reset, restore the recorded baseline according to the wic-reset procedure.
+2. Template expansion and dynamic parameters replacement
+3. Configuration parsing, validation, removal and saving
+4. Reactivity setup from states expressions, contributions, mutual exclusive groups and colors
+5. After all instance states have settled and their DOM effects have been applied, initialize WIC-provided elements that use CSS selectors and evaluate those selectors
+6. After initial setup and all resulting state changes and DOM effects have settled, including those caused by freeze expressions, record the original settled WIC state as the reset baseline. Record it only once; clone initialization and resets must not replace it.
+7. Enable user click capture.
+8. When the player triggers a reset, restore the recorded baseline according to the wic-reset procedure.
 
 WIC begins initial template expansion after DOMContentLoaded. Summary initialization additionally waits until the window’s load event has occurred and WIC’s instance states and corresponding DOM effects have settled. If a required event has already occurred, initialization proceeds without waiting for it again. Initial document setup runs only once.
 
