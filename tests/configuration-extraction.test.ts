@@ -1,0 +1,317 @@
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { Window } from 'happy-dom';
+import type { CapturedAttribute, CapturedAttributes, ConfigurationKind } from '../src/configuration-data.ts';
+import { extractConfiguration } from '../src/configuration-extraction.ts';
+import type { ConfigurationDiagnostic, Diagnostics } from '../src/diagnostics.ts';
+import { createIdAllocator } from '../src/id-allocator.ts';
+import { createPreparation } from '../src/template-expansion.ts';
+import { discoverTemplates } from '../src/template-discovery.ts';
+import { createTemplateNestingGuard } from '../src/template-nesting.ts';
+
+describe('configuration extraction', () => {
+	let window: Window;
+	let document: Document;
+	let source: Element;
+	let errors: ConfigurationDiagnostic[];
+	let diagnostics: Diagnostics;
+
+	beforeEach(() => {
+		// Each case owns its DOM and diagnostic collection, including direct stored-attribute fixtures.
+		window = new Window();
+		document = window.document as unknown as Document;
+		source = document.createElement('my-choice');
+		document.body.append(source);
+		errors = [];
+		diagnostics = {
+			error: diagnostic => { errors.push(diagnostic); },
+			warn: () => {},
+			stateChange: () => {},
+		};
+	});
+
+	afterEach(async () => {
+		// Release the fixture's DOM even when an assertion fails.
+		await window.happyDOM.close();
+	});
+
+	/** Extracts one stored attribute without requiring its value to exist in the live DOM. */
+	function extract(kind: ConfigurationKind, value: string, name = 'configuration', originalValue = value) {
+		const attribute: CapturedAttribute = { kind, originalValue, resolvedValue: value };
+		extractConfiguration(source, new Map([[name, attribute]]), diagnostics);
+		return attribute;
+	}
+
+	/** Prepares markup with the production discovery, substitution, capture, and extraction services. */
+	function prepareMarkup(markup: string) {
+		document.body.innerHTML = markup;
+		const templates = discoverTemplates(document, diagnostics);
+		const allocateId = createIdAllocator(document);
+		const guard = createTemplateNestingGuard(diagnostics);
+		return createPreparation(templates, allocateId, guard, diagnostics, false)(document);
+	}
+
+	test('trims scalar expressions while retaining their complete captured values and record identity', () => {
+		const attribute: CapturedAttribute = {
+			kind: 'expression', originalValue: '  @gold + (unknown ? 2 : 3)  ',
+			resolvedValue: '  trip__gold + (unknown ? 2 : 3)  ',
+		};
+		const attributes: CapturedAttributes = new Map([['selectable', attribute]]);
+
+		// Extraction adds source text in place; the caller's record remains the owner of both captured strings.
+		extractConfiguration(source, attributes, diagnostics);
+		expect(attributes.get('selectable')).toBe(attribute);
+		expect(attribute).toEqual({
+			kind: 'expression', originalValue: '  @gold + (unknown ? 2 : 3)  ',
+			resolvedValue: '  trip__gold + (unknown ? 2 : 3)  ',
+			extracted: { expressionText: 'trip__gold + (unknown ? 2 : 3)' },
+		});
+		expect(errors).toEqual([]);
+	});
+
+	test('distinguishes absent configuration, empty values, and nonconfiguration controls', () => {
+		const attributes: CapturedAttributes = new Map([
+			['id', { kind: undefined, originalValue: 'choice', resolvedValue: 'choice' }],
+			['limit', { kind: undefined, originalValue: '4', resolvedValue: '4' }],
+			['empty-expression', { kind: 'expression', originalValue: '', resolvedValue: '' }],
+			['expression', { kind: 'expression', originalValue: ' \t ', resolvedValue: ' \t ' }],
+			['selected', { kind: 'contributions', originalValue: '', resolvedValue: '' }],
+			['exclusive', { kind: 'groups', originalValue: ' ; ; ', resolvedValue: ' ; ; ' }],
+			['colors', { kind: 'colors', originalValue: '  ', resolvedValue: '  ' }],
+		]);
+
+		extractConfiguration(source, attributes, diagnostics);
+		for (const name of ['id', 'limit']) {
+			expect(attributes.get(name)).not.toHaveProperty('extracted');
+		}
+		for (const name of ['missing', 'missing-list']) expect(attributes.has(name)).toBe(false);
+		expect(attributes.get('empty-expression')?.extracted).toEqual({ expressionText: '' });
+		expect(attributes.get('expression')?.extracted).toEqual({ expressionText: '' });
+		expect(attributes.get('selected')?.extracted).toEqual({ items: [] });
+		expect(attributes.get('exclusive')?.extracted).toEqual({ items: [] });
+		expect(attributes.get('colors')?.extracted).toEqual({ items: [] });
+		expect(errors).toEqual([]);
+	});
+
+	test('extracts contribution pairs without parsing expressions or applying duplicate precedence', () => {
+		const attribute = extract('contributions', ` ; gold += 2 ; gold += tired ? 2 : 4;
+			copy += unknown; weight += copy('rules', 'expression-weight'); broken-name += ( ; `);
+
+		// Syntax and identifier validity belong to later validation, while source order and duplicates survive here.
+		expect(attribute.extracted).toEqual({ items: [
+			{ kind: 'entry', labelText: 'gold', expressionText: '2' },
+			{ kind: 'entry', labelText: 'gold', expressionText: 'tired ? 2 : 4' },
+			{ kind: 'entry', labelText: 'copy', expressionText: 'unknown' },
+			{
+				kind: 'entry', labelText: 'weight',
+				expressionText: "copy('rules', 'expression-weight')",
+			},
+			{ kind: 'entry', labelText: 'broken-name', expressionText: '(' },
+		] });
+		expect(errors).toEqual([]);
+	});
+
+	test('preserves quoted separators and escaped spelling in contribution labels and expressions', () => {
+		const value = String.raw`"gold;+=\"coin" += ready ? ";" : '+='; 'wood\';+=' += 3`;
+		const attribute = extract('contributions', value);
+
+		expect(attribute.extracted).toEqual({ items: [
+			{
+				kind: 'entry',
+				labelText: String.raw`"gold;+=\"coin"`, expressionText: `ready ? ";" : '+='`,
+			},
+			{
+				kind: 'entry',
+				labelText: String.raw`'wood\';+='`, expressionText: '3',
+			},
+		] });
+		expect(errors).toEqual([]);
+	});
+
+	test('extracts unconditional and conditional groups with their original source order', () => {
+		const attribute = extract('groups', ` hand ; tool : ready ? true : false; hand; 'group:;name': unknown `);
+
+		expect(attribute.extracted).toEqual({ items: [
+			{ kind: 'entry', labelText: 'hand', expressionText: null },
+			{
+				kind: 'entry', labelText: 'tool',
+				expressionText: 'ready ? true : false',
+			},
+			{ kind: 'entry', labelText: 'hand', expressionText: null },
+			{ kind: 'entry', labelText: "'group:;name'", expressionText: 'unknown' },
+		] });
+		expect(errors).toEqual([]);
+	});
+
+	test('uses the first unquoted color colon and retains quoted names for later decoding', () => {
+		const attribute = extract('colors', String.raw`
+			"tone:;\"bright" : ready ? 'red;blue' : "dark:light";
+			'it\'s;blue': gold > 0; "path\\": true; copy(name): true; selected: true`);
+
+		// A copy-like color label remains a local pair, and reserved color labels await semantic validation.
+		expect(attribute.extracted).toEqual({ items: [
+			{
+				kind: 'entry',
+				labelText: String.raw`"tone:;\"bright"`, expressionText: `ready ? 'red;blue' : "dark:light"`,
+			},
+			{
+				kind: 'entry',
+				labelText: String.raw`'it\'s;blue'`, expressionText: 'gold > 0',
+			},
+			{ kind: 'entry', labelText: String.raw`"path\\"`, expressionText: 'true' },
+			{ kind: 'entry', labelText: 'copy(name)', expressionText: 'true' },
+			{ kind: 'entry', labelText: 'selected', expressionText: 'true' },
+		] });
+		expect(errors).toEqual([]);
+	});
+
+	test.each(['contributions', 'groups', 'colors'] as const)(
+		'retains standalone %s copies without validating their arguments or resolving targets', kind => {
+			const value = `copy('missing', 'attribute'); (( copy(dynamic) )); copy(); copy('a', 'b', 'c');
+				copy('rules;)', 'colors-look'); copy(flag ? 'a' : 'b', 'selected')`;
+			const attribute = extract(kind, value);
+
+			// Extraction distinguishes standalone calls from local pairs without imposing later copy contracts.
+			expect(attribute.kind).toBe(kind);
+			expect(attribute.extracted).toEqual({ items: [
+				{ kind: 'copy', expressionText: "copy('missing', 'attribute')" },
+				{ kind: 'copy', expressionText: '(( copy(dynamic) ))' },
+				{ kind: 'copy', expressionText: 'copy()' },
+				{ kind: 'copy', expressionText: "copy('a', 'b', 'c')" },
+				{ kind: 'copy', expressionText: "copy('rules;)', 'colors-look')" },
+				{ kind: 'copy', expressionText: "copy(flag ? 'a' : 'b', 'selected')" },
+			] });
+			expect(errors).toEqual([]);
+		},
+	);
+
+	test.each([
+		{
+			kind: 'contributions', valid: 'gold += 2', invalid: ['missing', '+= 3', 'wood +='],
+			entry: { kind: 'entry', labelText: 'gold', expressionText: '2' },
+		},
+		{
+			kind: 'groups', valid: 'hand', invalid: [': true', 'tool :'],
+			entry: { kind: 'entry', labelText: 'hand', expressionText: null },
+		},
+		{
+			kind: 'colors', valid: 'bright: true', invalid: ['missing', ': true', 'dark:'],
+			entry: { kind: 'entry', labelText: 'bright', expressionText: 'true' },
+		},
+	] as const)(
+		'isolates malformed $kind items and reports their captured attribute context', ({ kind, valid, invalid, entry }) => {
+			const resolved = [valid, ...invalid, valid].join('; ');
+			const original = `authored @value for ${kind}`;
+			const attribute = extract(kind, resolved, 'selected-rules', original);
+
+			// Only malformed items disappear; each error retains the actual source and the complete original attribute.
+			expect(attribute.kind).toBe(kind);
+			expect(attribute.extracted).toEqual({ items: [entry, entry] });
+			expect(errors).toHaveLength(invalid.length);
+			expect(errors.map(error => error.offendingPart)).toEqual([...invalid]);
+			for (const error of errors) {
+				expect(error.source).toBe(source);
+				expect(error.attributeName).toBe('selected-rules');
+				expect(error.attributeValue).toBe(original);
+				expect(error.reason.length).toBeGreaterThan(0);
+			}
+		},
+	);
+
+	test.each([
+		{
+			kind: 'contributions', valid: 'gold += 2', tail: `wood += 'unterminated; fake += 3`,
+			entry: { kind: 'entry', labelText: 'gold', expressionText: '2' },
+		},
+		{
+			kind: 'groups', valid: 'hand', tail: `tool: "unterminated; fake: true`,
+			entry: { kind: 'entry', labelText: 'hand', expressionText: null },
+		},
+		{
+			kind: 'colors', valid: 'bright: true', tail: `'unterminated; fake: true`,
+			entry: { kind: 'entry', labelText: 'bright', expressionText: 'true' },
+		},
+	] as const)(
+		'discards one unterminated $kind tail while preserving completed items', ({ kind, valid, tail, entry }) => {
+			const value = `${valid}; ${tail}`;
+			const attribute = extract(kind, value, 'rules');
+
+			expect(attribute.kind).toBe(kind);
+			expect(attribute.extracted).toEqual({ items: [entry] });
+			expect(errors).toHaveLength(1);
+			expect(errors[0]).toMatchObject({ source, attributeName: 'rules', attributeValue: value, offendingPart: tail });
+		},
+	);
+
+	test('reads captured strings even after the owner is edited and detached', () => {
+		source.setAttribute('selected', 'gold += 99');
+		const attribute: CapturedAttribute = {
+			kind: 'contributions', originalValue: '@gold += 2', resolvedValue: 'trip__gold += 2',
+		};
+		const attributes: CapturedAttributes = new Map([['selected', attribute]]);
+		source.removeAttribute('selected');
+		source.remove();
+
+		extractConfiguration(source, attributes, diagnostics);
+		expect(attribute.extracted).toEqual({ items: [
+			{ kind: 'entry', labelText: 'trip__gold', expressionText: '2' },
+		] });
+		expect(attribute.originalValue).toBe('@gold += 2');
+		expect(attribute.resolvedValue).toBe('trip__gold += 2');
+		expect(source.isConnected).toBe(false);
+		expect(errors).toEqual([]);
+	});
+
+	test('extracts substituted instances and provided elements before visiting their descendants', () => {
+		diagnostics.warn = () => {
+			// A descendant's warning observes its parent's completed extraction, then changes the live attribute.
+			const parent = document.querySelector('my-choice')!;
+			expect(errors).toHaveLength(1);
+			parent.setAttribute('selected', 'gold += 99');
+		};
+		const prepared = prepareMarkup(`
+			<template id="my-choice" selected="@gold += 2; broken" selectable="@ready">
+				<section scope="ignored"></section>
+			</template>
+			<section id="trip-a" scope>
+				<my-choice id="@rope"></my-choice>
+				<wic-clipboard id="rules" exclusive-gear="@hand" colors-look="bright: @gold > 0"></wic-clipboard>
+				<wic-counter expression="@gold"></wic-counter>
+			</section>
+		`);
+		const choice = document.querySelector('my-choice')!;
+		const clipboard = document.querySelector('wic-clipboard')!;
+		const counter = document.querySelector('wic-counter')!;
+
+		// The production traversal extracts resolved text and retains authored originals for its structural errors.
+		expect(prepared.instances.get(choice)?.attributes.get('selected')).toEqual({
+			kind: 'contributions', originalValue: '@gold += 2; broken', resolvedValue: 'trip_a__gold += 2; broken',
+			extracted: { items: [
+				{ kind: 'entry', labelText: 'trip_a__gold', expressionText: '2' },
+			] },
+		});
+		expect(prepared.instances.get(choice)?.attributes.get('selectable')?.extracted).toEqual({
+			expressionText: 'trip_a__ready',
+		});
+		expect(prepared.providedElements.get(clipboard)?.get('exclusive-gear')?.extracted).toEqual({
+			items: [
+				{ kind: 'entry', labelText: 'trip_a__hand', expressionText: null },
+			],
+		});
+		expect(prepared.providedElements.get(clipboard)?.get('colors-look')?.extracted).toEqual({
+			items: [
+				{
+					kind: 'entry', labelText: 'bright',
+					expressionText: 'trip_a__gold > 0',
+				},
+			],
+		});
+		expect(prepared.providedElements.get(counter)?.get('expression')?.extracted).toEqual({
+			expressionText: 'trip_a__gold',
+		});
+		expect(choice.getAttribute('selected')).toBe('gold += 99');
+		expect(errors).toHaveLength(1);
+		expect(errors[0]).toMatchObject({
+			source: choice, attributeName: 'selected', attributeValue: '@gold += 2; broken', offendingPart: 'broken',
+		});
+	});
+});

@@ -110,7 +110,6 @@ describe('expandInstance', () => {
 		instance.setAttribute('selected', 'later');
 		expect(record.selectablePresent).toBe(scenario.selectable);
 		expect(record.selectedPresent).toBe(scenario.selected);
-		expect(record.element).toBe(instance);
 		expect(record.template).toBe(saved);
 	});
 
@@ -428,8 +427,10 @@ describe('createPreparation', () => {
 		const choices = Array.from(document.querySelectorAll('my-choice'));
 
 		// Records follow the surviving parent-before-child hierarchy and preserve inherited configuration presence.
-		expect(records.map(record => record.element.localName)).toEqual(['my-day', 'my-group', 'my-choice', 'my-choice']);
-		expect(records.slice(2).every(record => record.selectablePresent)).toBe(true);
+		expect(Array.from(records.keys(), element => element.localName)).toEqual([
+			'my-day', 'my-group', 'my-choice', 'my-choice',
+		]);
+		expect(Array.from(records.values()).slice(2).every(record => record.selectablePresent)).toBe(true);
 		expect(choices.map(choice => choice.querySelector('h2 b')?.textContent)).toEqual(['Tent', 'Tent']);
 		expect(document.querySelector('replacement, placeholder')).toBeNull();
 		choices[0]!.querySelector('b')!.textContent = 'Changed';
@@ -471,7 +472,7 @@ describe('createPreparation', () => {
 		const records = prepare(document).instances;
 
 		// Only content reached after parent resolution receives records or IDs.
-		expect(records.map(record => record.element.localName)).toEqual(['my-panel', 'my-choice']);
+		expect(Array.from(records.keys(), element => element.localName)).toEqual(['my-panel', 'my-choice']);
 		expect(document.querySelector('my-panel main my-choice h2 b')?.textContent).toBe('Supplied');
 		expect(document.querySelector('discarded-choice')).toBeNull();
 		expect(discarded.hasAttribute('id')).toBe(false);
@@ -495,19 +496,19 @@ describe('createPreparation', () => {
 		const templates = discoverTemplates(document, diagnostics);
 		const prepare = createPreparation(templates, allocateId, guard, diagnostics, false);
 		const safeRecords = prepare(document).instances;
-		expect(safeRecords.map(record => record.element.localName)).toEqual(['branch-choice']);
+		expect(Array.from(safeRecords.keys(), element => element.localName)).toEqual(['branch-choice']);
 		expect(document.querySelector('branch-choice p')?.textContent).toBe('Safe');
 		expect(errors).toEqual([]);
 
 		// The same saved definition reaches the limit when a later instance retains the recursive default.
 		const later = document.createElement('branch-choice');
 		const laterRecords = prepare(later).instances;
-		expect(laterRecords).toHaveLength(limit);
-		expect(laterRecords[0]!.element).toBe(later);
-		expect(laterRecords[limit - 1]!.element.querySelector('branch-choice')?.hasAttribute('id')).toBe(false);
-		expect(errors[0]?.source).toBe(laterRecords[limit - 1]!.element);
+		expect(laterRecords.size).toBe(limit);
+		expect(Array.from(laterRecords.keys())[0]!).toBe(later);
+		expect(Array.from(laterRecords.keys())[limit - 1]!.querySelector('branch-choice')?.hasAttribute('id')).toBe(false);
+		expect(errors[0]?.source).toBe(Array.from(laterRecords.keys())[limit - 1]!);
 		expect(errors).toEqual([{
-			source: laterRecords[limit - 1]!.element,
+			source: Array.from(laterRecords.keys())[limit - 1]!,
 			reason: 'Template nesting limit exceeded.',
 			details: { templateId: 'branch-choice', limit },
 		}]);
@@ -536,7 +537,7 @@ describe('createPreparation', () => {
 		const nested = parent.querySelector('article > my-choice')!;
 
 		// Both reached instances expand and register, consuming the nested replacement in its own scope.
-		expect(records.map(record => record.element)).toEqual([parent, nested]);
+		expect(Array.from(records.keys())).toEqual([parent, nested]);
 		expect(nested.getAttribute('class')).toBe('authored');
 		expect(nested.id).toBe('my-choice_2');
 		expect(nested.querySelector('article > b')?.textContent).toBe('Nested source');
@@ -544,7 +545,7 @@ describe('createPreparation', () => {
 		expect(errors).toEqual([]);
 	});
 
-	test.each([limit, limit + 1])('enforces the fixed limit on finite supplied nesting with %i authored instances', count => {
+	test.each([limit, limit + 1])('enforces the limit on finite supplied nesting with %i instances', count => {
 		// Build a finite chain whose authored IDs distinguish the diagnostic source from the refused instance.
 		document.body.innerHTML = `
 			<template id="MiXeD-Choice" selectable>
@@ -571,11 +572,11 @@ describe('createPreparation', () => {
 		const records = prepare(root).instances;
 
 		// The full allowance registers normally even when the next instance would have terminated the expansion.
-		expect(records).toHaveLength(limit);
-		expect(records.map(record => record.element.id)).toEqual(
+		expect(records.size).toBe(limit);
+		expect(Array.from(records.keys(), element => element.id)).toEqual(
 			Array.from({ length: limit }, (_, index) => `finite-${index + 1}`),
 		);
-		expect(records.every(record => record.selectablePresent)).toBe(true);
+		expect(Array.from(records.values()).every(record => record.selectablePresent)).toBe(true);
 		if (count === limit) {
 			expect(root.querySelector(`#finite-${limit} article b`)?.textContent).toBe('Finite end');
 			expect(root.querySelector('replacement')).toBeNull();
@@ -584,9 +585,9 @@ describe('createPreparation', () => {
 			const refused = root.querySelector(`#finite-${limit + 1}`)!;
 			expect(refused.outerHTML).toBe(deepestMarkup);
 			expect(refused.hasAttribute('selectable')).toBe(false);
-			expect(errors[0]?.source).toBe(records[limit - 1]!.element);
+			expect(errors[0]?.source).toBe(Array.from(records.keys())[limit - 1]!);
 			expect(errors).toEqual([{
-				source: records[limit - 1]!.element,
+				source: Array.from(records.keys())[limit - 1]!,
 				reason: 'Template nesting limit exceeded.',
 				details: { templateId: 'MiXeD-Choice', limit },
 			}]);
@@ -622,8 +623,8 @@ describe('createPreparation', () => {
 		const records = prepare(root).instances;
 
 		// Forwarded replacements terminate the recursive default after the expected finite nesting.
-		expect(records).toHaveLength(supplied ? 3 : 2);
-		expect(records.every(record => record.element.localName === 'list-choice')).toBe(true);
+		expect(records.size).toBe(supplied ? 3 : 2);
+		expect(Array.from(records.keys()).every(element => element.localName === 'list-choice')).toBe(true);
 		expect(root.querySelector(supplied ? 'i' : 'b')?.textContent).toBe(supplied ? 'Forwarded end' : 'Default end');
 		expect(root.querySelector('placeholder, replacement')).toBeNull();
 		expect(errors).toEqual([]);
@@ -646,17 +647,17 @@ describe('createPreparation', () => {
 		const templates = discoverTemplates(document, diagnostics);
 		const prepare = createPreparation(templates, allocateId, guard, diagnostics, false);
 		const records = prepare(document).instances;
-		const refused = records[limit - 1]!.element.querySelector('growing-choice')!;
+		const refused = Array.from(records.keys())[limit - 1]!.querySelector('growing-choice')!;
 
 		// Content growth does not evade the nesting bound or process the refused invocation's source.
-		expect(records).toHaveLength(limit);
+		expect(records.size).toBe(limit);
 		expect(refused.hasAttribute('id')).toBe(false);
 		expect(refused.querySelectorAll('replacement > div')).toHaveLength(1);
 		expect(refused.querySelectorAll('div')).toHaveLength(limit);
 		expect(refused.querySelector('b')?.textContent).toBe('Seed');
-		expect(errors[0]?.source).toBe(records[limit - 1]!.element);
+		expect(errors[0]?.source).toBe(Array.from(records.keys())[limit - 1]!);
 		expect(errors).toEqual([{
-			source: records[limit - 1]!.element,
+			source: Array.from(records.keys())[limit - 1]!,
 			reason: 'Template nesting limit exceeded.',
 			details: { templateId: 'growing-choice', limit },
 		}]);
@@ -692,7 +693,7 @@ describe('createPreparation', () => {
 		const records = prepare(root).instances;
 
 		// Each branch gets the remaining slots and reports its own latest active instance rather than a stale sibling.
-		expect(records.map(record => record.element.id)).toEqual([
+		expect(Array.from(records.keys(), element => element.id)).toEqual([
 			'parent',
 			...Array.from({ length: limit - 1 }, (_, index) => `left-${index + 1}`),
 			...Array.from({ length: limit - 1 }, (_, index) => `right-${index + 1}`),
@@ -733,14 +734,15 @@ describe('createPreparation', () => {
 		const roots = Array.from(document.body.children).filter(element => element.localName === 'loop-choice');
 
 		// Completed siblings release their allowance; each fills it with started records before refusing its next child.
-		expect(records).toHaveLength(2 * limit + 1);
-		expect(records.filter(record => record.element.localName === 'loop-choice')).toHaveLength(2 * limit);
+		expect(records.size).toBe(2 * limit + 1);
+		expect(Array.from(records.keys()).filter(element => element.localName === 'loop-choice'))
+			.toHaveLength(2 * limit);
 		for (const root of roots) {
-			const started = records.filter(record => record.element === root || root.contains(record.element));
+			const started = Array.from(records).filter(([element]) => element === root || root.contains(element));
 			expect(started).toHaveLength(limit);
-			expect(started.every(record => record.selectablePresent && record.element.hasAttribute('id'))).toBe(true);
-			expect(started.every(record => record.element.firstElementChild?.textContent === 'Started')).toBe(true);
-			const repeated = started[limit - 1]!.element.querySelector('loop-choice')!;
+			expect(started.every(([element, record]) => record.selectablePresent && element.hasAttribute('id'))).toBe(true);
+			expect(started.every(([element]) => element.firstElementChild?.textContent === 'Started')).toBe(true);
+			const repeated = started[limit - 1]![0].querySelector('loop-choice')!;
 			expect(root.querySelector('p')?.textContent).toBe('Started');
 			expect(root.hasAttribute('selectable')).toBe(true);
 			expect(repeated.hasAttribute('id')).toBe(false);
@@ -749,12 +751,15 @@ describe('createPreparation', () => {
 			expect(repeated.querySelector('b')?.textContent).toBe('Repeated authored content');
 			expect(repeated.querySelector('leaf-choice')?.hasAttribute('id')).toBe(false);
 		}
-		expect(records[2 * limit]!.element.querySelector('p')?.textContent).toBe('Leaf');
-		expect(records[2 * limit]!.element.id).toBe(`leaf-choice_${2 * limit + 1}`);
-		expect(errors[0]?.source).toBe(records[limit - 1]!.element);
-		expect(errors[1]?.source).toBe(records[2 * limit - 1]!.element);
-		expect(errors).toEqual([records[limit - 1]!, records[2 * limit - 1]!].map(record => ({
-			source: record.element,
+		expect(Array.from(records.keys())[2 * limit]!.querySelector('p')?.textContent).toBe('Leaf');
+		expect(Array.from(records.keys())[2 * limit]!.id).toBe(`leaf-choice_${2 * limit + 1}`);
+		expect(errors[0]?.source).toBe(Array.from(records.keys())[limit - 1]!);
+		expect(errors[1]?.source).toBe(Array.from(records.keys())[2 * limit - 1]!);
+		const diagnosticSources = [
+			Array.from(records.keys())[limit - 1]!, Array.from(records.keys())[2 * limit - 1]!,
+		];
+		expect(errors).toEqual(diagnosticSources.map(source => ({
+			source,
 			reason: 'Template nesting limit exceeded.',
 			details: { templateId: 'loop-choice', limit },
 		})));
@@ -762,11 +767,11 @@ describe('createPreparation', () => {
 		// Reusing the guard for another subtree is independent of earlier recursive attempts.
 		const later = document.createElement('loop-choice');
 		const laterRecords = prepare(later).instances;
-		expect(laterRecords).toHaveLength(limit);
-		expect(laterRecords[0]!.element).toBe(later);
+		expect(laterRecords.size).toBe(limit);
+		expect(Array.from(laterRecords.keys())[0]!).toBe(later);
 		expect(later.querySelector('p')?.textContent).toBe('Started');
 		expect(errors).toHaveLength(3);
-		expect(errors[2]!.source).toBe(laterRecords[limit - 1]!.element);
+		expect(errors[2]!.source).toBe(Array.from(laterRecords.keys())[limit - 1]!);
 		expect(errors[2]!.details).toEqual({ templateId: 'loop-choice', limit });
 	});
 
@@ -790,21 +795,21 @@ describe('createPreparation', () => {
 		const templates = discoverTemplates(document, diagnostics);
 		const prepare = createPreparation(templates, allocateId, guard, diagnostics, false);
 		const records = prepare(document).instances;
-		const aRecords = records.filter(record => record.element.localName === 'choice-a');
-		const bRecords = records.filter(record => record.element.localName === 'choice-b');
-		const last = records[limit - 1]!.element;
+		const aRecords = Array.from(records.keys()).filter(element => element.localName === 'choice-a');
+		const bRecords = Array.from(records.keys()).filter(element => element.localName === 'choice-b');
+		const last = Array.from(records.keys())[limit - 1]!;
 		const refusedTag = limit % 2 === 0 ? 'choice-b' : 'choice-a';
 		const repeated = last.querySelector(refusedTag)!;
 
 		// The combined allowance retains all started ancestors and attributes refusal to its last active instance.
-		expect(records).toHaveLength(limit);
+		expect(records.size).toBe(limit);
 		expect(aRecords).toHaveLength(Math.ceil((limit - 1) / 2));
 		expect(bRecords).toHaveLength(Math.floor((limit - 1) / 2));
 		expect(document.querySelector('my-caller header')?.textContent).toBe('Caller');
 		expect(document.querySelector('my-caller choice-a h2')?.textContent).toBe('A');
 		expect(document.querySelector('my-caller choice-b h3')?.textContent).toBe('B');
-		expect(records[1]!.selectablePresent).toBe(true);
-		expect(records[2]!.selectedPresent).toBe(true);
+		expect(Array.from(records.values())[1]!.selectablePresent).toBe(true);
+		expect(Array.from(records.values())[2]!.selectedPresent).toBe(true);
 		expect(repeated.hasAttribute('id')).toBe(false);
 		expect(repeated.getAttribute('class')).toBe('authored');
 		expect(repeated.hasAttribute('selectable')).toBe(false);
@@ -840,7 +845,7 @@ describe('createPreparation', () => {
 		const secondTemplate = panels[1]!.querySelector('template')!;
 
 		// Copied declarations and recursion within their native fragments neither initialize nor report.
-		expect(records.map(record => record.element)).toEqual(panels);
+		expect(Array.from(records.keys())).toEqual(panels);
 		expect(Array.from(templates.keys())).toEqual(['my-panel']);
 		for (const panel of panels) {
 			expect(panel.querySelector('late-choice')?.textContent).toBe('Authored late content');
@@ -861,7 +866,7 @@ describe('createPreparation', () => {
 		const templates = discoverTemplates(document, diagnostics);
 		const prepare = createPreparation(templates, allocateId, guard, diagnostics, false);
 		const originalRecords = prepare(document).instances;
-		const original = originalRecords[0]!.element;
+		const original = Array.from(originalRecords.keys())[0]!;
 		original.querySelector('p')!.textContent = 'Player content';
 		const originalParagraph = original.querySelector('p')!;
 		const originalAttributes = Array.from(original.attributes, attribute => [attribute.name, attribute.value]);
@@ -882,14 +887,17 @@ describe('createPreparation', () => {
 		const fragmentRecords = prepare(fragment).instances;
 
 		// Each operation returns only its own records and continues the same ID sequence from unchanged saved defaults.
-		expect(laterRecords.map(record => record.element)).toEqual([later]);
-		expect(fragmentRecords.map(record => record.element)).toEqual(Array.from(fragment.querySelectorAll('my-choice')));
-		expect([originalRecords[0]!, ...laterRecords, ...fragmentRecords].map(record => record.element.id)).toEqual([
+		expect(Array.from(laterRecords.keys())).toEqual([later]);
+		expect(Array.from(fragmentRecords.keys())).toEqual(Array.from(fragment.querySelectorAll('my-choice')));
+		const allElements = [
+			Array.from(originalRecords.keys())[0]!, ...laterRecords.keys(), ...fragmentRecords.keys(),
+		];
+		expect(allElements.map(element => element.id)).toEqual([
 			'my-choice_1', 'my-choice_2', 'my-choice_3', 'my-choice_4',
 		]);
-		for (const record of [...laterRecords, ...fragmentRecords]) {
-			expect(record.element.querySelector('p')?.textContent).toBe('Saved content');
-			expect(record.element.getAttribute('selectable')).toBe('');
+		for (const [element, record] of [...laterRecords, ...fragmentRecords]) {
+			expect(element.querySelector('p')?.textContent).toBe('Saved content');
+			expect(element.getAttribute('selectable')).toBe('');
 			expect(record.template).toBe(templates.get('my-choice')!);
 		}
 		expect(original.firstElementChild).toBe(originalParagraph);
@@ -951,16 +959,24 @@ describe('createPreparation', () => {
 			}
 			expect(choice.getAttribute('selected')).toBe('year__tokens += 1');
 			expect(counter.getAttribute('expression')).toBe('year__tokens');
-			expect(result.instances[0]!.element).toBe(choice);
-			expect(result.instances[0]!.template).toBe(templates.get('my-choice')!);
-			expect(result.instances[0]!.selectedPresent).toBe(true);
-			expect(result.providedElements).toEqual([counter]);
-			expect(Array.from(result.originalAttributeValues.get(choice)!)).toEqual([
-				['id', '@choice'], ['selected', '@tokens += 1'],
-			]);
-			expect(Array.from(result.originalAttributeValues.get(counter)!)).toEqual([
-				['id', '@display'], ['expression', '@tokens'],
-			]);
+			expect(result.instances.get(choice)!.template).toBe(templates.get('my-choice')!);
+			expect(result.instances.get(choice)!.selectedPresent).toBe(true);
+			expect(Array.from(result.providedElements.keys())).toEqual([counter]);
+			expect(Array.from(result.instances.keys())).toEqual([choice]);
+			expect(Array.from(result.instances.get(choice)!.attributes.keys())).toEqual(['id', 'selected']);
+			expect(result.instances.get(choice)?.attributes.get('id')).toMatchObject({
+				kind: undefined, originalValue: '@choice', resolvedValue: 'year__choice',
+			});
+			expect(result.instances.get(choice)?.attributes.get('selected')).toMatchObject({
+				kind: 'contributions', originalValue: '@tokens += 1', resolvedValue: 'year__tokens += 1',
+			});
+			expect(result.instances.get(choice)?.attributes.has('selectable')).toBe(false);
+			expect(result.providedElements.get(counter)?.get('id')).toMatchObject({
+				kind: undefined, originalValue: '@display', resolvedValue: 'year__display',
+			});
+			expect(result.providedElements.get(counter)?.get('expression')).toMatchObject({
+				kind: 'expression', originalValue: '@tokens', resolvedValue: 'year__tokens',
+			});
 			expect(templates.get('my-choice')!.attributes.get('scope')).toBe('');
 			expect(templates.get('my-choice')!.attributes.get('wic-dynamic')).toBe('title');
 			expect(templates.get('my-choice')!.cloneContent().querySelector('a')!.getAttribute('wic-dynamic')).toBe('href');
@@ -1014,13 +1030,19 @@ describe('createPreparation', () => {
 		expect(link!.getAttribute('title')).toBe('@untouched');
 		expect(plain!.id).toBe('@plain');
 		expect(plain!.getAttribute('href')).toBe('#@plain');
-		expect(result.instances[0]!.element).toBe(week);
-		expect(result.instances[0]!.selectedPresent).toBe(true);
-		expect(result.originalAttributeValues.get(week)?.get('id')).toBe('@week');
-		expect(result.originalAttributeValues.get(week)?.get('selected')).toBe('@tokens += 1');
-		expect(result.originalAttributeValues.get(counter)?.get('expression')).toBe('@tokens');
-		expect(result.originalAttributeValues.get(link!)).toBeUndefined();
-		expect(result.originalAttributeValues.get(plain!)).toBeUndefined();
+		expect(Array.from(result.instances.keys())).toContain(week);
+		expect(result.instances.get(week)!.selectedPresent).toBe(true);
+		expect(result.instances.get(week)?.attributes.get('id')).toMatchObject({
+			kind: undefined, originalValue: '@week', resolvedValue: 'year_a__week',
+		});
+		expect(result.instances.get(week)?.attributes.get('selected')).toMatchObject({
+			kind: 'contributions', originalValue: '@tokens += 1', resolvedValue: 'year_a__tokens += 1',
+		});
+		expect(result.providedElements.get(counter)?.get('expression')).toMatchObject({
+			kind: 'expression', originalValue: '@tokens', resolvedValue: 'year_a__week__tokens',
+		});
+		expect(result.instances.has(link!) || result.providedElements.has(link!)).toBe(false);
+		expect(result.instances.has(plain!) || result.providedElements.has(plain!)).toBe(false);
 		for (const element of [document.querySelector('section')!, week]) {
 			expect(element.hasAttribute('scope')).toBe(false);
 		}
@@ -1056,7 +1078,9 @@ describe('createPreparation', () => {
 		expect(choice.getAttribute('selected')).toBe('section_1__tokens += 1');
 		expect(emptyScope.id).toBe('');
 		expect(counter.getAttribute('expression')).toBe('__tokens + __missing');
-		expect(result.originalAttributeValues.get(counter)?.get('expression')).toBe('@tokens + @@missing');
+		expect(result.providedElements.get(counter)?.get('expression')).toMatchObject({
+			kind: 'expression', originalValue: '@tokens + @@missing', resolvedValue: '__tokens + __missing',
+		});
 		expect(section.hasAttribute('scope')).toBe(false);
 		expect(emptyScope.hasAttribute('scope')).toBe(false);
 		expect(warnings[0]?.source).toBe(section);
@@ -1077,7 +1101,7 @@ describe('createPreparation', () => {
 		}]);
 	});
 
-	test('collects every provided type and indexes only supported dynamic configuration values', () => {
+	test('captures every provided type and substitutes only supported dynamic configuration values', () => {
 		// Preparation collects plain configurations and removes processed ordinary directives immediately.
 		document.body.innerHTML = `
 			<section id="bag-a" scope>
@@ -1103,20 +1127,46 @@ describe('createPreparation', () => {
 		const counter = provided[6]!;
 		const clipboard = provided[7]!;
 
-		// Collection includes plain elements; dynamic lookup is direct and excludes enum and limit values.
-		expect(result.providedElements).toEqual(provided);
-		expect(result.instances).toEqual([]);
+		// Capture includes plain configuration values; enum, limit, and order text remains unsubstituted.
+		expect(Array.from(result.providedElements.keys())).toEqual(provided);
+		expect(result.instances.size).toBe(0);
 		expect(counter.id).toBe('bag_a__display');
 		expect(counter.getAttribute('expression')).toBe('bag_a__tokens');
 		expect(counter.getAttribute('colors')).toBe('rich: bag_a__tokens > 0');
 		expect(clipboard.getAttribute('expression-test')).toBe('bag_a__tokens');
 		expect(clipboard.getAttribute('selected-test')).toBe('bag_a__tokens += 1');
-		expect(result.originalAttributeValues.get(counter)?.get('id')).toBe('@display');
-		expect(result.originalAttributeValues.get(counter)?.get('expression')).toBe('@tokens');
-		expect(result.originalAttributeValues.get(counter)?.get('colors')).toBe('rich: @tokens > 0');
-		expect(result.originalAttributeValues.get(clipboard)?.get('expression-test')).toBe('@tokens');
-		expect(result.originalAttributeValues.get(clipboard)?.get('selected-test')).toBe('@tokens += 1');
-		for (const element of provided.slice(0, 6)) expect(result.originalAttributeValues.get(element)).toBeUndefined();
+		expect(result.providedElements.get(counter)?.get('id')).toMatchObject({
+			kind: undefined, originalValue: '@display', resolvedValue: 'bag_a__display',
+		});
+		expect(result.providedElements.get(counter)?.get('expression')).toMatchObject({
+			kind: 'expression', originalValue: '@tokens', resolvedValue: 'bag_a__tokens',
+		});
+		expect(result.providedElements.get(counter)?.get('colors')).toMatchObject({
+			kind: 'colors', originalValue: 'rich: @tokens > 0', resolvedValue: 'rich: bag_a__tokens > 0',
+		});
+		expect(result.providedElements.get(clipboard)?.get('expression-test')).toMatchObject({
+			kind: 'expression', originalValue: '@tokens', resolvedValue: 'bag_a__tokens',
+		});
+		expect(result.providedElements.get(clipboard)?.get('selected-test')).toMatchObject({
+			kind: 'contributions', originalValue: '@tokens += 1', resolvedValue: 'bag_a__tokens += 1',
+		});
+		const expectedNames = [
+			['expression'],
+			[],
+			['location', 'template', 'limit', 'mode'],
+			['for', 'order'],
+			['selector'],
+			[],
+		];
+		provided.slice(0, 6).forEach((element, index) => {
+			const attributes = result.providedElements.get(element)!;
+			expect(Array.from(attributes.keys()).sort()).toEqual([...expectedNames[index]!].sort());
+			for (const [name, attribute] of attributes) {
+				const expectedValue = element.getAttribute(name)!;
+				expect(attribute.originalValue).toBe(expectedValue);
+				expect(attribute.resolvedValue).toBe(expectedValue);
+			}
+		});
 		expect(provided[2]!.getAttribute('limit')).toBe('@limit');
 		expect(provided[2]!.getAttribute('mode')).toBe('@mode');
 		expect(provided[3]!.getAttribute('order')).toBe('@order');
@@ -1124,7 +1174,7 @@ describe('createPreparation', () => {
 			expect(element.id).toBe(element.localName === 'wic-debug' ? '@debug' : '@unknown');
 			expect(element.hasAttribute('scope')).toBe(false);
 			expect(element.getAttribute('wic-dynamic')).toBe('id');
-			expect(result.originalAttributeValues.get(element)).toBeUndefined();
+			expect(result.instances.has(element) || result.providedElements.has(element)).toBe(false);
 		}
 		expect(document.querySelector('wic-debug')!.getAttribute('keep-configurations')).toBe('@keep');
 		expect(section.hasAttribute('scope')).toBe(false);
@@ -1159,7 +1209,7 @@ describe('createPreparation', () => {
 		const reset = panel.querySelector('wic-reset')!;
 
 		// Native content keeps its authored attributes and never enters any preparation collection.
-		expect(result.providedElements).toEqual([reset]);
+		expect(Array.from(result.providedElements.keys())).toEqual([reset]);
 		expect(inertTemplate.hasAttribute('id')).toBe(false);
 		expect(inertTemplate.getAttribute('scope')).toBe('');
 		expect(inertTemplate.getAttribute('wic-dynamic')).toBe('id');
@@ -1171,7 +1221,7 @@ describe('createPreparation', () => {
 		const discarded = saved.cloneContent().querySelector('placeholder > wic-counter')!;
 		expect(discarded.getAttribute('scope')).toBe('');
 		expect(discarded.getAttribute('wic-dynamic')).toBe('id');
-		expect(result.originalAttributeValues.get(inertCounter)).toBeUndefined();
+		expect(result.providedElements.get(inertCounter)).toBeUndefined();
 		expect(panel.querySelector('wic-counter')).toBeNull();
 		expect(errors).toEqual([]);
 	});
@@ -1197,8 +1247,8 @@ describe('createPreparation', () => {
 		const link = refused.querySelector('a')!;
 
 		// Refusal reports the last active source and saved declaration ID, leaving the refused subtree unregistered.
-		expect(result.instances.map(record => record.element)).toEqual([parent]);
-		expect(result.providedElements).toEqual([]);
+		expect(Array.from(result.instances.keys())).toEqual([parent]);
+		expect(result.providedElements.size).toBe(0);
 		expect(refused.hasAttribute('id')).toBe(false);
 		expect(refused.hasAttribute('selectable')).toBe(false);
 		expect(refused.getAttribute('scope')).toBe('');
@@ -1206,7 +1256,9 @@ describe('createPreparation', () => {
 		expect(counter.getAttribute('expression')).toBe('@tokens');
 		expect(link.getAttribute('href')).toBe('#@tokens');
 		expect(link.getAttribute('wic-dynamic')).toBe('href');
-		for (const element of [refused, counter, link]) expect(result.originalAttributeValues.get(element)).toBeUndefined();
+		for (const element of [refused, counter, link]) {
+			expect(result.instances.has(element) || result.providedElements.has(element)).toBe(false);
+		}
 		expect(errors[0]?.source).toBe(parent);
 		expect(errors).toEqual([{
 			source: parent,
@@ -1247,18 +1299,26 @@ describe('createPreparation', () => {
 		expect(later.id).toBe('saved_week__later');
 		expect(later.getAttribute('selected')).toBe('saved_week__tokens += 1');
 		expect(later.getAttribute('exclusive')).toBe('second_year__group');
-		expect(result.instances.map(record => record.element)).toEqual([later]);
-		expect(result.instances[0]!.template).toBe(templates.get('my-choice')!);
-		expect(result.originalAttributeValues.get(later)?.get('id')).toBe('@later');
-		expect(result.originalAttributeValues.get(later)?.get('selected')).toBe('@tokens += 1');
-		expect(result.originalAttributeValues.get(later)?.get('exclusive')).toBe('@@group');
-		expect(result.originalAttributeValues.get(original)).toBeUndefined();
-		expect(result.providedElements).toEqual([]);
+		expect(Array.from(result.instances.keys())).toEqual([later]);
+		expect(result.instances.get(later)!.template).toBe(templates.get('my-choice')!);
+		expect(result.instances.get(later)?.attributes.get('id')).toMatchObject({
+			kind: undefined, originalValue: '@later', resolvedValue: 'saved_week__later',
+		});
+		expect(result.instances.get(later)?.attributes.get('selected')).toMatchObject({
+			kind: 'contributions', originalValue: '@tokens += 1', resolvedValue: 'saved_week__tokens += 1',
+		});
+		expect(result.instances.get(later)?.attributes.get('exclusive')).toMatchObject({
+			kind: 'groups', originalValue: '@@group', resolvedValue: 'second_year__group',
+		});
+		expect(result.instances.has(original) || result.providedElements.has(original)).toBe(false);
+		expect(result.providedElements.size).toBe(0);
 		expect(original.outerHTML).toBe(originalMarkup);
 		expect(original.firstElementChild).toBe(paragraph);
-		expect(initial.instances[0]!.element).toBe(original);
-		expect(initial.instances[0]!.selectedPresent).toBe(true);
-		expect(initial.originalAttributeValues.get(original)?.get('selected')).toBe('@tokens += 1');
+		expect(Array.from(initial.instances.keys())).toContain(original);
+		expect(initial.instances.get(original)!.selectedPresent).toBe(true);
+		expect(initial.instances.get(original)?.attributes.get('selected')).toMatchObject({
+			kind: 'contributions', originalValue: '@tokens += 1', resolvedValue: 'saved_week__tokens += 1',
+		});
 		expect(errors).toEqual([]);
 	});
 
@@ -1284,10 +1344,10 @@ describe('createPreparation', () => {
 		const repeated = prepare(root);
 
 		// Previously returned metadata and live nodes retain their original identities and resolved configuration.
-		expect(repeated.instances).toEqual([]);
-		expect(repeated.providedElements).toEqual([]);
+		expect(repeated.instances.size).toBe(0);
+		expect(repeated.providedElements.size).toBe(0);
 		for (const element of [root, choice, counter, link]) {
-			expect(repeated.originalAttributeValues.get(element)).toBeUndefined();
+			expect(repeated.instances.has(element) || repeated.providedElements.has(element)).toBe(false);
 		}
 		expect(root.outerHTML).toBe(markup);
 		expect(root.querySelector('my-choice')).toBe(choice);
@@ -1297,9 +1357,11 @@ describe('createPreparation', () => {
 		expect(counter.id).toBe('literal@year__display');
 		expect(counter.getAttribute('expression')).toBe('tokens');
 		expect(link.getAttribute('href')).toBe('#literal@year__choice');
-		expect(initial.instances[0]!.element).toBe(choice);
-		expect(initial.instances[0]!.selectedPresent).toBe(true);
-		expect(initial.originalAttributeValues.get(choice)?.get('id')).toBe('@choice');
+		expect(Array.from(initial.instances.keys())).toEqual([choice]);
+		expect(initial.instances.get(choice)!.selectedPresent).toBe(true);
+		expect(initial.instances.get(choice)?.attributes.get('id')).toMatchObject({
+			kind: undefined, originalValue: '@choice', resolvedValue: 'literal@year__choice',
+		});
 		expect(errors).toEqual([]);
 	});
 
@@ -1336,7 +1398,7 @@ describe('createPreparation', () => {
 		fail = false;
 		const later = document.createElement('my-panel');
 		const records = prepare(later).instances;
-		expect(records.map(record => record.element.localName)).toEqual(['my-panel', 'my-choice']);
+		expect(Array.from(records.keys(), element => element.localName)).toEqual(['my-panel', 'my-choice']);
 		expect(later.querySelector('my-choice h2')?.textContent).toBe('Recovered');
 
 		// A full finite allowance remains available after the failure and successful retry.
@@ -1351,8 +1413,8 @@ describe('createPreparation', () => {
 			deepest = child;
 		}
 		const chainRecords = prepare(chain).instances;
-		expect(chainRecords).toHaveLength(limit);
-		expect(chainRecords[limit - 1]!.element.querySelector('h2')?.textContent).toBe('Recovered');
+		expect(chainRecords.size).toBe(limit);
+		expect(Array.from(chainRecords.keys())[limit - 1]!.querySelector('h2')?.textContent).toBe('Recovered');
 		expect(errors).toEqual([]);
 	});
 });

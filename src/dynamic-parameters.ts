@@ -1,4 +1,5 @@
 import type { Diagnostics } from './diagnostics';
+import { HTML_NAMESPACE_URI } from './constants';
 
 /** Resolve instance IDs first so later configuration diagnostics use the resolved identity. */
 const INSTANCE_DYNAMIC_ATTRIBUTE_NAMES = [
@@ -22,7 +23,7 @@ const PROVIDED_DYNAMIC_ATTRIBUTE_NAMES = new Map<string, readonly string[]>([
  * @returns Whether the element is a supported provided element other than wic-debug.
  */
 export function isProvidedConfigurationElement(element: Element): boolean {
-	return element.namespaceURI === 'http://www.w3.org/1999/xhtml'
+	return element.namespaceURI === HTML_NAMESPACE_URI
 		&& PROVIDED_DYNAMIC_ATTRIBUTE_NAMES.has(element.localName);
 }
 
@@ -146,13 +147,12 @@ export function substituteOrdinaryDynamicAttributes(
 /** Resolves one WIC attribute and indexes its original value directly, allocating the lookup only when needed. */
 function substituteConfigurationAttribute(
 	element: Element,
-	attribute: Attr | null,
+	attribute: Attr,
 	scopeIds: readonly string[],
 	diagnostics: Diagnostics,
 	originalValues: Map<string, string> | undefined,
 ): Map<string, string> | undefined {
-	// Missing and plain attributes require no substitution or original-value entry.
-	if (!attribute) return originalValues;
+	// Present attributes without dynamic runs require no substitution or original-value entry.
 	const rawValue = attribute.value;
 	if (!rawValue.includes('@')) return originalValues;
 
@@ -181,7 +181,8 @@ export function substituteInstanceDynamicAttributes(
 	// Resolve IDs first and index original values as each supported dynamic attribute is discovered.
 	let originalValues: Map<string, string> | undefined;
 	for (const name of INSTANCE_DYNAMIC_ATTRIBUTE_NAMES) {
-		const attribute = element.getAttributeNode(name)
+		const attribute = element.getAttributeNode(name);
+		if (!attribute) continue;
 		originalValues = substituteConfigurationAttribute(element, attribute, scopeIds, diagnostics, originalValues);
 	}
 	return originalValues;
@@ -204,14 +205,15 @@ export function substituteProvidedDynamicAttributes(
 	diagnostics: Diagnostics,
 ): ReadonlyMap<string, string> | undefined {
 	// Recognize only defined WIC elements and allocate original-value storage only for dynamic attributes.
-	if (element.namespaceURI !== 'http://www.w3.org/1999/xhtml') return undefined;
+	if (element.namespaceURI !== HTML_NAMESPACE_URI) return undefined;
 	const names = PROVIDED_DYNAMIC_ATTRIBUTE_NAMES.get(element.localName);
 	if (!names) return undefined;
 	let originalValues: Map<string, string> | undefined;
 
 	// Process fixed configuration names with the ID first, retaining all attributes for later parsing.
 	for (const name of names) {
-		const attribute = element.getAttributeNode(name)
+		const attribute = element.getAttributeNode(name);
+		if (!attribute) continue;
 		originalValues = substituteConfigurationAttribute(element, attribute, scopeIds, diagnostics, originalValues);
 	}
 

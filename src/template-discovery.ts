@@ -1,4 +1,5 @@
 import type { Diagnostics } from './diagnostics';
+import { HTML_NAMESPACE_URI } from './constants';
 
 /** One initial template definition retained independently of its authored declaration. */
 export interface SavedTemplate {
@@ -24,7 +25,7 @@ export function discoverTemplates(document: Document, diagnostics: Diagnostics):
 	// Capture only the initial document query; native template content stays outside discovery.
 	const templates = new Map<string, SavedTemplate>();
 	document.querySelectorAll('template[id]').forEach(element => {
-		if (element.namespaceURI !== 'http://www.w3.org/1999/xhtml') return;
+		if (element.namespaceURI !== HTML_NAMESPACE_URI) return;
 		const declaration = element as HTMLTemplateElement;
 		const id = declaration.id;
 
