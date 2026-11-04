@@ -286,11 +286,15 @@ describe('configuration extraction', () => {
 		expect(prepared.instances.get(choice)?.attributes.get('selected')).toEqual({
 			kind: 'contributions', originalValue: '@gold += 2; broken', resolvedValue: 'trip_a__gold += 2; broken',
 			extracted: { items: [
-				{ kind: 'entry', labelText: 'trip_a__gold', expressionText: '2' },
+				{
+					kind: 'entry', labelText: 'trip_a__gold', expressionText: '2',
+					expression: { type: 'Literal', value: 2, raw: '2' },
+				},
 			] },
 		});
 		expect(prepared.instances.get(choice)?.attributes.get('selectable')?.extracted).toEqual({
 			expressionText: 'trip_a__ready',
+			expression: { type: 'Identifier', name: 'trip_a__ready' },
 		});
 		expect(prepared.providedElements.get(clipboard)?.get('exclusive-gear')?.extracted).toEqual({
 			items: [
@@ -302,11 +306,17 @@ describe('configuration extraction', () => {
 				{
 					kind: 'entry', labelText: 'bright',
 					expressionText: 'trip_a__gold > 0',
+					expression: {
+						type: 'BinaryExpression', operator: '>',
+						left: { type: 'Identifier', name: 'trip_a__gold' },
+						right: { type: 'Literal', value: 0, raw: '0' },
+					},
 				},
 			],
 		});
 		expect(prepared.providedElements.get(counter)?.get('expression')?.extracted).toEqual({
 			expressionText: 'trip_a__gold',
+			expression: { type: 'Identifier', name: 'trip_a__gold' },
 		});
 		expect(choice.getAttribute('selected')).toBe('gold += 99');
 		expect(errors).toHaveLength(1);

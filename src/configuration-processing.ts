@@ -7,19 +7,6 @@ import type { PreparedInstance, PreparationResult } from './template-expansion';
 // Preparation supplies the actual element and its stored attribute map so future results belong to that owner.
 
 /**
- * Placeholder for parsing extracted expressions and retaining whole-tree validation results per attribute.
- * @param _element Actual source element used for syntax diagnostics.
- * @param _attributes Stored configuration whose expressions will receive parsed trees or rejection results.
- * @param _diagnostics Existing reporting service for syntax and tree-validation errors.
- * @returns Nothing; parsing and tree validation are not implemented yet.
- */
-export function parseConfigurationExpressions(
-	_element: Element,
-	_attributes: CapturedAttributes,
-	_diagnostics: Diagnostics,
-): void {}
-
-/**
  * Placeholder for local rules, names, required values, repeated local definitions, and standalone-copy shapes.
  * @param _element Actual configuration owner whose kind determines its local rules.
  * @param _attributes Stored attributes whose items will receive local validation results.

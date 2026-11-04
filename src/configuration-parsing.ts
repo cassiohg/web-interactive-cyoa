@@ -1,0 +1,169 @@
+import { addBinaryOp, jsep, parse, type AnyExpression } from 'jse-eval';
+import type { CapturedAttribute, CapturedAttributes, ExtractedList } from './configuration-data';
+import type { Diagnostics } from './diagnostics';
+
+// Configure the shared parser once at module initialization, removing overlapping operators before adding aliases.
+for (const operator of ['&', '|', '^', '??', '<<', '>>', '>>>']) jsep.removeBinaryOp(operator);
+jsep.removeUnaryOp('~');
+jsep.removeLiteral('null');
+addBinaryOp('**', 11, true, (left, right) => left ** right);
+addBinaryOp('^', 11, true, (left, right) => left ** right);
+addBinaryOp('|', 1, (left, right) => left || right);
+addBinaryOp('&', 2, (left, right) => left && right);
+
+const BINARY_OPERATORS = new Set([
+	'||', '|', '&&', '&', '==', '!=', '===', '!==', '<', '>', '<=', '>=', '+', '-', '*', '/', '%', '**', '^',
+]);
+const UNARY_OPERATORS = new Set(['!', '+', '-']);
+const FUNCTION_ARITIES = new Map<string, readonly number[]>([
+	['selected', [1]], ['selectable', [1]], ['locked', [1]], ['forceSelected', [1]],
+	['frozen', [1]], ['hidden', [1]], ['copy', [2]], ['round', [1, 2]], ['floor', [1, 2]], ['ceil', [1, 2]],
+]);
+
+/** Identifies one unsupported part of a tree; its containing expression is rejected as a whole. */
+interface InvalidExpression {
+	readonly reason: string;
+	readonly node: AnyExpression;
+}
+
+/** Checks every reachable node without evaluating branches, function arguments or target references. */
+function validateExpression(expression: AnyExpression): InvalidExpression | undefined {
+	// An explicit stack checks nested nodes without imposing the JavaScript call stack's depth on validation.
+	const pending = [expression];
+	while (pending.length) {
+		const node = pending.pop()!;
+		switch (node.type) {
+			case 'Literal': {
+				const value = (node as jsep.Literal).value;
+				if (typeof value !== 'number' && typeof value !== 'string' && typeof value !== 'boolean') {
+					return { reason: 'Only number, boolean and string literals are allowed.', node };
+				}
+				break;
+			}
+			case 'Identifier':
+				// Removing jsep's null literal makes that token an identifier instead of causing a syntax error.
+				if ((node as jsep.Identifier).name === 'null') {
+					return { reason: 'The null literal is not allowed.', node };
+				}
+				break;
+			case 'BinaryExpression': {
+				const binary = node as jsep.BinaryExpression;
+				if (!BINARY_OPERATORS.has(binary.operator)) {
+					return { reason: `Unsupported binary operator "${binary.operator}".`, node };
+				}
+				pending.push(binary.right, binary.left);
+				break;
+			}
+			case 'UnaryExpression': {
+				const unary = node as jsep.UnaryExpression;
+				if (!UNARY_OPERATORS.has(unary.operator)) {
+					return { reason: `Unsupported unary operator "${unary.operator}".`, node };
+				}
+				pending.push(unary.argument);
+				break;
+			}
+			case 'ConditionalExpression': {
+				const conditional = node as jsep.ConditionalExpression;
+				pending.push(conditional.alternate, conditional.consequent, conditional.test);
+				break;
+			}
+			case 'CallExpression': {
+				const call = node as jsep.CallExpression;
+				if (call.callee.type !== 'Identifier') {
+					return { reason: 'Only direct calls to WIC functions are allowed.', node: call.callee };
+				}
+				const name = (call.callee as jsep.Identifier).name;
+				const arities = FUNCTION_ARITIES.get(name);
+				if (!arities) return { reason: `Unsupported function "${name}".`, node: call.callee };
+				if (!arities.includes(call.arguments.length)) {
+					const count = arities.join(' or ');
+					return { reason: `Function "${name}" expects ${count} argument${count === '1' ? '' : 's'}.`, node };
+				}
+				// The callee is checked as a function name; all its arguments must still pass full expression validation.
+				for (let index = call.arguments.length - 1; index >= 0; index--) pending.push(call.arguments[index]!);
+				break;
+			}
+			default:
+				return { reason: `Unsupported expression node "${node.type}".`, node };
+		}
+	}
+	return undefined;
+}
+
+/** Parses one expression and reports rejection using saved source text rather than the current DOM. */
+function parseExpression(
+	expressionText: string,
+	element: Element,
+	attributeName: string,
+	attribute: CapturedAttribute,
+	diagnostics: Diagnostics,
+	item?: ExtractedList['items'][number],
+): AnyExpression | null {
+	// Syntax and tree validation share expression-level rejection, while successful trees retain their original nodes.
+	let reason: string;
+	let invalidNode: AnyExpression | undefined;
+	try {
+		const expression = parse(expressionText);
+		const invalid = validateExpression(expression);
+		if (!invalid) return expression;
+		reason = invalid.reason;
+		invalidNode = invalid.node;
+	} catch (error) {
+		reason = `Unable to parse expression: ${error instanceof Error ? error.message : String(error)}`;
+	}
+
+	// Local entries reconstruct their whole item; copies and scalars already retain the complete offending expression.
+	const separator = attribute.kind === 'contributions' ? '+=' : ':';
+	const offendingPart = item?.kind === 'entry'
+		? `${item.labelText} ${separator} ${expressionText}` : expressionText;
+	diagnostics.error({
+		source: element,
+		attributeName,
+		attributeValue: attribute.originalValue,
+		offendingPart,
+		reason,
+		details: { expressionText, node: invalidNode },
+	});
+	return null;
+}
+
+/**
+ * Parses extracted source text and saves whole-tree-validated ASTs alongside that text on the same records.
+ * A rejected scalar retains null instead of a usable tree; a rejected list expression removes only its item.
+ * Semantic label rules, copy targets, evaluation and DOM presentation remain later operations.
+ *
+ * @param element Actual source element retained for diagnostics, including after DOM edits or removal.
+ * @param attributes Captured attributes whose existing extracted records receive expression trees or scalar rejection.
+ * @param diagnostics Existing reporting service supplied with saved original values and reconstructed whole items.
+ * @returns Nothing; source strings, owner maps and surviving item identities remain intact.
+ */
+export function parseConfigurationExpressions(
+	element: Element,
+	attributes: CapturedAttributes,
+	diagnostics: Diagnostics,
+): void {
+	for (const [attributeName, attribute] of attributes) {
+		// Nonconfiguration values and records not yet extracted have no expression content to parse.
+		if (!attribute.kind || !attribute.extracted) continue;
+		if (attribute.kind === 'expression') {
+			const content = attribute.extracted;
+			if (content.expression === undefined) {
+				content.expression = parseExpression(content.expressionText, element, attributeName, attribute, diagnostics);
+			}
+			continue;
+		}
+
+		// Compact the existing list in order so one invalid expression cannot discard or duplicate its neighbors.
+		const { items } = attribute.extracted;
+		let retained = 0;
+		for (const item of items) {
+			if (item.expressionText !== null && item.expression === undefined) {
+				const expression = parseExpression(item.expressionText, element, attributeName, attribute, diagnostics, item);
+				if (expression === null) continue;
+				item.expression = expression;
+			}
+			items[retained++] = item;
+		}
+		items.length = retained;
+	}
+}

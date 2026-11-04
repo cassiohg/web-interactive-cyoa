@@ -87,7 +87,31 @@ function expansionMarkup(keep) {
 </section>`;
 }
 
+/** Both debug modes exercise parsing after scope substitution, without exposing internal configuration records. */
+function parsingMarkup(keep) {
+	return `
+<wic-debug keep-configurations="${keep}"></wic-debug>
+<template id="parsing-choice" selectable="true" lock="unknown(@bad)" freeze="1 +"
+	selected="before += 1; 'bad points' += unknown(@bad); after += round(2.5); copy('other')"
+	exclusive="club; gated: null; later: true; copy('other', 'exclusive')"
+	colors="warm: @points > 0; broken: @points.value; cool: false">
+	<wic-counter data-source="counter" expression="@points.value" colors="warm: true"></wic-counter>
+	<a data-parsing-link href="#@target" wic-dynamic="href">Prepared descendant</a>
+</template>
+<section id="parse-area" scope>
+	<parsing-choice data-source="parsing-instance" id="@choice"></parsing-choice>
+	<wic-clipboard data-source="clipboard" expression-valid="2 ^ 3 ^ 2"
+		expression-bad="unknown(@bad)" selected-bad="'clipboard points' += unknown(@bad)"
+		exclusive-bad="club; gated: null" colors-bad="broken: @points.value"
+		selected-valid="points += copy('other', 'selected')" exclusive-valid="club; gated: true"
+		colors-valid="warm: selected('other') &amp; true"></wic-clipboard>
+	<wic-counter data-parsing-later expression="copy('other', 'expression') + ceil(2.5)"></wic-counter>
+</section>`;
+}
+
 const fixtures = [
+	{ name: 'parsing-cleanup', markup: parsingMarkup(false) },
+	{ name: 'parsing-keep', markup: parsingMarkup(true) },
 	{ name: 'expansion-cleanup', markup: expansionMarkup(false) },
 	{ name: 'expansion-keep', markup: expansionMarkup(true) },
 	{
@@ -141,7 +165,7 @@ const fixtures = [
 	{
 		name: 'finite-depth-100',
 		markup: `
-<template id="finite-choice" selectable>
+<template id="finite-choice" selectable="true">
 	<placeholder for="body">
 		<finite-choice>
 			<replacement for="body">
@@ -161,17 +185,17 @@ ${suppliedChain('finite-choice', 99, 'finite', '')}`,
 		<wic-counter expression="@untouched" scope></wic-counter>
 		<a href="#@untouched" wic-dynamic="href">Untouched</a>
 	</step-101>` : depth < 101 ? `\n\t<step-${depth + 1}></step-${depth + 1}>` : '\n\t<b>Finite end</b>';
-			return `<template id="StEp-${depth}" title="Saved" selectable>${child}\n</template>`;
+			return `<template id="StEp-${depth}" title="Saved" selectable="true">${child}\n</template>`;
 		}).join('\n'),
 	},
 	{
 		name: 'direct-and-growing-recursion',
 		markup: `
-<template id="direct-choice" selectable>
+<template id="direct-choice" selectable="true">
 	<p>Started</p>
 	<direct-choice selected=""><b>Authored refusal content</b></direct-choice>
 </template>
-<template id="growing-choice" selectable>
+<template id="growing-choice" selectable="true">
 	<growing-choice>
 		<replacement for="body">
 			<div>
@@ -186,7 +210,7 @@ ${suppliedChain('finite-choice', 99, 'finite', '')}`,
 	{
 		name: 'alternating-recursion',
 		markup: `
-<template id="choice-a" selectable>
+<template id="choice-a" selectable="true">
 	<h2>A</h2>
 	<choice-b class="authored"><b>Unexpanded</b></choice-b>
 </template>
@@ -199,7 +223,7 @@ ${suppliedChain('finite-choice', 99, 'finite', '')}`,
 	{
 		name: 'sibling-and-independent-branches',
 		markup: `
-<template id="branch-choice" selectable><placeholder for="body">Default end</placeholder></template>
+<template id="branch-choice" selectable="true"><placeholder for="body">Default end</placeholder></template>
 <branch-choice id="parent">
 	<replacement for="body">
 		<section>
@@ -344,6 +368,33 @@ async function observe(page, name) {
 			check('savedDeclarationUnchanged', attr(declaration, 'selected') === '@points += 2'
 				&& declaration.content.querySelector('article').id === '@inner'
 				&& attr(declaration.content.querySelector('article a'), 'href') === '#@target/@@target/@@@target');
+		} else if (name === 'parsing-cleanup' || name === 'parsing-keep') {
+			const keep = name === 'parsing-keep';
+			const instance = document.querySelector('[data-source="parsing-instance"]');
+			const counter = instance.querySelector('[data-source="counter"]');
+			const clipboard = document.querySelector('[data-source="clipboard"]');
+			const link = instance.querySelector('[data-parsing-link]');
+			check('invalidConfigurationsLeavePreparedAttributes', instance.id === 'parse_area__choice'
+				&& attr(instance, 'lock') === 'unknown(parse_area__bad)' && attr(instance, 'freeze') === '1 +'
+				&& attr(instance, 'selected') === "before += 1; 'bad points' += unknown(parse_area__bad); "
+					+ "after += round(2.5); copy('other')"
+				&& attr(instance, 'exclusive') === "club; gated: null; later: true; copy('other', 'exclusive')"
+				&& attr(instance, 'colors') === 'warm: parse_area__points > 0; broken: parse_area__points.value; cool: false');
+			check('descendantsPreparedAfterOwnerErrors', attr(counter, 'expression') === 'parse_area__points.value'
+				&& attr(link, 'href') === '#parse_area__target' && link.hasAttribute('wic-dynamic') === keep);
+			check('clipboardFormatsRetainResolvedSource', attr(clipboard, 'expression-bad') === 'unknown(parse_area__bad)'
+				&& attr(clipboard, 'selected-bad') === "'clipboard points' += unknown(parse_area__bad)"
+				&& attr(clipboard, 'exclusive-bad') === 'club; gated: null'
+				&& attr(clipboard, 'colors-bad') === 'broken: parse_area__points.value');
+			check('validConfigurationsAndLaterOwnersRemain', attr(instance, 'selectable') === 'true'
+				&& attr(clipboard, 'expression-valid') === '2 ^ 3 ^ 2'
+				&& attr(clipboard, 'selected-valid') === "points += copy('other', 'selected')"
+				&& attr(clipboard, 'exclusive-valid') === 'club; gated: true'
+				&& attr(clipboard, 'colors-valid') === "warm: selected('other') & true"
+				&& attr(document.querySelector('[data-parsing-later]'), 'expression')
+					=== "copy('other', 'expression') + ceil(2.5)");
+			check('savedDebugPolicyStillApplies', document.getElementById('parse-area').hasAttribute('scope') === keep
+				&& document.querySelectorAll('wic-debug').length === Number(keep));
 		} else if (name === 'forwarded-placeholders') {
 			const parent = document.querySelector('forward-parent');
 			const child = parent.querySelector('forward-child');
@@ -474,6 +525,50 @@ function expectedDiagnostics(name) {
 	if (name === 'sibling-and-independent-branches') return [
 		guard('#left-99', 'branch-choice'), guard('#right-99', 'branch-choice'),
 	];
+	if (name === 'parsing-cleanup' || name === 'parsing-keep') {
+		const identifier = name => ({ type: 'Identifier', name });
+		const parser = (owner, attributeName, attributeValue, offendingPart, expressionText, reason) => {
+			let node;
+			if (reason === 'Unsupported function "unknown".') node = identifier('unknown');
+			if (reason === 'The null literal is not allowed.') node = identifier('null');
+			if (reason === 'Unsupported expression node "MemberExpression".') node = {
+				type: 'MemberExpression', computed: false,
+				object: identifier('parse_area__points'), property: identifier('value'),
+			};
+			if (reason === 'Function "copy" expects 2 arguments.') node = {
+				type: 'CallExpression', callee: identifier('copy'),
+				arguments: [{ type: 'Literal', value: 'other', raw: "'other'" }],
+			};
+			return { type: 'error', selector: `[data-source="${owner}"]`, payload: {
+				attributeName, attributeValue, offendingPart, reason, details: { expressionText, node },
+			} };
+		};
+		const unknown = 'Unsupported function "unknown".';
+		const member = 'Unsupported expression node "MemberExpression".';
+		const nullLiteral = 'The null literal is not allowed.';
+		return [
+			parser('parsing-instance', 'lock', 'unknown(@bad)', 'unknown(parse_area__bad)', 'unknown(parse_area__bad)', unknown),
+			parser('parsing-instance', 'freeze', '1 +', '1 +', '1 +',
+				'Unable to parse expression: Expected expression after + at character 3'),
+			parser('parsing-instance', 'selected',
+				"before += 1; 'bad points' += unknown(@bad); after += round(2.5); copy('other')",
+				"'bad points' += unknown(parse_area__bad)", 'unknown(parse_area__bad)', unknown),
+			parser('parsing-instance', 'selected',
+				"before += 1; 'bad points' += unknown(@bad); after += round(2.5); copy('other')",
+				"copy('other')", "copy('other')", 'Function "copy" expects 2 arguments.'),
+			parser('parsing-instance', 'exclusive', "club; gated: null; later: true; copy('other', 'exclusive')",
+				'gated : null', 'null', nullLiteral),
+			parser('parsing-instance', 'colors', 'warm: @points > 0; broken: @points.value; cool: false',
+				'broken : parse_area__points.value', 'parse_area__points.value', member),
+			parser('counter', 'expression', '@points.value', 'parse_area__points.value', 'parse_area__points.value', member),
+			parser('clipboard', 'expression-bad', 'unknown(@bad)', 'unknown(parse_area__bad)', 'unknown(parse_area__bad)', unknown),
+			parser('clipboard', 'selected-bad', "'clipboard points' += unknown(@bad)",
+				"'clipboard points' += unknown(parse_area__bad)", 'unknown(parse_area__bad)', unknown),
+			parser('clipboard', 'exclusive-bad', 'club; gated: null', 'gated : null', 'null', nullLiteral),
+			parser('clipboard', 'colors-bad', 'broken: @points.value',
+				'broken : parse_area__points.value', 'parse_area__points.value', member),
+		];
+	}
 	if (name !== 'scope-diagnostics') return [];
 	const depth = (selector, attributeName, attributeValue, offendingPart, requestedDepth) => ({
 		type: 'error', selector, payload: {
@@ -575,7 +670,7 @@ async function checkCase(origin, fixture) {
 			&& result.diagnostics.every(({ observed }) => observed.sourceIdentity && observed.sourceKeyPresent
 				&& observed.typeMatches && observed.prefixMatches && observed.payloadMatches);
 
-		if (fixture.name === 'scope-diagnostics') {
+		if (fixture.name === 'scope-diagnostics' || fixture.name === 'parsing-cleanup' || fixture.name === 'parsing-keep') {
 			// The page changes and removes the actual sources while retained diagnostic objects must preserve their references.
 			await page.evaluate(() => {
 				for (const element of document.querySelectorAll('[data-source]')) {
@@ -583,6 +678,7 @@ async function checkCase(origin, fixture) {
 					element.setAttribute('scope', 'edited');
 					element.setAttribute('href', 'edited');
 					element.setAttribute('selected', 'edited');
+					for (const attribute of [...element.attributes]) element.setAttribute(attribute.name, 'edited');
 					element.remove();
 				}
 			});

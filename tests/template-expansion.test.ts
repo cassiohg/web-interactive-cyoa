@@ -413,7 +413,7 @@ describe('createPreparation', () => {
 					<replacement for="title"><placeholder for="heading">Other default</placeholder></replacement>
 				</my-choice>
 			</template>
-			<template id="my-choice" selectable>
+			<template id="my-choice" selectable="true">
 				<h2><placeholder for="title">Untitled</placeholder></h2>
 			</template>
 			<my-day>
@@ -548,7 +548,7 @@ describe('createPreparation', () => {
 	test.each([limit, limit + 1])('enforces the limit on finite supplied nesting with %i instances', count => {
 		// Build a finite chain whose authored IDs distinguish the diagnostic source from the refused instance.
 		document.body.innerHTML = `
-			<template id="MiXeD-Choice" selectable>
+			<template id="MiXeD-Choice" selectable="true">
 				<article><placeholder for="body">Default</placeholder></article>
 			</template>
 		`;
@@ -666,7 +666,7 @@ describe('createPreparation', () => {
 	test('releases sibling counts while retaining the same-template ancestor in each branch allowance', () => {
 		// Each finite branch could fill the allowance, but its active parent already consumes one slot.
 		document.body.innerHTML = `
-			<template id="branch-choice" selectable><placeholder for="body">Default end</placeholder></template>
+			<template id="branch-choice" selectable="true"><placeholder for="body">Default end</placeholder></template>
 		`;
 		const templates = discoverTemplates(document, diagnostics);
 		const prepare = createPreparation(templates, allocateId, guard, diagnostics, false);
@@ -716,14 +716,14 @@ describe('createPreparation', () => {
 	test('retains the full direct recursive allowance per path and allows later independent attempts', () => {
 		// The refused invocation includes authored content and a valid descendant that must remain untouched.
 		document.body.innerHTML = `
-			<template id="loop-choice" selectable>
+			<template id="loop-choice" selectable="true">
 				<p>Started</p>
 				<loop-choice selected="">
 					<b>Repeated authored content</b>
 					<leaf-choice></leaf-choice>
 				</loop-choice>
 			</template>
-			<template id="leaf-choice" selectable><p>Leaf</p></template>
+			<template id="leaf-choice" selectable="true"><p>Leaf</p></template>
 			<loop-choice></loop-choice>
 			<loop-choice></loop-choice>
 			<leaf-choice></leaf-choice>
@@ -782,7 +782,7 @@ describe('createPreparation', () => {
 				<header>Caller</header>
 				<choice-a></choice-a>
 			</template>
-			<template id="choice-a" selectable>
+			<template id="choice-a" selectable="true">
 				<h2>A</h2>
 				<choice-b class="authored"><b>Unexpanded</b></choice-b>
 			</template>
@@ -860,7 +860,7 @@ describe('createPreparation', () => {
 	test('prepares element and fragment subtrees with saved services without revisiting earlier instances', () => {
 		// Start with document traversal, then change and remove the original declaration.
 		document.body.innerHTML = `
-			<template id="my-choice" selectable><p>Saved content</p></template>
+			<template id="my-choice" selectable="true"><p>Saved content</p></template>
 			<my-choice></my-choice>
 		`;
 		const templates = discoverTemplates(document, diagnostics);
@@ -897,7 +897,7 @@ describe('createPreparation', () => {
 		]);
 		for (const [element, record] of [...laterRecords, ...fragmentRecords]) {
 			expect(element.querySelector('p')?.textContent).toBe('Saved content');
-			expect(element.getAttribute('selectable')).toBe('');
+			expect(element.getAttribute('selectable')).toBe('true');
 			expect(record.template).toBe(templates.get('my-choice')!);
 		}
 		expect(original.firstElementChild).toBe(originalParagraph);
@@ -1235,7 +1235,7 @@ describe('createPreparation', () => {
 					<a href="#@tokens" wic-dynamic="href">Untouched</a>
 				</child-choice>
 			</template>
-			<template id="Child-Choice" selectable><p>Expanded</p></template>
+			<template id="Child-Choice" selectable="true"><p>Expanded</p></template>
 			<my-parent></my-parent>
 		`;
 		const templates = discoverTemplates(document, diagnostics);

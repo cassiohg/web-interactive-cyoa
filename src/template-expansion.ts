@@ -3,11 +3,11 @@ import { HTML_NAMESPACE_URI } from './constants';
 import { captureConfiguration } from './configuration-capture';
 import type { CapturedAttributes } from './configuration-data';
 import { extractConfiguration } from './configuration-extraction';
+import { parseConfigurationExpressions } from './configuration-parsing';
 import {
 	createAndRegisterInstanceState,
 	finalizeConfigurationAttributes,
 	finalizePendingConfigurationAttributes,
-	parseConfigurationExpressions,
 	registerParsedConfiguration,
 	removeClipboardWrapper,
 	resolveAvailableListCopies,
@@ -108,7 +108,7 @@ export function expandInstance(
  * @param templates Previously discovered definitions keyed by browser-normalized HTML tag names.
  * @param allocateId Shared runtime allocator reused by every expansion.
  * @param guard Shared nesting guard that counts occurrences through their complete nested expansion.
- * @param diagnostics Shared reporting service for scope settings, missing dynamic scope depth and invalid list structure.
+ * @param diagnostics Shared reporting service for scope, extraction, syntax and expression-tree errors.
  * @param keepConfigurations Saved debug flag; false removes processed directives and true preserves them.
  * @returns An operation accepting a document, fragment or element root and returning only its new preparation records.
  * Prepare the initial document before later subtree calls; external ancestor scopes use saved IDs and actual positions.
@@ -166,7 +166,7 @@ export function createPreparation(
 		// Capture consumes substitution's local originals while resolved values are still available on this element.
 		captureConfiguration(element, attributes, originalValues, instance !== undefined);
 
-		// Extraction saves structured content now; the empty operations mark later syntax and container checks.
+		// Extraction retains source text; parsing saves validated trees before the remaining local container checks.
 		extractConfiguration(element, attributes, diagnostics);
 		parseConfigurationExpressions(element, attributes, diagnostics);
 		validateLocalConfiguration(element, attributes, diagnostics);

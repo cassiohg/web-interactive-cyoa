@@ -113,7 +113,12 @@ describe('configuration capture during preparation', () => {
 			expect(record.selectablePresent).toBe(element !== missing);
 			expect(record.selectedPresent).toBe(element !== missing);
 		}
-		expect(errors).toEqual([]);
+		// Capture preserves rejected text and presence while the connected parser reports each unusable expression.
+		expect(errors.map(error => [error.source.id, error.attributeName, error.attributeValue])).toEqual([
+			['empty', 'selectable', ''],
+			['malformed', 'selectable', '('],
+			['malformed', 'selected', 'gold += ('],
+		]);
 	});
 
 	test('captures clipboard prefixes and counter attributes without unrelated HTML attributes', () => {
@@ -175,7 +180,10 @@ describe('configuration capture during preparation', () => {
 		expect(Array.from(prepared.providedElements.get(empty!)!.values(), value => [
 			value.originalValue, value.resolvedValue,
 		])).toEqual([['', ''], ['', ''], ['', '']]);
-		expect(errors).toEqual([]);
+		expect(errors).toHaveLength(1);
+		expect(errors[0]!.source).toBe(empty!);
+		expect(errors[0]!.attributeName).toBe('expression');
+		expect(errors[0]!.attributeValue).toBe('');
 	});
 
 	test.each([false, true])('captures substitution originals in the owner maps with keep-configurations=%j', keep => {
@@ -278,6 +286,10 @@ describe('configuration capture during preparation', () => {
 		expect(clipboardAttributes.get('selected-gear')).toMatchObject({
 			kind: 'contributions', originalValue: 'gold += 2', resolvedValue: 'gold += 2',
 		});
-		expect(errors).toEqual([]);
+		expect(errors).toHaveLength(2);
+		for (const error of errors) expect(error.source).toBe(choice);
+		expect(errors.map(error => [error.attributeName, error.attributeValue])).toEqual([
+			['selectable', '('], ['selected', 'gold += ('],
+		]);
 	});
 });

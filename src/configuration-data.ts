@@ -1,9 +1,13 @@
+import type { AnyExpression } from 'jse-eval';
+
 /** Configuration formats whose resolved text supplies extraction and later validation. */
 export type ConfigurationKind = 'expression' | 'contributions' | 'groups' | 'colors';
 
-/** One scalar expression's source text, retained without parsing or evaluation. */
+/** One scalar's source text and optional parsing result, retained independently of live attributes. */
 export interface ExtractedExpression {
 	readonly expressionText: string;
+	/** Undefined before parsing, a validated tree on success, or null when the scalar was rejected. */
+	expression?: AnyExpression | null;
 }
 
 /** One locally defined list entry; its containing attribute supplies the contribution/group/color format. */
@@ -13,20 +17,24 @@ export interface ExtractedListEntry {
 	readonly labelText: string;
 	/** Null means an exclusive group omitted its optional condition; empty explicit expressions are rejected. */
 	readonly expressionText: string | null;
+	/** A validated tree for an explicit condition/value; bare groups have no expression to parse. */
+	expression?: AnyExpression;
 }
 
 /** A structurally standalone copy call; syntax, arguments, target compatibility and resolution are checked later. */
 export interface ExtractedListCopy {
 	readonly kind: 'copy';
 	readonly expressionText: string;
+	/** A validated call tree; literal-only arguments and target compatibility remain later checks. */
+	expression?: AnyExpression;
 }
 
-/** Ordered local entries and copy calls, before validation, duplicate precedence or copy expansion. */
+/** Ordered entries and copies; parsing removes rejected items before semantic validation and copy expansion. */
 export interface ExtractedList {
-	readonly items: readonly (ExtractedListEntry | ExtractedListCopy)[];
+	readonly items: (ExtractedListEntry | ExtractedListCopy)[];
 }
 
-/** Structured source content saved on an attribute before expression parsing and semantic validation. */
+/** Structured source content whose records receive parsing results before later semantic validation. */
 export type ExtractedConfiguration = ExtractedExpression | ExtractedList;
 
 /** Complete saved strings shared by all present supported attributes. */
