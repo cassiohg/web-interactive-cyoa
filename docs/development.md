@@ -3,10 +3,30 @@
 ## Implementation principles
 
 - Prefer small, direct solutions. Avoid speculative abstractions.
+- Design definitions govern requirements. The implementation map summarizes implementation, and actual source resolves stale or incomplete map entries. Historical plans, earlier code, and old test results do not establish current implementation.
 
-## Before implementation
+## Before proposing or implementing a change
 
-Before implementation, review execution timing and data flow. Identify existing algorithms and traversals that can perform the work. For each deferred operation, explain what dependency prevents doing it earlier. For each retained value or collection, identify its consumer and required lifetime. Flag conflicts with the governing execution order and propose any necessary specification changes before coding.
+Establish the current state from the design docs, implementation map, branch/status, and relevant working changes. Assess what code exists, how it is connected to production, and what verification covers it separately, including partial or unconnected implementations. Use the unfinished work index to locate relevant recovery records and read only matching records in detail.
+
+Inspect the relevant source, callers, and tests to confirm the required changes and their placement. Use the map to localize reading. Trace actual producers and consumers, data availability, existing traversals, and ownership/lifetime requirements. Base contracts on actual inputs and callers, and identify required creation/capture work before proposing its consumers.
+
+Review execution timing and data flow. Identify existing algorithms and traversals that can perform the work. For each deferred operation, explain what dependency prevents doing it earlier. For each retained value or collection, identify its consumer and required lifetime. Flag conflicts with the governing execution order and propose any necessary specification changes before coding.
+
+## Finding and proposing a missing capability
+
+When asked to find a missing capability and propose its implementation:
+
+1. Follow the [preparation guidance](#before-proposing-or-implementing-a-change) to establish the current state. A discovery request does not automatically resume unfinished work.
+2. Compare required behavior with implemented coverage.
+3. Select a bounded, useful capability whose prerequisites are available or included in the proposed scope. Explain the choice when several candidates are reasonable, distinguishing necessary dependencies from a preferred implementation sequence.
+4. Confirm the gap and proposed placement by inspecting the relevant source, callers, and tests.
+5. Present a concrete proposal: governing requirements, the confirmed gap, bounded behavior and scope, implementation placement and reuse, affected files, data ownership, acceptance cases, and exact proposed validation with expected evidence. Apply existing definitions and their necessary implications before raising unresolved behavioral questions.
+6. Stop at the proposal when that is what the user requested. The discovery/proposal request authorizes investigation and a proposal, not implementation or execution of the proposed checks. Existing implementation and verification authorizations remain valid within their recorded scope.
+
+## After implementation
+
+When mapped code or its verification coverage changes, update the implementation map using its [maintenance rules](implementation-map.md#how-to-write-and-maintain-this-file). Record only the current state, keeping implementation, production integration, and verification status separate. Keep task selection, proposals, revision history, superseded verification results, and unresolved implementation decisions in discussions or task records rather than the map.
 
 ## Complex design discussions
 
