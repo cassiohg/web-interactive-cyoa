@@ -26,17 +26,14 @@ Web interactive CYOA (WIC) enhances designer-authored HTML to provided user inte
 
 When asked to find a missing capability and propose its implementation:
 
-1. Establish the current state from the design docs, implementation map, branch/status, and relevant working changes. Distinguish accepted implementation from unfinished code. Use the unfinished work index to locate relevant recovery records and read only matching records in detail; a discovery request does not automatically resume that work or establish its acceptance.
+1. Establish the current state from the design docs, implementation map, branch/status, and relevant working changes. Assess what code exists, how it is connected to production, and what verification covers it separately, including partial or unconnected implementations. Use the unfinished work index to locate relevant recovery records and read only matching records in detail; a discovery request does not automatically resume that work.
 2. Compare required behavior with implemented coverage. Design definitions govern requirements; the map summarizes implementation, and actual source resolves stale or incomplete map entries. Historical plans, earlier code, and old test results do not establish current implementation.
 3. Select a bounded, useful capability whose prerequisites are available or included in the proposed scope. Explain the choice when several candidates are reasonable, distinguishing necessary dependencies from a preferred implementation sequence.
 4. Inspect the relevant source, callers, and tests to confirm the gap and proposed placement. Use the map to localize reading. Trace actual producers and consumers, data availability, existing traversals, and ownership/lifetime requirements as described in the [development guide](docs/development.md#before-implementation). Base contracts on actual inputs and callers, and identify required creation/capture work before proposing its consumers.
 5. Present a concrete proposal: governing requirements, the confirmed gap, bounded behavior and scope, implementation placement and reuse, affected files, data ownership, acceptance cases, and exact proposed validation with expected evidence. Apply existing definitions and their necessary implications before raising unresolved behavioral questions.
 6. Stop at the proposal when that is what the user requested. The discovery/proposal request authorizes investigation and a proposal, not implementation or execution of the proposed checks. Existing implementation and verification authorizations remain valid within their recorded scope.
 
-After an implementation is accepted, update the implementation map using its
-[acceptance definition and maintenance rules](docs/implementation-map.md#how-to-write-and-maintain-this-file).
-Keep the map descriptive; record task selection, proposals, and unresolved implementation decisions in discussions
-or the relevant recovery record.
+When mapped code or its verification coverage changes, update the implementation map using its [maintenance rules](docs/implementation-map.md#how-to-write-and-maintain-this-file). Record only the current state, keeping implementation, production integration, and verification status separate. Keep task selection, proposals, revision history, superseded verification results, and unresolved implementation decisions in discussions or task records rather than the map.
 
 ## Documentation style
 

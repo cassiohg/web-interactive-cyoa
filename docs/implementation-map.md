@@ -45,16 +45,14 @@ relevant modules and callers; it does not establish an implementation fact by it
 
 ## How to write and maintain this file
 
-**Keep this map up to date after more implementation has been accepted.** An implementation is accepted only
-after all three conditions hold:
+**Record only the current state of the code.** Describe existing behavior, execution/data flow, records, current
+limits and verification coverage. Keep revision history, previous implementations, task progress, superseded test
+runs and reasons for past changes in Git history or task records, outside this map.
 
-1. The implementation exists.
-2. Its tests have been implemented and are passing.
-3. Work has moved into a new missing capability.
-
-Update the map as part of that transition. Approval of a proposal or passing tests while work on the same
-capability continues does not satisfy this definition. Until acceptance, describe any present code in a clearly
-marked working-implementation entry rather than reporting it as an accepted capability.
+Update the map whenever the code or its verification coverage changes. Describe implementation, production
+integration and verification separately: code can exist without being connected or tested, and a passing helper
+test does not establish a complete capability. Describe incomplete implementations through their actual behavior
+and limits rather than task-dependent acceptance labels.
 
 Write and maintain the map as follows:
 
@@ -69,7 +67,8 @@ Write and maintain the map as follows:
 - Link to focused source and tests. Summarize implementation contracts and important exceptions; keep complete
   behavioral definitions in the design docs and line-by-line mechanics in source comments.
 - When code changes, update every affected coverage, flow, ownership, and test entry. Remove obsolete connections
-  and record removals. Keep acceptance status and production integration status accurate independently.
+  and entries for code that no longer exists. Keep implementation, production integration and verification
+  status accurate independently.
 - Describe absent capabilities and current boundaries factually. Keep proposed architecture, task priorities,
   implementation sequences, and next-task recommendations in discussions or task plans.
 - Record the scope and result of relevant verification without implying that an isolated check verifies an
@@ -79,8 +78,8 @@ Write and maintain the map as follows:
 
 ## Behavior coverage
 
-“Accepted” below applies to the bounded behavior described in the entry. Some design areas have only supporting
-infrastructure; their remaining limits are stated explicitly.
+Each entry describes the implemented portion of a design concept. Some areas have only supporting infrastructure;
+their missing behavior and current limits are stated explicitly.
 
 | Design concept | Current implementation and limits | Main source |
 | --- | --- | --- |
