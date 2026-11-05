@@ -34,7 +34,8 @@ The agent coordinating the design chat owns that discussion and its agreed defin
 
 - Use Bun for dependencies and scripts.
 - Do not edit generated `dist/wic.min.js` directly.
-- Use tabs and keep code lines at or below 125 characters.
+- Use tabs for block indentation and spaces for alignment within a block.
+- Keep code lines at or below 125 characters.
 
 ## Code documentation
 
