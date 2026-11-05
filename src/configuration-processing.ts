@@ -1,106 +1,165 @@
-import type { CapturedAttributes } from './configuration-data';
+import {
+	clipboardConfigurationKind,
+	INSTANCE_ATTRIBUTES,
+	PROVIDED_ATTRIBUTES,
+	type CapturedAttribute,
+	type CapturedAttributes,
+	type ConfigurationKind,
+} from './configuration-data';
+import { extractConfigurationAttribute } from './configuration-extraction';
+import { parseConfigurationAttributeExpressions } from './configuration-parsing';
 import type { Diagnostics } from './diagnostics';
-import type { SavedTemplate } from './template-discovery';
-import type { PreparedInstance, PreparationResult } from './template-expansion';
-
-// These operations intentionally remain empty until their capabilities are implemented.
-// Preparation supplies the actual element and its stored attribute map so future results belong to that owner.
 
 /**
- * Placeholder for local rules, names, required values, repeated local definitions, and standalone-copy shapes.
- * @param _element Actual configuration owner whose kind determines its local rules.
- * @param _attributes Stored attributes whose items will receive local validation results.
- * @param _diagnostics Existing reporting service for rejected local configuration.
- * @returns Nothing; local validation is not implemented yet.
+ * Substitutes consecutive @ runs using already-resolved ancestor scope IDs without modifying the DOM.
+ * Each run selects one ancestor by depth; inserted prefixes are not processed again.
+ *
+ * @param value Original attribute value whose other characters remain unchanged.
+ * @param scopeIds Resolved ancestor scope IDs, nearest first, excluding the element itself.
+ * @param element Source element retained in missing-scope diagnostics.
+ * @param attributeName Attribute containing value, used only in diagnostics.
+ * @param diagnostics Shared reporting service for references beyond the available scope depth.
+ * @returns The resolved value, using __ for each run whose requested ancestor is missing.
  */
-export function validateLocalConfiguration(
-	_element: Element,
-	_attributes: CapturedAttributes,
-	_diagnostics: Diagnostics,
-): void {}
+export function substituteDynamicValue(
+	value: string,
+	scopeIds: readonly string[],
+	element: Element,
+	attributeName: string,
+	diagnostics: Diagnostics,
+): string {
+	// Match each original run once, leaving surrounding text and substituted prefixes untouched.
+	return value.replace(/@+/g, run => {
+		// A run's length chooses its ancestor; an empty existing ID is distinct from a missing scope.
+		let scopeId = scopeIds[run.length - 1];
+		if (scopeId === undefined) {
+			diagnostics.error({
+				source: element,
+				attributeName,
+				attributeValue: value,
+				reason: 'Dynamic parameter scope depth exceeds the available ancestor scopes.',
+				offendingPart: run,
+				details: { requestedDepth: run.length, availableDepth: scopeIds.length },
+			});
+			scopeId = '';
+		}
+
+		// Normalize only the prefix, retaining the separator even when the scope ID is empty.
+		return `${scopeId.replaceAll('-', '_')}__`;
+	});
+}
 
 /**
- * Placeholder for control value sets, integer limits, and references to the already discovered template set.
- * @param _element Actual provided element whose simple control settings will be checked.
- * @param _attributes Stored control attributes that will retain their accepted values.
- * @param _templates Complete saved definitions available before traversal begins.
- * @param _diagnostics Existing reporting service for invalid controls.
- * @returns Nothing; control validation is not implemented yet.
+ * Creates the configuration entry point shared by every visit in a reusable preparation operation.
+ * Each path completes an attribute's local processing before selecting the next attribute.
+ * @param diagnostics Existing reporting service for dynamic-substitution, extraction and parsing failures.
+ * @returns Three attribute-processing paths for instances, provided elements and ordinary HTML.
  */
-export function validateControlConfiguration(
-	_element: Element,
-	_attributes: CapturedAttributes,
-	_templates: ReadonlyMap<string, SavedTemplate>,
-	_diagnostics: Diagnostics,
-): void {}
+export function createConfigurationProcessor(diagnostics: Diagnostics) {
+	/** Reads and processes one present attribute directly into the owner's permanent storage. */
+	function processConfigurationAttribute(
+		element: Element,
+		source: Attr,
+		kind: ConfigurationKind | undefined,
+		dynamic: boolean,
+		scopeIds: readonly string[],
+		attributes: CapturedAttributes,
+	): void {
+		// Preserve the original before substitution so diagnostics and capture never need a temporary lookup or DOM reread.
+		const originalValue = source.value;
+		const resolvedValue = dynamic && originalValue.includes('@')
+			? substituteDynamicValue(originalValue, scopeIds, element, source.name, diagnostics)
+			: originalValue;
+		if (resolvedValue !== originalValue) source.value = resolvedValue;
+		const attribute: CapturedAttribute = { kind, originalValue, resolvedValue };
+		attributes.set(source.name, attribute);
 
-/**
- * Placeholder for publishing locally accepted parsed definitions without treating unresolved lists as final.
- * @param _element Actual owner already keyed in the preparation result.
- * @param _attributes Stored attributes that will retain their published configuration.
- * @returns Nothing; parsed-target publication is not implemented yet.
- */
-export function registerParsedConfiguration(_element: Element, _attributes: CapturedAttributes): void {}
+		// Finish this attribute's processing before advancing the caller's loop.
+		extractConfigurationAttribute(element, source.name, attribute, diagnostics);
+		parseConfigurationAttributeExpressions(element, source.name, attribute, diagnostics);
+	}
 
-/**
- * Placeholder for resolving copies whose targets are ready, leaving unavailable targets pending during traversal.
- * @param _element Actual receiver used for copy diagnostics.
- * @param _attributes Receiver's stored lists, which will retain resolution results.
- * @param _prepared Current batch's element maps; missing targets are not errors until discovery completes.
- * @param _diagnostics Existing reporting service for copies whose available targets are invalid.
- * @returns Nothing; available-copy resolution is not implemented yet.
- */
-export function resolveAvailableListCopies(
-	_element: Element,
-	_attributes: CapturedAttributes,
-	_prepared: PreparationResult,
-	_diagnostics: Diagnostics,
-): void {}
+	/**
+	 * Processes supported attributes after an instance's defaults and saved presence flags have been prepared.
+	 * @param element Expanded instance whose defaults and saved presence flags are already prepared.
+	 * @param scopeIds Resolved ancestor scopes, nearest first and excluding this instance.
+	 * @param attributes Existing attribute map in the instance's preparation record.
+	 * @returns Nothing; processed attributes remain in the instance's registered attribute map.
+	 */
+	function processInstanceConfiguration(
+		element: Element,
+		scopeIds: readonly string[],
+		attributes: CapturedAttributes,
+	): void {
+		// Definitions put the ID first, independently of authored attribute order, and omit unsupported attributes.
+		for (const [name, kind, dynamic] of INSTANCE_ATTRIBUTES) {
+			const source = element.getAttributeNode(name);
+			if (source) processConfigurationAttribute(element, source, kind, dynamic, scopeIds, attributes);
+		}
+	}
 
-/**
- * Placeholder for allocating/registering default instance-state storage without evaluating expressions or effects.
- * @param _element Actual instance element used as the preparation result's instances map key.
- * @param _instance Combined attribute storage and saved expansion metadata retained in that map.
- * @returns Nothing; instance-state allocation and registration are not implemented yet.
- */
-export function createAndRegisterInstanceState(_element: Element, _instance: PreparedInstance): void {}
+	/**
+	 * Registers and processes a recognized provided element using its supported formats and substitution permissions.
+	 * @param element Recognized provided HTML element selected by traversal.
+	 * @param scopeIds Resolved ancestor scopes, nearest first and excluding this element.
+	 * @param providedElements Current batch's provided-element collection, populated before attribute processing.
+	 * @returns Nothing; the attribute map remains in providedElements, even when no supported attributes exist.
+	 */
+	function processProvidedConfiguration(
+		element: Element,
+		scopeIds: readonly string[],
+		providedElements: Map<Element, CapturedAttributes>,
+	): void {
+		// Register the owner's storage before processing its fixed attributes, starting with the ID.
+		const attributes: CapturedAttributes = new Map();
+		providedElements.set(element, attributes);
+		for (const [name, kind, dynamic] of PROVIDED_ATTRIBUTES.get(element.localName)!) {
+			const source = element.getAttributeNode(name);
+			if (!source) continue;
+			processConfigurationAttribute(element, source, kind, dynamic, scopeIds, attributes);
+		}
 
-/**
- * Placeholder for removing saved attributes or presenting final accepted values when those values are known.
- * @param _element Actual owner whose configuration representation will be updated.
- * @param _attributes Stored configuration that remains independent of the live attributes.
- * @param _keepConfigurations Saved flag; unresolved lists must wait before accepted-value presentation.
- * @returns Nothing; configuration presentation is not implemented yet.
- */
-export function finalizeConfigurationAttributes(
-	_element: Element,
-	_attributes: CapturedAttributes,
-	_keepConfigurations: boolean,
-): void {}
+		// Clipboard suffixes are authored names; process each recognized attribute in place after the fixed ID.
+		if (element.localName === 'wic-clipboard') {
+			for (const source of element.attributes) {
+				const kind = clipboardConfigurationKind(source.name);
+				if (kind) processConfigurationAttribute(element, source, kind, true, scopeIds, attributes);
+			}
+		}
+	}
 
-/**
- * Placeholder for removing a clipboard wrapper and promoting its children after their preparation finishes.
- * @param _element Clipboard whose descendants have already been visited.
- * @param _attributes Clipboard configuration retained independently of its wrapper.
- * @returns Nothing; wrapper removal is not implemented yet.
- */
-export function removeClipboardWrapper(_element: Element, _attributes: CapturedAttributes): void {}
+	/**
+	 * Substitutes existing attributes opted in by an ordinary HTML element's wic-dynamic list.
+	 * @param element Ordinary HTML element selected by traversal, excluding instances and WIC-provided elements.
+	 * @param scopeIds Resolved ancestor scopes, nearest first and excluding this element.
+	 * @returns Whether wic-dynamic is present, identifying a directive for later cleanup in this visit.
+	 */
+	function processOrdinaryAttributes(element: Element, scopeIds: readonly string[]): boolean {
+		// Snapshot the directive so substituting a listed attribute cannot alter this loop's selected names.
+		const configuredNames = element.getAttribute('wic-dynamic');
+		if (configuredNames === null) return false;
+		const processedAttributes = new Set<Attr>();
 
-/**
- * Placeholder for finishing pending copies once the complete batch is known, including missing-target failures.
- * @param _prepared Complete element maps whose attribute records will retain final list-resolution results.
- * @param _diagnostics Existing reporting service for invalid or cyclic pending copies.
- * @returns Nothing; pending-copy resolution is not implemented yet.
- */
-export function resolvePendingListCopies(_prepared: PreparationResult, _diagnostics: Diagnostics): void {}
+		// Browser lookup resolves aliases; deduplication prevents inserted literal @ characters from being substituted again.
+		for (const entry of configuredNames.split(';')) {
+			const name = entry.trim();
+			if (name === '') continue;
+			const attribute = element.getAttributeNode(name);
+			if (!attribute || processedAttributes.has(attribute)) continue;
+			const originalValue = attribute.value;
+			if (!originalValue.includes('@')) continue;
+			processedAttributes.add(attribute);
 
-/**
- * Placeholder for presenting attributes that had to wait for final list-copy and precedence results.
- * @param _prepared Complete element maps holding configuration independently of live attributes or wrappers.
- * @param _keepConfigurations Saved flag controlling removal or accepted-value presentation.
- * @returns Nothing; pending configuration presentation is not implemented yet.
- */
-export function finalizePendingConfigurationAttributes(
-	_prepared: PreparationResult,
-	_keepConfigurations: boolean,
-): void {}
+			// Ordinary attributes need no saved configuration record or expression parser.
+			const resolvedValue = substituteDynamicValue(originalValue, scopeIds, element, attribute.name, diagnostics);
+			if (resolvedValue !== originalValue) attribute.value = resolvedValue;
+		}
+		return true;
+	}
+
+	return {
+		processInstanceConfiguration,
+		processProvidedConfiguration,
+		processOrdinaryAttributes,
+	};
+}

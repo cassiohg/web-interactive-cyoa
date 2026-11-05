@@ -1,5 +1,5 @@
 import { addBinaryOp, jsep, parse, type AnyExpression } from 'jse-eval';
-import type { CapturedAttribute, CapturedAttributes, ExtractedList } from './configuration-data';
+import type { CapturedAttribute, ExtractedList } from './configuration-data';
 import type { Diagnostics } from './diagnostics';
 
 // Configure the shared parser once at module initialization, removing overlapping operators before adding aliases.
@@ -128,44 +128,44 @@ function parseExpression(
 }
 
 /**
- * Parses extracted source text and saves whole-tree-validated ASTs alongside that text on the same records.
+ * Parses one attribute's extracted source text and saves whole-tree-validated ASTs alongside that text.
  * A rejected scalar retains null instead of a usable tree; a rejected list expression removes only its item.
  * Semantic label rules, copy targets, evaluation and DOM presentation remain later operations.
  *
  * @param element Actual source element retained for diagnostics, including after DOM edits or removal.
- * @param attributes Captured attributes whose existing extracted records receive expression trees or scalar rejection.
+ * @param attributeName Name of the captured attribute, used for diagnostics and the empty selectable default.
+ * @param attribute Captured attribute whose existing extracted record receives expression trees or scalar rejection.
  * @param diagnostics Existing reporting service supplied with saved original values and reconstructed whole items.
  * @returns Nothing; source strings, owner maps and surviving item identities remain intact.
  */
-export function parseConfigurationExpressions(
+export function parseConfigurationAttributeExpressions(
 	element: Element,
-	attributes: CapturedAttributes,
+	attributeName: string,
+	attribute: CapturedAttribute,
 	diagnostics: Diagnostics,
 ): void {
-	for (const [attributeName, attribute] of attributes) {
-		// Nonconfiguration values and records not yet extracted have no expression content to parse.
-		if (!attribute.kind || !attribute.extracted) continue;
-		if (attribute.kind === 'expression') {
-			const content = attribute.extracted;
-			if (content.expression === undefined) {
-				// An empty selectable requests its saved-presence default without defining an expression to copy.
-				content.expression = attributeName === 'selectable' && content.expressionText === ''
-					? null : parseExpression(content.expressionText, element, attributeName, attribute, diagnostics);
-			}
-			continue;
+	// Nonconfiguration values and records not yet extracted have no expression content to parse.
+	if (!attribute.kind || !attribute.extracted) return;
+	if (attribute.kind === 'expression') {
+		const content = attribute.extracted;
+		if (content.expression === undefined) {
+			// An empty selectable requests its saved-presence default without defining an expression to copy.
+			content.expression = attributeName === 'selectable' && content.expressionText === ''
+				? null : parseExpression(content.expressionText, element, attributeName, attribute, diagnostics);
 		}
-
-		// Compact the existing list in order so one invalid expression cannot discard or duplicate its neighbors.
-		const { items } = attribute.extracted;
-		let retained = 0;
-		for (const item of items) {
-			if (item.expressionText !== null && item.expression === undefined) {
-				const expression = parseExpression(item.expressionText, element, attributeName, attribute, diagnostics, item);
-				if (expression === null) continue;
-				item.expression = expression;
-			}
-			items[retained++] = item;
-		}
-		items.length = retained;
+		return;
 	}
+
+	// Compact the existing list in order so one invalid expression cannot discard or duplicate its neighbors.
+	const { items } = attribute.extracted;
+	let retained = 0;
+	for (const item of items) {
+		if (item.expressionText !== null && item.expression === undefined) {
+			const expression = parseExpression(item.expressionText, element, attributeName, attribute, diagnostics, item);
+			if (expression === null) continue;
+			item.expression = expression;
+		}
+		items[retained++] = item;
+	}
+	items.length = retained;
 }

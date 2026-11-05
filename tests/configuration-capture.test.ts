@@ -183,7 +183,7 @@ describe('configuration capture during preparation', () => {
 		expect(errors).toHaveLength(2);
 		for (const error of errors) expect(error.source).toBe(empty!);
 		expect(errors.map(error => [error.attributeName, error.attributeValue])).toEqual([
-			['colors', ''], ['expression', ''],
+			['expression', ''], ['colors', ''],
 		]);
 	});
 

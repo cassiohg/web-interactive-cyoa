@@ -1,4 +1,4 @@
-import type { CapturedAttribute, CapturedAttributes, ExtractedList } from './configuration-data';
+import type { CapturedAttribute, ExtractedList } from './configuration-data';
 import type { Diagnostics } from './diagnostics';
 
 /** Reports a structural failure using saved designer text, even when substitution or later DOM edits changed it. */
@@ -98,64 +98,68 @@ function isStandaloneListCopy(value: string): boolean {
 }
 
 /**
- * Extracts structured source content into each present configuration attribute's existing record.
+ * Extracts structured source content into one present configuration attribute's existing record.
  * Expression parsing, label decoding/validation, duplicate precedence and copy resolution happen later.
  *
  * @param element Actual owner retained as the source of structural diagnostics.
- * @param attributes Saved attributes whose resolved strings supply extraction, independently of current DOM values.
+ * @param attributeName Name of the captured attribute, used for diagnostics.
+ * @param attribute Saved attribute whose resolved string supplies extraction, independently of current DOM values.
  * @param diagnostics Existing reporting service for invalid list structure and unclosed quoted strings.
- * @returns Nothing; extracted content remains on the same attribute objects alongside their original/resolved strings.
+ * @returns Nothing; extracted content remains on the same attribute object alongside its original/resolved strings.
  */
-export function extractConfiguration(element: Element, attributes: CapturedAttributes, diagnostics: Diagnostics): void {
-	for (const [attributeName, attribute] of attributes) {
-		// Identities and provided-element settings do not supply expressions or lists; absent attributes have no entry.
-		const { kind, resolvedValue } = attribute;
-		if (!kind) continue;
-		if (kind === 'expression') {
-			attribute.extracted = { expressionText: resolvedValue.trim() };
-			continue;
-		}
-
-		const items: (ExtractedList['items'][number])[] = [];
-		// Diagnose authored-empty input before item rejection can turn a nonempty malformed list into an empty result.
-		if (/^[;\s]*$/.test(resolvedValue)) {
-			const listName = kind === 'contributions' ? 'selected' :
-			                 kind === 'groups' ? 'mutual exclusion group' : 'colors';
-			reportItemError(element, attributeName, attribute, resolvedValue, `The ${listName} list is empty.`, diagnostics);
-			attribute.extracted = { items };
-			continue;
-		}
-
-		// Preserve item order and duplicate labels so later validation can apply the specified precedence.
-		const separator = kind === 'contributions' ? '+=' : ':';
-		for (const rawValue of splitListItems(resolvedValue, element, attributeName, attribute, diagnostics)) {
-			if (isStandaloneListCopy(rawValue)) {
-				items.push({ kind: 'copy', expressionText: rawValue });
-				continue;
-			}
-
-			// A bare group omits its optional condition; all other local entries require a label/expression pair.
-			const separatorIndex = findUnquotedSeparator(rawValue, separator);
-			if (separatorIndex === -1 && kind === 'groups') {
-				items.push({ kind: 'entry', labelText: rawValue, expressionText: null });
-				continue;
-			}
-			if (separatorIndex === -1) {
-				reportItemError(element, attributeName, attribute, rawValue,
-					`Expected a label followed by ${separator} and an expression, or a standalone copy call.`, diagnostics);
-				continue;
-			}
-
-			// Keep quoted label spelling for later decoding, and reject only structurally incomplete pairs here.
-			const labelText = rawValue.slice(0, separatorIndex).trim();
-			const expressionText = rawValue.slice(separatorIndex + separator.length).trim();
-			if (!labelText || !expressionText) {
-				reportItemError(element, attributeName, attribute, rawValue,
-					'Expected a nonempty label and expression on either side of the list separator.', diagnostics);
-				continue;
-			}
-			items.push({ kind: 'entry', labelText, expressionText });
-		}
-		attribute.extracted = { items };
+export function extractConfigurationAttribute(
+	element: Element,
+	attributeName: string,
+	attribute: CapturedAttribute,
+	diagnostics: Diagnostics,
+): void {
+	// Identities and provided-element settings do not supply expressions or lists; absent attributes have no entry.
+	const { kind, resolvedValue } = attribute;
+	if (!kind) return;
+	if (kind === 'expression') {
+		attribute.extracted = { expressionText: resolvedValue.trim() };
+		return;
 	}
+
+	const items: (ExtractedList['items'][number])[] = [];
+	// Diagnose authored-empty input before item rejection can turn a nonempty malformed list into an empty result.
+	if (/^[;\s]*$/.test(resolvedValue)) {
+		const listName = kind === 'contributions' ? 'selected' :
+		                 kind === 'groups' ? 'mutual exclusion group' : 'colors';
+		reportItemError(element, attributeName, attribute, resolvedValue, `The ${listName} list is empty.`, diagnostics);
+		attribute.extracted = { items };
+		return;
+	}
+
+	// Preserve item order and duplicate labels so later validation can apply the specified precedence.
+	const separator = kind === 'contributions' ? '+=' : ':';
+	for (const rawValue of splitListItems(resolvedValue, element, attributeName, attribute, diagnostics)) {
+		if (isStandaloneListCopy(rawValue)) {
+			items.push({ kind: 'copy', expressionText: rawValue });
+			continue;
+		}
+
+		// A bare group omits its optional condition; all other local entries require a label/expression pair.
+		const separatorIndex = findUnquotedSeparator(rawValue, separator);
+		if (separatorIndex === -1 && kind === 'groups') {
+			items.push({ kind: 'entry', labelText: rawValue, expressionText: null });
+			continue;
+		}
+		if (separatorIndex === -1) {
+			reportItemError(element, attributeName, attribute, rawValue,
+				`Expected a label followed by ${separator} and an expression, or a standalone copy call.`, diagnostics);
+			continue;
+		}
+
+		// Keep quoted label spelling for later decoding, and reject only structurally incomplete pairs here.
+		const labelText = rawValue.slice(0, separatorIndex).trim();
+		const expressionText = rawValue.slice(separatorIndex + separator.length).trim();
+		if (!labelText || !expressionText) {
+			reportItemError(element, attributeName, attribute, rawValue,
+				'Expected a nonempty label and expression on either side of the list separator.', diagnostics);
+			continue;
+		}
+		items.push({ kind: 'entry', labelText, expressionText });
+	}
+	attribute.extracted = { items };
 }
