@@ -8,18 +8,14 @@ export const IDENTIFIER_NAME = /^[$_\p{ID_Start}][$\u200c\u200d\p{ID_Continue}]*
 const RESERVED_COLORS = new Set(['selected', 'unselectable', 'locked', 'forceSelected', 'frozen']);
 const STRING_ESCAPES: Readonly<Record<string, string>> = { b: '\b', f: '\f', n: '\n', r: '\r', t: '\t', v: '\v' };
 
-/** Rejects malformed class source text through the label diagnostic path without evaluating it. */
-function invalidColorLabel(): never {
-	throw new SyntaxError('Invalid quoted color label.');
+/** Rejects malformed quoted source text through the format's label diagnostic path without evaluating it. */
+function invalidQuotedLabel(kind: 'group' | 'color'): never {
+	throw new SyntaxError(`Invalid quoted ${kind} label.`);
 }
 
-/** Reads one whole quoted JavaScript string or an unquoted color name, without evaluating designer text. */
-function readColorLabel(text: string): string {
+/** Decodes one whole quoted JavaScript string, preserving its value without evaluating designer text. */
+function readQuotedLabel(text: string, kind: 'group' | 'color'): string {
 	const quote = text[0];
-	if (quote !== '"' && quote !== "'") {
-		if (/['":;]/.test(text)) invalidColorLabel();
-		return text;
-	}
 
 	// Consume the complete literal so a closing quote cannot conceal concatenation or trailing text.
 	let value = '';
@@ -27,15 +23,15 @@ function readColorLabel(text: string): string {
 	while (index < text.length) {
 		let character = text[index++]!;
 		if (character === quote) {
-			if (index !== text.length) invalidColorLabel();
+			if (index !== text.length) invalidQuotedLabel(kind);
 			return value;
 		}
-		if (character === '\n' || character === '\r') invalidColorLabel();
+		if (character === '\n' || character === '\r') invalidQuotedLabel(kind);
 		if (character !== '\\') {
 			value += character;
 			continue;
 		}
-		if (index === text.length) invalidColorLabel();
+		if (index === text.length) invalidQuotedLabel(kind);
 		character = text[index++]!;
 
 		// Line continuations contribute no characters, and CRLF is one continuation.
@@ -46,9 +42,9 @@ function readColorLabel(text: string): string {
 			const start = braced ? ++index : index;
 			const end = braced ? text.indexOf('}', start) : start + (character === 'x' ? 2 : 4);
 			const digits = text.slice(start, end);
-			if (end < start || end >= text.length || !/^[\da-f]+$/i.test(digits)) invalidColorLabel();
+			if (end < start || end >= text.length || !/^[\da-f]+$/i.test(digits)) invalidQuotedLabel(kind);
 			const point = Number.parseInt(digits, 16);
-			if (point > 0x10ffff) invalidColorLabel();
+			if (point > 0x10ffff) invalidQuotedLabel(kind);
 			value += String.fromCodePoint(point);
 			index = braced ? end + 1 : end;
 		} else if (/[0-7]/.test(character)) {
@@ -61,11 +57,18 @@ function readColorLabel(text: string): string {
 			value += STRING_ESCAPES[character] ?? character;
 		}
 	}
-	return invalidColorLabel();
+	return invalidQuotedLabel(kind);
+}
+
+/** Reads a quoted color string or its unquoted name without imposing identifier rules. */
+function readColorLabel(text: string): string {
+	if (text[0] === '"' || text[0] === "'") return readQuotedLabel(text, 'color');
+	if (/['":;]/.test(text)) invalidQuotedLabel('color');
+	return text;
 }
 
 /**
- * Validates one local label, decoding quoted colors, and reports rejection before expression parsing.
+ * Validates one local label, decoding quoted groups and colors, and reports rejection before expression parsing.
  * @param kind Contribution, group or color format that determines spelling and reserved-name rules.
  * @param item Existing local entry whose accepted label is saved without rewriting its source spelling.
  * @param element Actual source element retained for diagnostics, including after edits or removal.
@@ -82,13 +85,21 @@ export function parseListLabel(
 	attribute: CapturedAttribute,
 	diagnostics: Diagnostics,
 ): boolean {
-	// A previously accepted label, including an empty quoted color name, needs no repeat decoding.
+	// A previously accepted label, including an empty quoted name, needs no repeat decoding.
 	if (item.label !== undefined) return true;
 	let reason: string;
 	try {
-		const label = kind === 'colors' ? readColorLabel(item.labelText) :
-			IDENTIFIER_NAME.test(item.labelText) ? item.labelText : undefined;
-		if (label === undefined || (kind !== 'colors' && (label === 'true' || label === 'false'))) {
+		// Quoted groups accept the decoded string; only unquoted groups and counters require WIC identifiers.
+		const text = item.labelText;
+		let label: string | undefined;
+		if (kind === 'colors') {
+			label = readColorLabel(text);
+		} else if (kind === 'groups' && (text[0] === '"' || text[0] === "'")) {
+			label = readQuotedLabel(text, 'group');
+		} else if (IDENTIFIER_NAME.test(text) && text !== 'true' && text !== 'false') {
+			label = text;
+		}
+		if (label === undefined) {
 			reason = 'Invalid WIC identifier label.';
 		} else if (kind === 'contributions' && FUNCTION_ARITIES[label]) {
 			reason = `Counter label "${label}" is reserved for a WIC function.`;

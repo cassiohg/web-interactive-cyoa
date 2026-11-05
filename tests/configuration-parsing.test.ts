@@ -394,26 +394,41 @@ describe('configuration expression parsing', () => {
 		},
 	);
 
-	test('parses conditional groups without inventing a bare-group AST', () => {
-		const { attribute } = extract('groups', 'hand; tool: true; hand');
+	test('preserves equivalent decoded groups and bare entries across repeated parsing', () => {
+		const value = String.raw`hand; "hand": true; '\u0068and'; ''; "  ": false`;
+		const { attribute } = extract('groups', value);
+		const items = list(attribute).items;
+		const records = [...items];
 
 		parseConfigurationAttributeExpressions(source, 'configuration', attribute, diagnostics);
 
-		expect(list(attribute).items).toEqual([
+		expect(items).toEqual([
 			{ kind: 'entry', labelText: 'hand', label: 'hand', expressionText: null },
 			{
-				kind: 'entry', labelText: 'tool', label: 'tool', expressionText: 'true',
+				kind: 'entry', labelText: '"hand"', label: 'hand', expressionText: 'true',
 				expression: { type: 'Literal', value: true, raw: 'true' },
 			},
-			{ kind: 'entry', labelText: 'hand', label: 'hand', expressionText: null },
+			{ kind: 'entry', labelText: String.raw`'\u0068and'`, label: 'hand', expressionText: null },
+			{ kind: 'entry', labelText: "''", label: '', expressionText: null },
+			{
+				kind: 'entry', labelText: '"  "', label: '  ', expressionText: 'false',
+				expression: { type: 'Literal', value: false, raw: 'false' },
+			},
 		]);
+		const trees = items.map(item => item.expression);
+		parseConfigurationAttributeExpressions(source, 'configuration', attribute, diagnostics);
+		expect(list(attribute).items).toBe(items);
+		items.forEach((item, index) => {
+			expect(item).toBe(records[index]!);
+			expect(item.expression).toBe(trees[index]);
+		});
 		expect(errors).toEqual([]);
 	});
 
 	test.each(['contributions', 'groups', 'colors'] as const)(
 		'reports saved %s context and reconstructs quoted items even after the source is edited and detached', kind => {
 			const separator = kind === 'contributions' ? '+=' : ':';
-			const label = kind === 'colors' ? String.raw`"bad;:\"label"` : 'validLabel';
+			const label = kind === 'contributions' ? 'validLabel' : String.raw`"bad;:\"label"`;
 			const expression = 'true ? 1 : unknown("a;b")';
 			const value = `${label} ${separator} ${expression}; copy(missing)`;
 			const original = `original @name ${separator} @value`;
@@ -529,6 +544,42 @@ describe('configuration expression parsing', () => {
 		expect(list(prepared.providedElements.get(clipboard)!.get('exclusive-gear')!).items).toMatchObject([
 			{ expressionText: null }, { expression: { type: 'Identifier', name: 'trip_a__ready' } },
 		]);
+	});
+
+	test.each([false, true])('prepares quoted groups on both owners with retention %s', keepConfigurations => {
+		const value = `'@hand'; "@hand": @ready; ''; "  "`;
+		const resolved = `'trip_a__hand'; "trip_a__hand": trip_a__ready; ''; "  "`;
+		const prepare = preparation(`
+			<template id="my-choice" exclusive="'@hand'; &quot;@hand&quot;: @ready; ''; &quot;  &quot;"></template>
+			<section id="trip-a" scope><my-choice></my-choice>
+				<wic-clipboard exclusive-gear="'@hand'; &quot;@hand&quot;: @ready; ''; &quot;  &quot;"></wic-clipboard>
+			</section>
+		`, keepConfigurations);
+		const prepared = prepare(document);
+		const choice = document.querySelector('my-choice')!;
+		const clipboard = document.querySelector('wic-clipboard')!;
+		const attributes = [
+			prepared.instances.get(choice)!.attributes.get('exclusive')!,
+			prepared.providedElements.get(clipboard)!.get('exclusive-gear')!,
+		];
+
+		for (const attribute of attributes) {
+			expect(attribute.originalValue).toBe(value);
+			expect(attribute.resolvedValue).toBe(resolved);
+			expect(list(attribute).items).toMatchObject([
+				{ labelText: "'trip_a__hand'", label: 'trip_a__hand', expressionText: null },
+				{
+					labelText: '"trip_a__hand"', label: 'trip_a__hand', expressionText: 'trip_a__ready',
+					expression: { type: 'Identifier', name: 'trip_a__ready' },
+				},
+				{ labelText: "''", label: '', expressionText: null },
+				{ labelText: '"  "', label: '  ', expressionText: null },
+			]);
+		}
+		expect(choice.getAttribute('exclusive')).toBe(resolved);
+		expect(clipboard.getAttribute('exclusive-gear')).toBe(resolved);
+		expect(prepare(document).instances.size).toBe(0);
+		expect(errors).toEqual([]);
 	});
 
 	test('finishes an earlier attribute before substituting the next while preserving original diagnostic values', () => {

@@ -150,7 +150,7 @@ Example:
 ### Exclusive
 
 The list of mutually exclusive groups is defined in attribute `exclusive`.
-Each item names a group in which the instance participates. A group name must be a WIC identifier.
+Each item names a group in which the instance participates. A group name must be an unquoted WIC identifier or a single- or double-quoted string. Quoted names use JavaScript string-literal escaping and may represent any string value, including an empty string or whitespace. Group names are compared by their decoded values, so `hand`, `"hand"` and `"\u0068and"` identify the same group.
 When the instance becomes selected, all other instances, belonging to each mutual exclusive group in the list, are to become deselected, but it happens in a lower precedence to their own `force-selected` and `freeze` behaviors. First the other instances are attempted to become deselected, deselecting them if possible, then this instance becomes selected, in order to try to maintain a maximum of only 1 choice currently selected, because deselection has to consider higher precedence behavior states of each instance in the group.
 Each deselection and the selection should happen inside the same solid2 callback, so the game signal changes are all seen at once, instead of a sequence of changes.
 If a group name is paired with an optional expression, added after a `:` following the group name, while the expression resolves to a not truthy value, the instance does not participate in that group anymore, so when another choice in the group gets selected it doesn't deselect or when itself becomes selected the other choices don't deselect.

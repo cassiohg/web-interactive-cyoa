@@ -157,17 +157,22 @@ describe('configuration extraction', () => {
 		expect(errors).toEqual([]);
 	});
 
-	test('extracts unconditional and conditional groups with their original source order', () => {
-		const attribute = extract('groups', ` hand ; tool : ready ? true : false; hand; 'group:;name': unknown `);
+	test('extracts quoted and unquoted groups without confusing quoted names with standalone copies', () => {
+		const attribute = extract('groups', String.raw` hand; tool: ready ? true : false; hand;
+			'group:;name'; "escaped\";:": unknown; ''; "  ": false;
+			"copy('source', 'exclusive')"; copy('source', 'exclusive'); 'copy': true `);
 
 		expect(attribute.extracted).toEqual({ items: [
 			{ kind: 'entry', labelText: 'hand', expressionText: null },
-			{
-				kind: 'entry', labelText: 'tool',
-				expressionText: 'ready ? true : false',
-			},
+			{ kind: 'entry', labelText: 'tool', expressionText: 'ready ? true : false' },
 			{ kind: 'entry', labelText: 'hand', expressionText: null },
-			{ kind: 'entry', labelText: "'group:;name'", expressionText: 'unknown' },
+			{ kind: 'entry', labelText: "'group:;name'", expressionText: null },
+			{ kind: 'entry', labelText: String.raw`"escaped\";:"`, expressionText: 'unknown' },
+			{ kind: 'entry', labelText: "''", expressionText: null },
+			{ kind: 'entry', labelText: '"  "', expressionText: 'false' },
+			{ kind: 'entry', labelText: `"copy('source', 'exclusive')"`, expressionText: null },
+			{ kind: 'copy', expressionText: "copy('source', 'exclusive')" },
+			{ kind: 'entry', labelText: "'copy'", expressionText: 'true' },
 		] });
 		expect(errors).toEqual([]);
 	});

@@ -60,11 +60,12 @@ describe('local list label validation', () => {
 
 	test.each(['contributions', 'groups'] as const)('rejects invalid %s identifiers', kind => {
 		const separator = kind === 'contributions' ? '+=' : ':';
-		const labels = ['bad-name', '0name', 'with space', '"quoted"', 'true', 'false', '😀', '\u0301name',
+		const labels = ['bad-name', '0name', 'with space', 'true', 'false', '😀', '\u0301name',
 			String.raw`\u0030name`, String.raw`\u002Dname`, String.raw`\u{110000}`, String.raw`\x61`,
 			String.raw`\u00GG`, String.raw`tr\u0075e`, String.raw`fals\u0065`, String.raw`\U0061`,
 			String.raw`\uD801\uDC00`, String.raw`\u{D800}`, String.raw`\u200Cname`,
 			String.raw`\u0067old`, String.raw`\u{10400}name`, String.raw`a\u0030`];
+		if (kind === 'contributions') labels.push('"quoted"');
 		const value = labels.map(label => `${label} ${separator} unknown(1)`).join('; ');
 		const attribute: CapturedAttribute = { kind, originalValue: value, resolvedValue: value };
 		const items: ExtractedListEntry[] = labels.map(labelText => ({
@@ -112,26 +113,54 @@ describe('local list label validation', () => {
 		},
 	);
 
-	test.each([
-		[String.raw`"tone:;\"bright"`, 'tone:;"bright'], [String.raw`'it\'s;blue'`, "it's;blue"],
-		[String.raw`"path\\"`, 'path\\'], [String.raw`"\b\f\n\r\t\v\0"`, '\b\f\n\r\t\v\0'],
-		[String.raw`"\x41\u0042\u{1F600}"`, 'AB😀'], [String.raw`"\141\8\9\q"`, 'a89q'],
-		['"a\\\nb"', 'ab'], ['"a\\\r\nb"', 'ab'], ["''", ''], ['"  spaced  "', '  spaced  '],
-		['"é"', 'é'], ['"é"', 'é'], ['Selected', 'Selected'], ['hidden', 'hidden'], ['copy(name)', 'copy(name)'],
-		['has space', 'has space'], ['true', 'true'], [String.raw`unquoted\name`, String.raw`unquoted\name`],
-	])('decodes color label %s without normalizing its accepted value', (labelText, label) => {
-		const value = `${labelText}: true`;
-		const attribute: CapturedAttribute = { kind: 'colors', originalValue: value, resolvedValue: value };
-		const item: ExtractedListEntry = { kind: 'entry', labelText, expressionText: 'true' };
+	test.each(['groups', 'colors'] as const)(
+		'decodes quoted %s labels without normalizing their accepted values', kind => {
+			const spellings = [
+				[String.raw`"tone:;\"bright"`, 'tone:;"bright'], [String.raw`'it\'s;blue'`, "it's;blue"],
+				[String.raw`"path\\"`, 'path\\'], [String.raw`"\b\f\n\r\t\v\0"`, '\b\f\n\r\t\v\0'],
+				[String.raw`"\x41\u0042\u{1F600}"`, 'AB😀'], [String.raw`"\141\8\9\q"`, 'a89q'],
+				['"a\\\nb"', 'ab'], ['"a\\\r\nb"', 'ab'], ["''", ''], ['"  "', '  '],
+				['"  spaced  "', '  spaced  '], ['"é"', 'é'], ['"é"', 'é'],
+			] as const;
+			for (const [labelText, label] of spellings) {
+				const value = `${labelText}: true`;
+				const attribute: CapturedAttribute = { kind, originalValue: value, resolvedValue: value };
+				const item: ExtractedListEntry = { kind: 'entry', labelText, expressionText: 'true' };
 
-		expect(parseListLabel('colors', item, source, 'colors', attribute, diagnostics)).toBe(true);
-		expect(item).toEqual({ kind: 'entry', labelText, label, expressionText: 'true' });
-		expect(attribute.originalValue).toBe(value);
-		expect(attribute.resolvedValue).toBe(value);
-		expect(parseListLabel('colors', item, source, 'colors', attribute, diagnostics)).toBe(true);
-		expect(item).toEqual({ kind: 'entry', labelText, label, expressionText: 'true' });
-		expect(errors).toEqual([]);
-	});
+				expect(parseListLabel(kind, item, source, 'configuration', attribute, diagnostics)).toBe(true);
+				expect(item).toEqual({ kind: 'entry', labelText, label, expressionText: 'true' });
+				expect(attribute.originalValue).toBe(value);
+				expect(attribute.resolvedValue).toBe(value);
+				expect(parseListLabel(kind, item, source, 'configuration', attribute, diagnostics)).toBe(true);
+				expect(item).toEqual({ kind: 'entry', labelText, label, expressionText: 'true' });
+			}
+			expect(errors).toEqual([]);
+		},
+	);
+
+	test.each(['Selected', 'hidden', 'copy(name)', 'has space', 'true', String.raw`unquoted\name`])(
+		'accepts unquoted color %s without applying group identifier rules', labelText => {
+			const value = `${labelText}: true`;
+			const attribute: CapturedAttribute = { kind: 'colors', originalValue: value, resolvedValue: value };
+			const item: ExtractedListEntry = { kind: 'entry', labelText, expressionText: 'true' };
+			expect(parseListLabel('colors', item, source, 'colors', attribute, diagnostics)).toBe(true);
+			expect(item.label).toBe(labelText);
+			expect(errors).toEqual([]);
+		},
+	);
+
+	test.each(['true', 'false', 'selected', 'selectable', 'locked', 'forceSelected', 'frozen', 'hidden',
+		'copy', 'round', 'ceil', 'floor'])(
+		'accepts quoted group %s without applying identifier or reserved-name restrictions', name => {
+			for (const labelText of [`"${name}"`, `'${name}'`]) {
+				const attribute: CapturedAttribute = { kind: 'groups', originalValue: labelText, resolvedValue: labelText };
+				const item: ExtractedListEntry = { kind: 'entry', labelText, expressionText: null };
+				expect(parseListLabel('groups', item, source, 'exclusive', attribute, diagnostics)).toBe(true);
+				expect(item).toEqual({ kind: 'entry', labelText, label: name, expressionText: null });
+			}
+			expect(errors).toEqual([]);
+		},
+	);
 
 	test.each(['selected', 'unselectable', 'locked', 'forceSelected', 'frozen'])(
 		'rejects reserved color %s after quoted-string decoding', name => {
@@ -151,20 +180,24 @@ describe('local list label validation', () => {
 		},
 	);
 
-	test.each([String.raw`"\xG0"`, String.raw`"\u12"`, String.raw`"\u{110000}"`, '"a" trailing', '"a\nb"'])(
-		'rejects malformed quoted color %s', labelText => {
+	test.each(['groups', 'colors'] as const)('rejects malformed quoted %s labels', kind => {
+		for (const labelText of [
+			String.raw`"\xG0"`, String.raw`'\u12'`, String.raw`"\u{110000}"`, '"a" trailing', '"a\nb"',
+			'"unterminated', "'unterminated", '"trailing\\',
+		]) {
 			const value = `${labelText}: unknown(1)`;
-			const attribute: CapturedAttribute = { kind: 'colors', originalValue: value, resolvedValue: value };
+			const attribute: CapturedAttribute = { kind, originalValue: value, resolvedValue: value };
 			const item: ExtractedListEntry = { kind: 'entry', labelText, expressionText: 'unknown(1)' };
-			expect(parseListLabel('colors', item, source, 'colors', attribute, diagnostics)).toBe(false);
+			expect(parseListLabel(kind, item, source, 'configuration', attribute, diagnostics)).toBe(false);
 			expect(item).not.toHaveProperty('label');
 			expect(item.labelText).toBe(labelText);
-			expect(errors).toEqual([{
-				source, attributeName: 'colors', attributeValue: value, offendingPart: `${labelText} : unknown(1)`,
-				reason: 'Invalid quoted color label.',
-			}]);
-		},
-	);
+			expect(errors.at(-1)).toEqual({
+				source, attributeName: 'configuration', attributeValue: value, offendingPart: `${labelText} : unknown(1)`,
+				reason: `Invalid quoted ${kind === 'groups' ? 'group' : 'color'} label.`,
+			});
+		}
+		expect(errors).toHaveLength(8);
+	});
 
 	describe('configuration parsing and preparation integration', () => {
 		/** Creates saved extraction records so parsing is tested independently of live attributes. */
@@ -197,10 +230,10 @@ describe('local list label validation', () => {
 
 			parseConfigurationAttributeExpressions(source, 'configuration', attribute, diagnostics);
 
-			expect(list(attribute).items).toEqual([]);
-			expect(errors.map(error => error.reason)).toEqual([
-				'Invalid WIC identifier label.', 'Invalid WIC identifier label.',
-			]);
+			expect(list(attribute).items).toMatchObject([{
+				labelText: '"with;colon:"', label: 'with;colon:', expression: { type: 'Literal', value: false },
+			}]);
+			expect(errors.map(error => error.reason)).toEqual(['Invalid WIC identifier label.']);
 			expect(errors.every(error => !Object.hasOwn(error, 'details'))).toBe(true);
 		});
 

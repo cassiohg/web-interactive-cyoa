@@ -168,9 +168,15 @@ function labelItems(kind) {
 	const invalid = [
 		'9bad', "'quoted'", 'true', 'false', '@bad-name', '\\u0067old', '\\u{67}old', 'g\\u006Fld',
 	].map((label, index) =>
-		item(label, kind === 'groups' && index === 0 ? null : 'unknown(@bad)', 'Invalid WIC identifier label.'));
+		item(label, kind === 'groups' && index === 0 ? null : 'unknown(@bad)',
+			kind === 'groups' && label === "'quoted'" ? 'Unsupported function "unknown".' : 'Invalid WIC identifier label.'));
 	return [
 		item('before'), ...invalid,
+		...(kind === 'groups' ? [
+			item("'with;colon:'", 'false'), item("''", null), item("'  '", null), item("'@quoted'", null),
+			item("'true'", null), item("'false'", null), item("'copy(...)'", null),
+			item("'two'junk", 'unknown(@bad)', 'Invalid quoted group label.'),
+		] : []),
 		...wicFunctionLabels.map(name => kind === 'groups' ? item(name, null)
 			: item(name, 'unknown(@bad)', `Counter label "${name}" is reserved for a WIC function.`)),
 		item('return'), item('class'), item('null', 'null'), item('this', 'this'), item('é'),
@@ -767,6 +773,10 @@ function expectedDiagnostics(name) {
 				return { type: 'error', selector: `[data-source="${owner}"]`, payload: {
 					attributeName, attributeValue: labelAttributeValue(kind), reason,
 					offendingPart: item.replaceAll('@', 'label_area__'),
+					...(reason === 'Unsupported function "unknown".' ? { details: {
+						expressionText: expressionText.replaceAll('@', 'label_area__'),
+						node: { type: 'Identifier', name: 'unknown' },
+					} } : {}),
 				} };
 			})));
 	}
