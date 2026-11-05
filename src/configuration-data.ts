@@ -6,7 +6,7 @@ export type ConfigurationKind = 'expression' | 'contributions' | 'groups' | 'col
 /** One scalar's source text and optional parsing result, retained independently of live attributes. */
 export interface ExtractedExpression {
 	readonly expressionText: string;
-	/** Undefined before parsing, a validated tree on success, or null when the scalar was rejected. */
+	/** Undefined before parsing, a validated tree, or null for an empty selectable or a rejected scalar. */
 	expression?: AnyExpression | null;
 }
 

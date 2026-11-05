@@ -148,7 +148,9 @@ export function parseConfigurationExpressions(
 		if (attribute.kind === 'expression') {
 			const content = attribute.extracted;
 			if (content.expression === undefined) {
-				content.expression = parseExpression(content.expressionText, element, attributeName, attribute, diagnostics);
+				// An empty selectable requests its saved-presence default without defining an expression to copy.
+				content.expression = attributeName === 'selectable' && content.expressionText === ''
+					? null : parseExpression(content.expressionText, element, attributeName, attribute, diagnostics);
 			}
 			continue;
 		}

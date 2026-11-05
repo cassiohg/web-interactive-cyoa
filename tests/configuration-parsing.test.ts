@@ -94,7 +94,7 @@ describe('configuration expression parsing', () => {
 		expect(errors).toHaveLength(0);
 	});
 
-	test('distinguishes missing and unextracted records, rejected empty scalars and valid empty lists', () => {
+	test('distinguishes missing records from empty scalar and list errors', () => {
 		const attributes: CapturedAttributes = new Map([
 			['id', { kind: undefined, originalValue: 'choice', resolvedValue: 'choice' }],
 			['unextracted', { kind: 'expression', originalValue: '1', resolvedValue: '1' }],
@@ -117,8 +117,31 @@ describe('configuration expression parsing', () => {
 		for (const name of ['selected', 'exclusive', 'colors']) {
 			expect(attributes.get(name)?.extracted).toEqual({ items: [] });
 		}
-		expect(errors.map(error => error.attributeName)).toEqual(['empty', 'whitespace']);
+		expect(errors.map(error => error.attributeName)).toEqual([
+			'selected', 'exclusive', 'colors', 'empty', 'whitespace',
+		]);
 	});
+
+	test.each(['selectable', 'selectable=""', 'selectable=" \t "'])(
+		'prepares %s without a parsing error or a default expression tree', attribute => {
+			const prepare = preparation(`
+				<template id="my-choice" selectable="ready"></template>
+				<my-choice ${attribute}></my-choice>
+			`);
+			const prepared = prepare(document);
+			const choice = document.querySelector('my-choice')!;
+			const instance = prepared.instances.get(choice)!;
+
+			// Empty overrides retain presence and source while leaving the state default unavailable as a copy expression.
+			expect(instance.selectablePresent).toBe(true);
+			expect(instance.selectedPresent).toBe(false);
+			expect(instance.attributes.get('selectable')?.extracted).toEqual({ expressionText: '', expression: null });
+			expect(errors).toHaveLength(0);
+			expect(prepare(document).instances.size).toBe(0);
+			parseConfigurationExpressions(choice, instance.attributes, diagnostics);
+			expect(errors).toHaveLength(0);
+		},
+	);
 
 	test.each(['**', '^'])('parses %s with right associativity above multiplication', operator => {
 		expect(parse(`2 * 3 ${operator} 4 ${operator} 5 + 6`)).toMatchObject({
@@ -371,7 +394,7 @@ describe('configuration expression parsing', () => {
 		expect(prepared.providedElements.get(counters[1]!)?.get('expression')?.extracted).toEqual({
 			expressionText: '', expression: null,
 		});
-		expect(errors).toHaveLength(3);
+		expect(errors.map(error => error.attributeName)).toEqual(['selected', 'expression']);
 	});
 
 	test('retains prior AST identities across repeated preparation and parses later subtrees using saved scopes', () => {

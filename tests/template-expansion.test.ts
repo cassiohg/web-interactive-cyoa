@@ -718,7 +718,7 @@ describe('createPreparation', () => {
 		document.body.innerHTML = `
 			<template id="loop-choice" selectable="true">
 				<p>Started</p>
-				<loop-choice selected="">
+				<loop-choice selected="points += 1">
 					<b>Repeated authored content</b>
 					<leaf-choice></leaf-choice>
 				</loop-choice>
@@ -747,7 +747,7 @@ describe('createPreparation', () => {
 			expect(root.hasAttribute('selectable')).toBe(true);
 			expect(repeated.hasAttribute('id')).toBe(false);
 			expect(repeated.hasAttribute('selectable')).toBe(false);
-			expect(repeated.getAttribute('selected')).toBe('');
+			expect(repeated.getAttribute('selected')).toBe('points += 1');
 			expect(repeated.querySelector('b')?.textContent).toBe('Repeated authored content');
 			expect(repeated.querySelector('leaf-choice')?.hasAttribute('id')).toBe(false);
 		}
@@ -786,7 +786,7 @@ describe('createPreparation', () => {
 				<h2>A</h2>
 				<choice-b class="authored"><b>Unexpanded</b></choice-b>
 			</template>
-			<template id="choice-b" selected>
+			<template id="choice-b" selected="points += 1">
 				<h3>B</h3>
 				<choice-a class="authored"><b>Unexpanded</b></choice-a>
 			</template>

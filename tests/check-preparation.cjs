@@ -109,7 +109,39 @@ function parsingMarkup(keep) {
 </section>`;
 }
 
+/** Authored-empty lists remain errors on each supported owner, while empty selectable stays a presence flag. */
+const emptyVariants = [
+	{ name: 'bare', suffix: '', value: '' },
+	{ name: 'empty', suffix: '=""', value: '' },
+	{ name: 'whitespace', suffix: '=" \t "', value: ' \t ' },
+	{ name: 'separators', suffix: '=" ; \t ;; "', value: ' ; \t ;; ' },
+];
+function emptyConfigurationMarkup(keep) {
+	return `
+<wic-debug keep-configurations="${keep}"></wic-debug>
+<template id="empty-choice"><b>Expanded empty configuration</b>
+	<a data-empty-link href="#@target" wic-dynamic="href">Prepared after errors</a>
+</template>
+<section id="empty-area" scope>
+${emptyVariants.map(({ name, suffix }) => `
+	<empty-choice data-source="empty-instance-${name}" id="@${name}"
+		selectable${name === 'separators' ? '=" "' : suffix} selected${suffix} exclusive${suffix} colors${suffix}></empty-choice>
+	<wic-counter data-source="empty-counter-${name}" colors${suffix}></wic-counter>
+	<wic-clipboard data-source="empty-clipboard-${name}"
+		selected-test${suffix} exclusive-test${suffix} colors-test${suffix}></wic-clipboard>`).join('')}
+	<empty-choice data-source="empty-missing-instance"></empty-choice>
+	<wic-counter data-source="empty-missing-counter"></wic-counter>
+	<wic-clipboard data-source="empty-missing-clipboard"></wic-clipboard>
+	<empty-choice data-source="empty-malformed-instance" selected="broken" exclusive=":" colors="broken"></empty-choice>
+	<wic-counter data-source="empty-malformed-counter" colors="broken"></wic-counter>
+	<wic-clipboard data-source="empty-malformed-clipboard"
+		selected-test="broken" exclusive-test=":" colors-test="broken"></wic-clipboard>
+</section>`;
+}
+
 const fixtures = [
+	{ name: 'empty-configurations-cleanup', markup: emptyConfigurationMarkup(false) },
+	{ name: 'empty-configurations-keep', markup: emptyConfigurationMarkup(true) },
 	{ name: 'parsing-cleanup', markup: parsingMarkup(false) },
 	{ name: 'parsing-keep', markup: parsingMarkup(true) },
 	{ name: 'expansion-cleanup', markup: expansionMarkup(false) },
@@ -193,7 +225,7 @@ ${suppliedChain('finite-choice', 99, 'finite', '')}`,
 		markup: `
 <template id="direct-choice" selectable="true">
 	<p>Started</p>
-	<direct-choice selected=""><b>Authored refusal content</b></direct-choice>
+	<direct-choice selected="points += 1"><b>Authored refusal content</b></direct-choice>
 </template>
 <template id="growing-choice" selectable="true">
 	<growing-choice>
@@ -214,7 +246,7 @@ ${suppliedChain('finite-choice', 99, 'finite', '')}`,
 	<h2>A</h2>
 	<choice-b class="authored"><b>Unexpanded</b></choice-b>
 </template>
-<template id="choice-b" selected>
+<template id="choice-b" selected="points += 1">
 	<h3>B</h3>
 	<choice-a class="authored"><b>Unexpanded</b></choice-a>
 </template>
@@ -368,6 +400,30 @@ async function observe(page, name) {
 			check('savedDeclarationUnchanged', attr(declaration, 'selected') === '@points += 2'
 				&& declaration.content.querySelector('article').id === '@inner'
 				&& attr(declaration.content.querySelector('article a'), 'href') === '#@target/@@target/@@@target');
+		} else if (name === 'empty-configurations-cleanup' || name === 'empty-configurations-keep') {
+			const keep = name === 'empty-configurations-keep';
+			for (const [variant, value] of [['bare', ''], ['empty', ''], ['whitespace', ' \t '], ['separators', ' ; \t ;; ']]) {
+				const instance = document.querySelector(`[data-source="empty-instance-${variant}"]`);
+				const counter = document.querySelector(`[data-source="empty-counter-${variant}"]`);
+				const clipboard = document.querySelector(`[data-source="empty-clipboard-${variant}"]`);
+				check(`${variant}:emptySelectableRetainsPresence`, instance.hasAttribute('selectable')
+					&& attr(instance, 'selectable') === (variant === 'separators' ? ' ' : value));
+				check(`${variant}:authoredListValuesRemain`, ['selected', 'exclusive', 'colors']
+					.every(attribute => attr(instance, attribute) === value)
+					&& attr(counter, 'colors') === value
+					&& ['selected-test', 'exclusive-test', 'colors-test'].every(attribute => attr(clipboard, attribute) === value));
+				check(`${variant}:preparationContinues`, instance.id === `empty_area__${variant}`
+					&& instance.querySelector('b')?.textContent === 'Expanded empty configuration'
+					&& attr(instance.querySelector('[data-empty-link]'), 'href') === '#empty_area__target'
+					&& instance.querySelector('[data-empty-link]').hasAttribute('wic-dynamic') === keep);
+			}
+			check('missingConfigurationsStayAbsent', all('[data-source^="empty-missing-"]').length === 3
+				&& all('[data-source^="empty-missing-"]').every(element =>
+					['selectable', 'lock', 'selected', 'exclusive', 'colors', 'expression',
+						'selected-test', 'exclusive-test', 'colors-test']
+						.every(attribute => !element.hasAttribute(attribute))));
+			check('savedDebugPolicyStillApplies', document.getElementById('empty-area').hasAttribute('scope') === keep
+				&& document.querySelectorAll('wic-debug').length === Number(keep));
 		} else if (name === 'parsing-cleanup' || name === 'parsing-keep') {
 			const keep = name === 'parsing-keep';
 			const instance = document.querySelector('[data-source="parsing-instance"]');
@@ -456,7 +512,7 @@ async function observe(page, name) {
 					&& instances.slice(0, 100).every(element => element.hasAttribute('id') && element.hasAttribute('selectable')));
 				check(`${tag}:refusedUntouched`, refused && !refused.hasAttribute('id') && !refused.hasAttribute('selectable'));
 				if (tag === 'direct-choice') {
-					check('directAuthoredRefusalPreserved', attr(refused, 'selected') === ''
+					check('directAuthoredRefusalPreserved', attr(refused, 'selected') === 'points += 1'
 						&& refused.querySelector('b')?.textContent === 'Authored refusal content'
 						&& instances.slice(0, 100).every(element => element.firstElementChild?.textContent === 'Started'));
 				} else {
@@ -525,6 +581,41 @@ function expectedDiagnostics(name) {
 	if (name === 'sibling-and-independent-branches') return [
 		guard('#left-99', 'branch-choice'), guard('#right-99', 'branch-choice'),
 	];
+	const listError = (selector, attributeName, attributeValue, reason) => ({
+		type: 'error', selector, payload: { attributeName, attributeValue, offendingPart: attributeValue, reason },
+	});
+	if (name === 'expansion-cleanup' || name === 'expansion-keep') return [
+		listError('section#first-area > sample-choice', 'selected', '', 'The selected list is empty.'),
+	];
+	if (name === 'empty-configurations-cleanup' || name === 'empty-configurations-keep') {
+		const expected = [];
+		const owners = [
+			['instance', ['selected', 'exclusive', 'colors']],
+			['counter', ['colors']],
+			['clipboard', ['selected-test', 'exclusive-test', 'colors-test']],
+		];
+		for (const { name: variant, value } of emptyVariants) {
+			for (const [owner, attributes] of owners) {
+				for (const attribute of attributes) {
+					const list = attribute.startsWith('selected') ? 'selected'
+						: attribute.startsWith('exclusive') ? 'mutual exclusion group' : 'colors';
+					expected.push(listError(`[data-source="empty-${owner}-${variant}"]`, attribute, value,
+						`The ${list} list is empty.`));
+				}
+			}
+		}
+		for (const [owner, attributes] of owners) {
+			for (const attribute of attributes) {
+				const group = attribute.startsWith('exclusive');
+				const separator = attribute.startsWith('selected') ? '+=' : ':';
+				const reason = group ? 'Expected a nonempty label and expression on either side of the list separator.'
+					: `Expected a label followed by ${separator} and an expression, or a standalone copy call.`;
+				expected.push(listError(`[data-source="empty-malformed-${owner}"]`, attribute, group ? ':' : 'broken',
+					reason));
+			}
+		}
+		return expected;
+	}
 	if (name === 'parsing-cleanup' || name === 'parsing-keep') {
 		const identifier = name => ({ type: 'Identifier', name });
 		const parser = (owner, attributeName, attributeValue, offendingPart, expressionText, reason) => {
@@ -670,7 +761,8 @@ async function checkCase(origin, fixture) {
 			&& result.diagnostics.every(({ observed }) => observed.sourceIdentity && observed.sourceKeyPresent
 				&& observed.typeMatches && observed.prefixMatches && observed.payloadMatches);
 
-		if (fixture.name === 'scope-diagnostics' || fixture.name === 'parsing-cleanup' || fixture.name === 'parsing-keep') {
+		if (fixture.name === 'scope-diagnostics' || fixture.name.startsWith('parsing-')
+			|| fixture.name.startsWith('empty-configurations-')) {
 			// The page changes and removes the actual sources while retained diagnostic objects must preserve their references.
 			await page.evaluate(() => {
 				for (const element of document.querySelectorAll('[data-source]')) {

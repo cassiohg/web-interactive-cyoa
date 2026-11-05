@@ -8,11 +8,12 @@ It supplies enough implementation context to compare the [objectives](design/obj
 [behavior definitions](design/behaviors.md) with the code, then inspect only the relevant source. It records the
 current implementation without selecting a next task or prescribing an implementation sequence.
 
-**Snapshot: 2026-11-04.** Runtime, template/dynamic preparation, configuration capture and structured extraction
-are accepted and connected to startup. Capture stores only present attributes, and instance attributes and expansion
-metadata share one `PreparedInstance` value. Working expression parsing now saves whole-tree-validated ASTs beside
-the retained source strings and isolates rejected expressions. Local semantic validation, target registration/copy
-resolution, evaluation and game-state behavior remain absent. Parsing is not yet accepted under the definition below.
+**Snapshot: 2026-11-05.** Runtime, template/dynamic preparation, configuration capture, extraction and expression
+parsing are connected to startup. Capture stores only present attributes, and instance attributes and expansion
+metadata share one `PreparedInstance` value. Parsing saves whole-tree-validated ASTs beside retained source strings
+and isolates rejected expressions. Extraction reports empty-list errors; bare/empty selectable uses its saved-presence
+default silently. Local semantic validation, target registration/copy resolution, evaluation and game-state behavior
+remain absent.
 
 ## How to use the map
 
@@ -83,25 +84,25 @@ infrastructure; their remaining limits are stated explicitly.
 
 | Design concept | Current implementation and limits | Main source |
 | --- | --- | --- |
-| [Runtime](design/behaviors.md#runtime) | Accepted build, native readiness, shared services, one-time debug handling, and startup through preparation. No game-state computations run. | [index.ts](../src/index.ts), [runtime.ts](../src/runtime.ts), [vite.config.ts](../vite.config.ts) |
-| [Template expansion](design/behaviors.md#template-expansion) | Accepted saved definitions, defaults, replacement/placeholder handling, parent-first nested expansion, and a shared active nesting limit of 100. Explicit subtree preparation reuses the saved definitions. | [template-discovery.ts](../src/template-discovery.ts), [template-expansion.ts](../src/template-expansion.ts), [template-nesting.ts](../src/template-nesting.ts) |
-| [Dynamic parameters](design/behaviors.md#dynamic-parameters) | Accepted scoped substitution and directive retention/removal. Capture consumes each owner's sparse substitution originals immediately into complete attribute records; resolved scope identities remain saved across calls. | [dynamic-parameters.ts](../src/dynamic-parameters.ts), `createPreparation(...)` |
-| [Automatic ID](design/behaviors.md#automatic-id) | Accepted shared on-demand allocator. Instance expansion and scope preparation call it. Authored IDs, including empty IDs, are preserved. | [id-allocator.ts](../src/id-allocator.ts) |
-| [Errors](design/behaviors.md#errors) | Accepted diagnostic service and its use for preparation/extraction failures. Working parsing adds syntax/whole-tree errors with saved source context. Runtime-game validation is absent. | [diagnostics.ts](../src/diagnostics.ts), preparation/extraction helpers and [parsing](../src/configuration-parsing.ts) |
-| [Expressions](design/behaviors.md#expressions) and [rounding](design/behaviors.md#rounding-divisions) | Accepted capture/extraction save original/resolved strings and trimmed expression text. Working parsing saves ASTs, checks the whole tree and call arities, and isolates invalid expressions. Evaluation and rounding argument/value behavior are absent. | [Capture](#configuration-capture), [extraction](#configuration-extraction) and [working parsing](#working-configuration-parsing-not-yet-accepted) |
-| [Instance lists](design/behaviors.md#list-attributes) | Accepted defaults/substitution/capture/extraction save complete strings and ordered labels/expression text. Working parsing adds trees and removes items with rejected expressions. Label validation, precedence resolution and list-driven effects are absent. | `expandInstance(...)`, dynamic helpers, capture, extraction and parsing |
+| [Runtime](design/behaviors.md#runtime) | Build, native readiness, shared services, one-time debug handling, and startup through preparation. No game-state computations run. | [index.ts](../src/index.ts), [runtime.ts](../src/runtime.ts), [vite.config.ts](../vite.config.ts) |
+| [Template expansion](design/behaviors.md#template-expansion) | Saved definitions, defaults, replacement/placeholder handling, parent-first nested expansion, and a shared active nesting limit of 100. Explicit subtree preparation reuses the saved definitions. | [template-discovery.ts](../src/template-discovery.ts), [template-expansion.ts](../src/template-expansion.ts), [template-nesting.ts](../src/template-nesting.ts) |
+| [Dynamic parameters](design/behaviors.md#dynamic-parameters) | Scoped substitution and directive retention/removal. Capture consumes each owner's sparse substitution originals immediately into complete attribute records; resolved scope identities remain saved across calls. | [dynamic-parameters.ts](../src/dynamic-parameters.ts), `createPreparation(...)` |
+| [Automatic ID](design/behaviors.md#automatic-id) | Shared on-demand allocator. Instance expansion and scope preparation call it. Authored IDs, including empty IDs, are preserved. | [id-allocator.ts](../src/id-allocator.ts) |
+| [Errors](design/behaviors.md#errors) | Diagnostic service and its use for preparation/extraction failures. The empty-list check and parsing add format/syntax/whole-tree errors with saved source context. Runtime-game validation is absent. | [diagnostics.ts](../src/diagnostics.ts), preparation/extraction helpers and [parsing](../src/configuration-parsing.ts) |
+| [Expressions](design/behaviors.md#expressions) and [rounding](design/behaviors.md#rounding-divisions) | Capture/extraction save original/resolved strings and trimmed expression text. Parsing saves ASTs, checks the whole tree and call arities, and isolates invalid expressions. Evaluation and rounding argument/value behavior are absent. | [Capture](#configuration-capture), [extraction](#configuration-extraction) and [parsing](#configuration-parsing) |
+| [Instance lists](design/behaviors.md#list-attributes) | Defaults/substitution/capture/extraction save complete strings and ordered labels/expression text. Extraction reports empty-list errors when present values contain only whitespace or semicolons; parsing adds trees and removes items with rejected expressions. Label validation, precedence resolution and list-driven effects are absent. | `expandInstance(...)`, dynamic helpers, capture, extraction and parsing |
 | [Instance states](design/behaviors.md#instance-states), [reactivity](design/behaviors.md#reactivity), and [counters](design/behaviors.md#counters) | Saved attribute-presence metadata and a Solid root exist. State signals, counter storage, evaluation, contribution updates, exclusivity, freezing, settling, and corresponding DOM effects are absent. | `PreparedInstance` in [template-expansion.ts](../src/template-expansion.ts); root in `index.ts` |
-| [Copying](design/behaviors.md#copying) | Accepted extraction identifies standalone list copies. Working parsing checks call trees and arity, including expression copies. Literal-only standalone arguments, target registry/compatibility/lookup, resolution and copy-cycle handling remain absent. | [Working parsing](#working-configuration-parsing-not-yet-accepted) |
-| [Clicks](design/behaviors.md#clicks) | Accepted post-default `selectable`/`selected` presence capture. There are no choice/control click listeners or state transitions. | `expandInstance(...)` and `PreparedInstance` |
-| [Provided elements](design/behaviors.md#provided-elements) | Debug handling is accepted. Other recognized elements are collected and receive supported substitution; behavior varies as detailed below. | Debug module and preparation |
+| [Copying](design/behaviors.md#copying) | Extraction identifies standalone list copies. Parsing checks call trees and arity, including expression copies. Literal-only standalone arguments, target registry/compatibility/lookup, resolution and copy-cycle handling remain absent. | [Parsing](#configuration-parsing) |
+| [Clicks](design/behaviors.md#clicks) | Post-default `selectable`/`selected` presence capture. There are no choice/control click listeners or state transitions. | `expandInstance(...)` and `PreparedInstance` |
+| [Provided elements](design/behaviors.md#provided-elements) | Debug handling is implemented. Other recognized elements are collected and receive supported substitution; behavior varies as detailed below. | Debug module and preparation |
 
 ### Provided elements and configuration presentation
 
 | Element or configuration | Current behavior |
 | --- | --- |
 | `wic-debug` | Only the first initial element supplies saved settings. Values are trimmed; bare/empty, `true`, `t`, and `1` enable a flag. Only that element remains when `keep-configurations` is active; otherwise all initial debug elements are removed. Enabled retained settings show accepted trimmed text. |
-| `wic-clipboard` | Preparation collects it and substitutes its ID and supported prefixed values. Capture saves those attributes; extraction and working parsing process their contents. It remains an ordinary DOM wrapper; there is no validated-configuration registry, copy-target lookup, or wrapper removal. |
-| `wic-counter` | Preparation collects it and substitutes ID, `expression`, and `colors`. Capture saves only those supported attributes that are present. Missing attributes have no entries; authored empty attributes retain empty strings. Working parsing rejects invalid/blank expressions; missing-expression validation is absent. Content/classes are unchanged. |
+| `wic-clipboard` | Preparation collects it and substitutes its ID and supported prefixed values. Capture saves those attributes; extraction and parsing process their contents. It remains an ordinary DOM wrapper; there is no validated-configuration registry, copy-target lookup, or wrapper removal. |
+| `wic-counter` | Preparation collects it and substitutes ID, `expression`, and `colors`. Capture saves only those supported attributes that are present. Missing attributes have no entries; authored empty attributes retain empty strings. Parsing rejects invalid/blank expressions; missing-expression validation is absent. Content/classes are unchanged. |
 | `wic-cloner`, `wic-cloner-remover`, `wic-summary`, `wic-reset` | Keyed in the provided-element map. Supported dynamic attributes are substituted; IDs and fixed control settings are captured. Validation remains an empty call. There is no control behavior, cloning/removal ownership, mirroring, selector initialization, or baseline/reset implementation. |
 | `scope` and ordinary `wic-dynamic` | Removed during preparation when the saved retention flag is false; retained when true. The saved scope identities continue to work after removal. |
 | Expression/list attributes | Remain in the DOM after production preparation. There is no configuration-validation cleanup or final accepted-value serialization. Capture, extraction and parsing do not modify them. |
@@ -159,7 +160,7 @@ function owns fresh result maps and ancestor scope context; its traversal helper
 | `visitUnpreparedElement(...)` dispatches preparation | Instances use `prepareInstance(...)`; recognized provided elements use `prepareProvidedElement(...)`. Ordinary HTML whose names do not start with `wic-` uses `substituteOrdinaryDynamicAttributes(...)` directly. Shared scope/descendant handling also applies to unknown WIC and foreign-namespace elements without running ordinary substitution on them. |
 | Substitution finishes in the selected path | `prepareInstance(...)` reuses the combined record's `attributes` map. `prepareProvidedElement(...)` creates/registers its attribute map in `providedElements` before substitution. Both consume local `originalValues` immediately through `processConfiguration(...)` and return that same attribute map. Ordinary opted-in attributes are processed without entering either configuration map. |
 | `processConfiguration(...)` | `captureConfiguration(...)` fills the owner's map with identity and configuration values. `extractConfiguration(...)` adds structured expression/list text to the same attribute objects. `parseConfigurationExpressions(...)` adds validated ASTs, records scalar rejection and compacts out rejected list items. Local semantic/control validation, publication, ready-copy, state-storage and presentation calls remain empty. Provided-element checks remain before publication; instance-state storage remains after available-copy resolution and before presentation. |
-| Before `visitChildren(...)` | Original/resolved strings, extracted source text and working parsing results are saved in the attribute entries. The final scope ID has been saved. Processed scope/ordinary directives have been retained or removed, and the element is marked prepared. Other configuration remains present because its cleanup call is empty. |
+| Before `visitChildren(...)` | Original/resolved strings, extracted source text and parsing results are saved in the attribute entries. The final scope ID has been saved. Processed scope/ordinary directives have been retained or removed, and the element is marked prepared. Other configuration remains present because its cleanup call is empty. |
 | `visitChildren(...)` | Visits the parent's surviving children after expansion/substitution, with the parent's final ID added to the scope stack when applicable. Discarded default branches never enter this traversal. |
 | After an owner's descendants | A non-retained clipboard reaches `removeClipboardWrapper(...)`, currently empty. Its position is after descendant processing so future promotion cannot skip its children. |
 | After traversal, before return | Empty pending-copy and pending-presentation calls receive the complete batch maps. Preparation returns combined instance records and provided-element attribute maps. No copy resolution or accepted-value presentation occurs yet. |
@@ -218,7 +219,7 @@ these automatic substitution helpers.
 | `PreparedInstance` | `expandInstance(...)` creates one object with `attributes: CapturedAttributes`, saved `template`, `selectablePresent` and `selectedPresent`. The attribute map starts empty and is populated during that instance's preparation. | Stored directly in `PreparationResult.instances: Map<Element, PreparedInstance>`. The actual element is the key rather than a duplicate field. Local processing uses that same object's attribute map. The empty state-storage call receives the actual element and combined record. Tests inspect record/map/template identity and presence flags. |
 | `PreparationResult` | Each call creates `instances: Map<Element, PreparedInstance>` and `providedElements: Map<Element, CapturedAttributes>`. | Direct processing calls share these maps during traversal and at the batch boundary. No companion metadata map exists. Source fixtures inspect the records. Startup discards the result; there is no persistent game-state registry yet. |
 | `CapturedAttributes` / `CapturedAttribute` | Types live in [configuration-data.ts](../src/configuration-data.ts). Capture fills `Map<string, CapturedAttribute>` only for present supported attributes. Each record has `kind`, string `originalValue` and string `resolvedValue`; `kind` is undefined for identities/settings. Extraction adds optional `extracted` content; parsing adds AST/rejection results within it. The outer key is the actual source Element; the inner key is its attribute name. | Per-element processing receives that same map and the same attribute objects. A missing key represents an absent attribute; an empty string represents an authored empty value. Recognized owners remain in the outer maps even when their attribute maps are empty. Saved values remain independent of live attributes and removed wrappers. |
-| `ExtractedConfiguration` | Extraction adds `{ expressionText }` or `{ items }`. Local entries retain `kind`, `labelText`, `expressionText`; standalone copies retain `kind` and `expressionText`. Working parsing adds `expression`: an AST on success, `null` for a rejected scalar, and no field for an unparsed expression or bare group (whose text is `null`). | The same attribute/content/items survive parsing. The mutable item array is compacted in place to discard rejected list expressions while preserving survivor identity/order/duplicates. Source strings stay saved for the batch's lifetime. Structural diagnostics consume transient whole-item text; parser diagnostics reconstruct items and include expression text/offending AST nodes. There is no evaluator or registry consumer yet. |
+| `ExtractedConfiguration` | Extraction adds `{ expressionText }` or `{ items }`. Local entries retain `kind`, `labelText`, `expressionText`; standalone copies retain `kind` and `expressionText`. Parsing adds `expression`: an AST on success, `null` for a rejected scalar or empty selectable, and no field before parsing or for a bare group (whose text is `null`). | The same attribute/content/items survive parsing. The mutable item array is compacted in place to discard rejected list expressions while preserving survivor identity/order/duplicates. Source strings stay saved for the batch's lifetime. Structural diagnostics consume transient whole-item text; parser diagnostics reconstruct items and include expression text/offending AST nodes. There is no evaluator or registry consumer yet. |
 | Local substitution originals | Dynamic helpers return a sparse `ReadonlyMap<string, string>` for the current owner. | Capture consumes it immediately after substitution; it is not part of the returned preparation result. |
 | Prepared-element and scope bookkeeping | Closure-owned `WeakSet<Element>` and `WeakMap<Element, string>` in `createPreparation(...)`. | Repeated calls use them to avoid reprocessing and to recover resolved ancestor scope IDs. These collections do not strongly retain removed elements. |
 | `ConfigurationDiagnostic` | Detection sites supply actual `source`, optional `attributeName`/`attributeValue`, reason, offending part, and details. | The diagnostics service emits supplied context without rereading the DOM. Missing attribute values are `null`; authored emptiness remains `""`. Saved strings stay stable while `source` remains the actual element reference. |
@@ -234,7 +235,7 @@ and scopes; it does not assign IDs to every collected provided element.
 helper calls it after the owner's type-specific substitution and before visiting descendants. The attribute map is stored under
 the actual element through `instances.get(element).attributes` or directly in `providedElements`; capture writes
 into it and returns no owner collection.
-Capture, sparse attribute storage and the combined instance record are accepted.
+Capture stores only present attributes; instance records also retain their saved expansion metadata.
 
 | Captured owner | Supported attributes captured when present |
 | --- | --- |
@@ -263,7 +264,7 @@ following actual call sites. Their names indicate intended work, not implemented
 
 | Existing call point | Empty operations |
 | --- | --- |
-| After per-owner capture, extraction and working parsing | `validateLocalConfiguration` and provided-owner `validateControlConfiguration`. |
+| After per-owner capture, extraction and parsing | `validateLocalConfiguration` and provided-owner `validateControlConfiguration`. |
 | After those local calls | `registerParsedConfiguration`, `resolveAvailableListCopies`, instance-only `createAndRegisterInstanceState`, and `finalizeConfigurationAttributes`. |
 | After a clipboard's descendants, when retention is inactive | `removeClipboardWrapper`. |
 | After traversal | `resolvePendingListCopies`, `finalizePendingConfigurationAttributes`. |
@@ -276,7 +277,7 @@ Instance-state creation is explicitly separate from evaluation. There is no call
 
 Capture performs no item extraction, expression parsing, validation, target registration, cleanup, or evaluation.
 It preserves malformed text and emits no missing-expression diagnostic. It does not mutate attributes or saved
-presence metadata. Parsing now consumes the installed `jse-eval` dependency through
+presence metadata. Parsing uses the installed `jse-eval` dependency through
 [configuration-parsing.ts](../src/configuration-parsing.ts), using the existing declaration-path configuration.
 
 ## Configuration extraction
@@ -304,8 +305,9 @@ the extracted container does not repeat it. Item-level `kind` distinguishes loca
 Extraction implements these bounded behaviors:
 
 - Scalar expressions retain trimmed text. Missing attributes have no extraction result; present empty expressions
-  retain `expressionText: ''`, and present empty lists retain an empty item array. Missing attributes have no map
-  entries to visit. Identity/settings entries are skipped.
+  retain `expressionText: ''`. Extraction reports a kind-specific empty-list error for present values
+  containing only whitespace or semicolons and retains an empty item array. Bare and explicitly empty list
+  attributes are equivalent. Missing attributes have no map entries and cause no empty-list error. Settings are skipped.
 - Lists split at unquoted semicolons, respecting single/double quotes and escaped characters inside strings.
   Empty segments are ignored. Contributions separate at the first unquoted `+=`; groups and colors use the first
   unquoted `:`. A bare group retains a `null` condition rather than an invented expression.
@@ -314,19 +316,20 @@ Extraction implements these bounded behaviors:
   are preserved.
 - Structurally standalone `copy(...)` calls, including outer grouping parentheses, retain their full call text as
   `expressionText` on copy entries. Calls inside paired expressions remain part of those expressions. Extraction
-  itself does not parse arguments; the following working parser checks syntax/arity. Literal-only standalone
+  itself does not parse arguments; the following parser checks syntax/arity. Literal-only standalone
   arguments, target compatibility and target resolution remain unchecked.
 - Missing required separators and empty pair components cause item diagnostics and discard only that item.
   An unclosed quoted string discards the current item through the attribute's end, retaining earlier complete items.
   Diagnostics use the actual element, attribute name, saved original attribute value and offending prepared item text.
   Extraction supplies that item text directly while processing it; no `rawValue` field remains on stored list items.
 
-Extraction is accepted: it exists, has passing source coverage, and work has moved into expression parsing.
-Its string-based splitting and storage are unchanged. Extraction emits structural errors; parsing then adds its
-results. Neither operation removes or rewrites live configuration attributes. Semantic list checks, precedence,
-copy expansion, registration, evaluation and configuration presentation remain unimplemented.
+Empty-list detection runs before item rejection: nonempty malformed items keep their specific errors without an
+additional empty-input diagnostic. Empty-list diagnostics name the selected, mutual exclusion group or colors list
+and use the saved original attribute plus complete prepared value. Parsing adds trees to the extracted records.
+Neither operation removes or rewrites live configuration attributes. Semantic list checks, precedence, copy
+expansion, registration, evaluation and configuration presentation remain unimplemented.
 
-## Working configuration parsing: not yet accepted
+## Configuration parsing
 
 [configuration-parsing.ts](../src/configuration-parsing.ts) implements
 `parseConfigurationExpressions(element, attributes, diagnostics): void`. Preparation imports it directly and calls
@@ -348,9 +351,11 @@ For example, after preparing `selected="gold += 2; wood += unknown(1)"`, the lis
 
 The wood item produces a diagnostic and is discarded. The captured complete original/resolved strings remain.
 Parsing preserves the same maps, attribute/content objects, item array and surviving item objects. A rejected
-scalar retains its source text with `expression: null`; before parsing the field is absent. Bare exclusive groups
-keep `expressionText: null` with no AST. Empty lists are valid; present blank scalars are rejected. Records with
-existing results are not parsed again, and repeated preparation visits do not emit duplicate syntax errors.
+scalar retains its source text with `expression: null`; before parsing the field is absent. Bare/empty/whitespace-only
+`selectable` also retains `expression: null`, silently using its saved-presence default without inventing an AST
+or copy target. Other blank scalar expressions are rejected. Bare exclusive groups keep `expressionText: null`
+with no AST. Empty lists are diagnosed during extraction. Records with existing results are not parsed again,
+and repeated preparation visits do not emit duplicate syntax errors.
 
 Diagnostics retain the actual element and complete original attribute value. A local list item's whole text is
 reconstructed from its saved label, format separator and expression. Details include the expression text and an
@@ -361,13 +366,13 @@ Parsed ASTs stay beside `expressionText` and `labelText` for the caller-retained
 DOM edits/removal. Startup discards the returned batch. No persistent target registry, evaluation or expression-copy
 consumer exists. A parsed standalone copy can still have nonliteral arguments: literal-only list-copy rules and
 other local semantic validation remain empty. Saved attribute-presence flags and live configuration attributes
-are unchanged by rejection. This parser remains working implementation until work moves to another capability.
+are unchanged by rejection.
 
 ## Verification map
 
-The accepted runtime/preparation capabilities have prior source and Chrome 132 verification. The table identifies
-the focused suites and browser harnesses for their actual areas; their existence alone is not a new passing run.
-Current verification is described below. Command and browser-provisioning details are in [test.md](test.md).
+The table identifies the source suites and browser harnesses associated with the implemented boundaries. Their
+existence alone does not establish a passing run. Recorded verification for the current implementation is summarized
+below; command and browser-provisioning details are in [test.md](test.md).
 
 | Area | Focused source coverage |
 | --- | --- |
@@ -378,9 +383,9 @@ Current verification is described below. Command and browser-provisioning detail
 | Active nesting limit and unwinding | [template-nesting.test.ts](../tests/template-nesting.test.ts); combined expansion cases also live in the expansion suite. |
 | Scopes, substitution, originals, ordinary opt-in processing | [dynamic-parameters.test.ts](../tests/dynamic-parameters.test.ts), plus preparation integration cases in the expansion suite. |
 | Actual entry-point connection | [startup.test.ts](../tests/startup.test.ts) imports `index.ts` through an isolated startup fixture. Its coverage ends at preparation. |
-| Accepted capture/maps | [configuration-capture.test.ts](../tests/configuration-capture.test.ts) runs actual preparation with integrated capture and inspects nested maps, metadata, parent/descendant timing, and retained values. |
-| Accepted extraction | [configuration-extraction.test.ts](../tests/configuration-extraction.test.ts) covers scalar/list structure, quoted delimiters and escapes, standalone copy boundaries, malformed-item/tail isolation, ordered duplicates, missing/empty values, saved-data independence and substitution/extraction before descendant processing. |
-| Working expression parsing | [configuration-parsing.test.ts](../tests/configuration-parsing.test.ts) covers dialect/precedence, calls/arities, nested tree rejection, scalar/list isolation, retained text/identities, diagnostics, parent-first preparation and later subtrees. Capture/extraction suites cover the connected parser results. |
+| Configuration capture/maps | [configuration-capture.test.ts](../tests/configuration-capture.test.ts) runs actual preparation with integrated capture and inspects nested maps, metadata, parent/descendant timing, and retained values. |
+| Configuration extraction and empty-list diagnostics | [configuration-extraction.test.ts](../tests/configuration-extraction.test.ts) covers scalar/list structure, quoted delimiters and escapes, standalone copy boundaries, malformed-item/tail isolation, ordered duplicates, missing/empty values, saved-data independence and substitution/extraction before descendant processing. |
+| Configuration parsing | [configuration-parsing.test.ts](../tests/configuration-parsing.test.ts) covers dialect/precedence, calls/arities, nested tree rejection, scalar/list isolation, retained text/identities, diagnostics, parent-first preparation and later subtrees. Capture/extraction suites cover the connected parser results. |
 
 Browser harnesses use Chrome for Testing 132.0.6834.159:
 
@@ -391,11 +396,11 @@ Browser harnesses use Chrome for Testing 132.0.6834.159:
   extraction/parsing failures, and actual diagnostic sources through the built script under both retention settings.
 - [check-playground.cjs](../tests/check-playground.cjs): Vite exercise-page resources and source execution.
 
-Earlier capture/extraction/record revisions passed typechecking and 154 source cases before transition into parsing.
-The working parser passed typechecking and all 299 root source cases, including 74 focused parser cases.
-The production build passed, and the rebuilt bundle and all 12 preparation browser fixtures passed on Chrome
-132.0.6834.159. The two parser fixtures check exact diagnostics and retained actual sources under both debug
-retention settings, including after source edits/removal. Source tests inspect ASTs and saved text; browser tests
-establish the built startup connection through diagnostics and continued preparation. Isolated child processes
-and browser servers required execution outside the sandbox after EPERM setup failures. Empty local/game-state
-operations remain empty. Detailed final logs and report paths are in the task recovery record.
+Recorded verification for the current implementation includes passing typechecking, all 305 root source cases
+(including 77 focused parser cases), the production build, the rebuilt-bundle check and all 14 preparation browser
+fixtures on Chrome 132.0.6834.159. The browser fixtures check exact diagnostics and retained actual sources under
+both debug retention settings, including after source edits/removal. They cover bare/empty/whitespace selectable,
+all supported list owners, missing attributes and malformed-item isolation. Source tests inspect ASTs and saved
+text; browser tests establish the built startup connection through diagnostics and continued preparation.
+These checks do not establish behavior for the remaining empty local/game-state operations. Detailed command
+output and per-run reports belong in task records rather than this map.

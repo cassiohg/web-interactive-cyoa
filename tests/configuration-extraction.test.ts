@@ -89,7 +89,33 @@ describe('configuration extraction', () => {
 		expect(attributes.get('selected')?.extracted).toEqual({ items: [] });
 		expect(attributes.get('exclusive')?.extracted).toEqual({ items: [] });
 		expect(attributes.get('colors')?.extracted).toEqual({ items: [] });
-		expect(errors).toEqual([]);
+		expect(errors.map(error => error.attributeName)).toEqual(['selected', 'exclusive', 'colors']);
+	});
+
+	test.each([
+		{ kind: 'contributions', name: 'selected', invalid: 'missing; gold +=', label: 'selected' },
+		{ kind: 'groups', name: 'exclusive', invalid: ': true; group:', label: 'mutual exclusion group' },
+		{ kind: 'colors', name: 'colors', invalid: 'missing; dark:', label: 'colors' },
+	] as const)('reports authored-empty $name lists without adding empty errors for malformed items', fixture => {
+		for (const value of ['', ' \t ', '; ;\n']) {
+			errors.length = 0;
+			const original = `authored @${fixture.name}`;
+			const attribute = extract(fixture.kind, value, fixture.name, original);
+
+			expect(attribute.extracted).toEqual({ items: [] });
+			expect(errors).toHaveLength(1);
+			expect(errors[0]!.source).toBe(source);
+			expect(errors[0]!.attributeName).toBe(fixture.name);
+			expect(errors[0]!.attributeValue).toBe(original);
+			expect(errors[0]!.offendingPart).toBe(value);
+			expect(errors[0]!.reason).toBe(`The ${fixture.label} list is empty.`);
+		}
+
+		// Item rejection can leave no surviving items, but the authored value was not an empty list.
+		errors.length = 0;
+		expect(extract(fixture.kind, fixture.invalid).extracted).toEqual({ items: [] });
+		expect(errors).toHaveLength(2);
+		expect(errors.every(error => error.reason !== `The ${fixture.label} list is empty.`)).toBe(true);
 	});
 
 	test('extracts contribution pairs without parsing expressions or applying duplicate precedence', () => {
