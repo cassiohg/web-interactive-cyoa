@@ -39,6 +39,7 @@ When mapped code or its verification coverage changes, update the implementation
 
 Write for both humans and agents encountering the project for the first time. Prioritize understanding and precision over minimizing word count.
 
+- Do not insert manual line breaks to wrap prose; let the editor or renderer wrap the text. Keep each prose paragraph on one source line. Start each list item on its own line and keep its prose on that line. Preserve line breaks required by markup, including between list items and within code blocks, tables, and nested lists.
 - Establish the big picture first: explain the problem, the purpose of the system, its main concepts, and how those concepts interact. Introduce terms before relying on them.
 - For substantial guides and specifications, progress from overview → concrete example → detailed behavior → implementation details. Readers should understand what the system does before learning its internal machinery.
 - Include a small example early and explain what happens step by step. Use it to connect concepts rather than merely demonstrate syntax.
