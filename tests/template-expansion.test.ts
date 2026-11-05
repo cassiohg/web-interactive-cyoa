@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { Window } from 'happy-dom';
-import type { Diagnostics } from '../src/diagnostics.ts';
+import type { ConfigurationDiagnostic, Diagnostics } from '../src/diagnostics.ts';
 import { createIdAllocator } from '../src/id-allocator.ts';
-import { expandInstance } from '../src/template-expansion.ts';
+import { createPreparation, expandInstance } from '../src/template-expansion.ts';
 import { discoverTemplates } from '../src/template-discovery.ts';
+import { createTemplateNestingGuard } from '../src/template-nesting.ts';
 
 describe('expandInstance', () => {
 	let window: Window;
@@ -364,5 +365,155 @@ describe('expandInstance', () => {
 		expect(Array.from(saved.attributes)).toEqual(originalAttributes);
 		expect(saved.cloneContent().querySelector('placeholder[for="title"] b')?.textContent).toBe('Default');
 		expect(saved.cloneContent().querySelector('i')).toBeNull();
+	});
+});
+
+describe('nested template expansion', () => {
+	let window: Window;
+	let document: Document;
+	let errors: ConfigurationDiagnostic[];
+	let diagnostics: Diagnostics;
+	let allocateId: (element: Element) => string;
+	let guard: ReturnType<typeof createTemplateNestingGuard>;
+
+	beforeEach(() => {
+		// Use actual preparation services in an isolated document for each integration case.
+		window = new Window();
+		// Happy DOM's declarations differ from lib.dom; bridge only at the fixture boundary.
+		document = window.document as unknown as Document;
+		errors = [];
+		diagnostics = {
+			error: diagnostic => { errors.push(diagnostic); },
+			warn: () => {},
+			stateChange: () => {},
+		};
+		allocateId = createIdAllocator(document);
+		guard = createTemplateNestingGuard(diagnostics);
+	});
+
+	afterEach(async () => {
+		// Release the isolated DOM even when an assertion fails.
+		await window.happyDOM.close();
+	});
+
+	test('forwards content through multiple nested scopes with independent destination content', () => {
+		// Each level resolves its own original placeholder before its nested instances read their sources.
+		document.body.innerHTML = `
+			<template id="my-day">
+				<my-group>
+					<replacement for="heading"><placeholder for="first-title">Rope</placeholder></replacement>
+				</my-group>
+			</template>
+			<template id="my-group">
+				<my-choice>
+					<replacement for="title"><placeholder for="heading">Group default</placeholder></replacement>
+				</my-choice>
+				<my-choice>
+					<replacement for="title"><placeholder for="heading">Other default</placeholder></replacement>
+				</my-choice>
+			</template>
+			<template id="my-choice" selectable="true">
+				<h2><placeholder for="title">Untitled</placeholder></h2>
+			</template>
+			<my-day>
+				<replacement for="first-title"><b data-note="original">Tent</b></replacement>
+			</my-day>
+		`;
+		const templates = discoverTemplates(document, diagnostics);
+		const prepare = createPreparation(templates, allocateId, guard, diagnostics, false);
+		const source = document.querySelector('my-day > replacement b')!;
+		const records = prepare(document).instances;
+		const choices = Array.from(document.querySelectorAll('my-choice'));
+
+		// Records follow the surviving parent-before-child hierarchy and preserve inherited configuration presence.
+		expect(Array.from(records.keys(), element => element.localName)).toEqual([
+			'my-day', 'my-group', 'my-choice', 'my-choice',
+		]);
+		expect(Array.from(records.values()).slice(2).every(record => record.selectablePresent)).toBe(true);
+		expect(choices.map(choice => choice.querySelector('h2 b')?.textContent)).toEqual(['Tent', 'Tent']);
+		expect(document.querySelector('replacement, placeholder')).toBeNull();
+		choices[0]!.querySelector('b')!.textContent = 'Changed';
+		choices[0]!.querySelector('b')!.setAttribute('data-note', 'changed');
+		expect(choices[1]!.querySelector('b')?.textContent).toBe('Tent');
+		expect(choices[1]!.querySelector('b')?.getAttribute('data-note')).toBe('original');
+		expect(source.textContent).toBe('Tent');
+		expect(errors).toEqual([]);
+	});
+
+	test('expands instances introduced by supplied content after the parent discards its authored branches', () => {
+		// A supplied instance survives, while a nested invocation in an unused source must disappear untouched.
+		document.body.innerHTML = `
+			<template id="my-panel">
+				<main>
+					<placeholder for="body"><discarded-choice></discarded-choice></placeholder>
+				</main>
+			</template>
+			<template id="my-choice">
+				<h2><placeholder for="title">Default</placeholder></h2>
+			</template>
+			<template id="discarded-choice"><discarded-choice></discarded-choice></template>
+			<my-panel>
+				<replacement for="body">
+					<section>
+						<my-choice>
+							<replacement for="title"><b>Supplied</b></replacement>
+						</my-choice>
+					</section>
+				</replacement>
+				<replacement for="unused">
+					<discarded-choice scope wic-dynamic="title" title="@untouched"></discarded-choice>
+				</replacement>
+			</my-panel>
+		`;
+		const templates = discoverTemplates(document, diagnostics);
+		const prepare = createPreparation(templates, allocateId, guard, diagnostics, false);
+		const discarded = document.querySelector('my-panel > replacement[for="unused"] > discarded-choice')!;
+		const records = prepare(document).instances;
+
+		// Only content reached after parent resolution receives records or IDs.
+		expect(Array.from(records.keys(), element => element.localName)).toEqual(['my-panel', 'my-choice']);
+		expect(document.querySelector('my-panel main my-choice h2 b')?.textContent).toBe('Supplied');
+		expect(document.querySelector('discarded-choice')).toBeNull();
+		expect(discarded.hasAttribute('id')).toBe(false);
+		expect(discarded.getAttribute('scope')).toBe('');
+		expect(discarded.getAttribute('wic-dynamic')).toBe('title');
+		expect(discarded.getAttribute('title')).toBe('@untouched');
+		expect(errors).toEqual([]);
+	});
+
+	test.each([false, true])('terminates same-template defaults with a forwarded replacement list = %j', supplied => {
+		// The original default invokes the same template with a replacement that terminates its own default.
+		document.body.innerHTML = `
+			<template id="list-choice">
+				<placeholder for="body">
+					<list-choice>
+						<replacement for="body">
+							<placeholder for="rest"><b>Default end</b></placeholder>
+						</replacement>
+					</list-choice>
+				</placeholder>
+			</template>
+			<list-choice></list-choice>
+		`;
+		const root = document.querySelector('list-choice')!;
+		if (supplied) {
+			root.innerHTML = `
+				<replacement for="rest">
+					<list-choice>
+						<replacement for="body"><i>Forwarded end</i></replacement>
+					</list-choice>
+				</replacement>
+			`;
+		}
+		const templates = discoverTemplates(document, diagnostics);
+		const prepare = createPreparation(templates, allocateId, guard, diagnostics, false);
+		const records = prepare(root).instances;
+
+		// Forwarded replacements terminate the recursive default after the expected finite nesting.
+		expect(records.size).toBe(supplied ? 3 : 2);
+		expect(Array.from(records.keys()).every(element => element.localName === 'list-choice')).toBe(true);
+		expect(root.querySelector(supplied ? 'i' : 'b')?.textContent).toBe(supplied ? 'Forwarded end' : 'Default end');
+		expect(root.querySelector('placeholder, replacement')).toBeNull();
+		expect(errors).toEqual([]);
 	});
 });

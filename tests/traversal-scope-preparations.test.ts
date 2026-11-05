@@ -4,6 +4,7 @@ import type { ConfigurationDiagnostic, Diagnostics } from '../src/diagnostics.ts
 import { createIdAllocator } from '../src/id-allocator.ts';
 import { createTemplateNestingGuard } from '../src/template-nesting.ts';
 import { createPreparation } from '../src/template-expansion.ts';
+import { discoverTemplates } from '../src/template-discovery.ts';
 
 describe('scope preparation during traversal', () => {
 	let window: Window;
@@ -103,5 +104,109 @@ describe('scope preparation during traversal', () => {
 			reason: expect.stringContaining('ignores its value'),
 		}]);
 		expect(warnings[0]?.source).toBe(element);
+	});
+});
+
+describe('scope propagation across expansion and later preparation', () => {
+	let window: Window;
+	let document: Document;
+	let errors: ConfigurationDiagnostic[];
+	let diagnostics: Diagnostics;
+	let allocateId: (element: Element) => string;
+	let guard: ReturnType<typeof createTemplateNestingGuard>;
+
+	beforeEach(() => {
+		// Use actual preparation services in an isolated document for each integration case.
+		window = new Window();
+		// Happy DOM's declarations differ from lib.dom; bridge only at the fixture boundary.
+		document = window.document as unknown as Document;
+		errors = [];
+		diagnostics = {
+			error: diagnostic => { errors.push(diagnostic); },
+			warn: () => {},
+			stateChange: () => {},
+		};
+		allocateId = createIdAllocator(document);
+		guard = createTemplateNestingGuard(diagnostics);
+	});
+
+	afterEach(async () => {
+		// Release the isolated DOM even when an assertion fails.
+		await window.happyDOM.close();
+	});
+
+	test('shares scope allocation with instances and distinguishes empty IDs from missing scope depth', () => {
+		// Scope creation shares allocation with expansion, and an empty ID still occupies a scope level.
+		document.body.innerHTML = `
+			<template id="my-choice" selected="@tokens += 1"></template>
+			<section scope>
+				<my-choice></my-choice>
+			</section>
+			<aside id="" scope>
+				<wic-counter expression="@tokens + @@missing"></wic-counter>
+			</aside>
+		`;
+		const templates = discoverTemplates(document, diagnostics);
+		createPreparation(templates, allocateId, guard, diagnostics, false)(document);
+		const section = document.querySelector('section')!;
+		const choice = document.querySelector('my-choice')!;
+		const emptyScope = document.querySelector('aside')!;
+		const counter = document.querySelector('wic-counter')!;
+
+		// The empty authored ID consumes no number and still supplies the nearest scope.
+		expect(section.id).toBe('section_1');
+		expect(choice.id).toBe('my-choice_2');
+		expect(choice.getAttribute('selected')).toBe('section_1__tokens += 1');
+		expect(emptyScope.id).toBe('');
+		expect(counter.getAttribute('expression')).toBe('__tokens + __missing');
+		expect(section.hasAttribute('scope')).toBe(false);
+		expect(emptyScope.hasAttribute('scope')).toBe(false);
+		expect(errors).toHaveLength(1);
+		expect(errors[0]?.source).toBe(counter);
+		expect(errors[0]?.offendingPart).toBe('@@');
+		expect(errors[0]?.details).toEqual({ requestedDepth: 2, availableDepth: 1 });
+	});
+
+	test('prepares later subtrees using saved scope IDs along their current ancestor chain', () => {
+		// Preparation saves scope identities before removing their attributes and before external DOM edits.
+		document.body.innerHTML = `
+			<template id="my-choice" selected="@tokens += 1" exclusive="@@group"><p>Saved</p></template>
+			<section id="first-year" scope>
+				<article id="saved-week" scope><my-choice id="@original"></my-choice></article>
+			</section>
+			<aside id="second-year" scope></aside>
+		`;
+		const templates = discoverTemplates(document, diagnostics);
+		const prepare = createPreparation(templates, allocateId, guard, diagnostics, false);
+		const scopes = Array.from(document.querySelectorAll('[scope]'));
+		const initial = prepare(document);
+		const original = document.querySelector('my-choice')!;
+		const paragraph = original.querySelector('p')!;
+		const originalMarkup = original.outerHTML;
+		const inner = document.querySelector('article')!;
+		const destination = document.querySelector('aside')!;
+		for (const scope of scopes) {
+			expect(scope.hasAttribute('scope')).toBe(false);
+			scope.id = `edited-${scope.localName}`;
+		}
+		destination.append(inner);
+		const later = document.createElement('my-choice');
+		later.id = '@later';
+		inner.append(later);
+		const result = prepare(later);
+
+		// New values use retained identities but the moved scope's actual outer ancestor.
+		expect(later.id).toBe('saved_week__later');
+		expect(later.getAttribute('selected')).toBe('saved_week__tokens += 1');
+		expect(later.getAttribute('exclusive')).toBe('second_year__group');
+		expect(Array.from(result.instances.keys())).toEqual([later]);
+		expect(result.instances.get(later)!.template).toBe(templates.get('my-choice')!);
+		expect(result.instances.has(original) || result.providedElements.has(original)).toBe(false);
+		expect(result.providedElements.size).toBe(0);
+		expect(original.outerHTML).toBe(originalMarkup);
+		expect(original.firstElementChild).toBe(paragraph);
+		expect(Array.from(initial.instances.keys())).toContain(original);
+		expect(initial.instances.get(original)!.selectedPresent).toBe(true);
+		expect(errors).toEqual([]);
 	});
 });

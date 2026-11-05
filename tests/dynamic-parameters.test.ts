@@ -5,6 +5,7 @@ import type { CapturedAttributes } from '../src/configuration-data.ts';
 import { createConfigurationProcessor, substituteDynamicValue } from '../src/configuration-processing.ts';
 import { createIdAllocator } from '../src/id-allocator.ts';
 import { createPreparation } from '../src/template-expansion.ts';
+import { discoverTemplates } from '../src/template-discovery.ts';
 import { createTemplateNestingGuard } from '../src/template-nesting.ts';
 
 /** Exercise the ordinary path with the same services used by configuration owners. */
@@ -583,6 +584,80 @@ describe('configuration processor dynamic attributes', () => {
 		expectSaved(attributes, name, '@gold += 1', 'trip_a__gold += 1');
 		element.removeAttribute(name);
 		expectSaved(attributes, name, '@gold += 1', 'trip_a__gold += 1');
+		expect(errors).toEqual([]);
+	});
+});
+
+describe('dynamic parameters during template expansion', () => {
+	let window: Window;
+	let document: Document;
+	let errors: ConfigurationDiagnostic[];
+	let diagnostics: Diagnostics;
+	let allocateId: (element: Element) => string;
+	let guard: ReturnType<typeof createTemplateNestingGuard>;
+
+	beforeEach(() => {
+		// Use actual preparation services in an isolated document for each integration case.
+		window = new Window();
+		// Happy DOM's declarations differ from lib.dom; bridge only at the fixture boundary.
+		document = window.document as unknown as Document;
+		errors = [];
+		diagnostics = {
+			error: diagnostic => { errors.push(diagnostic); },
+			warn: () => {},
+			stateChange: () => {},
+		};
+		allocateId = createIdAllocator(document);
+		guard = createTemplateNestingGuard(diagnostics);
+	});
+
+	afterEach(async () => {
+		// Release the isolated DOM even when an assertion fails.
+		await window.happyDOM.close();
+	});
+
+	test('resolves expanded defaults and replacements using each instance ancestor scope', () => {
+		// Defaults and supplied content join the traversal before their dynamic values are resolved.
+		document.body.innerHTML = `
+			<template id="my-week" scope selected="@tokens += 1">
+				<wic-counter expression="@tokens"></wic-counter>
+				<placeholder for="link"><a href="#@default">Default</a></placeholder>
+			</template>
+			<section id="year-a" scope>
+				<my-week id="@week">
+					<replacement for="link">
+						<a id="@link" href="#@tokens" title="@untouched" wic-dynamic="id;href">Supplied</a>
+						<a id="@plain" href="#@plain">Plain</a>
+					</replacement>
+				</my-week>
+			</section>
+		`;
+		const templates = discoverTemplates(document, diagnostics);
+		const result = createPreparation(templates, allocateId, guard, diagnostics, false)(document);
+		const week = document.querySelector('my-week')!;
+		const counter = week.querySelector('wic-counter')!;
+		const [link, plain] = Array.from(week.querySelectorAll('a'));
+
+		// The instance excludes its own scope, while descendants use its already resolved ID.
+		expect(week.id).toBe('year_a__week');
+		expect(week.getAttribute('selected')).toBe('year_a__tokens += 1');
+		expect(counter.getAttribute('expression')).toBe('year_a__week__tokens');
+		expect(link!.id).toBe('year_a__week__link');
+		expect(link!.getAttribute('href')).toBe('#year_a__week__tokens');
+		expect(link!.getAttribute('title')).toBe('@untouched');
+		expect(plain!.id).toBe('@plain');
+		expect(plain!.getAttribute('href')).toBe('#@plain');
+		expect(Array.from(result.instances.keys())).toContain(week);
+		expect(result.instances.get(week)!.selectedPresent).toBe(true);
+		expect(result.providedElements.get(counter)?.get('expression')?.resolvedValue).toBe('year_a__week__tokens');
+		expect(result.instances.has(link!) || result.providedElements.has(link!)).toBe(false);
+		expect(result.instances.has(plain!) || result.providedElements.has(plain!)).toBe(false);
+		for (const element of [document.querySelector('section')!, week]) {
+			expect(element.hasAttribute('scope')).toBe(false);
+		}
+		expect(link!.hasAttribute('wic-dynamic')).toBe(false);
+		expect(templates.get('my-week')!.attributes.get('scope')).toBe('');
+		expect(templates.get('my-week')!.attributes.get('selected')).toBe('@tokens += 1');
 		expect(errors).toEqual([]);
 	});
 });
