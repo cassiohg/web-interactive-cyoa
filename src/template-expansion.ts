@@ -1,27 +1,7 @@
 import type { Diagnostics } from './diagnostics';
 import { HTML_NAMESPACE_URI } from './constants';
-import { captureConfiguration } from './configuration-capture';
-import type { CapturedAttributes } from './configuration-data';
-import { extractConfiguration } from './configuration-extraction';
-import { parseConfigurationExpressions } from './configuration-parsing';
-import {
-	createAndRegisterInstanceState,
-	finalizeConfigurationAttributes,
-	finalizePendingConfigurationAttributes,
-	registerParsedConfiguration,
-	removeClipboardWrapper,
-	resolveAvailableListCopies,
-	resolvePendingListCopies,
-	validateControlConfiguration,
-	validateLocalConfiguration,
-} from './configuration-processing';
-import {
-	isProvidedConfigurationElement,
-	prepareScope,
-	substituteInstanceDynamicAttributes,
-	substituteOrdinaryDynamicAttributes,
-	substituteProvidedDynamicAttributes,
-} from './dynamic-parameters';
+import { PROVIDED_ATTRIBUTES, type CapturedAttributes } from './configuration-data';
+import { createConfigurationProcessor } from './configuration-processing';
 import type { createTemplateNestingGuard } from './template-nesting';
 import type { SavedTemplate } from './template-discovery';
 
@@ -101,12 +81,19 @@ export function expandInstance(
 }
 
 /**
+ * Placeholder for removing a clipboard wrapper and promoting its children after their preparation finishes.
+ * @param _element HTML clipboard whose configuration is saved and whose descendants have already been visited.
+ * @returns Nothing; wrapper removal is not implemented yet.
+ */
+function removeClipboardWrapper(_element: Element): void {}
+
+/**
  * Creates one template expansion and configuration preparation operation for an initial document and later subtrees.
  * Each instance expands before its own substitution; its resolved scope ID is available before visiting descendants.
  * Retain this operation so later calls reuse saved scope IDs after configuration cleanup or DOM attribute changes.
  *
  * @param templates Previously discovered definitions keyed by browser-normalized HTML tag names.
- * @param allocateId Shared runtime allocator reused by every expansion.
+ * @param allocateId Shared runtime allocator reused by expansion and scope preparation.
  * @param guard Shared nesting guard that counts occurrences through their complete nested expansion.
  * @param diagnostics Shared reporting service for scope, extraction, syntax and expression-tree errors.
  * @param keepConfigurations Saved debug flag; false removes processed directives and true preserves them.
@@ -125,62 +112,29 @@ export function createPreparation(
 	const preparedElements = new WeakSet<Element>();
 	const preparedScopeIds = new WeakMap<Element, string>();
 
-	// These preparation helpers share operation services and receive each batch's result explicitly.
-	/** Substitutes an expanded instance and processes configuration in its existing combined record. */
-	function prepareInstance(
-		element: Element,
-		scopeIds: readonly string[],
-		instance: PreparedInstance,
-		result: PreparationResult,
-	): CapturedAttributes {
-		// The visit already registered this record; substitution and processing reuse its attribute storage.
-		const originalValues = substituteInstanceDynamicAttributes(element, scopeIds, diagnostics);
-		processConfiguration(element, instance.attributes, originalValues, result, instance);
-		return instance.attributes;
-	}
+	// Configuration processing receives ancestor scope context and writes directly into the preparation maps.
+	const configuration = createConfigurationProcessor(diagnostics);
 
-	/** Registers and prepares one provided element, returning its same map for post-descendant clipboard handling. */
-	function prepareProvidedElement(
-		element: Element,
-		scopeIds: readonly string[],
-		result: PreparationResult,
-	): CapturedAttributes {
-		// Register provided configuration storage before substitution or processing writes results into it.
-		const attributes: CapturedAttributes = new Map();
-		result.providedElements.set(element, attributes);
+	/** Ensures a present scope has an ID and reports whether traversal must save and propagate its final identity. */
+	function prepareScope(element: Element): boolean {
+		// Attribute presence establishes a scope; unrelated elements need no ID or diagnostics.
+		const scopeValue = element.getAttribute('scope');
+		if (scopeValue === null) return false;
 
-		// Consume local substitution originals immediately through the common configuration-processing sequence.
-		const originalValues = substituteProvidedDynamicAttributes(element, scopeIds, diagnostics);
-		processConfiguration(element, attributes, originalValues, result);
-		return attributes;
-	}
+		// Share allocation with expansion while preserving authored IDs, including empty and dynamic values.
+		allocateId(element);
+		if (scopeValue !== '') {
+			// Report the original ignored value before this element's attribute path can change it.
+			diagnostics.warn({
+				source: element,
+				attributeName: 'scope',
+				attributeValue: scopeValue,
+				reason: 'The scope attribute ignores its value.',
+			});
+		}
 
-	/** Processes one substituted owner's configuration in its already registered attribute map. */
-	function processConfiguration(
-		element: Element,
-		attributes: CapturedAttributes,
-		originalValues: ReadonlyMap<string, string> | undefined,
-		result: PreparationResult,
-		instance?: PreparedInstance,
-	): void {
-		// Capture consumes substitution's local originals while resolved values are still available on this element.
-		captureConfiguration(element, attributes, originalValues, instance !== undefined);
-
-		// Extraction retains source text; parsing saves validated trees before the remaining local container checks.
-		extractConfiguration(element, attributes, diagnostics);
-		parseConfigurationExpressions(element, attributes, diagnostics);
-		validateLocalConfiguration(element, attributes, diagnostics);
-		if (!instance) validateControlConfiguration(element, attributes, templates, diagnostics);
-
-		// Parsed definitions can be published now; copies must leave targets pending until their records are ready.
-		registerParsedConfiguration(element, attributes);
-		resolveAvailableListCopies(element, attributes, result, diagnostics);
-
-		// Instance state storage can be registered now, while evaluation waits for the batch's registrations.
-		if (instance) createAndRegisterInstanceState(element, instance);
-
-		// Attribute presentation can finish only when saved configuration and any required list results are ready.
-		finalizeConfigurationAttributes(element, attributes, keepConfigurations);
+		// Scope presence remains true even for an empty ID; traversal saves the final ID after substitution.
+		return true;
 	}
 
 	return root => {
@@ -218,36 +172,33 @@ export function createPreparation(
 
 		function visitUnpreparedElement(element: Element, scopeIds: readonly string[], instance?: PreparedInstance): void {
 			// Prepare shared scope context before dispatching the work specific to this element's kind.
-			const scopeId = prepareScope(element, allocateId, diagnostics);
-			let attributes: CapturedAttributes | undefined;
+			const scopePresent = prepareScope(element);
 			let ordinaryDirective = false;
 			if (instance) {
-				attributes = prepareInstance(element, scopeIds, instance, result);
-			} else if (isProvidedConfigurationElement(element)) {
-				attributes = prepareProvidedElement(element, scopeIds, result);
+				configuration.processInstanceConfiguration(element, scopeIds, instance.attributes);
+			} else if (element.namespaceURI === HTML_NAMESPACE_URI && PROVIDED_ATTRIBUTES.has(element.localName)) {
+				configuration.processProvidedConfiguration(element, scopeIds, result.providedElements);
 			} else if (element.namespaceURI === HTML_NAMESPACE_URI && !element.localName.startsWith('wic-')) {
-				ordinaryDirective = substituteOrdinaryDynamicAttributes(element, scopeIds, diagnostics);
+				ordinaryDirective = configuration.processOrdinaryAttributes(element, scopeIds);
 			}
 
 			// Preparation saves this element's final scope ID after its attributes resolve against ancestor scopes.
 			// Descendants and later subtree calls use this saved identity after directive removal or later ID edits.
-			if (scopeId !== undefined) preparedScopeIds.set(element, element.id);
+			if (scopePresent) preparedScopeIds.set(element, element.id);
 
-			// This visit removes only the directives it processed because later configuration parsing does not use them.
-			// The saved debug flag preserves those directives without requiring preparation to read debug elements again.
+			// Directive cleanup follows scope capture so descendants and later subtree calls retain the prepared identity.
 			if (!keepConfigurations) {
-				if (scopeId !== undefined) element.removeAttribute('scope');
+				if (scopePresent) element.removeAttribute('scope');
 				if (ordinaryDirective) element.removeAttribute('wic-dynamic');
 			}
 
 			// Preparation records this element before visiting its children so later calls cannot process it again.
 			preparedElements.add(element);
-			visitChildren(element, scopeId === undefined ? scopeIds : [element.id, ...scopeIds]);
+			visitChildren(element, scopePresent ? [element.id, ...scopeIds] : scopeIds);
 
-			// Moving the clipboard’s children into its parent must wait until its current children have
-			// completed this same preparation traversal.
-			if (attributes && element.localName === 'wic-clipboard' && !keepConfigurations) {
-				removeClipboardWrapper(element, attributes);
+			// Clipboard promotion waits until the current children have completed this same preparation traversal.
+			if (element.namespaceURI === HTML_NAMESPACE_URI && element.localName === 'wic-clipboard' && !keepConfigurations) {
+				removeClipboardWrapper(element);
 			}
 		}
 
@@ -260,9 +211,6 @@ export function createPreparation(
 		if ('localName' in root) visit(root, ancestorScopeIds);
 		else visitChildren(root, ancestorScopeIds);
 
-		// These empty batch operations wait until traversal has registered every owner that can satisfy a forward copy.
-		resolvePendingListCopies(result, diagnostics);
-		finalizePendingConfigurationAttributes(result, keepConfigurations);
 		return result;
 	};
 }

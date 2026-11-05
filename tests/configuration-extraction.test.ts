@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { Window } from 'happy-dom';
 import type { CapturedAttribute, CapturedAttributes, ConfigurationKind } from '../src/configuration-data.ts';
-import { extractConfiguration } from '../src/configuration-extraction.ts';
+import { extractConfigurationAttribute } from '../src/configuration-extraction.ts';
 import type { ConfigurationDiagnostic, Diagnostics } from '../src/diagnostics.ts';
 import { createIdAllocator } from '../src/id-allocator.ts';
 import { createPreparation } from '../src/template-expansion.ts';
@@ -37,7 +37,7 @@ describe('configuration extraction', () => {
 	/** Extracts one stored attribute without requiring its value to exist in the live DOM. */
 	function extract(kind: ConfigurationKind, value: string, name = 'configuration', originalValue = value) {
 		const attribute: CapturedAttribute = { kind, originalValue, resolvedValue: value };
-		extractConfiguration(source, new Map([[name, attribute]]), diagnostics);
+		extractConfigurationAttribute(source, name, attribute, diagnostics);
 		return attribute;
 	}
 
@@ -58,7 +58,9 @@ describe('configuration extraction', () => {
 		const attributes: CapturedAttributes = new Map([['selectable', attribute]]);
 
 		// Extraction adds source text in place; the caller's record remains the owner of both captured strings.
-		extractConfiguration(source, attributes, diagnostics);
+		for (const [name, attribute] of attributes) {
+			extractConfigurationAttribute(source, name, attribute, diagnostics);
+		}
 		expect(attributes.get('selectable')).toBe(attribute);
 		expect(attribute).toEqual({
 			kind: 'expression', originalValue: '  @gold + (unknown ? 2 : 3)  ',
@@ -79,7 +81,9 @@ describe('configuration extraction', () => {
 			['colors', { kind: 'colors', originalValue: '  ', resolvedValue: '  ' }],
 		]);
 
-		extractConfiguration(source, attributes, diagnostics);
+		for (const [name, attribute] of attributes) {
+			extractConfigurationAttribute(source, name, attribute, diagnostics);
+		}
 		for (const name of ['id', 'limit']) {
 			expect(attributes.get(name)).not.toHaveProperty('extracted');
 		}
@@ -277,7 +281,9 @@ describe('configuration extraction', () => {
 		source.removeAttribute('selected');
 		source.remove();
 
-		extractConfiguration(source, attributes, diagnostics);
+		for (const [name, attribute] of attributes) {
+			extractConfigurationAttribute(source, name, attribute, diagnostics);
+		}
 		expect(attribute.extracted).toEqual({ items: [
 			{ kind: 'entry', labelText: 'trip__gold', expressionText: '2' },
 		] });

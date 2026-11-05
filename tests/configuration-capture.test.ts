@@ -183,7 +183,7 @@ describe('configuration capture during preparation', () => {
 		expect(errors).toHaveLength(2);
 		for (const error of errors) expect(error.source).toBe(empty!);
 		expect(errors.map(error => [error.attributeName, error.attributeValue])).toEqual([
-			['colors', ''], ['expression', ''],
+			['expression', ''], ['colors', ''],
 		]);
 	});
 
@@ -292,5 +292,41 @@ describe('configuration capture during preparation', () => {
 		expect(errors.map(error => [error.attributeName, error.attributeValue])).toEqual([
 			['selectable', '('], ['selected', 'gold += ('],
 		]);
+	});
+
+	test('leaves native template contents inert and excludes provided elements in discarded defaults', () => {
+		// Only surviving replacement content participates in preparation.
+		const result = prepareMarkup(`
+			<template id="my-panel">
+				<template scope wic-dynamic="id">
+					<wic-counter id="@inert" expression="@tokens" scope wic-dynamic="id"></wic-counter>
+					<a href="#@inert" wic-dynamic="href">Inert</a>
+				</template>
+				<placeholder for="body">
+					<wic-counter expression="@@discarded" scope wic-dynamic="id"></wic-counter>
+				</placeholder>
+			</template>
+			<my-panel>
+				<replacement for="body"><wic-reset></wic-reset></replacement>
+			</my-panel>
+		`);
+		const panel = document.querySelector('my-panel')!;
+		const inertTemplate = panel.querySelector('template')!;
+		const inertCounter = inertTemplate.content.querySelector('wic-counter')!;
+		const reset = panel.querySelector('wic-reset')!;
+
+		// Native content keeps its authored attributes and never enters any preparation collection.
+		expect(Array.from(result.providedElements.keys())).toEqual([reset]);
+		expect(inertTemplate.hasAttribute('id')).toBe(false);
+		expect(inertTemplate.getAttribute('scope')).toBe('');
+		expect(inertTemplate.getAttribute('wic-dynamic')).toBe('id');
+		expect(inertCounter.id).toBe('@inert');
+		expect(inertCounter.getAttribute('expression')).toBe('@tokens');
+		expect(inertCounter.getAttribute('scope')).toBe('');
+		expect(inertCounter.getAttribute('wic-dynamic')).toBe('id');
+		expect(inertTemplate.content.querySelector('a')!.getAttribute('wic-dynamic')).toBe('href');
+		expect(result.providedElements.get(inertCounter)).toBeUndefined();
+		expect(panel.querySelector('wic-counter')).toBeNull();
+		expect(errors).toEqual([]);
 	});
 });

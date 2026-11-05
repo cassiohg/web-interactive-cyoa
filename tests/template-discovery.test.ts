@@ -2,6 +2,9 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { Window } from 'happy-dom';
 import type { ConfigurationDiagnostic, Diagnostics } from '../src/diagnostics.ts';
 import { discoverTemplates } from '../src/template-discovery.ts';
+import { createIdAllocator } from '../src/id-allocator.ts';
+import { createPreparation } from '../src/template-expansion.ts';
+import { createTemplateNestingGuard } from '../src/template-nesting.ts';
 
 describe('discoverTemplates', () => {
 	let window: Window;
@@ -210,6 +213,64 @@ describe('discoverTemplates', () => {
 			expect(content.querySelector('placeholder[for="title"] b')?.textContent).toBe('Original');
 			expect(content.querySelector('template')?.content.querySelector('i')?.textContent).toBe('Nested original');
 			expect(content.querySelector('footer')).toBeNull();
+		}
+		expect(errors).toEqual([]);
+	});
+});
+
+describe('template discovery during expansion', () => {
+	let window: Window;
+	let document: Document;
+	let errors: ConfigurationDiagnostic[];
+	let diagnostics: Diagnostics;
+	let allocateId: (element: Element) => string;
+	let guard: ReturnType<typeof createTemplateNestingGuard>;
+
+	beforeEach(() => {
+		// Use actual preparation services in an isolated document for each integration case.
+		window = new Window();
+		// Happy DOM's declarations differ from lib.dom; bridge only at the fixture boundary.
+		document = window.document as unknown as Document;
+		errors = [];
+		diagnostics = {
+			error: diagnostic => { errors.push(diagnostic); },
+			warn: () => {},
+			stateChange: () => {},
+		};
+		allocateId = createIdAllocator(document);
+		guard = createTemplateNestingGuard(diagnostics);
+	});
+
+	afterEach(async () => {
+		// Release the isolated DOM even when an assertion fails.
+		await window.happyDOM.close();
+	});
+
+	test('does not discover copied nested declarations during expansion', () => {
+		// The nested definition becomes visible only after expansion and must never join the saved lookup.
+		document.body.innerHTML = `
+			<template id="my-panel">
+				<template id="late-choice">
+					<p>Late definition</p>
+					<my-panel></my-panel>
+				</template>
+				<late-choice>Authored late content</late-choice>
+			</template>
+			<my-panel></my-panel>
+			<my-panel></my-panel>
+		`;
+		const templates = discoverTemplates(document, diagnostics);
+		const prepare = createPreparation(templates, allocateId, guard, diagnostics, false);
+		const records = prepare(document).instances;
+		const panels = Array.from(document.querySelectorAll('my-panel'));
+
+		// Copied declarations and recursion within their native fragments neither initialize nor report.
+		expect(Array.from(records.keys())).toEqual(panels);
+		expect(Array.from(templates.keys())).toEqual(['my-panel']);
+		for (const panel of panels) {
+			expect(panel.querySelector('late-choice')?.textContent).toBe('Authored late content');
+			expect(panel.querySelector('late-choice')?.hasAttribute('id')).toBe(false);
+			expect(panel.querySelector('template')!.content.querySelector('my-panel')?.hasAttribute('id')).toBe(false);
 		}
 		expect(errors).toEqual([]);
 	});

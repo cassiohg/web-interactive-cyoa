@@ -3,6 +3,7 @@
 ## Implementation principles
 
 - Prefer small, direct solutions. Avoid speculative abstractions.
+- Minimize object instantiation and prefer updating existing values when they pass through transformations.
 - Design definitions govern requirements. The implementation map summarizes implementation, and actual source resolves stale or incomplete map entries. Historical plans, earlier code, and old test results do not establish current implementation.
 
 ## Before proposing or implementing a change
@@ -20,7 +21,7 @@ When asked to find a missing capability and propose its implementation:
 1. Follow the [preparation guidance](#before-proposing-or-implementing-a-change) to establish the current state. A discovery request does not automatically resume unfinished work.
 2. Compare required behavior with implemented coverage.
 3. Select a bounded, useful capability whose prerequisites are available or included in the proposed scope. Explain the choice when several candidates are reasonable, distinguishing necessary dependencies from a preferred implementation sequence.
-4. Confirm the gap and proposed placement by inspecting the relevant source, callers, and tests.
+4. Take your time analyze where to best introduce new code, making it keep a small surface with the rest of the code but you are allowed to introduce it in the middle of existing workflows. Confirm the gap and proposed placement by inspecting the relevant source, callers, and tests.
 5. Present a concrete proposal: governing requirements, the confirmed gap, bounded behavior and scope, implementation placement and reuse, affected files, data ownership, acceptance cases, and exact proposed validation with expected evidence. Apply existing definitions and their necessary implications before raising unresolved behavioral questions.
 6. Stop at the proposal when that is what the user requested. The discovery/proposal request authorizes investigation and a proposal, not implementation or execution of the proposed checks. Existing implementation and verification authorizations remain valid within their recorded scope.
 

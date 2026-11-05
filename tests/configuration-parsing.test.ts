@@ -3,8 +3,8 @@ import { Window } from 'happy-dom';
 import type {
 	CapturedAttribute, CapturedAttributes, ConfigurationKind, ExtractedExpression, ExtractedList,
 } from '../src/configuration-data.ts';
-import { extractConfiguration } from '../src/configuration-extraction.ts';
-import { parseConfigurationExpressions } from '../src/configuration-parsing.ts';
+import { extractConfigurationAttribute } from '../src/configuration-extraction.ts';
+import { parseConfigurationAttributeExpressions } from '../src/configuration-parsing.ts';
 import type { ConfigurationDiagnostic, Diagnostics } from '../src/diagnostics.ts';
 import { createIdAllocator } from '../src/id-allocator.ts';
 import { createPreparation } from '../src/template-expansion.ts';
@@ -39,7 +39,7 @@ describe('configuration expression parsing', () => {
 	function extract(kind: ConfigurationKind, value: string, name = 'configuration', originalValue = value) {
 		const attribute: CapturedAttribute = { kind, originalValue, resolvedValue: value };
 		const attributes: CapturedAttributes = new Map([[name, attribute]]);
-		extractConfiguration(source, attributes, diagnostics);
+		extractConfigurationAttribute(source, name, attribute, diagnostics);
 		return { attribute, attributes };
 	}
 
@@ -59,8 +59,8 @@ describe('configuration expression parsing', () => {
 
 	/** Parses a scalar and returns its saved result without evaluating it. */
 	function parse(value: string) {
-		const { attribute, attributes } = extract('expression', value);
-		parseConfigurationExpressions(source, attributes, diagnostics);
+		const { attribute } = extract('expression', value);
+		parseConfigurationAttributeExpressions(source, 'configuration', attribute, diagnostics);
 		return scalar(attribute).expression;
 	}
 
@@ -80,7 +80,9 @@ describe('configuration expression parsing', () => {
 		const content = scalar(attribute);
 		expect(content).not.toHaveProperty('expression');
 
-		parseConfigurationExpressions(source, attributes, diagnostics);
+		for (const [name, attribute] of attributes) {
+			parseConfigurationAttributeExpressions(source, name, attribute, diagnostics);
+		}
 
 		expect(attributes.get('selectable')).toBe(attribute);
 		expect(attribute.extracted).toBe(content);
@@ -106,7 +108,9 @@ describe('configuration expression parsing', () => {
 			attributes.set(name, extract(kind, value, name).attribute);
 		}
 
-		parseConfigurationExpressions(source, attributes, diagnostics);
+		for (const [name, attribute] of attributes) {
+			parseConfigurationAttributeExpressions(source, name, attribute, diagnostics);
+		}
 
 		expect(attributes.has('missing')).toBe(false);
 		expect(attributes.get('id')).not.toHaveProperty('extracted');
@@ -138,7 +142,9 @@ describe('configuration expression parsing', () => {
 			expect(instance.attributes.get('selectable')?.extracted).toEqual({ expressionText: '', expression: null });
 			expect(errors).toHaveLength(0);
 			expect(prepare(document).instances.size).toBe(0);
-			parseConfigurationExpressions(choice, instance.attributes, diagnostics);
+			for (const [name, attribute] of instance.attributes) {
+				parseConfigurationAttributeExpressions(choice, name, attribute, diagnostics);
+			}
 			expect(errors).toHaveLength(0);
 		},
 	);
@@ -253,7 +259,9 @@ describe('configuration expression parsing', () => {
 			const items = content.items;
 			const survivors = [items[0]!, items[2]!, items[3]!, items[5]!];
 
-			parseConfigurationExpressions(source, attributes, diagnostics);
+			for (const [name, attribute] of attributes) {
+				parseConfigurationAttributeExpressions(source, name, attribute, diagnostics);
+			}
 
 			expect(attribute.extracted).toBe(content);
 			expect(content.items).toBe(items);
@@ -273,7 +281,9 @@ describe('configuration expression parsing', () => {
 		const { attribute, attributes } = extract('groups', 'hand; broken-name: true; "with;colon:": false; hand');
 		const items = list(attribute).items;
 
-		parseConfigurationExpressions(source, attributes, diagnostics);
+		for (const [name, attribute] of attributes) {
+			parseConfigurationAttributeExpressions(source, name, attribute, diagnostics);
+		}
 
 		expect(items[0]).toEqual({ kind: 'entry', labelText: 'hand', expressionText: null });
 		expect(items[3]).toEqual({ kind: 'entry', labelText: 'hand', expressionText: null });
@@ -293,7 +303,9 @@ describe('configuration expression parsing', () => {
 			source.setAttribute('rules', 'replaced');
 			source.remove();
 
-			parseConfigurationExpressions(source, attributes, diagnostics);
+			for (const [name, attribute] of attributes) {
+				parseConfigurationAttributeExpressions(source, name, attribute, diagnostics);
+			}
 
 			expect(list(attribute).items).toEqual([]);
 			expect(errors.map(error => error.offendingPart)).toEqual([
@@ -315,7 +327,9 @@ describe('configuration expression parsing', () => {
 		source.setAttribute('selectable', 'true');
 		source.remove();
 
-		parseConfigurationExpressions(source, attributes, diagnostics);
+		for (const [name, attribute] of attributes) {
+			parseConfigurationAttributeExpressions(source, name, attribute, diagnostics);
+		}
 
 		expect(scalar(attribute)).toEqual({ expressionText: 'trip__gold + [1]', expression: null });
 		expect(errors[0]!.source).toBe(source);
@@ -370,6 +384,41 @@ describe('configuration expression parsing', () => {
 		]);
 	});
 
+	test('finishes an earlier attribute before substituting the next while preserving original diagnostic values', () => {
+		const prepare = preparation(`
+			<template id="my-choice"></template>
+			<section id="trip-a" scope>
+				<my-choice lock="@@missing" selectable="@ready + [1]" id="@choice"></my-choice>
+			</section>
+		`);
+		const choice = document.querySelector('my-choice')!;
+		const observed: { attributeName: string | undefined; id: string; lock: string | null }[] = [];
+		diagnostics.error = diagnostic => {
+			errors.push(diagnostic);
+			observed.push({ attributeName: diagnostic.attributeName, id: diagnostic.source.id, lock: choice.getAttribute('lock') });
+		};
+
+		const instance = prepare(document).instances.get(choice)!;
+
+		// The first parser error occurs while the later attribute still contains its authored dynamic reference.
+		expect(observed).toEqual([
+			{ attributeName: 'selectable', id: 'trip_a__choice', lock: '@@missing' },
+			{ attributeName: 'lock', id: 'trip_a__choice', lock: '@@missing' },
+		]);
+		expect(errors).toMatchObject([
+			{ source: choice, attributeName: 'selectable', attributeValue: '@ready + [1]', offendingPart: 'trip_a__ready + [1]' },
+			{ source: choice, attributeName: 'lock', attributeValue: '@@missing', offendingPart: '@@' },
+		]);
+		expect(instance.attributes.get('selectable')).toMatchObject({
+			originalValue: '@ready + [1]', resolvedValue: 'trip_a__ready + [1]',
+			extracted: { expressionText: 'trip_a__ready + [1]', expression: null },
+		});
+		expect(instance.attributes.get('lock')).toMatchObject({
+			originalValue: '@@missing', resolvedValue: '__missing',
+			extracted: { expressionText: '__missing', expression: { type: 'Identifier', name: '__missing' } },
+		});
+	});
+
 	test('preserves presence flags for rejected and empty overrides without synthesizing missing configuration', () => {
 		const prepare = preparation(`
 			<template id="my-choice" selectable="true" selected="gold += 1"></template>
@@ -412,7 +461,9 @@ describe('configuration expression parsing', () => {
 		parent.id = 'edited-scope';
 
 		expect(prepare(document).instances.size).toBe(0);
-		parseConfigurationExpressions(choice, attributes, diagnostics);
+		for (const [name, attribute] of attributes) {
+			parseConfigurationAttributeExpressions(choice, name, attribute, diagnostics);
+		}
 		expect(content.expression).toBe(tree);
 		expect(errors).toHaveLength(1);
 

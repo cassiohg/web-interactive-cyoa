@@ -57,3 +57,49 @@ export type CapturedAttribute = CapturedValues & (
 
 /** Per-owner attribute storage; clipboard attribute names are designer supplied rather than a fixed key set. */
 export type CapturedAttributes = Map<string, CapturedAttribute>;
+
+/** One supported attribute's name, saved format, and permission to substitute dynamic parameters. */
+export type ConfigurationAttributeDefinition = readonly [
+	name: string,
+	kind: ConfigurationKind | undefined,
+	dynamic: boolean,
+];
+
+/** IDs come first so later attribute diagnostics observe the resolved instance identity. */
+export const INSTANCE_ATTRIBUTES: readonly ConfigurationAttributeDefinition[] = [
+	['id', undefined, true],
+	['selectable', 'expression', true],
+	['lock', 'expression', true],
+	['force-select', 'expression', true],
+	['freeze', 'expression', true],
+	['hide', 'expression', true],
+	['selected', 'contributions', true],
+	['exclusive', 'groups', true],
+	['colors', 'colors', true],
+];
+
+/** Fixed provided attributes include saved settings that do not permit dynamic substitution. */
+export const PROVIDED_ATTRIBUTES: ReadonlyMap<string, readonly ConfigurationAttributeDefinition[]> = new Map([
+	['wic-clipboard', [['id', undefined, true]]],
+	['wic-counter', [['id', undefined, true], ['expression', 'expression', true], ['colors', 'colors', true]]],
+	['wic-cloner', [
+		['id', undefined, true], ['location', undefined, true], ['template', undefined, true],
+		['limit', undefined, false], ['mode', undefined, false], ['order', undefined, false],
+	]],
+	['wic-cloner-remover', [['id', undefined, true], ['for', undefined, true], ['order', undefined, false]]],
+	['wic-summary', [['id', undefined, true], ['selector', undefined, true]]],
+	['wic-reset', [['id', undefined, true]]],
+]);
+
+/**
+ * Classifies a clipboard configuration using its authored attribute name.
+ * @param attributeName Full attribute name whose suffix remains designer supplied.
+ * @returns The supported format, or undefined for attributes outside the four configuration prefixes.
+ */
+export function clipboardConfigurationKind(attributeName: string): ConfigurationKind | undefined {
+	if (attributeName.startsWith('expression-')) return 'expression';
+	if (attributeName.startsWith('selected-')) return 'contributions';
+	if (attributeName.startsWith('exclusive-')) return 'groups';
+	if (attributeName.startsWith('colors-')) return 'colors';
+	return undefined;
+}
