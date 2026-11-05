@@ -7,7 +7,7 @@
 
 ## Before proposing or implementing a change
 
-Establish the current state from the design docs, implementation map, branch/status, and relevant working changes. Assess what code exists, how it is connected to production, and what verification covers it separately, including partial or unconnected implementations. Use the unfinished work index to locate relevant recovery records and read only matching records in detail.
+Establish the current state from the design docs, implementation map, branch/status, and relevant working changes. Assess what code exists, how it is connected to production, and what verification covers it separately, including partial or unconnected implementations.
 
 Inspect the relevant source, callers, and tests to confirm the required changes and their placement. Use the map to localize reading. Trace actual producers and consumers, data availability, existing traversals, and ownership/lifetime requirements. Base contracts on actual inputs and callers, and identify required creation/capture work before proposing its consumers.
 

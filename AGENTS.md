@@ -7,7 +7,6 @@ Web interactive CYOA (WIC) enhances designer-authored HTML to provided user inte
 - Use `README.md` for setup and usage.
 - Use the design docs [objectives](docs/design/objectives.md) and [behaviors](docs/design/behaviors.md) to understand the project and as context for design workflows where project behaviors and definitions are being discussed.
 - Use the [implementation map](docs/implementation-map.md) as the primary reference for current implementation coverage, execution/data flow, records, and source/test pointers.
-- Use the [unfinished work index](agents/index.md) to locate ongoing tasks and their recovery records.
 - Use [development guide](docs/development.md) for implementation workflows and code conventions, including [finding and proposing a missing capability](docs/development.md#finding-and-proposing-a-missing-capability).
 - Use the [testing guide](docs/test.md) for verification procedures and test conventions.
 
