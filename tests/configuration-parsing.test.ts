@@ -65,11 +65,11 @@ describe('configuration expression parsing', () => {
 	}
 
 	/** Creates the actual retained preparation operation for initial and later subtree calls. */
-	function preparation(markup: string) {
+	function preparation(markup: string, keepConfigurations = false) {
 		document.body.innerHTML = markup;
 		return createPreparation(
 			discoverTemplates(document, diagnostics), createIdAllocator(document),
-			createTemplateNestingGuard(diagnostics), diagnostics, false,
+			createTemplateNestingGuard(diagnostics), diagnostics, keepConfigurations,
 		);
 	}
 
@@ -222,11 +222,12 @@ describe('configuration expression parsing', () => {
 		expect(errors).toHaveLength(2);
 	});
 
-	test('parses copy arguments without looking up targets or requiring literal arguments', () => {
+	test('parses expression-copy arguments without looking up targets or requiring literal arguments', () => {
 		expect(parse("copy(flag ? 'missing' : unknown, attribute + suffix)")).toMatchObject({
 			type: 'CallExpression', callee: { name: 'copy' },
 			arguments: [{ type: 'ConditionalExpression' }, { type: 'BinaryExpression', operator: '+' }],
 		});
+		expect(parse('copy(1, false)')).not.toBeNull();
 		expect(errors).toHaveLength(0);
 		for (const argumentsText of ['', 'target', 'target, attribute, extra']) {
 			expect(parse(`copy(${argumentsText})`)).toBeNull();
@@ -253,7 +254,7 @@ describe('configuration expression parsing', () => {
 		'removes only invalid %s expressions in place, preserving duplicates and survivor identities', kind => {
 			const separator = kind === 'contributions' ? '+=' : ':';
 			const value = `same ${separator} 1; bad ${separator} [2]; same ${separator} 3;
-				copy(dynamic, attribute); copy(one); last ${separator} selected(missing)`;
+				copy('missing', 'attribute'); copy(one); last ${separator} selected(missing)`;
 			const { attribute, attributes } = extract(kind, value);
 			const content = list(attribute);
 			const items = content.items;
@@ -270,10 +271,125 @@ describe('configuration expression parsing', () => {
 				expect(item).toBe(survivors[index]!);
 				expect(item.expression).toBeDefined();
 			});
-			expect(items.map(item => item.expressionText)).toEqual(['1', '3', 'copy(dynamic, attribute)', 'selected(missing)']);
+			expect(items.map(item => item.expressionText)).toEqual([
+				'1', '3', "copy('missing', 'attribute')", 'selected(missing)',
+			]);
 			expect(attribute.originalValue).toBe(value);
 			expect(attribute.resolvedValue).toBe(value);
 			expect(errors).toHaveLength(2);
+		},
+	);
+
+	test.each(['contributions', 'groups', 'colors'] as const)(
+		'accepts string-literal standalone %s copies without target lookup', kind => {
+			const value = String.raw`copy('missing', "attribute"); (( copy(('grouped'), ('selected')) ));
+				copy('a;:+=\'name', "colors-\"quoted"); copy('', '')`;
+			const { attribute } = extract(kind, value);
+
+			parseConfigurationAttributeExpressions(source, 'configuration', attribute, diagnostics);
+
+			const items = list(attribute).items;
+			expect(items).toHaveLength(4);
+			for (const [index, values] of [
+				['missing', 'attribute'], ['grouped', 'selected'], ["a;:+='name", 'colors-"quoted'], ['', ''],
+			].entries()) {
+				expect(items[index]).toMatchObject({ kind: 'copy', expression: {
+					type: 'CallExpression', callee: { type: 'Identifier', name: 'copy' },
+					arguments: values.map(value => ({ type: 'Literal', value })),
+				} });
+			}
+			expect(errors).toHaveLength(0);
+		},
+	);
+
+	test.each(['contributions', 'groups', 'colors'] as const)(
+		'rejects every non-string-literal argument position in standalone %s copies', kind => {
+			for (const argument of [
+				'target', '1', 'false', "'a' + 'b'", "flag ? 'a' : 'b'", "selected('choice')",
+				"copy('source', 'expression-target')",
+			]) {
+				for (const argumentsText of [`${argument}, 'attribute'`, `'target', ${argument}`]) {
+					const expressionText = `copy(${argumentsText})`;
+					const { attribute } = extract(kind, expressionText);
+					const errorCount = errors.length;
+
+					parseConfigurationAttributeExpressions(source, 'configuration', attribute, diagnostics);
+
+					expect(list(attribute).items).toEqual([]);
+					expect(errors).toHaveLength(errorCount + 1);
+					expect(errors.at(-1)).toMatchObject({
+						source, attributeName: 'configuration', attributeValue: expressionText, offendingPart: expressionText,
+						reason: 'Standalone list copy arguments must be string literals.', details: { expressionText },
+					});
+				}
+			}
+		},
+	);
+
+	test.each(['contributions', 'groups', 'colors'] as const)(
+		'keeps dynamic expression copies inside local %s entries', kind => {
+			const separator = kind === 'contributions' ? '+=' : ':';
+			const { attribute } = extract(kind, `local ${separator} copy(flag ? 'a' : 'b', attribute + suffix)`);
+
+			parseConfigurationAttributeExpressions(source, 'configuration', attribute, diagnostics);
+
+			expect(list(attribute).items).toMatchObject([{ kind: 'entry', expression: {
+				type: 'CallExpression', arguments: [{ type: 'ConditionalExpression' }, { type: 'BinaryExpression' }],
+			} }]);
+			expect(errors).toHaveLength(0);
+		},
+	);
+
+	test.each(['contributions', 'groups', 'colors'] as const)(
+		'reports syntax and tree errors before the standalone %s literal restriction', kind => {
+			const { attribute } = extract(kind,
+				'copy(1); copy(1, 2, 3); copy(target, unknown(1)); copy(target, [1]); copy(1 +, "attribute")');
+
+			parseConfigurationAttributeExpressions(source, 'configuration', attribute, diagnostics);
+
+			expect(list(attribute).items).toEqual([]);
+			expect(errors.map(error => error.reason)).toEqual([
+				'Function "copy" expects 2 arguments.', 'Function "copy" expects 2 arguments.',
+				'Unsupported function "unknown".', 'Unsupported expression node "ArrayExpression".',
+				expect.stringContaining('Unable to parse expression:'),
+			]);
+		},
+	);
+
+	test.each(['contributions', 'groups', 'colors'] as const)(
+		'rejects a standalone %s copy using saved context while preserving neighbors and repeat-call identities', kind => {
+			const separator = kind === 'contributions' ? '+=' : ':';
+			const value = `same ${separator} 1; copy(trip__target, attribute); same ${separator} 2;
+				copy('missing', 'attribute')`;
+			const originalValue = value.replace('trip__target', '@target');
+			const { attribute, attributes } = extract(kind, value, 'rules', originalValue);
+			const content = list(attribute);
+			const items = content.items;
+			const survivors = [items[0], items[2], items[3]];
+			source.setAttribute('rules', 'edited');
+			source.remove();
+
+			parseConfigurationAttributeExpressions(source, 'rules', attribute, diagnostics);
+
+			expect(attributes.get('rules')).toBe(attribute);
+			expect(attribute.extracted).toBe(content);
+			expect(content.items).toBe(items);
+			expect(items).toHaveLength(3);
+			items.forEach((item, index) => expect(item).toBe(survivors[index]!));
+			expect(attribute.originalValue).toBe(originalValue);
+			expect(attribute.resolvedValue).toBe(value);
+			expect(errors).toEqual([{
+				source, attributeName: 'rules', attributeValue: originalValue,
+				offendingPart: 'copy(trip__target, attribute)',
+				reason: 'Standalone list copy arguments must be string literals.',
+				details: { expressionText: 'copy(trip__target, attribute)', node: { type: 'Identifier', name: 'trip__target' } },
+			}]);
+			const trees = items.map(item => item.expression);
+
+			parseConfigurationAttributeExpressions(source, 'rules', attribute, diagnostics);
+
+			items.forEach((item, index) => expect(item.expression).toBe(trees[index]));
+			expect(errors).toHaveLength(1);
 		},
 	);
 
@@ -416,6 +532,76 @@ describe('configuration expression parsing', () => {
 		expect(instance.attributes.get('lock')).toMatchObject({
 			originalValue: '@@missing', resolvedValue: '__missing',
 			extracted: { expressionText: '__missing', expression: { type: 'Identifier', name: '__missing' } },
+		});
+	});
+
+	test.each([false, true])('preparation validates list copies on every owner with retention %s', keepConfigurations => {
+		const prepare = preparation(`
+			<template id="my-choice"
+				selected="before += 1; copy(@target, 'selected'); after += copy(target, attribute)"
+				exclusive="before; copy('target', @attribute); after: true"
+				colors="before: true; copy(false, 'colors'); after: false">
+				<a data-descendant href="#@done" wic-dynamic="href"></a>
+			</template>
+			<section id="trip-a" scope>
+				<my-choice id="@choice"></my-choice>
+				<wic-clipboard
+					selected-points="before += 1; copy('target', 1); after += 2"
+					exclusive-groups="before; copy(flag ? 'a' : 'b', 'exclusive'); after: true"
+					colors-classes="before: true; copy('target', 'colors' + suffix); after: false"></wic-clipboard>
+				<wic-counter expression="copy(target, attribute)"
+					colors="before: true; copy(selected('choice'), 'colors'); after: false"></wic-counter>
+			</section>
+		`, keepConfigurations);
+		const choice = document.querySelector('my-choice')!;
+		diagnostics.error = diagnostic => {
+			errors.push(diagnostic);
+			if (diagnostic.source === choice && diagnostic.attributeName === 'selected') {
+				// This error precedes later attribute substitution and descendant preparation on the same instance.
+				expect(choice.id).toBe('trip_a__choice');
+				expect(choice.getAttribute('exclusive')).toBe("before; copy('target', @attribute); after: true");
+				expect(choice.querySelector('[data-descendant]')?.getAttribute('href')).toBe('#@done');
+			}
+		};
+
+		const prepared = prepare(document);
+		const instance = prepared.instances.get(choice)!;
+		const clipboard = prepared.providedElements.get(document.querySelector('wic-clipboard')!)!;
+		const counter = prepared.providedElements.get(document.querySelector('wic-counter')!)!;
+
+		for (const attribute of [
+			instance.attributes.get('selected'), instance.attributes.get('exclusive'), instance.attributes.get('colors'),
+			clipboard.get('selected-points'), clipboard.get('exclusive-groups'), clipboard.get('colors-classes'),
+			counter.get('colors'),
+		]) {
+			expect(list(attribute!).items.map(item => item.kind === 'entry' ? item.labelText : 'copy')).toEqual([
+				'before', 'after',
+			]);
+		}
+		expect(instance.selectedPresent).toBe(true);
+		expect(instance.selectablePresent).toBe(false);
+		expect(errors).toHaveLength(7);
+		expect(errors.every(error => error.reason === 'Standalone list copy arguments must be string literals.')).toBe(true);
+		expect(errors[0]).toMatchObject({
+			attributeValue: "before += 1; copy(@target, 'selected'); after += copy(target, attribute)",
+			offendingPart: "copy(trip_a__target, 'selected')",
+		});
+		expect(choice.querySelector('[data-descendant]')?.getAttribute('href')).toBe('#trip_a__done');
+		expect(prepare(document).instances.size).toBe(0);
+		expect(errors).toHaveLength(7);
+
+		// Later subtree preparation reuses the saved ancestor scope after directive removal or live ID changes.
+		const parent = document.querySelector('section')!;
+		parent.id = 'edited';
+		const later = document.createElement('wic-counter');
+		later.setAttribute('colors', "copy(@target, 'colors'); later: true");
+		parent.append(later);
+		const next = prepare(later);
+		expect(list(next.providedElements.get(later)!.get('colors')!).items).toMatchObject([{ labelText: 'later' }]);
+		expect(errors).toHaveLength(8);
+		expect(errors[7]).toMatchObject({
+			source: later, attributeValue: "copy(@target, 'colors'); later: true",
+			offendingPart: "copy(trip_a__target, 'colors')",
 		});
 	});
 

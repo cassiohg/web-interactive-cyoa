@@ -109,6 +109,38 @@ function parsingMarkup(keep) {
 </section>`;
 }
 
+/** Standalone copies use literals, while copies inside local/scalar expressions can use dynamic arguments. */
+function listCopyValue(attribute) {
+	const separator = attribute.startsWith('selected') ? '+=' : ':';
+	return `before ${separator} 1; (copy(@target, 'selected')); copy('other', @attribute); `
+		+ `copy(1, 'selected'); copy('other', false); (copy('missing', 'selected')); copy('', ''); `
+		+ `dynamic ${separator} copy(@target, @attribute); after ${separator} true`;
+}
+
+const listCopyOwners = [
+	['copy-instance', ['selected', 'exclusive', 'colors']],
+	['copy-counter', ['colors']],
+	['copy-clipboard', ['selected-test', 'exclusive-test', 'colors-test']],
+];
+const listCopyGeneric = "copy(1 +); copy(1); copy(@target, unknown(1)); after += 1";
+function listCopyMarkup(keep) {
+	const attributes = names => names.map(name => `${name}="${listCopyValue(name)}"`).join('\n\t');
+	return `
+<wic-debug keep-configurations="${keep}"></wic-debug>
+<template id="copy-choice" selectable="copy(@target, @attribute)"
+	${attributes(listCopyOwners[0][1])}>
+	<wic-counter data-source="copy-counter" expression="copy(@target, @attribute)"
+		${attributes(listCopyOwners[1][1])}></wic-counter>
+	<a data-copy-link href="#@target" wic-dynamic="href">Prepared descendant</a>
+</template>
+<section id="copy-area" scope>
+	<copy-choice data-source="copy-instance" id="@choice"></copy-choice>
+	<wic-clipboard data-source="copy-clipboard" expression-test="copy(@target, @attribute)"
+		${attributes(listCopyOwners[2][1])} selected-errors="${listCopyGeneric}"></wic-clipboard>
+	<wic-counter data-copy-later expression="copy(@target, @attribute)"></wic-counter>
+</section>`;
+}
+
 /** Authored-empty lists remain errors on each supported owner, while empty selectable stays a presence flag. */
 const emptyVariants = [
 	{ name: 'bare', suffix: '', value: '' },
@@ -140,6 +172,8 @@ ${emptyVariants.map(({ name, suffix }) => `
 }
 
 const fixtures = [
+	{ name: 'list-copies-cleanup', markup: listCopyMarkup(false) },
+	{ name: 'list-copies-keep', markup: listCopyMarkup(true) },
 	{ name: 'empty-configurations-cleanup', markup: emptyConfigurationMarkup(false) },
 	{ name: 'empty-configurations-keep', markup: emptyConfigurationMarkup(true) },
 	{ name: 'parsing-cleanup', markup: parsingMarkup(false) },
@@ -424,6 +458,33 @@ async function observe(page, name) {
 						.every(attribute => !element.hasAttribute(attribute))));
 			check('savedDebugPolicyStillApplies', document.getElementById('empty-area').hasAttribute('scope') === keep
 				&& document.querySelectorAll('wic-debug').length === Number(keep));
+		} else if (name === 'list-copies-cleanup' || name === 'list-copies-keep') {
+			const keep = name === 'list-copies-keep';
+			const instance = document.querySelector('[data-source="copy-instance"]');
+			const counter = instance.querySelector('[data-source="copy-counter"]');
+			const clipboard = document.querySelector('[data-source="copy-clipboard"]');
+			const link = instance.querySelector('[data-copy-link]');
+			const dynamic = 'copy(copy_area__target, copy_area__attribute)';
+			check('dynamicScalarCopiesRemainAccepted', attr(instance, 'selectable') === dynamic
+				&& attr(counter, 'expression') === dynamic && attr(clipboard, 'expression-test') === dynamic);
+			for (const [owner, attributes] of [
+				[instance, ['selected', 'exclusive', 'colors']], [counter, ['colors']],
+				[clipboard, ['selected-test', 'exclusive-test', 'colors-test']],
+			]) {
+				for (const attribute of attributes) {
+					const separator = attribute.startsWith('selected') ? '+=' : ':';
+					const expected = `before ${separator} 1; (copy(copy_area__target, 'selected')); `
+						+ "copy('other', copy_area__attribute); copy(1, 'selected'); copy('other', false); "
+						+ `(copy('missing', 'selected')); copy('', ''); dynamic ${separator} ${dynamic}; `
+						+ `after ${separator} true`;
+					check(`${owner.localName}:${attribute}:resolvedAttributeRemains`, attr(owner, attribute) === expected);
+				}
+			}
+			check('descendantsAndLaterOwnersPreparedAfterCopyErrors', instance.id === 'copy_area__choice'
+				&& attr(link, 'href') === '#copy_area__target' && link.hasAttribute('wic-dynamic') === keep
+				&& attr(document.querySelector('[data-copy-later]'), 'expression') === dynamic);
+			check('savedDebugPolicyStillApplies', document.getElementById('copy-area').hasAttribute('scope') === keep
+				&& document.querySelectorAll('wic-debug').length === Number(keep));
 		} else if (name === 'parsing-cleanup' || name === 'parsing-keep') {
 			const keep = name === 'parsing-keep';
 			const instance = document.querySelector('[data-source="parsing-instance"]');
@@ -616,6 +677,39 @@ function expectedDiagnostics(name) {
 		}
 		return expected;
 	}
+	if (name === 'list-copies-cleanup' || name === 'list-copies-keep') {
+		const identifier = name => ({ type: 'Identifier', name });
+		const literal = (value, raw) => ({ type: 'Literal', value, raw });
+		const diagnostic = (owner, attributeName, attributeValue, expressionText, reason, node) => ({
+			type: 'error', selector: `[data-source="${owner}"]`, payload: {
+				attributeName, attributeValue, offendingPart: expressionText, reason, details: { expressionText, node },
+			},
+		});
+		const expected = [];
+		for (const [owner, attributes] of listCopyOwners) {
+			for (const attribute of attributes) {
+				for (const [expression, node] of [
+					["(copy(copy_area__target, 'selected'))", identifier('copy_area__target')],
+					["copy('other', copy_area__attribute)", identifier('copy_area__attribute')],
+					["copy(1, 'selected')", literal(1, '1')],
+					["copy('other', false)", literal(false, 'false')],
+				]) {
+					expected.push(diagnostic(owner, attribute, listCopyValue(attribute), expression,
+						'Standalone list copy arguments must be string literals.', node));
+				}
+			}
+		}
+		const generic = (expression, reason, node) => diagnostic('copy-clipboard', 'selected-errors',
+			listCopyGeneric, expression, reason, node);
+		expected.push(
+			generic('copy(1 +)', 'Unable to parse expression: Expected expression after + at character 8'),
+			generic('copy(1)', 'Function "copy" expects 2 arguments.', {
+				type: 'CallExpression', callee: identifier('copy'), arguments: [literal(1, '1')],
+			}),
+			generic('copy(copy_area__target, unknown(1))', 'Unsupported function "unknown".', identifier('unknown')),
+		);
+		return expected;
+	}
 	if (name === 'parsing-cleanup' || name === 'parsing-keep') {
 		const identifier = name => ({ type: 'Identifier', name });
 		const parser = (owner, attributeName, attributeValue, offendingPart, expressionText, reason) => {
@@ -762,7 +856,7 @@ async function checkCase(origin, fixture) {
 				&& observed.typeMatches && observed.prefixMatches && observed.payloadMatches);
 
 		if (fixture.name === 'scope-diagnostics' || fixture.name.startsWith('parsing-')
-			|| fixture.name.startsWith('empty-configurations-')) {
+			|| fixture.name.startsWith('empty-configurations-') || fixture.name.startsWith('list-copies-')) {
 			// The page changes and removes the actual sources while retained diagnostic objects must preserve their references.
 			await page.evaluate(() => {
 				for (const element of document.querySelectorAll('[data-source]')) {

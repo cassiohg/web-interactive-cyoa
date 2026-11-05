@@ -21,11 +21,11 @@ export interface ExtractedListEntry {
 	expression?: AnyExpression;
 }
 
-/** A structurally standalone copy call; syntax, arguments, target compatibility and resolution are checked later. */
+/** A structurally standalone copy call; parsing checks syntax and arguments before later target resolution. */
 export interface ExtractedListCopy {
 	readonly kind: 'copy';
 	readonly expressionText: string;
-	/** A validated call tree; literal-only arguments and target compatibility remain later checks. */
+	/** A validated call tree with string-literal arguments; target compatibility and resolution remain later checks. */
 	expression?: AnyExpression;
 }
 

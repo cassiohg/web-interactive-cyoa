@@ -104,8 +104,16 @@ function parseExpression(
 	let invalidNode: AnyExpression | undefined;
 	try {
 		const expression = parse(expressionText);
-		const invalid = validateExpression(expression);
-		if (!invalid) return expression;
+		let invalid = validateExpression(expression);
+		// Extraction identifies standalone copy calls; check their fixed arguments before saving the accepted tree.
+		if (!invalid) {
+			const argument = item?.kind === 'copy'
+				? (expression as jsep.CallExpression).arguments.find(argument =>
+					argument.type !== 'Literal' || typeof (argument as jsep.Literal).value !== 'string')
+				: undefined;
+			if (!argument) return expression;
+			invalid = { reason: 'Standalone list copy arguments must be string literals.', node: argument };
+		}
 		reason = invalid.reason;
 		invalidNode = invalid.node;
 	} catch (error) {
@@ -130,6 +138,7 @@ function parseExpression(
 /**
  * Parses one attribute's extracted source text and saves whole-tree-validated ASTs alongside that text.
  * A rejected scalar retains null instead of a usable tree; a rejected list expression removes only its item.
+ * Standalone list copies require two string-literal arguments; expression copies allow supported expressions.
  * Semantic label rules, copy targets, evaluation and DOM presentation remain later operations.
  *
  * @param element Actual source element retained for diagnostics, including after DOM edits or removal.
