@@ -61,10 +61,12 @@ WIC begins initial template expansion after `DOMContentLoaded`. If a required na
 
 # Expressions
 
-Several configurations expect expressions to return either a boolean, numeric or string value. Expressions should be defined by the designer as a valid JavaScript expression. The values that can be used in expression are numbers, true or false, strings and the following:
+Several configurations expect expressions to return a boolean, numeric or string value. WIC expressions use JavaScript expression syntax with the identifier, operator and function rules defined below. Expressions can use numbers, the boolean literals `true` and `false`, strings, and the following:
 1. Instance state: instance states `selectable`, `locked`, `forceSelected`, `hidden`, `frozen` and `selected` can be used as function calls in the expressions. The states are to be resolved to the current state value from the target instance. The function call should expects a single parameter, the target instance id. Example: `selectable("my-day1")`. Instance-state calls are validated whenever they are evaluated. If the target instance does not exist, WIC logs an error identifying the function, its resolved target ID and the reason for failure, and makes the containing expression invalid for that evaluation, as for an invalid [expression copy](#copying-expressions). The configuration using that expression follows its defined invalid-expression behavior.
 2. Counter labels: they can be used as variables inside expressions. Labels are to use current counter value when resolving an expression. Counter labels cannot be any of the instance state function calls, `copy`, `round`, `ceil` and `floor`, to prevent conflicting with other features.
 3. Copied expression: a copy macro can be placed inside the expression. The copied expression should be resolved locally in the receiving expression.
+
+A WIC identifier follows JavaScript's `IdentifierName` character rules, without JavaScript reserved-word filtering. Identifier characters must be written directly; Unicode escape sequences are not supported. The names `true` and `false` are reserved WIC boolean literals and cannot be identifiers. The names `null` and `this` are ordinary counter labels in expressions and do not represent JavaScript's null value or this binding.
 
 The target ID argument of instance-state functions and both arguments of copy(id, attribute) are converted to strings using JavaScript String(value) after evaluation and before target lookup.
 
@@ -135,7 +137,7 @@ If a quoted string is not closed before the end of the attribute value, the curr
 
 A selected instance can add a numerical contribution to labeled counters by having a list of contributions defined in the attribute `selected`.
 One item in the list is defined by a counter label followed by `+=` and then followed by an expression that should always resolve to a number to contribute to the sum total of that label it is paired with.
-A counter label must be a valid javascript identifier.
+A counter label must be a WIC identifier and must not match any WIC function name listed under [Expressions](#expressions).
 If the expression has been discarded, the contribution is discarded.
 If the expression is invalid or resolves to a value that isn't a finite number, the contribution should be considered zero and an error is logged showing the source element, attribute, item label where it happened and the resolved value, if it had one.
 When the expression resolves to a different number, while the instance remains selected, the contribution should update its counter, undoing the previous contribution (or applying the difference between the previous and the current contribution).
@@ -148,7 +150,7 @@ Example:
 ### Exclusive
 
 The list of mutually exclusive groups is defined in attribute `exclusive`.
-Each item is a group name the instance in participating. A group name must be a valid javascript identifier.
+Each item names a group in which the instance participates. A group name must be a WIC identifier.
 When the instance becomes selected, all other instances, belonging to each mutual exclusive group in the list, are to become deselected, but it happens in a lower precedence to their own `force-selected` and `freeze` behaviors. First the other instances are attempted to become deselected, deselecting them if possible, then this instance becomes selected, in order to try to maintain a maximum of only 1 choice currently selected, because deselection has to consider higher precedence behavior states of each instance in the group.
 Each deselection and the selection should happen inside the same solid2 callback, so the game signal changes are all seen at once, instead of a sequence of changes.
 If a group name is paired with an optional expression, added after a `:` following the group name, while the expression resolves to a not truthy value, the instance does not participate in that group anymore, so when another choice in the group gets selected it doesn't deselect or when itself becomes selected the other choices don't deselect.

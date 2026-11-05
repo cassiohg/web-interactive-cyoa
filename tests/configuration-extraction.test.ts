@@ -319,7 +319,7 @@ describe('configuration extraction', () => {
 			kind: 'contributions', originalValue: '@gold += 2; broken', resolvedValue: 'trip_a__gold += 2; broken',
 			extracted: { items: [
 				{
-					kind: 'entry', labelText: 'trip_a__gold', expressionText: '2',
+					kind: 'entry', labelText: 'trip_a__gold', label: 'trip_a__gold', expressionText: '2',
 					expression: { type: 'Literal', value: 2, raw: '2' },
 				},
 			] },
@@ -330,13 +330,13 @@ describe('configuration extraction', () => {
 		});
 		expect(prepared.providedElements.get(clipboard)?.get('exclusive-gear')?.extracted).toEqual({
 			items: [
-				{ kind: 'entry', labelText: 'trip_a__hand', expressionText: null },
+				{ kind: 'entry', labelText: 'trip_a__hand', label: 'trip_a__hand', expressionText: null },
 			],
 		});
 		expect(prepared.providedElements.get(clipboard)?.get('colors-look')?.extracted).toEqual({
 			items: [
 				{
-					kind: 'entry', labelText: 'bright',
+					kind: 'entry', labelText: 'bright', label: 'bright',
 					expressionText: 'trip_a__gold > 0',
 					expression: {
 						type: 'BinaryExpression', operator: '>',

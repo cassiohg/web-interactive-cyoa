@@ -92,8 +92,8 @@ function parsingMarkup(keep) {
 	return `
 <wic-debug keep-configurations="${keep}"></wic-debug>
 <template id="parsing-choice" selectable="true" lock="unknown(@bad)" freeze="1 +"
-	selected="before += 1; 'bad points' += unknown(@bad); after += round(2.5); copy('other')"
-	exclusive="club; gated: null; later: true; copy('other', 'exclusive')"
+	selected="before += 1; bad_points += unknown(@bad); after += round(2.5); copy('other')"
+	exclusive="club; gated: [1]; later: true; copy('other', 'exclusive')"
 	colors="warm: @points > 0; broken: @points.value; cool: false">
 	<wic-counter data-source="counter" expression="@points.value" colors="warm: true"></wic-counter>
 	<a data-parsing-link href="#@target" wic-dynamic="href">Prepared descendant</a>
@@ -101,8 +101,8 @@ function parsingMarkup(keep) {
 <section id="parse-area" scope>
 	<parsing-choice data-source="parsing-instance" id="@choice"></parsing-choice>
 	<wic-clipboard data-source="clipboard" expression-valid="2 ^ 3 ^ 2"
-		expression-bad="unknown(@bad)" selected-bad="'clipboard points' += unknown(@bad)"
-		exclusive-bad="club; gated: null" colors-bad="broken: @points.value"
+		expression-bad="unknown(@bad)" selected-bad="clipboard_points += unknown(@bad)"
+		exclusive-bad="club; gated: [1]" colors-bad="broken: @points.value"
 		selected-valid="points += copy('other', 'selected')" exclusive-valid="club; gated: true"
 		colors-valid="warm: selected('other') &amp; true"></wic-clipboard>
 	<wic-counter data-parsing-later expression="copy('other', 'expression') + ceil(2.5)"></wic-counter>
@@ -141,6 +141,64 @@ function listCopyMarkup(keep) {
 </section>`;
 }
 
+const wicFunctionLabels = [
+	'selected', 'selectable', 'locked', 'forceSelected', 'frozen', 'hidden', 'copy', 'round', 'floor', 'ceil',
+];
+const labelOwners = [
+	['label-instance', [['selected', 'contributions'], ['exclusive', 'groups'], ['colors', 'colors']]],
+	['label-counter', [['colors', 'colors']]],
+	['label-clipboard', [['selected-test', 'contributions'], ['exclusive-test', 'groups'], ['colors-test', 'colors']]],
+];
+
+/** Shared authored cases keep exact public diagnostics aligned with each supported owner and list format. */
+function labelItems(kind) {
+	const item = (labelText, expressionText = '1', reason) => ({ labelText, expressionText, reason });
+	if (kind === 'colors') return [
+		item('before'),
+		...[
+			["'sel\\x65cted'", 'selected'], ["'unselecta\\u0062le'", 'unselectable'],
+			["'lo\\143ked'", 'locked'], ["'force\\u{53}elected'", 'forceSelected'], ['frozen', 'frozen'],
+		].map(([label, name]) => item(label, 'unknown(@bad)',
+			`Color label "${name}" is reserved for an instance state.`)),
+		item("'two'junk", 'unknown(@bad)', 'Invalid quoted color label.'),
+		item("bad'quote'", 'unknown(@bad)', 'Invalid quoted color label.'),
+		item('two words'), item("'quote\\'s'"), item("'control\\n\\t'"), item("'line\\\ncontinued'"),
+		item('true'), item('false'), item('hidden'), item('selectable'), item('after', 'null + this'),
+	];
+	const invalid = [
+		'9bad', "'quoted'", 'true', 'false', '@bad-name', '\\u0067old', '\\u{67}old', 'g\\u006Fld',
+	].map((label, index) =>
+		item(label, kind === 'groups' && index === 0 ? null : 'unknown(@bad)', 'Invalid WIC identifier label.'));
+	return [
+		item('before'), ...invalid,
+		...wicFunctionLabels.map(name => kind === 'groups' ? item(name, null)
+			: item(name, 'unknown(@bad)', `Counter label "${name}" is reserved for a WIC function.`)),
+		item('return'), item('class'), item('null', 'null'), item('this', 'this'), item('é'),
+		item('after', 'null + this'),
+	];
+}
+
+function labelAttributeValue(kind) {
+	const separator = kind === 'contributions' ? '+=' : ':';
+	return labelItems(kind).map(({ labelText, expressionText }) => expressionText === null ? labelText
+		: `${labelText} ${separator} ${expressionText}`).join('; ');
+}
+
+function labelMarkup(keep) {
+	const attributes = entries => entries.map(([name, kind]) => `${name}="${labelAttributeValue(kind)}"`).join('\n\t');
+	return `
+<wic-debug keep-configurations="${keep}"></wic-debug>
+<template id="label-choice" selectable="null + this" ${attributes(labelOwners[0][1])}>
+	<wic-counter data-source="label-counter" expression="null + this" ${attributes(labelOwners[1][1])}></wic-counter>
+	<a data-label-link href="#@target" wic-dynamic="href">Prepared descendant</a>
+</template>
+<section id="label-area" scope>
+	<label-choice data-source="label-instance" id="@choice"></label-choice>
+	<wic-clipboard data-source="label-clipboard" ${attributes(labelOwners[2][1])}></wic-clipboard>
+	<wic-counter data-label-later expression="null + this + @points"></wic-counter>
+</section>`;
+}
+
 /** Authored-empty lists remain errors on each supported owner, while empty selectable stays a presence flag. */
 const emptyVariants = [
 	{ name: 'bare', suffix: '', value: '' },
@@ -172,6 +230,8 @@ ${emptyVariants.map(({ name, suffix }) => `
 }
 
 const fixtures = [
+	{ name: 'labels-cleanup', markup: labelMarkup(false) },
+	{ name: 'labels-keep', markup: labelMarkup(true) },
 	{ name: 'list-copies-cleanup', markup: listCopyMarkup(false) },
 	{ name: 'list-copies-keep', markup: listCopyMarkup(true) },
 	{ name: 'empty-configurations-cleanup', markup: emptyConfigurationMarkup(false) },
@@ -351,7 +411,7 @@ server.on('error', error => report.serverErrors.push({ message: error.message, s
 
 /** The observer checks public DOM results without importing product modules or exposing a production test API. */
 async function observe(page, name) {
-	return page.evaluate(name => {
+	return page.evaluate(({ name, labelValues }) => {
 		const checks = {};
 		const check = (label, condition) => { checks[label] = Boolean(condition); };
 		const attr = (element, name) => element?.getAttribute(name);
@@ -458,6 +518,22 @@ async function observe(page, name) {
 						.every(attribute => !element.hasAttribute(attribute))));
 			check('savedDebugPolicyStillApplies', document.getElementById('empty-area').hasAttribute('scope') === keep
 				&& document.querySelectorAll('wic-debug').length === Number(keep));
+		} else if (name === 'labels-cleanup' || name === 'labels-keep') {
+			const keep = name === 'labels-keep';
+			const instance = document.querySelector('[data-source="label-instance"]');
+			const counter = instance.querySelector('[data-source="label-counter"]');
+			const link = instance.querySelector('[data-label-link]');
+			for (const { owner, attribute, value } of labelValues) {
+				check(`${owner}:${attribute}:resolvedAttributeRemains`,
+					attr(document.querySelector(`[data-source="${owner}"]`), attribute) === value);
+			}
+			check('nullAndThisScalarExpressionsAccepted', attr(instance, 'selectable') === 'null + this'
+				&& attr(counter, 'expression') === 'null + this');
+			check('descendantsAndLaterOwnersPreparedAfterLabelErrors', instance.id === 'label_area__choice'
+				&& attr(link, 'href') === '#label_area__target' && link.hasAttribute('wic-dynamic') === keep
+				&& attr(document.querySelector('[data-label-later]'), 'expression') === 'null + this + label_area__points');
+			check('savedDebugPolicyStillApplies', document.getElementById('label-area').hasAttribute('scope') === keep
+				&& document.querySelectorAll('wic-debug').length === Number(keep));
 		} else if (name === 'list-copies-cleanup' || name === 'list-copies-keep') {
 			const keep = name === 'list-copies-keep';
 			const instance = document.querySelector('[data-source="copy-instance"]');
@@ -493,15 +569,15 @@ async function observe(page, name) {
 			const link = instance.querySelector('[data-parsing-link]');
 			check('invalidConfigurationsLeavePreparedAttributes', instance.id === 'parse_area__choice'
 				&& attr(instance, 'lock') === 'unknown(parse_area__bad)' && attr(instance, 'freeze') === '1 +'
-				&& attr(instance, 'selected') === "before += 1; 'bad points' += unknown(parse_area__bad); "
+				&& attr(instance, 'selected') === "before += 1; bad_points += unknown(parse_area__bad); "
 					+ "after += round(2.5); copy('other')"
-				&& attr(instance, 'exclusive') === "club; gated: null; later: true; copy('other', 'exclusive')"
+				&& attr(instance, 'exclusive') === "club; gated: [1]; later: true; copy('other', 'exclusive')"
 				&& attr(instance, 'colors') === 'warm: parse_area__points > 0; broken: parse_area__points.value; cool: false');
 			check('descendantsPreparedAfterOwnerErrors', attr(counter, 'expression') === 'parse_area__points.value'
 				&& attr(link, 'href') === '#parse_area__target' && link.hasAttribute('wic-dynamic') === keep);
 			check('clipboardFormatsRetainResolvedSource', attr(clipboard, 'expression-bad') === 'unknown(parse_area__bad)'
-				&& attr(clipboard, 'selected-bad') === "'clipboard points' += unknown(parse_area__bad)"
-				&& attr(clipboard, 'exclusive-bad') === 'club; gated: null'
+				&& attr(clipboard, 'selected-bad') === "clipboard_points += unknown(parse_area__bad)"
+				&& attr(clipboard, 'exclusive-bad') === 'club; gated: [1]'
 				&& attr(clipboard, 'colors-bad') === 'broken: parse_area__points.value');
 			check('validConfigurationsAndLaterOwnersRemain', attr(instance, 'selectable') === 'true'
 				&& attr(clipboard, 'expression-valid') === '2 ^ 3 ^ 2'
@@ -625,7 +701,13 @@ async function observe(page, name) {
 				&& document.querySelector('[data-empty]').parentElement.id === '');
 		}
 		return checks;
-	}, name);
+	}, {
+		name,
+		labelValues: name.startsWith('labels-') ? labelOwners.flatMap(([owner, attributes]) =>
+			attributes.map(([attribute, kind]) => ({ owner, attribute,
+				value: labelAttributeValue(kind).replaceAll('@', 'label_area__'),
+			}))) : [],
+	});
 }
 
 /** The expected diagnostics identify source selectors and complete payload fields for comparison with live elements. */
@@ -677,6 +759,17 @@ function expectedDiagnostics(name) {
 		}
 		return expected;
 	}
+	if (name === 'labels-cleanup' || name === 'labels-keep') {
+		return labelOwners.flatMap(([owner, attributes]) => attributes.flatMap(([attributeName, kind]) =>
+			labelItems(kind).filter(item => item.reason).map(({ labelText, expressionText, reason }) => {
+				const separator = kind === 'contributions' ? '+=' : ':';
+				const item = expressionText === null ? labelText : `${labelText} ${separator} ${expressionText}`;
+				return { type: 'error', selector: `[data-source="${owner}"]`, payload: {
+					attributeName, attributeValue: labelAttributeValue(kind), reason,
+					offendingPart: item.replaceAll('@', 'label_area__'),
+				} };
+			})));
+	}
 	if (name === 'list-copies-cleanup' || name === 'list-copies-keep') {
 		const identifier = name => ({ type: 'Identifier', name });
 		const literal = (value, raw) => ({ type: 'Literal', value, raw });
@@ -715,7 +808,9 @@ function expectedDiagnostics(name) {
 		const parser = (owner, attributeName, attributeValue, offendingPart, expressionText, reason) => {
 			let node;
 			if (reason === 'Unsupported function "unknown".') node = identifier('unknown');
-			if (reason === 'The null literal is not allowed.') node = identifier('null');
+			if (reason === 'Unsupported expression node "ArrayExpression".') node = {
+				type: 'ArrayExpression', elements: [{ type: 'Literal', value: 1, raw: '1' }],
+			};
 			if (reason === 'Unsupported expression node "MemberExpression".') node = {
 				type: 'MemberExpression', computed: false,
 				object: identifier('parse_area__points'), property: identifier('value'),
@@ -730,26 +825,26 @@ function expectedDiagnostics(name) {
 		};
 		const unknown = 'Unsupported function "unknown".';
 		const member = 'Unsupported expression node "MemberExpression".';
-		const nullLiteral = 'The null literal is not allowed.';
+		const array = 'Unsupported expression node "ArrayExpression".';
 		return [
 			parser('parsing-instance', 'lock', 'unknown(@bad)', 'unknown(parse_area__bad)', 'unknown(parse_area__bad)', unknown),
 			parser('parsing-instance', 'freeze', '1 +', '1 +', '1 +',
 				'Unable to parse expression: Expected expression after + at character 3'),
 			parser('parsing-instance', 'selected',
-				"before += 1; 'bad points' += unknown(@bad); after += round(2.5); copy('other')",
-				"'bad points' += unknown(parse_area__bad)", 'unknown(parse_area__bad)', unknown),
+				"before += 1; bad_points += unknown(@bad); after += round(2.5); copy('other')",
+				"bad_points += unknown(parse_area__bad)", 'unknown(parse_area__bad)', unknown),
 			parser('parsing-instance', 'selected',
-				"before += 1; 'bad points' += unknown(@bad); after += round(2.5); copy('other')",
+				"before += 1; bad_points += unknown(@bad); after += round(2.5); copy('other')",
 				"copy('other')", "copy('other')", 'Function "copy" expects 2 arguments.'),
-			parser('parsing-instance', 'exclusive', "club; gated: null; later: true; copy('other', 'exclusive')",
-				'gated : null', 'null', nullLiteral),
+			parser('parsing-instance', 'exclusive', "club; gated: [1]; later: true; copy('other', 'exclusive')",
+				'gated : [1]', '[1]', array),
 			parser('parsing-instance', 'colors', 'warm: @points > 0; broken: @points.value; cool: false',
 				'broken : parse_area__points.value', 'parse_area__points.value', member),
 			parser('counter', 'expression', '@points.value', 'parse_area__points.value', 'parse_area__points.value', member),
 			parser('clipboard', 'expression-bad', 'unknown(@bad)', 'unknown(parse_area__bad)', 'unknown(parse_area__bad)', unknown),
-			parser('clipboard', 'selected-bad', "'clipboard points' += unknown(@bad)",
-				"'clipboard points' += unknown(parse_area__bad)", 'unknown(parse_area__bad)', unknown),
-			parser('clipboard', 'exclusive-bad', 'club; gated: null', 'gated : null', 'null', nullLiteral),
+			parser('clipboard', 'selected-bad', "clipboard_points += unknown(@bad)",
+				"clipboard_points += unknown(parse_area__bad)", 'unknown(parse_area__bad)', unknown),
+			parser('clipboard', 'exclusive-bad', 'club; gated: [1]', 'gated : [1]', '[1]', array),
 			parser('clipboard', 'colors-bad', 'broken: @points.value',
 				'broken : parse_area__points.value', 'parse_area__points.value', member),
 		];
@@ -856,7 +951,8 @@ async function checkCase(origin, fixture) {
 				&& observed.typeMatches && observed.prefixMatches && observed.payloadMatches);
 
 		if (fixture.name === 'scope-diagnostics' || fixture.name.startsWith('parsing-')
-			|| fixture.name.startsWith('empty-configurations-') || fixture.name.startsWith('list-copies-')) {
+			|| fixture.name.startsWith('empty-configurations-') || fixture.name.startsWith('list-copies-')
+			|| fixture.name.startsWith('labels-')) {
 			// The page changes and removes the actual sources while retained diagnostic objects must preserve their references.
 			await page.evaluate(() => {
 				for (const element of document.querySelectorAll('[data-source]')) {

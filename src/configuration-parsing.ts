@@ -1,11 +1,14 @@
 import { addBinaryOp, jsep, parse, type AnyExpression } from 'jse-eval';
-import type { CapturedAttribute, ExtractedList } from './configuration-data';
+import { FUNCTION_ARITIES, type CapturedAttribute, type ExtractedList } from './configuration-data';
 import type { Diagnostics } from './diagnostics';
+import { IDENTIFIER_NAME, parseListLabel } from './label-validation';
 
 // Configure the shared parser once at module initialization, removing overlapping operators before adding aliases.
 for (const operator of ['&', '|', '^', '??', '<<', '>>', '>>>']) jsep.removeBinaryOp(operator);
 jsep.removeUnaryOp('~');
 jsep.removeLiteral('null');
+// The callable compatibility export copies primitive settings; configure this spelling on the actual parser class.
+(jsep as typeof jsep & { Jsep: { this_str: string } }).Jsep.this_str = '';
 addBinaryOp('**', 11, true, (left, right) => left ** right);
 addBinaryOp('^', 11, true, (left, right) => left ** right);
 addBinaryOp('|', 1, (left, right) => left || right);
@@ -15,11 +18,6 @@ const BINARY_OPERATORS = new Set([
 	'||', '|', '&&', '&', '==', '!=', '===', '!==', '<', '>', '<=', '>=', '+', '-', '*', '/', '%', '**', '^',
 ]);
 const UNARY_OPERATORS = new Set(['!', '+', '-']);
-const FUNCTION_ARITIES = new Map<string, readonly number[]>([
-	['selected', [1]], ['selectable', [1]], ['locked', [1]], ['forceSelected', [1]],
-	['frozen', [1]], ['hidden', [1]], ['copy', [2]], ['round', [1, 2]], ['floor', [1, 2]], ['ceil', [1, 2]],
-]);
-
 /** Identifies one unsupported part of a tree; its containing expression is rejected as a whole. */
 interface InvalidExpression {
 	readonly reason: string;
@@ -41,9 +39,9 @@ function validateExpression(expression: AnyExpression): InvalidExpression | unde
 				break;
 			}
 			case 'Identifier':
-				// Removing jsep's null literal makes that token an identifier instead of causing a syntax error.
-				if ((node as jsep.Identifier).name === 'null') {
-					return { reason: 'The null literal is not allowed.', node };
+				// jsep's fallback accepts extra non-ASCII characters; only WIC identifier spellings are usable.
+				if (!IDENTIFIER_NAME.test((node as jsep.Identifier).name)) {
+					return { reason: 'Invalid WIC identifier.', node };
 				}
 				break;
 			case 'BinaryExpression': {
@@ -136,14 +134,14 @@ function parseExpression(
 }
 
 /**
- * Parses one attribute's extracted source text and saves whole-tree-validated ASTs alongside that text.
- * A rejected scalar retains null instead of a usable tree; a rejected list expression removes only its item.
+ * Parses local labels and expressions in one attribute, saving accepted names and whole-tree-validated ASTs.
+ * A rejected scalar retains null instead of a usable tree; a rejected label or list expression removes only its item.
  * Standalone list copies require two string-literal arguments; expression copies allow supported expressions.
- * Semantic label rules, copy targets, evaluation and DOM presentation remain later operations.
+ * Copy targets, evaluation and DOM presentation remain later operations.
  *
  * @param element Actual source element retained for diagnostics, including after DOM edits or removal.
  * @param attributeName Name of the captured attribute, used for diagnostics and the empty selectable default.
- * @param attribute Captured attribute whose existing extracted record receives expression trees or scalar rejection.
+ * @param attribute Captured attribute whose extracted record receives decoded labels, trees or scalar rejection.
  * @param diagnostics Existing reporting service supplied with saved original values and reconstructed whole items.
  * @returns Nothing; source strings, owner maps and surviving item identities remain intact.
  */
@@ -165,10 +163,13 @@ export function parseConfigurationAttributeExpressions(
 		return;
 	}
 
-	// Compact the existing list in order so one invalid expression cannot discard or duplicate its neighbors.
+	// Validate local labels before their expressions, compacting the same list without losing valid neighbors.
 	const { items } = attribute.extracted;
 	let retained = 0;
 	for (const item of items) {
+		if (item.kind === 'entry' && !parseListLabel(attribute.kind, item, element, attributeName, attribute, diagnostics)) {
+			continue;
+		}
 		if (item.expressionText !== null && item.expression === undefined) {
 			const expression = parseExpression(item.expressionText, element, attributeName, attribute, diagnostics, item);
 			if (expression === null) continue;

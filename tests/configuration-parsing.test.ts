@@ -236,11 +236,11 @@ describe('configuration expression parsing', () => {
 	});
 
 	test.each([
-		'null', 'true ? 1 : null', 'a ?? b', 'a << b', 'a >> b', 'a >>> b', '~a',
-		'object.member', 'object[key]', '[1, 2]', 'this', '1, 2', '1; 2', '(1, 2)',
+		'a ?? b', 'a << b', 'a >> b', 'a >>> b', '~a',
+		'object.member', 'object[key]', '[1, 2]', '1, 2', '1; 2', '(1, 2)',
 		'unknown(1)', 'Selected(1)', 'object.selected(1)', 'selected.call(1)', 'selected(1)(2)',
 		'selected(unknown(1))', 'copy("target", [1])', 'round(object.value)',
-		'false && unknown(1)', 'true || object.value', 'true ? 1 : [2]', 'false ? this : 1',
+		'false && unknown(1)', 'true || object.value', 'true ? 1 : [2]', 'false ? object.value : 1',
 		'1 + (true ? 2 : object[key])', '(', '1 +',
 	])('rejects the whole expression including unsupported nested syntax: %s', expression => {
 		expect(parse(expression)).toBeNull();
@@ -393,25 +393,26 @@ describe('configuration expression parsing', () => {
 		},
 	);
 
-	test('retains bare groups without inventing an AST and leaves local label validation to later processing', () => {
-		const { attribute, attributes } = extract('groups', 'hand; broken-name: true; "with;colon:": false; hand');
-		const items = list(attribute).items;
+	test('parses conditional groups without inventing a bare-group AST', () => {
+		const { attribute } = extract('groups', 'hand; tool: true; hand');
 
-		for (const [name, attribute] of attributes) {
-			parseConfigurationAttributeExpressions(source, name, attribute, diagnostics);
-		}
+		parseConfigurationAttributeExpressions(source, 'configuration', attribute, diagnostics);
 
-		expect(items[0]).toEqual({ kind: 'entry', labelText: 'hand', expressionText: null });
-		expect(items[3]).toEqual({ kind: 'entry', labelText: 'hand', expressionText: null });
-		expect(items[1]).toMatchObject({ labelText: 'broken-name', expression: { type: 'Literal', value: true } });
-		expect(items[2]).toMatchObject({ labelText: '"with;colon:"', expression: { type: 'Literal', value: false } });
-		expect(errors).toHaveLength(0);
+		expect(list(attribute).items).toEqual([
+			{ kind: 'entry', labelText: 'hand', label: 'hand', expressionText: null },
+			{
+				kind: 'entry', labelText: 'tool', label: 'tool', expressionText: 'true',
+				expression: { type: 'Literal', value: true, raw: 'true' },
+			},
+			{ kind: 'entry', labelText: 'hand', label: 'hand', expressionText: null },
+		]);
+		expect(errors).toEqual([]);
 	});
 
 	test.each(['contributions', 'groups', 'colors'] as const)(
 		'reports saved %s context and reconstructs quoted items even after the source is edited and detached', kind => {
 			const separator = kind === 'contributions' ? '+=' : ':';
-			const label = String.raw`"bad;:\"label"`;
+			const label = kind === 'colors' ? String.raw`"bad;:\"label"` : 'validLabel';
 			const expression = 'true ? 1 : unknown("a;b")';
 			const value = `${label} ${separator} ${expression}; copy(missing)`;
 			const original = `original @name ${separator} @value`;
@@ -437,6 +438,35 @@ describe('configuration expression parsing', () => {
 			expect(source.isConnected).toBe(false);
 		},
 	);
+
+	test.each([
+		['null', 'null'], ['this', 'this'], ['class', 'class'], ['café', 'café'], ['𐐀name', '𐐀name'],
+		['a\u200Cb', 'a\u200Cb'], ['a\u200Db', 'a\u200Db'],
+	])('parses WIC counter identifier %s as an Identifier', (text, name) => {
+		expect(parse(text)).toEqual({ type: 'Identifier', name });
+		expect(errors).toEqual([]);
+	});
+
+	test.each([
+		'😀', '\u0301name', String.raw`\u002Dname`, String.raw`\u0030name`,
+		String.raw`\uD801\uDC00`, String.raw`tr\u0075e`, String.raw`fals\u0065`,
+		String.raw`\u0067old`, String.raw`\u{10400}name`, String.raw`a\u0030`,
+	])(
+		'rejects invalid expression identifier spelling %s', text => {
+			expect(parse(text)).toBeNull();
+			expect(errors).toHaveLength(1);
+		},
+	);
+
+	test('keeps boolean literals distinct from counter identifiers', () => {
+		expect(parse('true')).toMatchObject({ type: 'Literal', value: true });
+		expect(parse('false')).toMatchObject({ type: 'Literal', value: false });
+		expect(parse('true ? null : this')).toMatchObject({
+			type: 'ConditionalExpression', consequent: { type: 'Identifier', name: 'null' },
+			alternate: { type: 'Identifier', name: 'this' },
+		});
+		expect(errors).toEqual([]);
+	});
 
 	test('reports a rejected scalar against its saved original attribute after live edits', () => {
 		const { attribute, attributes } = extract('expression', 'trip__gold + [1]', 'selectable', '@gold + [1]');

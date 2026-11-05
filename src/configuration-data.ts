@@ -13,8 +13,10 @@ export interface ExtractedExpression {
 /** One locally defined list entry; its containing attribute supplies the contribution/group/color format. */
 export interface ExtractedListEntry {
 	readonly kind: 'entry';
-	/** Source spelling of the label, including any quotes and escapes; decoding and validation happen later. */
+	/** Source spelling of the label, including quotes and escapes, preserved after parsing for diagnostics. */
 	readonly labelText: string;
+	/** Undefined before parsing; the decoded, validated label remains independent of its source spelling. */
+	label?: string;
 	/** Null means an exclusive group omitted its optional condition; empty explicit expressions are rejected. */
 	readonly expressionText: string | null;
 	/** A validated tree for an explicit condition/value; bare groups have no expression to parse. */
@@ -29,12 +31,12 @@ export interface ExtractedListCopy {
 	expression?: AnyExpression;
 }
 
-/** Ordered entries and copies; parsing removes rejected items before semantic validation and copy expansion. */
+/** Ordered entries and copies; parsing removes rejected labels and expressions before copy expansion and precedence. */
 export interface ExtractedList {
 	readonly items: (ExtractedListEntry | ExtractedListCopy)[];
 }
 
-/** Structured source content whose records receive parsing results before later semantic validation. */
+/** Structured source content whose records receive accepted labels and expression trees before target validation. */
 export type ExtractedConfiguration = ExtractedExpression | ExtractedList;
 
 /** Complete saved strings shared by all present supported attributes. */
@@ -64,6 +66,12 @@ export type ConfigurationAttributeDefinition = readonly [
 	kind: ConfigurationKind | undefined,
 	dynamic: boolean,
 ];
+
+/** Shared WIC function names and arities for expression calls and counter-label reservations. */
+export const FUNCTION_ARITIES = new Map<string, readonly number[]>([
+	['selected', [1]], ['selectable', [1]], ['locked', [1]], ['forceSelected', [1]],
+	['frozen', [1]], ['hidden', [1]], ['copy', [2]], ['round', [1, 2]], ['floor', [1, 2]], ['ceil', [1, 2]],
+]);
 
 /** IDs come first so later attribute diagnostics observe the resolved instance identity. */
 export const INSTANCE_ATTRIBUTES: readonly ConfigurationAttributeDefinition[] = [
