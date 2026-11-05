@@ -90,7 +90,7 @@ export function parseListLabel(
 			IDENTIFIER_NAME.test(item.labelText) ? item.labelText : undefined;
 		if (label === undefined || (kind !== 'colors' && (label === 'true' || label === 'false'))) {
 			reason = 'Invalid WIC identifier label.';
-		} else if (kind === 'contributions' && FUNCTION_ARITIES.has(label)) {
+		} else if (kind === 'contributions' && FUNCTION_ARITIES[label]) {
 			reason = `Counter label "${label}" is reserved for a WIC function.`;
 		} else if (kind === 'colors' && RESERVED_COLORS.has(label)) {
 			reason = `Color label "${label}" is reserved for an instance state.`;

@@ -68,10 +68,12 @@ export type ConfigurationAttributeDefinition = readonly [
 ];
 
 /** Shared WIC function names and arities for expression calls and counter-label reservations. */
-export const FUNCTION_ARITIES = new Map<string, readonly number[]>([
-	['selected', [1]], ['selectable', [1]], ['locked', [1]], ['forceSelected', [1]],
-	['frozen', [1]], ['hidden', [1]], ['copy', [2]], ['round', [1, 2]], ['floor', [1, 2]], ['ceil', [1, 2]],
-]);
+// TypeScript treats the prototype setter as a data property; check the values, then expose only lookup entries.
+export const FUNCTION_ARITIES = {
+	__proto__: null,
+	selected: [1], selectable: [1], locked: [1], forceSelected: [1],
+	frozen: [1], hidden: [1], copy: [2], round: [1, 2], floor: [1, 2], ceil: [1, 2],
+} satisfies Record<string, readonly number[] | null> as unknown as Readonly<Record<string, readonly number[] | undefined>>;
 
 /** IDs come first so later attribute diagnostics observe the resolved instance identity. */
 export const INSTANCE_ATTRIBUTES: readonly ConfigurationAttributeDefinition[] = [
@@ -87,17 +89,20 @@ export const INSTANCE_ATTRIBUTES: readonly ConfigurationAttributeDefinition[] = 
 ];
 
 /** Fixed provided attributes include saved settings that do not permit dynamic substitution. */
-export const PROVIDED_ATTRIBUTES: ReadonlyMap<string, readonly ConfigurationAttributeDefinition[]> = new Map([
-	['wic-clipboard', [['id', undefined, true]]],
-	['wic-counter', [['id', undefined, true], ['expression', 'expression', true], ['colors', 'colors', true]]],
-	['wic-cloner', [
+// TypeScript treats the prototype setter as a data property; check the values, then expose only lookup entries.
+export const PROVIDED_ATTRIBUTES = {
+	__proto__: null,
+	'wic-clipboard': [['id', undefined, true]],
+	'wic-counter': [['id', undefined, true], ['expression', 'expression', true], ['colors', 'colors', true]],
+	'wic-cloner': [
 		['id', undefined, true], ['location', undefined, true], ['template', undefined, true],
 		['limit', undefined, false], ['mode', undefined, false], ['order', undefined, false],
-	]],
-	['wic-cloner-remover', [['id', undefined, true], ['for', undefined, true], ['order', undefined, false]]],
-	['wic-summary', [['id', undefined, true], ['selector', undefined, true]]],
-	['wic-reset', [['id', undefined, true]]],
-]);
+	],
+	'wic-cloner-remover': [['id', undefined, true], ['for', undefined, true], ['order', undefined, false]],
+	'wic-summary': [['id', undefined, true], ['selector', undefined, true]],
+	'wic-reset': [['id', undefined, true]],
+} satisfies Record<string, readonly ConfigurationAttributeDefinition[] | null> as unknown as
+	Readonly<Record<string, readonly ConfigurationAttributeDefinition[] | undefined>>;
 
 /**
  * Classifies a clipboard configuration using its authored attribute name.

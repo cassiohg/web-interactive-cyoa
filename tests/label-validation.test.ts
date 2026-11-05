@@ -38,7 +38,10 @@ describe('local list label validation', () => {
 
 	test.each(['contributions', 'groups'] as const)('accepts directly written WIC IdentifierName %s labels', kind => {
 		const separator = kind === 'contributions' ? '+=' : ':';
-		const spellings = ['café', '𐐀name', '$value', '_value', 'a\u200Cb', 'a\u200Db', 'class', 'null', 'this'];
+		const spellings = [
+			'café', '𐐀name', '$value', '_value', 'a\u200Cb', 'a\u200Db', 'class', 'null', 'this',
+			'constructor', 'toString', '__proto__',
+		];
 		const value = spellings.map(label => `${label} ${separator} 1`).join('; ');
 		const attribute: CapturedAttribute = { kind, originalValue: value, resolvedValue: value };
 		const items: ExtractedListEntry[] = spellings.map(labelText => ({

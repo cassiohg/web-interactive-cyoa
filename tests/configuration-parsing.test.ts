@@ -238,7 +238,8 @@ describe('configuration expression parsing', () => {
 	test.each([
 		'a ?? b', 'a << b', 'a >> b', 'a >>> b', '~a',
 		'object.member', 'object[key]', '[1, 2]', '1, 2', '1; 2', '(1, 2)',
-		'unknown(1)', 'Selected(1)', 'object.selected(1)', 'selected.call(1)', 'selected(1)(2)',
+		'unknown(1)', 'Selected(1)', 'constructor(1)', 'toString(1)', '__proto__(1)',
+		'object.selected(1)', 'selected.call(1)', 'selected(1)(2)',
 		'selected(unknown(1))', 'copy("target", [1])', 'round(object.value)',
 		'false && unknown(1)', 'true || object.value', 'true ? 1 : [2]', 'false ? object.value : 1',
 		'1 + (true ? 2 : object[key])', '(', '1 +',

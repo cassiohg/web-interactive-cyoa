@@ -176,7 +176,7 @@ export function createPreparation(
 			let ordinaryDirective = false;
 			if (instance) {
 				configuration.processInstanceConfiguration(element, scopeIds, instance.attributes);
-			} else if (element.namespaceURI === HTML_NAMESPACE_URI && PROVIDED_ATTRIBUTES.has(element.localName)) {
+			} else if (element.namespaceURI === HTML_NAMESPACE_URI && PROVIDED_ATTRIBUTES[element.localName]) {
 				configuration.processProvidedConfiguration(element, scopeIds, result.providedElements);
 			} else if (element.namespaceURI === HTML_NAMESPACE_URI && !element.localName.startsWith('wic-')) {
 				ordinaryDirective = configuration.processOrdinaryAttributes(element, scopeIds);

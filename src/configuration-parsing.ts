@@ -71,7 +71,7 @@ function validateExpression(expression: AnyExpression): InvalidExpression | unde
 					return { reason: 'Only direct calls to WIC functions are allowed.', node: call.callee };
 				}
 				const name = (call.callee as jsep.Identifier).name;
-				const arities = FUNCTION_ARITIES.get(name);
+				const arities = FUNCTION_ARITIES[name];
 				if (!arities) return { reason: `Unsupported function "${name}".`, node: call.callee };
 				if (!arities.includes(call.arguments.length)) {
 					const count = arities.join(' or ');

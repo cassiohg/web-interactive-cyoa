@@ -113,7 +113,7 @@ export function createConfigurationProcessor(diagnostics: Diagnostics) {
 		// Register the owner's storage before processing its fixed attributes, starting with the ID.
 		const attributes: CapturedAttributes = new Map();
 		providedElements.set(element, attributes);
-		for (const [name, kind, dynamic] of PROVIDED_ATTRIBUTES.get(element.localName)!) {
+		for (const [name, kind, dynamic] of PROVIDED_ATTRIBUTES[element.localName]!) {
 			const source = element.getAttributeNode(name);
 			if (!source) continue;
 			processConfigurationAttribute(element, source, kind, dynamic, scopeIds, attributes);
