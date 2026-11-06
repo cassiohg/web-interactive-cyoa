@@ -21,7 +21,7 @@ Templates should be defined using HTML template tags with an "id" attribute. The
 
 WIC discovers template definitions once before initial expansion, using `document.querySelectorAll('template[id]')` and saving the results in one document-level lookup. Definitions may be nested inside ordinary document elements, including replacement markup, but must be reachable by that query. The query does not enter native template content, and expansion does not trigger further definition discovery. WIC matches the saved IDs to browser-normalized instance tag names; declaration order does not affect recognition.
 
-When WIC first reads a template, it saves its ID, attributes, and unexpanded content. All subsequent expansions, including runtime cloning, use that saved definition. Placeholder replacement and dynamic-parameter substitution operate on copies, preserving the saved template.
+When WIC first reads a discovered template, it saves its ID, attributes, and unexpanded content. It then removes the template element from the document unless [`keep-configurations`](#keep-configurations) is active. With that setting active, WIC retains the element for inspection. Initial expansion, runtime cloning, and configuration copy lookup all use the saved definition. Placeholder replacement and dynamic-parameter substitution operate on copies, preserving the saved template.
 
 After cloning the content of a template to become the instance's content, "placeholder" elements inside the template should be replaced by the contents of the instance's `replacement` element that have matching value for attribute `for`. Only direct `replacement` children of the current instance are sources for its template scope.
 A `replacement` or `placeholder` without `for` attribute is ignored. If several direct `replacement` share a `for`, the last one in DOM order wins. A template may have several same-for placeholders, each receives a deep clone of the source's content. When no replacement matches, WIC removes the placeholder wrapper and promotes its own children as default content. Thus same-for placeholders may offer different defaults while using the same supplied replacement when present.
@@ -48,7 +48,7 @@ Placeholder replacement happens before nested instances are expanded. A parent c
 `my-day` first resolves `first-title` while preserving the surrounding `replacement for="title"`. The nested `my-choice` then reads that surviving direct replacement and resolves its own `title` placeholder. Alternating placeholder and replacement layers forward content through nested template scopes without an extra scope attribute.
 
 Every placeholder already in a cloned template scope belongs to that template, including one inside a replacement for a nested instance. The nested expansion then establishes the nested scope from the surviving replacement elements.
-Template attributes, except `id`, are copied to the instance, unless it is an attributed the instance already has, in which case the instance attribute value will remain untouched.
+A template supplies an attribute other than `id` only when the instance lacks that attribute. Before passing expression or list defaults to any instance, WIC checks the syntax of the template's own configurations. It discards a malformed expression or individual invalid list items and preserves valid `copy(...)` calls and `@` parameters in the accepted definitions. A bare, empty, or whitespace-only `selectable` passes to the instance as the presence-only setting described under [Instance states](#instance-states). An attribute authored on the instance overrides the whole template attribute, even if instance validation later discards its contents.
 If the instance doesn't have an id, an automatic id should be given to it. This supplies an instance identity and allows local scopes to be defined by concatenating parent id to child id.
 
 In order to prevent infinite expansions, WIC limits the current expansion path to 100 active template invocations in total, shared by all saved templates and counting the first instance as 1. This is because predicting whether an expansion would be infinite is too complex.
@@ -62,15 +62,15 @@ WIC begins initial template expansion after `DOMContentLoaded`. If a required na
 # Expressions
 
 Several configurations expect expressions to return a boolean, numeric or string value. WIC expressions use JavaScript expression syntax with the identifier, operator and function rules defined below. Expressions can use numbers, the boolean literals `true` and `false`, strings, and the following:
-1. Instance state: instance states `selectable`, `locked`, `forceSelected`, `hidden`, `frozen` and `selected` can be used as function calls in the expressions. The states are to be resolved to the current state value from the target instance. The function call should expects a single parameter, the target instance id. Example: `selectable("my-day1")`. Instance-state calls are validated whenever they are evaluated. If the target instance does not exist, WIC logs an error identifying the function, its resolved target ID and the reason for failure, and makes the containing expression invalid for that evaluation, as for an invalid [expression copy](#copying-expressions). The configuration using that expression follows its defined invalid-expression behavior.
+1. The instance-state functions `selectable`, `locked`, `forceSelected`, `hidden`, `frozen`, and `selected` each take one target instance ID and return its current state, as in `selectable("my-day1")`. WIC checks the target whenever the function is evaluated. If the target instance is missing, WIC logs the function, its resolved target ID, and the reason for failure. The containing expression is invalid for that evaluation, and the configuration applies its defined invalid-expression behavior.
 2. Counter labels: they can be used as variables inside expressions. Labels are to use current counter value when resolving an expression. Counter labels cannot be any of the instance state function calls, `copy`, `round`, `ceil` and `floor`, to prevent conflicting with other features.
-3. Copied expression: a copy macro can be placed inside the expression. The copied expression should be resolved locally in the receiving expression.
+3. An [expression copy](#copying-expressions) supplies one operand when WIC resolves the configuration for its receiver.
 
 A WIC identifier follows JavaScript's `IdentifierName` character rules, without JavaScript reserved-word filtering. Identifier characters must be written directly; Unicode escape sequences are not supported. The names `true` and `false` are reserved WIC boolean literals and cannot be identifiers. The names `null` and `this` are ordinary counter labels in expressions and do not represent JavaScript's null value or this binding.
 
-The target ID argument of instance-state functions and both arguments of copy(id, attribute) are converted to strings using JavaScript String(value) after evaluation and before target lookup.
+An instance-state function evaluates its target ID argument and converts the result using JavaScript `String(value)` before target lookup.
 
-Every expression should be parsed and the data structure, produced by parsing it, saved, so that data structure can be used by a copy macro inside another expression and be evaluated in the expression that calls the copy. An object will be kept with all parameters that can be used inside expressions so it can be use in any expression as their accessible context.
+WIC parses the receiver's complete expression after resolving copies and substituting dynamic parameters. It saves the parsed expression for evaluation against the receiver's game-state context.
 
 jse-eval comes with several operators that WIC doesn't need. These are turned off:
 - binary: `&`, `|`, `^`, `??`, `<<`, `>>`, `>>>`
@@ -98,8 +98,7 @@ addBinaryOp('&', 2, (a, b) => a && b)
 
 The parsed tree data structure nodes are all objects. If a node that is not allowed is found, the node is logged as an error and the expression is considered with an error. Therefore, a tree search has to be execute in the data structure. The only allowed nodes are:
 1. with attribute `type` being `"Literal"`, `"Identifier"`, `"BinaryExpression"`, `"UnaryExpression` or `"ConditionalExpression"`.
-2. with attribute `type` being `"CallExpression"` and `callee` node having attribute `type` being `"Identifier"` and attribute `name` being any of `"selected`, `"selectable"`, `"locked"`, `"forceSelected"`, `"frozen"`, `"hidden"`, `"copy"`, `"round"`, `"floor"` or `"ceil"`.
-   - If `callee.name` is `"copy"` then `arguments` array must be of length 2.
+2. A `CallExpression` in the resolved tree must have an `Identifier` callee named `selected`, `selectable`, `locked`, `forceSelected`, `frozen`, `hidden`, `round`, `floor`, or `ceil`.
    - If `callee.name` is `"round"`, `"floor"` or `"ceil"`, then `arguments` array must be of length 1 or 2.
 If an error happens when parsing an expression, or if the parsed expression tree is invalid, the whole expression is unusable, therefore, the whole expression is discard.
 An expression can be considered invalid if it makes a function call that is not part of WIC or if the function returns an error.
@@ -125,11 +124,11 @@ When the value of a counter overflows, an error is logged and the counter is all
 
 # Instance attributes
 
-WIC configuration attributes should be saved after parsing, and after having invalid expressions removed, to allow for a reset to the initial state of the whole page. Then attributes are removed from final HTML so users can't see them.
+WIC saves the instance's accepted definitions for [copying](#copying) and its locally resolved configurations for instance behavior and reset. It removes the configuration attributes from the HTML unless [`keep-configurations`](#keep-configurations) is active.
 
 ## List attributes
 
-These attributes are a list of items separated by semicolon `;`. If an item is invalid it is removed from the list.
+These attributes contain items separated by semicolons. Each item is either a local entry in one of the formats below or a [standalone list copy](#copying-lists) of the same type. WIC discards invalid items individually.
 A present list attribute which is bare or whose value is empty string or contains only whitespace or semicolons is empty. Log an error saying that the selected list, mutual exclusion group list or colors list is empty, according to its format. Absent list attributes produce no empty-list error. Empty segments within a list containing items are ignored.
 If a quoted string is not closed before the end of the attribute value, the current list item—including all remaining text—is invalid and discarded, and an error is logged. Semicolons within that unterminated string are not list separators. Previously completed valid list items are preserved.
 
@@ -204,32 +203,53 @@ Allow the initial instance states, counter contributions, colors, and correspond
 
 # Copying
 
-A copy macro function can be placed inside expressions or as standalone list items. Copy calls use the format `copy(id, attribute)`.
-Copy cycles are prohibited. When a cycle is found, the whole cycle should be logged to the console as an error, and every copy call participating in that cycle is invalid. Cycles are identified during evaluation, by tracking the active copy chain.
-Invalid copy calls log an error showing its resolved arguments and the reason why it became invalid.
-A copy call is invalid if its target element or attribute does not hold valid content of the type required where the call is used, if the target is not found or if the target is invalid.
+`copy(id, attribute)` brings another configuration's definition into the element that will use it, called the **receiver**. A copy inside an expression supplies one expression. A standalone copy in a list supplies entries of the same list type. Both forms take exactly two literal arguments. The ID is a single- or double-quoted string naming the target by its HTML ID. The attribute is an HTML attribute name, bare or quoted. For example, `copy('rules', expression-cost)` and `copy('rules', 'expression-cost')` address the same clipboard attribute. Quoting also allows names containing punctuation used as a delimiter.
+
+For example, these instances use one definition in two scopes:
+
+```html
+<template id="my-choice"></template>
+<section id="red" scope>
+  <my-choice id="@choice" hide="copy('@gate', hide) && @wood < 1"></my-choice>
+</section>
+<section id="blue" scope>
+  <my-choice id="@choice" hide="copy('red__choice', hide)"></my-choice>
+  <my-choice id="@gate" hide="@gold < 1"></my-choice>
+</section>
+```
+
+When resolving `red__choice.hide` for red, WIC looks for `red__gate`. That target is missing, so WIC logs the failure and discards red's local `hide` expression. The authored definition passed its syntax check and is still a copy source. When blue copies it, the nested call finds `blue__gate`, and blue's `hide` resolves to `(blue__gold < 1) && blue__wood < 1`.
+
+## Source validation and receiver scope
+
+A copy can target a compatible definition on an instance, a saved template, or a [`wic-clipboard`](#wic-clipboard). An instance can supply an authored or inherited definition. A template can be targeted by its own ID even if it has no instances.
+
+1. WIC checks template configuration syntax before passing [template defaults](#template-expansion). During traversal it expands all instances being initialized, establishes their scopes, and resolves element IDs.
+2. After traversal, WIC extracts configurations from instances and WIC-provided elements. Before resolving any copies, it checks each authored expression and each list item against its expected syntax. This check recognizes `@` parameters and checks each copy call's literal arguments. A syntax error discards the expression attribute or just the offending list item. Accepted definitions retain their `@` parameters, copy calls, and list item order.
+3. WIC resolves each receiver's copies recursively against those definitions. It uses the receiver's [scope chain](#dynamic-parameters) both to resolve each copy address before lookup and to substitute parameters in the imported labels and expressions. Every nested copy uses that same scope chain. Other callers can still use a definition that failed in its source's scope, or a valid item that lost precedence there. Results are independent of the order in which instances are processed.
+
+A missing target, a missing or incompatible attribute, or a cycle makes the affected copy invalid for that receiver. WIC logs the resolved arguments and reason for failure. When a chain reaches a configuration already active in that chain, WIC logs the whole cycle and invalidates every participating call.
 
 ## Copying expressions
 
-When a copy is defined inside an expression, each argument could also be expressions that are evaluated in the receiving context and their current values determine the target element and attribute.
-The call copies an expression from an attribute of a target instance that is an expression or from a wic-clipboard attribute whose name starts with `expression-`.
-State defaults do not supply expressions for copying. A discarded expression is unavailable as a copy target even if the corresponding state has a default value.
-Copy calls are validated whenever they are evaluated. An invalid copy makes the containing expression invalid for that evaluation. Reevaluation follows normal Solid dependency tracking. WIC does not schedule reevaluation because a copy failed or because its target appeared. If the copy is evaluated again, its current arguments and the available target configuration determine whether it is valid.
+An expression copy requires an expression attribute on an instance or template, or an `expression-*` clipboard attribute. A built-in state default or a presence-only `selectable` supplies no expression to copy. Before parsing the receiver's expression for evaluation, WIC replaces each call with the target expression grouped as one operand. If the target defines `gold + bonus`, then `2 * copy('rules', expression-cost)` resolves to `2 * (gold + bonus)`.
+
+If a copy fails, or its target expression is invalid when resolved for this receiver, the containing expression is invalid. This propagates through every expression that depends on that failed copy in the chain. WIC discards the affected expression attribute or, for an expression within a list, only its list item.
 
 ## Copying lists
 
-When a copy is used as a standalone list item, each argument must be a string literal. The call copies a whole list from a WIC list attribute of a target instance or wic-clipboard attribute whose name corresponds to the list item type the call was made.
-If a copied item is also defined locally in the list, the locally defined item takes precedence over the copied one. If there are more than one copies that return the same item, the last copied item takes precedence.
-If a copy is invalid, the item is invalid and removed from the list, therefore copy validation happens during list item validation.
+A standalone list copy inserts the target's entries at the call's position, preserving their order through nested copies. Contributions copy contributions, exclusive groups copy exclusive groups, and colors copy colors. For example, a `selected` list can copy another `selected` attribute or a clipboard's `selected-*` attribute. If a standalone copy fails, WIC skips that item and keeps the other valid entries.
+
+After substitution and validation in the receiver's scope, the last valid occurrence of each resolved label wins, whether written locally or brought in by a copy. If `kit.selected` defines `gold += 2`, then `gold += 1; copy('kit', selected)` gives gold a contribution of 2. Reversing the two items gives it a contribution of 1. Only the winning value per label is specified. The relative order of different winning labels is unspecified.
 
 # Reactivity
 
 Counter and instance-state reads establish dependencies when performed during tracked evaluation.
-A copy’s arguments and copied expression execute in the receiving expression’s tracking context. Their reactive reads therefore become dependencies of the receiver.
+Counter and state reads in a copied expression execute in the receiver's tracking context. Copy targets are fixed during initialization. Game-state changes reevaluate the resolved expression using its current dependencies.
 Dependencies follow the reads actually performed during evaluation, including conditional branches.
 Ordinary saved-configuration storage and DOM operations do not automatically become reactive.
 Solid’s batching and settling govern when resulting state changes and DOM effects become observable.
-Target availability for expression copies and instance-state functions is not a reactive dependency. A target appearing or being removed does not itself schedule reevaluation, and a failed call does not schedule a retry. Changes to tracked counters or instance states caused by those operations can still trigger reevaluation. Whenever reevaluation occurs, each call is validated using its current arguments and the instances and configuration then available.
+Instance-state functions validate their target whenever they run. A target appearing or being removed does not itself schedule reevaluation, and a failed state call does not schedule a retry. Changes to tracked counters or instance states caused by those operations can still trigger reevaluation.
 
 # Dynamic parameters
 
@@ -274,7 +294,7 @@ Should become:
 	</my-week>
 </my-month>
 ```
-This substitution should run before parsing expressions, contributions and mutual exclusion groups.
+WIC substitutes dynamic IDs during traversal. For expressions and list entries, it preserves the parameters in the reusable definition and substitutes them in the receiver's scope during [copy resolution](#source-validation-and-receiver-scope), before parsing the final expressions.
 If the `scope` attribute is being held by an element without an ID, an automatic ID is given to it.
 If the amount of `@` is too big that for the amount of found parents, the replacement should use an empty id and an error should be logged to console. `scope` attribute is WIC protected and it ignores its own value but it if any value is defined for it, a warning is logged.
 For non-WIC elements, an attribute called `wic-dynamic` can be provided as a list of attribute names separated by `;`.Within each listed attribute’s value, WIC replaces every sequence of one or more consecutive @ symbols according to the scope rules above.
@@ -300,8 +320,7 @@ Attributes that hold configuration are recognized by name. Attribute names start
 - `exclusive-`: hold a list of mutual exclusion groups like an instance's `exclusive` attribute.
 - `colors-`: hold a list of class/expression pairs like an instance's `colors` attribute.
 
-Unless `<wic-debug>` has `keep-configurations` enabled, WIC removes the wic-clipboard element after parsing and saving its configurations. Its child nodes, if any, replace it at the same position in the document. The saved configurations remain available to copy calls after the element is removed.
-If an attribute value is not in the format the attribute name expects, the attribute and the value are discarded.
+Unless `<wic-debug>` has `keep-configurations` enabled, WIC removes the wic-clipboard element after checking and saving its configurations. Its child nodes, if any, replace it at the same position in the document. The saved definitions remain available to copy calls after the element is removed. WIC validates each recognized attribute according to its type and discards a malformed expression or individual invalid list items under the [source validation rules](#source-validation-and-receiver-scope).
 
 ## wic-counter
  
@@ -319,7 +338,7 @@ This creates instances from a template during page runtime. This element will ha
 - `mode` expects either `"child"` or `"sibling"`, default is `"child"` for absent or invalid attribute, to define whether clones will be placed as child of, or sibling of, the element defined by `location`.
 - `order` expects either `before` or `after`, default is `after` for absent or invalid attribute, to define whether clones will be placed as first or last child of the element defined by `location` when `mode` is `child` or immediately before or after the element defined by `location` when `mode` is `sibling`.
 
-A user click triggers one instance creation at the defined `location`. Instances created by this element, including nested instances, should execute template expansion and everything after that as per [execution order](#execution-order) while existing instances continue normal reactivity.
+A user click triggers one instance creation at the defined `location`. The new instance and its nested instances undergo normal initialization, including [template expansion](#template-expansion) and [copy resolution](#source-validation-and-receiver-scope), while existing instances continue normal reactivity.
 A clone is the root instance created by one successful cloner action. Nested instances belong to that clone and do not count separately toward the cloner’s limit. Removing a clone also removes its nested instances.
 While initializing a clone, the cloner ignores additional clicks. It resumes accepting clicks after initialization is complete.
 Evaluation of the new instances’ freeze expressions is delayed until the game state settles. After those expressions are enabled, their resulting state changes and DOM effects must also settle before initialization is complete.
@@ -339,7 +358,7 @@ If it has no target, the target doesn't exist or is not a  wic-cloner, it remain
 Attribute `order` expects either `first` or `last`, default `last` for invalid or absent attribute, that means first or last created clones to be removed when this element is clicked.
 Removed instances remove their registered behaviors and associated data, withdraw their active counter contributions, and allow the remaining game state to update through normal reactivity. If the instance has already been removed by something external to WIC, it cleans up that retained clone before removing one still in the document.
 While there are no retained clones, the class .locked is applied to this element.
-Saved wic-clipboard configurations created inside a clone belong to that clone. When WIC removes the clone, it also deletes those configurations, even if their clipboard elements were already removed during initialization. Later expression-copy evaluations targeting those configurations follow the normal missing-target rules.
+Saved wic-clipboard configurations created inside a clone belong to that clone. When WIC removes the clone, it also deletes those configurations, even if their clipboard elements were already removed during initialization. Each new clone resolves its copies against the definitions available after its own traversal. Existing receivers keep the configuration they resolved at initialization.
 
 ## wic-summary
 
@@ -382,7 +401,7 @@ Attributes in this element turn a feature on or off. Trim leading and trailing w
 ### `keep-configurations`
 
 When active, WIC displays only accepted designer-supplied configuration in the HTML. Runtime changes to these attributes are ignored; WIC continues using its saved configuration. Internal defaults are not written into configuration attributes.
-For list configurations, "final accepted values" means the effective list after invalid items are discarded, list copies are expanded, and precedence rules are applied. Expressions remain expressions rather than being replaced by their evaluated results.
+On each receiver, WIC writes the final accepted expression or list to its attribute after expanding copies, substituting `@` parameters in the receiver's scope, discarding invalid items, and applying list precedence. For example, a receiver in scope `blue` displays `blue__gold < 1` for the expression `@gold < 1`. On retained templates and clipboards, WIC shows the accepted reusable definitions with their `@` parameters and copy calls.
 Discarding an expression that occupies an entire attribute removes that attribute. Discarding an expression within a list removes only its list item, preserving the remaining accepted items.
 
 ### `state-change`
