@@ -36,12 +36,3 @@ Write for both humans and agents encountering the project for the first time. Pr
 - When rewriting documentation, preserve its meaning and requirements. Do not silently invent behavior or resolve ambiguities.
 
 Before finishing, check whether a new reader can explain the system’s purpose, main parts, and basic operation from the opening sections without reading the entire document. Scale the introduction and examples to the document’s scope.
-
-## Delegation
-
-- Before dividing any work, read [docs/work-handoff.md](docs/work-handoff.md) and use its model assignments and handoff rules.
-- Delegate suitable, independent subtasks to cheaper models when delegation offers useful savings or parallel progress. Handle small tasks directly.
-- Keep requirements, architecture, acceptance criteria, difficult diagnosis, and final assessment with the main agent.
-- Select the worker's model and reasoning effort explicitly.
-- Delegate only work already authorized by the user. Existing verification rules still apply.
-- Review delegated results before relying on them or reporting completion.
