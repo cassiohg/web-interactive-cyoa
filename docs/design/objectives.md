@@ -51,7 +51,7 @@ There is a game style called "choose your own adventure" (CYOA) which lets playe
 
     A `wic-clipboard` stores definitions for other elements to use. It holds expressions in `expression-*` attributes, contributions in `selected-*`, exclusive groups in `exclusive-*`, and colors in `colors-*`. The clipboard itself is inert.
 
-    Copies can be chained. Throughout the chain, WIC resolves `@` parameters in the receiving element's own scope.
+    Copies can be chained. Throughout the chain, WIC resolves scoped parameters in the receiving element's own scope.
 
     A list copy inserts entries at the call's position.
 

@@ -5,17 +5,24 @@ import type { Diagnostics } from './diagnostics';
 
 /** Directly written Unicode identifier characters, before WIC reserved-name checks; escapes are unsupported. */
 export const IDENTIFIER_NAME = /^[$_\p{ID_Start}][$\u200c\u200d\p{ID_Continue}]*$/u;
+/** Tokenizes complete strings; readQuotedString also checks escape and line-terminator syntax. */
+export const QUOTED_STRING_PATTERN = String.raw`(?:"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*')`;
 const RESERVED_COLORS = new Set(['selected', 'unselectable', 'locked', 'forceSelected', 'frozen']);
 const STRING_ESCAPES: Readonly<Record<string, string>> = { b: '\b', f: '\f', n: '\n', r: '\r', t: '\t', v: '\v' };
 
-/** Rejects malformed quoted source text through the format's label diagnostic path without evaluating it. */
-function invalidQuotedLabel(kind: 'group' | 'color'): never {
-	throw new SyntaxError(`Invalid quoted ${kind} label.`);
+function invalidQuotedString(): never {
+	throw new SyntaxError('Invalid quoted string.');
 }
 
-/** Decodes one whole quoted JavaScript string, preserving its value without evaluating designer text. */
-function readQuotedLabel(text: string, kind: 'group' | 'color'): string {
+/**
+ * Decodes one whole quoted JavaScript string without evaluating designer text.
+ * @param text Single- or double-quoted source text with its delimiters.
+ * @returns Decoded string value.
+ * @throws SyntaxError if the text is an invalid string literal.
+ */
+export function readQuotedString(text: string): string {
 	const quote = text[0];
+	if (quote !== '"' && quote !== "'") invalidQuotedString();
 
 	// Consume the complete literal so a closing quote cannot conceal concatenation or trailing text.
 	let value = '';
@@ -23,15 +30,15 @@ function readQuotedLabel(text: string, kind: 'group' | 'color'): string {
 	while (index < text.length) {
 		let character = text[index++]!;
 		if (character === quote) {
-			if (index !== text.length) invalidQuotedLabel(kind);
+			if (index !== text.length) invalidQuotedString();
 			return value;
 		}
-		if (character === '\n' || character === '\r') invalidQuotedLabel(kind);
+		if (character === '\n' || character === '\r') invalidQuotedString();
 		if (character !== '\\') {
 			value += character;
 			continue;
 		}
-		if (index === text.length) invalidQuotedLabel(kind);
+		if (index === text.length) invalidQuotedString();
 		character = text[index++]!;
 
 		// Line continuations contribute no characters, and CRLF is one continuation.
@@ -42,9 +49,9 @@ function readQuotedLabel(text: string, kind: 'group' | 'color'): string {
 			const start = braced ? ++index : index;
 			const end = braced ? text.indexOf('}', start) : start + (character === 'x' ? 2 : 4);
 			const digits = text.slice(start, end);
-			if (end < start || end >= text.length || !/^[\da-f]+$/i.test(digits)) invalidQuotedLabel(kind);
+			if (end < start || end >= text.length || !/^[\da-f]+$/i.test(digits)) invalidQuotedString();
 			const point = Number.parseInt(digits, 16);
-			if (point > 0x10ffff) invalidQuotedLabel(kind);
+			if (point > 0x10ffff) invalidQuotedString();
 			value += String.fromCodePoint(point);
 			index = braced ? end + 1 : end;
 		} else if (/[0-7]/.test(character)) {
@@ -57,14 +64,42 @@ function readQuotedLabel(text: string, kind: 'group' | 'color'): string {
 			value += STRING_ESCAPES[character] ?? character;
 		}
 	}
-	return invalidQuotedLabel(kind);
+	return invalidQuotedString();
 }
 
-/** Reads a quoted color string or its unquoted name without imposing identifier rules. */
-function readColorLabel(text: string): string {
-	if (text[0] === '"' || text[0] === "'") return readQuotedLabel(text, 'color');
-	if (/['":;]/.test(text)) invalidQuotedLabel('color');
-	return text;
+/**
+ * Validates and decodes a label without changing its source spelling.
+ * @param kind List format that determines spelling and reserved-name rules.
+ * @param text Label spelling to validate, including any quotes and escapes.
+ * @returns Decoded label or the format-specific rejection reason.
+ */
+export function readListLabel(
+	kind: Exclude<ConfigurationKind, 'expression'>, text: string,
+): { label: string } | { reason: string } {
+	const quoted = text[0] === '"' || text[0] === "'";
+	let label: string;
+	if (kind !== 'contributions' && quoted) {
+		try {
+			label = readQuotedString(text);
+		} catch {
+			return { reason: `Invalid quoted ${kind === 'groups' ? 'group' : 'color'} label.` };
+		}
+	} else if (kind === 'colors') {
+		if (/['":;]/.test(text)) return { reason: 'Invalid quoted color label.' };
+		label = text;
+	} else if (IDENTIFIER_NAME.test(text) && text !== 'true' && text !== 'false') {
+		label = text;
+	} else {
+		return { reason: 'Invalid WIC identifier label.' };
+	}
+
+	if (kind === 'contributions' && FUNCTION_ARITIES[label]) {
+		return { reason: `Counter label "${label}" is reserved for a WIC function.` };
+	}
+	if (kind === 'colors' && RESERVED_COLORS.has(label)) {
+		return { reason: `Color label "${label}" is reserved for an instance state.` };
+	}
+	return { label };
 }
 
 /**
@@ -87,30 +122,10 @@ export function parseListLabel(
 ): boolean {
 	// A previously accepted label, including an empty quoted name, needs no repeat decoding.
 	if (item.label !== undefined) return true;
-	let reason: string;
-	try {
-		// Quoted groups accept the decoded string; only unquoted groups and counters require WIC identifiers.
-		const text = item.labelText;
-		let label: string | undefined;
-		if (kind === 'colors') {
-			label = readColorLabel(text);
-		} else if (kind === 'groups' && (text[0] === '"' || text[0] === "'")) {
-			label = readQuotedLabel(text, 'group');
-		} else if (IDENTIFIER_NAME.test(text) && text !== 'true' && text !== 'false') {
-			label = text;
-		}
-		if (label === undefined) {
-			reason = 'Invalid WIC identifier label.';
-		} else if (kind === 'contributions' && FUNCTION_ARITIES[label]) {
-			reason = `Counter label "${label}" is reserved for a WIC function.`;
-		} else if (kind === 'colors' && RESERVED_COLORS.has(label)) {
-			reason = `Color label "${label}" is reserved for an instance state.`;
-		} else {
-			item.label = label;
-			return true;
-		}
-	} catch (error) {
-		reason = error instanceof Error ? error.message : String(error);
+	const result = readListLabel(kind, item.labelText);
+	if ('label' in result) {
+		item.label = result.label;
+		return true;
 	}
 
 	// Bare groups retain just their label text; explicit pairs reconstruct the same source form as expression errors.
@@ -121,7 +136,7 @@ export function parseListLabel(
 		attributeValue: attribute.originalValue,
 		offendingPart: item.expressionText === null ? item.labelText :
 			`${item.labelText} ${separator} ${item.expressionText}`,
-		reason,
+		reason: result.reason,
 	});
 	return false;
 }

@@ -6,8 +6,7 @@ import {
 	type CapturedAttributes,
 	type ConfigurationKind,
 } from './configuration-data';
-import { extractConfigurationAttribute } from './configuration-extraction';
-import { parseConfigurationAttributeExpressions } from './configuration-parsing';
+import { createScopeFactory, EMPTY_SCOPE, substituteScopeValue, type ScopeContext } from './configuration-scopes';
 import type { Diagnostics } from './diagnostics';
 
 /**
@@ -28,31 +27,22 @@ export function substituteDynamicValue(
 	attributeName: string,
 	diagnostics: Diagnostics,
 ): string {
-	// Match each original run once, leaving surrounding text and substituted prefixes untouched.
-	return value.replace(/@+/g, run => {
-		// A run's length chooses its ancestor; an empty existing ID is distinct from a missing scope.
-		let scopeId = scopeIds[run.length - 1];
-		if (scopeId === undefined) {
-			diagnostics.error({
-				source: element,
-				attributeName,
-				attributeValue: value,
-				reason: 'Dynamic parameter scope depth exceeds the available ancestor scopes.',
-				offendingPart: run,
-				details: { requestedDepth: run.length, availableDepth: scopeIds.length },
-			});
-			scopeId = '';
-		}
+	return substituteScopeValue(value, scopeContext(scopeIds), element, attributeName, diagnostics);
+}
 
-		// Normalize only the prefix, retaining the separator even when the scope ID is empty.
-		return `${scopeId.replaceAll('-', '_')}__`;
-	});
+/** Adapts direct helper callers; production traversal already supplies a shared linked scope context. */
+function scopeContext(scopes: ScopeContext | readonly string[]): ScopeContext {
+	if ('depth' in scopes) return scopes;
+	const extend = createScopeFactory();
+	let scope = EMPTY_SCOPE;
+	for (let index = scopes.length - 1; index >= 0; index--) scope = extend(scope, scopes[index]!);
+	return scope;
 }
 
 /**
  * Creates the configuration entry point shared by every visit in a reusable preparation operation.
- * Each path completes an attribute's local processing before selecting the next attribute.
- * @param diagnostics Existing reporting service for dynamic-substitution, extraction and parsing failures.
+ * Configuration definitions remain literal until the completed traversal supplies all copy targets.
+ * @param diagnostics Existing reporting service for dynamic-substitution failures.
  * @returns Three attribute-processing paths for instances, provided elements and ordinary HTML.
  */
 export function createConfigurationProcessor(diagnostics: Diagnostics) {
@@ -62,21 +52,19 @@ export function createConfigurationProcessor(diagnostics: Diagnostics) {
 		source: Attr,
 		kind: ConfigurationKind | undefined,
 		dynamic: boolean,
-		scopeIds: readonly string[],
+		scope: ScopeContext,
 		attributes: CapturedAttributes,
 	): void {
 		// Preserve the original before substitution so diagnostics and capture never need a temporary lookup or DOM reread.
 		const originalValue = source.value;
-		const resolvedValue = dynamic && originalValue.includes('@')
-			? substituteDynamicValue(originalValue, scopeIds, element, source.name, diagnostics)
+		const resolvedValue = !kind && dynamic && originalValue.includes('@')
+			? substituteScopeValue(originalValue, scope, element, source.name, diagnostics)
 			: originalValue;
 		if (resolvedValue !== originalValue) source.value = resolvedValue;
-		const attribute: CapturedAttribute = { kind, originalValue, resolvedValue };
+		const inherited = attributes.get(source.name);
+		const attribute: CapturedAttribute = inherited?.originalValue === originalValue
+			? inherited : { kind, originalValue, resolvedValue };
 		attributes.set(source.name, attribute);
-
-		// Finish this attribute's processing before advancing the caller's loop.
-		extractConfigurationAttribute(element, source.name, attribute, diagnostics);
-		parseConfigurationAttributeExpressions(element, source.name, attribute, diagnostics);
 	}
 
 	/**
@@ -88,13 +76,14 @@ export function createConfigurationProcessor(diagnostics: Diagnostics) {
 	 */
 	function processInstanceConfiguration(
 		element: Element,
-		scopeIds: readonly string[],
+		scopeIds: ScopeContext | readonly string[],
 		attributes: CapturedAttributes,
 	): void {
 		// Definitions put the ID first, independently of authored attribute order, and omit unsupported attributes.
+		const scope = scopeContext(scopeIds);
 		for (const [name, kind, dynamic] of INSTANCE_ATTRIBUTES) {
 			const source = element.getAttributeNode(name);
-			if (source) processConfigurationAttribute(element, source, kind, dynamic, scopeIds, attributes);
+			if (source) processConfigurationAttribute(element, source, kind, dynamic, scope, attributes);
 		}
 	}
 
@@ -107,23 +96,24 @@ export function createConfigurationProcessor(diagnostics: Diagnostics) {
 	 */
 	function processProvidedConfiguration(
 		element: Element,
-		scopeIds: readonly string[],
+		scopeIds: ScopeContext | readonly string[],
 		providedElements: Map<Element, CapturedAttributes>,
 	): void {
 		// Register the owner's storage before processing its fixed attributes, starting with the ID.
 		const attributes: CapturedAttributes = new Map();
 		providedElements.set(element, attributes);
+		const scope = scopeContext(scopeIds);
 		for (const [name, kind, dynamic] of PROVIDED_ATTRIBUTES[element.localName]!) {
 			const source = element.getAttributeNode(name);
 			if (!source) continue;
-			processConfigurationAttribute(element, source, kind, dynamic, scopeIds, attributes);
+			processConfigurationAttribute(element, source, kind, dynamic, scope, attributes);
 		}
 
 		// Clipboard suffixes are authored names; process each recognized attribute in place after the fixed ID.
 		if (element.localName === 'wic-clipboard') {
 			for (const source of element.attributes) {
 				const kind = clipboardConfigurationKind(source.name);
-				if (kind) processConfigurationAttribute(element, source, kind, true, scopeIds, attributes);
+				if (kind) processConfigurationAttribute(element, source, kind, true, scope, attributes);
 			}
 		}
 	}
@@ -134,11 +124,12 @@ export function createConfigurationProcessor(diagnostics: Diagnostics) {
 	 * @param scopeIds Resolved ancestor scopes, nearest first and excluding this element.
 	 * @returns Whether wic-dynamic is present, identifying a directive for later cleanup in this visit.
 	 */
-	function processOrdinaryAttributes(element: Element, scopeIds: readonly string[]): boolean {
+	function processOrdinaryAttributes(element: Element, scopeIds: ScopeContext | readonly string[]): boolean {
 		// Snapshot the directive so substituting a listed attribute cannot alter this loop's selected names.
 		const configuredNames = element.getAttribute('wic-dynamic');
 		if (configuredNames === null) return false;
 		const processedAttributes = new Set<Attr>();
+		const scope = scopeContext(scopeIds);
 
 		// Browser lookup resolves aliases; deduplication prevents inserted literal @ characters from being substituted again.
 		for (const entry of configuredNames.split(';')) {
@@ -151,7 +142,7 @@ export function createConfigurationProcessor(diagnostics: Diagnostics) {
 			processedAttributes.add(attribute);
 
 			// Ordinary attributes need no saved configuration record or expression parser.
-			const resolvedValue = substituteDynamicValue(originalValue, scopeIds, element, attribute.name, diagnostics);
+			const resolvedValue = substituteScopeValue(originalValue, scope, element, attribute.name, diagnostics);
 			if (resolvedValue !== originalValue) attribute.value = resolvedValue;
 		}
 		return true;

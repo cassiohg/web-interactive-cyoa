@@ -30,7 +30,7 @@ describe('expandInstance', () => {
 		// Give the declaration defaults that exercise ordinary HTML and WIC configuration alike.
 		document.body.innerHTML = `
 			<template id="my-choice" class="default" title="Default" data-note="note"
-				selectable="ready" selected="chosen" hidden>
+				selectable="ready" selected="gold += 2" hidden>
 				<p>Saved content</p>
 			</template>
 			<my-choice></my-choice>
@@ -87,11 +87,13 @@ describe('expandInstance', () => {
 
 	test.each([
 		{ defaults: '', attributes: '', selectable: false, selected: false },
-		{ defaults: 'selectable="("', attributes: '', selectable: true, selected: false },
+		{ defaults: 'selectable="("', attributes: '', selectable: false, selected: false },
+		{ defaults: 'selectable', attributes: '', selectable: true, selected: false },
 		{ defaults: '', attributes: 'selected=""', selectable: false, selected: true },
 		{ defaults: 'selected="invalid expression"', attributes: 'selectable=""', selectable: true, selected: true },
+		{ defaults: 'selected="gold += 2; invalid expression"', attributes: 'selectable=""', selectable: true, selected: true },
 	])('retains post-default presence for selectable=$selectable and selected=$selected', scenario => {
-		// Include empty and invalid values without asking expansion to parse their expressions.
+		// Discovery checks defaults before expansion records the resulting presence.
 		document.body.innerHTML = `
 			<template id="my-choice" ${scenario.defaults}></template>
 			<my-choice ${scenario.attributes}></my-choice>

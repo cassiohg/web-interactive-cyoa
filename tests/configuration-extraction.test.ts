@@ -298,67 +298,61 @@ describe('configuration extraction', () => {
 		expect(errors).toEqual([]);
 	});
 
-	test('extracts substituted instances and provided elements before visiting their descendants', () => {
+	test('validates reusable defaults before traversal and resolves captured values afterward', () => {
+		let descendantVisited = false;
 		diagnostics.warn = () => {
-			// A descendant's warning observes its parent's completed extraction, then changes the live attribute.
-			const parent = document.querySelector('my-choice')!;
+			descendantVisited = true;
+			// The template's malformed item has already been reported, while receiver validation is pending.
 			expect(errors).toHaveLength(1);
-			parent.setAttribute('selected', 'gold += 99');
+			document.querySelector('my-choice')!.setAttribute('selected', 'gold += 99');
 		};
 		const prepared = prepareMarkup(`
 			<template id="my-choice" selected="@gold += 2; broken" selectable="@ready">
 				<section scope="ignored"></section>
 			</template>
 			<section id="trip-a" scope>
-				<my-choice id="@rope"></my-choice>
+				<my-choice id="@rope" colors="bright: @gold > 0; broken"></my-choice>
 				<wic-clipboard id="rules" exclusive-gear="@hand" colors-look="bright: @gold > 0"></wic-clipboard>
 				<wic-counter expression="@gold"></wic-counter>
 			</section>
 		`);
 		const choice = document.querySelector('my-choice')!;
-		const clipboard = document.querySelector('wic-clipboard')!;
+		const instance = prepared.instances.get(choice)!;
+		const clipboard = Array.from(prepared.providedElements.keys()).find(owner => owner.localName === 'wic-clipboard')!;
 		const counter = document.querySelector('wic-counter')!;
 
-		// The production traversal extracts resolved text and retains authored originals for its structural errors.
-		expect(prepared.instances.get(choice)?.attributes.get('selected')).toEqual({
-			kind: 'contributions', originalValue: '@gold += 2; broken', resolvedValue: 'trip_a__gold += 2; broken',
-			extracted: { items: [
-				{
-					kind: 'entry', labelText: 'trip_a__gold', label: 'trip_a__gold', expressionText: '2',
-					expression: { type: 'Literal', value: 2, raw: '2' },
-				},
+		expect(descendantVisited).toBe(true);
+		expect(instance.attributes.get('selected')).toMatchObject({
+			kind: 'contributions', originalValue: '@gold += 2', resolvedValue: 'trip_a__gold += 2',
+			definition: { kind: 'contributions', items: [{ kind: 'entry', labelText: '@gold', expressionText: '2' }] },
+			resolved: { kind: 'contributions', items: [
+				{ kind: 'entry', labelText: 'trip_a__gold', label: 'trip_a__gold', expressionText: '2' },
 			] },
 		});
-		expect(prepared.instances.get(choice)?.attributes.get('selectable')?.extracted).toEqual({
-			expressionText: 'trip_a__ready',
-			expression: { type: 'Identifier', name: 'trip_a__ready' },
+		expect(instance.attributes.get('selectable')?.resolved).toEqual({
+			kind: 'expression', expressionText: 'trip_a__ready',
 		});
-		expect(prepared.providedElements.get(clipboard)?.get('exclusive-gear')?.extracted).toEqual({
-			items: [
-				{ kind: 'entry', labelText: 'trip_a__hand', label: 'trip_a__hand', expressionText: null },
-			],
+		expect(instance.attributes.get('colors')).toMatchObject({
+			originalValue: 'bright: @gold > 0; broken',
+			resolvedValue: 'bright: trip_a__gold > 0',
 		});
-		expect(prepared.providedElements.get(clipboard)?.get('colors-look')?.extracted).toEqual({
-			items: [
-				{
-					kind: 'entry', labelText: 'bright', label: 'bright',
-					expressionText: 'trip_a__gold > 0',
-					expression: {
-						type: 'BinaryExpression', operator: '>',
-						left: { type: 'Identifier', name: 'trip_a__gold' },
-						right: { type: 'Literal', value: 0, raw: '0' },
-					},
-				},
-			],
+		expect(prepared.providedElements.get(clipboard)?.get('exclusive-gear')?.definition).toMatchObject({
+			kind: 'groups', items: [{ kind: 'entry', labelText: '@hand', expressionText: null }],
 		});
-		expect(prepared.providedElements.get(counter)?.get('expression')?.extracted).toEqual({
-			expressionText: 'trip_a__gold',
-			expression: { type: 'Identifier', name: 'trip_a__gold' },
+		expect(prepared.providedElements.get(clipboard)?.get('colors-look')?.definition).toMatchObject({
+			kind: 'colors', items: [{ kind: 'entry', labelText: 'bright', expressionText: '@gold > 0' }],
 		});
-		expect(choice.getAttribute('selected')).toBe('gold += 99');
-		expect(errors).toHaveLength(1);
+		expect(prepared.providedElements.get(counter)?.get('expression')?.resolved).toEqual({
+			kind: 'expression', expressionText: 'trip_a__gold',
+		});
+		expect(choice.hasAttribute('selected')).toBe(false);
+		expect(errors).toHaveLength(2);
 		expect(errors[0]).toMatchObject({
-			source: choice, attributeName: 'selected', attributeValue: '@gold += 2; broken', offendingPart: 'broken',
+			source: instance.template.element,
+			attributeName: 'selected', attributeValue: '@gold += 2; broken', offendingPart: 'broken',
+		});
+		expect(errors[1]).toMatchObject({
+			source: choice, attributeName: 'colors', attributeValue: 'bright: @gold > 0; broken', offendingPart: 'broken',
 		});
 	});
 });

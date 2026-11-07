@@ -1,0 +1,193 @@
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { Window } from 'happy-dom';
+import type { ConfigurationKind } from '../src/configuration-data.ts';
+import { readConfigurationDefinition } from '../src/configuration-definitions.ts';
+import type { ConfigurationDiagnostic, Diagnostics } from '../src/diagnostics.ts';
+
+describe('reusable configuration definitions', () => {
+	let window: Window;
+	let source: Element;
+	let errors: ConfigurationDiagnostic[];
+	let diagnostics: Diagnostics;
+
+	beforeEach(() => {
+		window = new Window();
+		source = (window.document as unknown as Document).createElement('wic-clipboard');
+		errors = [];
+		diagnostics = { error: error => { errors.push(error); }, warn() {}, stateChange() {} };
+	});
+
+	afterEach(async () => {
+		await window.happyDOM.close();
+	});
+
+	function read(value: string, kind: ConfigurationKind = 'expression', name = 'configuration') {
+		return readConfigurationDefinition(source, name, kind, value, diagnostics);
+	}
+
+	test('keeps expression parts, nested calls and operator spacing without substituting parameters', () => {
+		const firstCopy = "copy ('@@gate', expression-@cost)";
+		const secondCopy = 'copy("rules", "expression-price")';
+		const text = `round(2 * ${firstCopy}, @precision)  ||  (enabled ? ${secondCopy} : @discount)`;
+		expect(read(`  ${text}   `)).toEqual({
+			kind: 'expression', text, parts: [
+				'round(2 * ',
+				{ id: '@@gate', attribute: 'expression-@cost', text: firstCopy },
+				', @precision)  ||  (enabled ? ',
+				{ id: 'rules', attribute: 'expression-price', text: secondCopy },
+				' : @discount)',
+			],
+		});
+		expect(errors).toEqual([]);
+	});
+
+	test('preserves copy-like text inside escaped strings and identifiers', () => {
+		const text = String.raw`selected("text\"copy('other', hide)") || copycat || @copy || 'copy("other", hide)'`;
+		expect(read(text)).toEqual({ kind: 'expression', text, parts: [text] });
+		expect(errors).toEqual([]);
+	});
+
+	test('decodes full JavaScript string escapes in copy addresses while preserving authored text', () => {
+		const text = String.raw`copy('\x61\u0062\143\u{1f680}\'"\\\0\n` + '\\\r\n' +
+			String.raw`suffix', "expression-\u0040(\x2c\073)")`;
+		expect(read(text)).toEqual({
+			kind: 'expression', text,
+			parts: [{ id: 'abc🚀\'"\\\0\nsuffix', attribute: 'expression-@(,;)', text }],
+		});
+		expect(errors).toEqual([]);
+	});
+
+	test('reads punctuation inside a bare HTML name as literal name characters', () => {
+		const text = "copy('rules', expression-cost.+:@gold)";
+		expect(read(text)).toEqual({
+			kind: 'expression', text, parts: [{ id: 'rules', attribute: 'expression-cost.+:@gold', text }],
+		});
+		expect(errors).toEqual([]);
+	});
+
+	test('preserves a single trailing comma after the last argument of an expression call', () => {
+		const copy = "copy('rules', expression-price, )";
+		const text = `round(${copy}, ) + floor(3, 1,) + ceil(1,)`;
+		expect(read(text)).toEqual({
+			kind: 'expression', text,
+			parts: [
+				'round(',
+				{ id: 'rules', attribute: 'expression-price', text: copy },
+				', ) + floor(3, 1,) + ceil(1,)',
+			],
+		});
+		expect(errors).toEqual([]);
+	});
+
+	test.each([
+		'copy(target, hide)',
+		'copy(@target, hide)',
+		"copy('a' + suffix, hide)",
+		"copy('a', 'hide' + suffix)",
+		"copy('a', hide + suffix)",
+		"copy('a', floor(1))",
+		"copy('a', hide, extra)",
+		"copy('a', hide,,)",
+		"copy('a', hide;extra)",
+		"copy('a', hide=extra)",
+		"copy('a', 'bad name')",
+		String.raw`copy('a', 'bad\u002fattribute')`,
+		String.raw`copy('a', 'bad\u0000attribute')`,
+		String.raw`copy('a', 'bad\uFFFFattribute')`,
+		String.raw`copy('a', 'bad\u{110000}')`,
+		String.raw`copy('\xZ1', hide)`,
+		"copy('a', '')",
+		"copy('a', )",
+		"copy('a',,)",
+		"copy('a', hide",
+	])('rejects an invalid literal copy address: %s', text => {
+		const original = `  3 + ${text}  `;
+		expect(read(original)).toBeNull();
+		expect(errors).toEqual([expect.objectContaining({
+			source, attributeName: 'configuration', attributeValue: original, offendingPart: `3 + ${text}`,
+		})]);
+	});
+
+	test.each([
+		"copy('rules', hide) +",
+		"copy('rules', hide) [0]",
+		"copy('rules', hide)(2)",
+		"copy('rules', hide) copy('other', hide)",
+		"object.copy('rules', hide)",
+		"copy?.('rules', 'hide')",
+		"(copy)('rules', 'hide')",
+		"@local ?? copy('rules', hide)",
+		"2 << copy('rules', hide)",
+		"1; copy('rules', hide)",
+		"round(1 2)",
+		"round(,1)",
+		"round(1,,2)",
+		"round(,)",
+		"(1,)",
+		"1,",
+		"(copy('rules', hide),)",
+		"copy('rules', hide),",
+		"round(copy('rules', hide), 2, 3)",
+		"unknown(copy('rules', hide))",
+		"@ready ? true : [copy('rules', hide)]",
+		String.raw`"bad\u00XX" == copy('rules', hide)`,
+	])('checks expression syntax around copy operands: %s', text => {
+		expect(read(text)).toBeNull();
+		expect(errors).toHaveLength(1);
+	});
+
+	test('isolates malformed contributions and retains accepted duplicate labels in authored order', () => {
+		const listCopy = "copy('rules', selected-@list, )";
+		const value = `  @score += copy('rules', expression-value) * 2; (( ${listCopy} ));` +
+			" invalid-label += 3; copy(dynamic, selected); copy('rules', selected,,); @score += unsupported(1);" +
+			" @score += @@base; other += 'unfinished ; lost += 1";
+		expect(read(value, 'contributions', 'selected')).toEqual({
+			kind: 'contributions',
+			text: `@score += copy('rules', expression-value) * 2; (( ${listCopy} )); @score += @@base`,
+			items: [
+				{
+					kind: 'entry', labelText: '@score', expressionText: "copy('rules', expression-value) * 2",
+					expression: [{ id: 'rules', attribute: 'expression-value', text: "copy('rules', expression-value)" }, ' * 2'],
+				},
+				{
+					kind: 'copy',
+					reference: { id: 'rules', attribute: 'selected-@list', text: listCopy },
+				},
+				{ kind: 'entry', labelText: '@score', expressionText: '@@base', expression: ['@@base'] },
+			],
+		});
+		expect(errors).toHaveLength(5);
+		expect(new Set(errors.map(error => error.offendingPart))).toEqual(new Set([
+			'invalid-label += 3', 'copy(dynamic, selected)', "copy('rules', selected,,)", '@score += unsupported(1)',
+			"other += 'unfinished ; lost += 1",
+		]));
+		expect(errors.every(error => error.source === source && error.attributeValue === value &&
+			error.attributeName === 'selected')).toBe(true);
+	});
+
+	test('keeps optional group conditions and quoted group/color names in their source spelling', () => {
+		const groups = String.raw`@hand; "\u0068and;:@tool": @enabled; bad-group; ''`;
+		expect(read(groups, 'groups')).toEqual({
+			kind: 'groups', text: String.raw`@hand; "\u0068and;:@tool": @enabled; ''`,
+			items: [
+				{ kind: 'entry', labelText: '@hand', expressionText: null, expression: null },
+				{ kind: 'entry', labelText: String.raw`"\u0068and;:@tool"`, expressionText: '@enabled', expression: ['@enabled'] },
+				{ kind: 'entry', labelText: "''", expressionText: null, expression: null },
+			],
+		});
+		const colors = String.raw`"@blue;:\x2d": true; selected: false; @selected: false`;
+		expect(read(colors, 'colors')).toMatchObject({
+			kind: 'colors', text: String.raw`"@blue;:\x2d": true; @selected: false`,
+		});
+		expect(errors.map(error => error.offendingPart)).toEqual(['bad-group', 'selected: false']);
+	});
+
+	test('separates presence-only selectable, rejected scalar and empty or fully rejected lists', () => {
+		expect(read('  ', 'expression', 'selectable')).toEqual({ kind: 'expression', text: '', parts: null });
+		expect(read('  ')).toBeNull();
+		expect(read(' ; ; ', 'groups')).toEqual({ kind: 'groups', text: '', items: [] });
+		expect(read('round += 3; bad +=', 'contributions')).toEqual({ kind: 'contributions', text: '', items: [] });
+		expect(errors).toHaveLength(4);
+		expect(errors[1]?.reason).toBe('The mutual exclusion group list is empty.');
+	});
+});

@@ -48,7 +48,8 @@ describe('createPreparation', () => {
 		original.querySelector('p')!.textContent = 'Player content';
 		const originalParagraph = original.querySelector('p')!;
 		const originalAttributes = Array.from(original.attributes, attribute => [attribute.name, attribute.value]);
-		const declaration = document.querySelector('template')!;
+		const declaration = templates.get('my-choice')!.element;
+		expect(declaration.isConnected).toBe(false);
 		declaration.setAttribute('selectable', 'changed');
 		declaration.innerHTML = '<p>Changed definition</p>';
 		declaration.remove();
@@ -75,7 +76,8 @@ describe('createPreparation', () => {
 		]);
 		for (const [element, record] of [...laterRecords, ...fragmentRecords]) {
 			expect(element.querySelector('p')?.textContent).toBe('Saved content');
-			expect(element.getAttribute('selectable')).toBe('true');
+			expect(element.hasAttribute('selectable')).toBe(false);
+			expect(record.attributes.get('selectable')?.resolvedValue).toBe('true');
 			expect(record.template).toBe(templates.get('my-choice')!);
 		}
 		expect(original.firstElementChild).toBe(originalParagraph);
@@ -121,7 +123,7 @@ describe('createPreparation', () => {
 			const nestedLink = choice.querySelector('a')!;
 			const copiedDebug = choice.querySelector('wic-debug')!;
 
-			// Preparation removes only directives that it processes and retains other configuration for later stages.
+			// Preparation applies the saved flag to processed directives and configurations.
 			for (const element of [section, choice, counter, unknown, copiedDebug]) {
 				expect(element.hasAttribute('scope')).toBe(keepConfigurations);
 			}
@@ -137,8 +139,9 @@ describe('createPreparation', () => {
 				expect(element.getAttribute('wic-dynamic')).toBe('title');
 				expect(element.getAttribute('title')).toBe('@untouched');
 			}
-			expect(choice.getAttribute('selected')).toBe('year__tokens += 1');
-			expect(counter.getAttribute('expression')).toBe('year__tokens');
+			expect(choice.getAttribute('selected')).toBe(keepConfigurations ? 'year__tokens += 1' : null);
+			expect(counter.getAttribute('expression')).toBe(keepConfigurations ? 'year__tokens' : null);
+			expect(result.providedElements.get(counter)?.get('expression')?.resolvedValue).toBe('year__tokens');
 			expect(copiedDebug.id).toBe('@debug');
 			expect(copiedDebug.getAttribute('wic-dynamic')).toBe('id');
 			expect(copiedDebug.getAttribute('keep-configurations')).toBe('@keep');
@@ -147,7 +150,7 @@ describe('createPreparation', () => {
 			expect(result.instances.get(choice)!.selectedPresent).toBe(true);
 			expect(Array.from(result.providedElements.keys())).toEqual([counter]);
 			expect(Array.from(result.instances.keys())).toEqual([choice]);
-			expect(Array.from(result.instances.get(choice)!.attributes.keys())).toEqual(['id', 'selected']);
+			expect(new Set(result.instances.get(choice)!.attributes.keys())).toEqual(new Set(['id', 'selected']));
 			expect(result.instances.get(choice)?.attributes.has('selectable')).toBe(false);
 			expect(result.instances.get(choice)?.attributes.get('selected')?.resolvedValue).toBe('year__tokens += 1');
 			expect(templates.get('my-choice')!.attributes.get('scope')).toBe('');
@@ -159,13 +162,14 @@ describe('createPreparation', () => {
 			const later = document.createElement('my-choice');
 			later.id = '@later';
 			section.append(later);
-			prepare(later);
+			const laterResult = prepare(later);
 			const laterLink = later.querySelector('a')!;
 			const laterDebug = later.querySelector('wic-debug')!;
 			expect(later.id).toBe('year__later');
 			expect(later.hasAttribute('scope')).toBe(keepConfigurations);
 			expect(laterDebug.hasAttribute('scope')).toBe(keepConfigurations);
-			expect(later.getAttribute('selected')).toBe('year__tokens += 1');
+			expect(later.getAttribute('selected')).toBe(keepConfigurations ? 'year__tokens += 1' : null);
+			expect(laterResult.instances.get(later)?.attributes.get('selected')?.resolvedValue).toBe('year__tokens += 1');
 			expect(later.getAttribute('wic-dynamic')).toBe('title');
 			expect(laterLink.getAttribute('href')).toBe('#year__later__tokens');
 			expect(laterLink.getAttribute('wic-dynamic')).toBe(keepConfigurations ? 'href' : null);
@@ -205,9 +209,11 @@ describe('createPreparation', () => {
 		expect(root.querySelector('my-choice')).toBe(choice);
 		expect(choice.firstElementChild).toBe(paragraph);
 		expect(choice.id).toBe('literal@year__choice');
-		expect(choice.getAttribute('selected')).toBe('tokens += 1');
+		expect(choice.hasAttribute('selected')).toBe(false);
+		expect(initial.instances.get(choice)?.attributes.get('selected')?.resolvedValue).toBe('tokens += 1');
 		expect(counter.id).toBe('literal@year__display');
-		expect(counter.getAttribute('expression')).toBe('tokens');
+		expect(counter.hasAttribute('expression')).toBe(false);
+		expect(initial.providedElements.get(counter)?.get('expression')?.resolvedValue).toBe('tokens');
 		expect(link.getAttribute('href')).toBe('#literal@year__choice');
 		expect(Array.from(initial.instances.keys())).toEqual([choice]);
 		expect(initial.instances.get(choice)!.selectedPresent).toBe(true);

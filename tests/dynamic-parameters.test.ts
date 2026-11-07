@@ -331,21 +331,21 @@ describe('configuration processor dynamic attributes', () => {
 
 	test.each([
 		['id', '@choice', 'trip_a__choice'],
-		['selected', '@gold += -2', 'trip_a__gold += -2'],
-		['exclusive', '@tools; @@gear', 'trip_a__tools; season__gear'],
-		['colors', '@accent: @gold > 0', 'trip_a__accent: trip_a__gold > 0'],
-		['selectable', '@gold >= 2', 'trip_a__gold >= 2'],
-		['lock', 'selected("@gate")', 'selected("trip_a__gate")'],
-		['force-select', '@bonus > 0', 'trip_a__bonus > 0'],
-		['freeze', 'selected("@trigger")', 'selected("trip_a__trigger")'],
-		['hide', '@days <= 0', 'trip_a__days <= 0'],
-	] as const)('resolves supported instance attribute %s without an opt-in list', (name, rawValue, resolvedValue) => {
+		['selected', '@gold += -2', '@gold += -2'],
+		['exclusive', '@tools; @@gear', '@tools; @@gear'],
+		['colors', '@accent: @gold > 0', '@accent: @gold > 0'],
+		['selectable', '@gold >= 2', '@gold >= 2'],
+		['lock', 'selected("@gate")', 'selected("@gate")'],
+		['force-select', '@bonus > 0', '@bonus > 0'],
+		['freeze', 'selected("@trigger")', 'selected("@trigger")'],
+		['hide', '@days <= 0', '@days <= 0'],
+	] as const)('captures instance %s during traversal and resolves only its ID', (name, rawValue, traversalValue) => {
 		const element = document.createElement('gear-choice');
 		element.id = 'authored-choice';
 		element.setAttribute(name, rawValue);
 		const attributes = processInstance(element, ['trip-a', 'season']);
-		expectSaved(attributes, name, rawValue, resolvedValue);
-		expect(element.getAttribute(name)).toBe(resolvedValue);
+		expectSaved(attributes, name, rawValue, traversalValue);
+		expect(element.getAttribute(name)).toBe(traversalValue);
 		expect(errors).toEqual([]);
 	});
 
@@ -380,7 +380,7 @@ describe('configuration processor dynamic attributes', () => {
 		element.innerHTML = '<span selected="@child += 1">@body</span>';
 		const originalContent = element.innerHTML;
 		const attributes = processInstance(element, ['trip-a']);
-		expectSaved(attributes, 'selected', '@gold += 1', 'trip_a__gold += 1');
+		expectSaved(attributes, 'selected', '@gold += 1', '@gold += 1');
 		for (const name of excluded) {
 			expect(element.getAttribute(name)).toBe('@untouched');
 			expect(attributes.has(name)).toBe(false);
@@ -397,17 +397,17 @@ describe('configuration processor dynamic attributes', () => {
 		['wic-cloner-remover', 'id', '@control', 'trip_a__control'],
 		['wic-summary', 'id', '@control', 'trip_a__control'],
 		['wic-reset', 'id', '@control', 'trip_a__control'],
-		['wic-counter', 'expression', ' @gold + @@silver ', ' trip_a__gold + season__silver '],
-		['wic-counter', 'colors', '@accent: @@gold > 0', 'trip_a__accent: season__gold > 0'],
+		['wic-counter', 'expression', ' @gold + @@silver ', ' @gold + @@silver '],
+		['wic-counter', 'colors', '@accent: @@gold > 0', '@accent: @@gold > 0'],
 		['wic-cloner', 'location', '#@notes, #@@heading', '#trip_a__notes, #season__heading'],
 		['wic-cloner', 'template', '@my-card', 'trip_a__my-card'],
 		['wic-cloner-remover', 'for', '@@cards', 'season__cards'],
 		['wic-summary', 'selector', '#@choice, #@@choice', '#trip_a__choice, #season__choice'],
-		['wic-clipboard', 'expression-total', ' @gold + @@silver ', ' trip_a__gold + season__silver '],
-		['wic-clipboard', 'selected-choice', '@gold += -2', 'trip_a__gold += -2'],
-		['wic-clipboard', 'exclusive-choice', '@tools; @@gear', 'trip_a__tools; season__gear'],
-		['wic-clipboard', 'colors-theme', '@accent: @@gold > 0', 'trip_a__accent: season__gold > 0'],
-	] as const)('resolves provided %s %s while saving both strings', (tag, name, rawValue, resolvedValue) => {
+		['wic-clipboard', 'expression-total', ' @gold + @@silver ', ' @gold + @@silver '],
+		['wic-clipboard', 'selected-choice', '@gold += -2', '@gold += -2'],
+		['wic-clipboard', 'exclusive-choice', '@tools; @@gear', '@tools; @@gear'],
+		['wic-clipboard', 'colors-theme', '@accent: @@gold > 0', '@accent: @@gold > 0'],
+	] as const)('captures provided %s %s while resolving IDs and control attributes', (tag, name, rawValue, resolvedValue) => {
 		const element = document.createElement(tag);
 		element.id = 'authored-control';
 		element.setAttribute(name, rawValue);
@@ -438,8 +438,8 @@ describe('configuration processor dynamic attributes', () => {
 			for (const name of names) expectSaved(attributes, name, value, value);
 			expect(element.outerHTML).toBe(original);
 		}
-		// Empty or structurally invalid list values can have extraction errors, but never scope-depth errors.
-		expect(errors.filter(error => error.reason.includes('ancestor scopes'))).toEqual([]);
+		// Traversal captures even empty or malformed configuration values for later validation.
+		expect(errors).toEqual([]);
 	});
 
 	test.each([
@@ -498,7 +498,7 @@ describe('configuration processor dynamic attributes', () => {
 		element.innerHTML = '<wic-counter id="@child" expression="@silver">@body</wic-counter>';
 		const originalContent = element.innerHTML;
 		const attributes = processProvided(element, ['trip-a']);
-		expectSaved(attributes, 'expression', '@gold', 'trip_a__gold');
+		expectSaved(attributes, 'expression', '@gold', '@gold');
 		for (const name of ['title', 'class', 'href', 'data-label']) {
 			expect(element.getAttribute(name)).toBe('@untouched');
 			expect(attributes.has(name)).toBe(false);
@@ -508,10 +508,26 @@ describe('configuration processor dynamic attributes', () => {
 		expect(errors).toEqual([]);
 	});
 
+	function prepareOwner(element: Element, scopeId?: string): CapturedAttributes {
+		document.body.innerHTML = '<template id="gear-choice"></template>';
+		const parent = scopeId === undefined ? document.body : document.createElement('section');
+		if (scopeId !== undefined) {
+			parent.id = scopeId;
+			parent.setAttribute('scope', '');
+			document.body.append(parent);
+		}
+		parent.append(element);
+		const prepare = createPreparation(
+			discoverTemplates(document, diagnostics), createIdAllocator(document),
+			createTemplateNestingGuard(diagnostics), diagnostics, true,
+		);
+		const prepared = prepare(document);
+		return prepared.instances.get(element)?.attributes ?? prepared.providedElements.get(element)!;
+	}
+
 	test.each([
 		['gear-choice', 'selectable', '@@gold > 0', '__gold > 0'],
 		['wic-counter', 'expression', '@gold + @@silver', 'trip_a__gold + __silver'],
-		['wic-clipboard', 'expression-total', '@gold + @@silver', 'trip_a__gold + __silver'],
 	] as const)('resolves %s ID before reporting errors in earlier-authored %s', (tag, name, rawValue, resolvedValue) => {
 		const element = document.createElement(tag);
 		element.setAttribute(name, rawValue);
@@ -521,7 +537,7 @@ describe('configuration processor dynamic attributes', () => {
 			reportedIds.push(diagnostic.source.id);
 			errors.push(diagnostic);
 		};
-		const attributes = tag === 'gear-choice' ? processInstance(element, ['trip-a']) : processProvided(element, ['trip-a']);
+		const attributes = prepareOwner(element, 'trip-a');
 		expectSaved(attributes, 'id', '@control', 'trip_a__control');
 		expectSaved(attributes, name, rawValue, resolvedValue);
 		expect(element.id).toBe('trip_a__control');
@@ -550,7 +566,7 @@ describe('configuration processor dynamic attributes', () => {
 			reportedIds.push(diagnostic.source.id);
 			errors.push(diagnostic);
 		};
-		const attributes = tag === 'gear-choice' ? processInstance(element, []) : processProvided(element, []);
+		const attributes = prepareOwner(element);
 		expectSaved(attributes, 'id', '@control', '__control');
 		expectSaved(attributes, name, rawValue, resolvedValue);
 		expect(element.id).toBe('__control');
@@ -571,6 +587,17 @@ describe('configuration processor dynamic attributes', () => {
 		expect(errors[1]?.attributeValue).toBe(rawValue);
 	});
 
+	test('resolves the clipboard ID while preserving configuration with unavailable scope depths', () => {
+		const clipboard = document.createElement('wic-clipboard');
+		clipboard.setAttribute('expression-total', '@gold + @@silver');
+		clipboard.id = '@control';
+		const attributes = prepareOwner(clipboard, 'trip-a');
+		expectSaved(attributes, 'id', '@control', 'trip_a__control');
+		expectSaved(attributes, 'expression-total', '@gold + @@silver', '@gold + @@silver');
+		expect(clipboard.getAttribute('expression-total')).toBe('@gold + @@silver');
+		expect(errors).toEqual([]);
+	});
+
 	test.each([
 		['gear-choice', 'selected'],
 		['wic-clipboard', 'selected-choice'],
@@ -579,11 +606,11 @@ describe('configuration processor dynamic attributes', () => {
 		element.id = 'authored-choice';
 		element.setAttribute(name, '@gold += 1');
 		const attributes = tag === 'gear-choice' ? processInstance(element, ['trip-a']) : processProvided(element, ['trip-a']);
-		expect(element.getAttribute(name)).toBe('trip_a__gold += 1');
+		expect(element.getAttribute(name)).toBe('@gold += 1');
 		element.setAttribute(name, 'edited');
-		expectSaved(attributes, name, '@gold += 1', 'trip_a__gold += 1');
+		expectSaved(attributes, name, '@gold += 1', '@gold += 1');
 		element.removeAttribute(name);
-		expectSaved(attributes, name, '@gold += 1', 'trip_a__gold += 1');
+		expectSaved(attributes, name, '@gold += 1', '@gold += 1');
 		expect(errors).toEqual([]);
 	});
 });
@@ -640,8 +667,9 @@ describe('dynamic parameters during template expansion', () => {
 
 		// The instance excludes its own scope, while descendants use its already resolved ID.
 		expect(week.id).toBe('year_a__week');
-		expect(week.getAttribute('selected')).toBe('year_a__tokens += 1');
-		expect(counter.getAttribute('expression')).toBe('year_a__week__tokens');
+		expect(week.hasAttribute('selected')).toBe(false);
+		expect(result.instances.get(week)?.attributes.get('selected')?.resolvedValue).toBe('year_a__tokens += 1');
+		expect(counter.hasAttribute('expression')).toBe(false);
 		expect(link!.id).toBe('year_a__week__link');
 		expect(link!.getAttribute('href')).toBe('#year_a__week__tokens');
 		expect(link!.getAttribute('title')).toBe('@untouched');

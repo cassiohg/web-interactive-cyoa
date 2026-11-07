@@ -147,7 +147,7 @@ describe('scope propagation across expansion and later preparation', () => {
 			</aside>
 		`;
 		const templates = discoverTemplates(document, diagnostics);
-		createPreparation(templates, allocateId, guard, diagnostics, false)(document);
+		const result = createPreparation(templates, allocateId, guard, diagnostics, false)(document);
 		const section = document.querySelector('section')!;
 		const choice = document.querySelector('my-choice')!;
 		const emptyScope = document.querySelector('aside')!;
@@ -156,9 +156,11 @@ describe('scope propagation across expansion and later preparation', () => {
 		// The empty authored ID consumes no number and still supplies the nearest scope.
 		expect(section.id).toBe('section_1');
 		expect(choice.id).toBe('my-choice_2');
-		expect(choice.getAttribute('selected')).toBe('section_1__tokens += 1');
+		expect(choice.hasAttribute('selected')).toBe(false);
+		expect(result.instances.get(choice)?.attributes.get('selected')?.resolvedValue).toBe('section_1__tokens += 1');
 		expect(emptyScope.id).toBe('');
-		expect(counter.getAttribute('expression')).toBe('__tokens + __missing');
+		expect(counter.hasAttribute('expression')).toBe(false);
+		expect(result.providedElements.get(counter)?.get('expression')?.resolvedValue).toBe('__tokens + __missing');
 		expect(section.hasAttribute('scope')).toBe(false);
 		expect(emptyScope.hasAttribute('scope')).toBe(false);
 		expect(errors).toHaveLength(1);
@@ -197,8 +199,10 @@ describe('scope propagation across expansion and later preparation', () => {
 
 		// New values use retained identities but the moved scope's actual outer ancestor.
 		expect(later.id).toBe('saved_week__later');
-		expect(later.getAttribute('selected')).toBe('saved_week__tokens += 1');
-		expect(later.getAttribute('exclusive')).toBe('second_year__group');
+		expect(later.hasAttribute('selected')).toBe(false);
+		expect(later.hasAttribute('exclusive')).toBe(false);
+		expect(result.instances.get(later)?.attributes.get('selected')?.resolvedValue).toBe('saved_week__tokens += 1');
+		expect(result.instances.get(later)?.attributes.get('exclusive')?.resolvedValue).toBe('second_year__group');
 		expect(Array.from(result.instances.keys())).toEqual([later]);
 		expect(result.instances.get(later)!.template).toBe(templates.get('my-choice')!);
 		expect(result.instances.has(original) || result.providedElements.has(original)).toBe(false);

@@ -10,7 +10,7 @@ runtime.then(context => {
 	// Asynchronous work does not inherit an earlier owner, so synchronous initialization runs inside this root.
 	createRoot(() => {
 		// Discovery saves the initial declarations before preparation expands instances or changes their configuration.
-		const templates = discoverTemplates(context.document, context.diagnostics);
+		const templates = discoverTemplates(context.document, context.diagnostics, context.debugSettings.keepConfigurations);
 
 		// Startup creates one guarded preparation operation using the shared services and saved keepConfigurations setting.
 		const guard = createTemplateNestingGuard(context.diagnostics);

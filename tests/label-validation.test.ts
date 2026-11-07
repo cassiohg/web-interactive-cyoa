@@ -327,33 +327,36 @@ describe('local list label validation', () => {
 				</section>
 			`, keepConfigurations);
 			const choice = document.querySelector('my-choice')!;
-			diagnostics.error = diagnostic => {
-				errors.push(diagnostic);
-				if (diagnostic.source === choice && diagnostic.attributeName === 'selected') {
-					expect(choice.id).toBe('trip_a__choice');
-					expect(choice.getAttribute('exclusive')).toBe('@hand; true: unknown(1); selected');
-					expect(choice.querySelector('[data-label-descendant]')?.getAttribute('href')).toBe('#@done');
-				}
-			};
-
+			const clipboard = document.querySelector('wic-clipboard')!;
+			const counter = document.querySelector('wic-counter')!;
 			const prepared = prepare(document);
 			const instance = prepared.instances.get(choice)!;
-			const clipboard = prepared.providedElements.get(document.querySelector('wic-clipboard')!)!;
-			const counter = prepared.providedElements.get(document.querySelector('wic-counter')!)!;
-			expect(list(instance.attributes.get('selected')!).items).toMatchObject([
-				{ labelText: 'trip_a__gold', label: 'trip_a__gold' },
-				{ labelText: 'trip_a__gold', label: 'trip_a__gold' },
-			]);
-			expect(list(instance.attributes.get('exclusive')!).items).toEqual([
+			const clipboardAttributes = prepared.providedElements.get(clipboard)!;
+			const counterAttributes = prepared.providedElements.get(counter)!;
+			expect(instance.attributes.get('selected')?.resolved).toEqual({
+				kind: 'contributions', items: [
+					{ kind: 'entry', labelText: 'trip_a__gold', label: 'trip_a__gold', expressionText: '2' },
+				],
+			});
+			expect(instance.attributes.get('selected')?.definition).toMatchObject({ kind: 'contributions', items: [
+				{ labelText: '@gold', expressionText: '1' }, { labelText: '@gold', expressionText: '2' },
+			] });
+			const groups = instance.attributes.get('exclusive')?.resolved;
+			if (groups?.kind !== 'groups') throw new Error('Expected resolved groups.');
+			expect(new Set(groups.items)).toEqual(new Set([
 				{ kind: 'entry', labelText: 'trip_a__hand', label: 'trip_a__hand', expressionText: null },
 				{ kind: 'entry', labelText: 'selected', label: 'selected', expressionText: null },
-			]);
-			expect(list(instance.attributes.get('colors')!).items).toMatchObject([{ label: 'warm' }, { label: 'cool' }]);
+			]));
+			const colors = instance.attributes.get('colors')?.resolved;
+			if (colors?.kind !== 'colors') throw new Error('Expected resolved colors.');
+			expect(new Set(colors.items.map(item => item.label))).toEqual(new Set(['warm', 'cool']));
 			for (const attribute of [
-				clipboard.get('selected-points'), clipboard.get('exclusive-groups'), clipboard.get('colors-classes'),
-				counter.get('colors'),
+				clipboardAttributes.get('selected-points'), clipboardAttributes.get('exclusive-groups'),
+				clipboardAttributes.get('colors-classes'), counterAttributes.get('colors'),
 			]) {
-				expect(list(attribute!).items).toMatchObject([{ label: 'before' }, { label: 'after' }]);
+				expect(attribute?.definition).toMatchObject({
+					items: [{ kind: 'entry', labelText: 'before' }, { kind: 'entry', labelText: 'after' }],
+				});
 			}
 			expect(instance.selectedPresent).toBe(true);
 			expect(instance.selectablePresent).toBe(false);
@@ -361,13 +364,15 @@ describe('local list label validation', () => {
 				'selected', 'exclusive', 'colors', 'selected-points', 'exclusive-groups', 'colors-classes', 'colors',
 			]);
 			expect(errors[0]).toEqual({
-				source: choice, attributeName: 'selected',
+				source: instance.template.element, attributeName: 'selected',
 				attributeValue: '@gold += 1; bad-name += unknown(1); @gold += 2',
 				offendingPart: 'bad-name += unknown(1)', reason: 'Invalid WIC identifier label.',
 			});
 			expect(errors.every(error => !Object.hasOwn(error, 'details'))).toBe(true);
 			expect(choice.querySelector('[data-label-descendant]')?.getAttribute('href')).toBe('#trip_a__done');
-			expect(choice.getAttribute('selected')).toBe('trip_a__gold += 1; bad-name += unknown(1); trip_a__gold += 2');
+			expect(choice.getAttribute('selected')).toBe(keepConfigurations ? 'trip_a__gold += 2' : null);
+			expect(clipboard.isConnected).toBe(keepConfigurations);
+			if (keepConfigurations) expect(clipboard.getAttribute('selected-points')).toBe('before += 1; after += 2');
 			expect(prepare(document).instances.size).toBe(0);
 			expect(errors).toHaveLength(7);
 
@@ -379,8 +384,8 @@ describe('local list label validation', () => {
 			const next = prepare(later);
 			expect(next.providedElements.get(later)?.get('selected-later')).toMatchObject({
 				originalValue: '@gold += 3; false += unknown(1)',
-				resolvedValue: 'trip_a__gold += 3; false += unknown(1)',
-				extracted: { items: [{ labelText: 'trip_a__gold', label: 'trip_a__gold' }] },
+				resolvedValue: '@gold += 3',
+				definition: { kind: 'contributions', items: [{ kind: 'entry', labelText: '@gold', expressionText: '3' }] },
 			});
 			expect(errors).toHaveLength(8);
 			expect(errors[7]).toEqual({

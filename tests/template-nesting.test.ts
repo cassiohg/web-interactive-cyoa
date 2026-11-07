@@ -8,9 +8,11 @@ import { createPreparation } from '../src/template-expansion.ts';
 import { discoverTemplates } from '../src/template-discovery.ts';
 
 /** Creates a frozen definition whose content must never be inspected by the guard. */
-function savedTemplate(id: string): SavedTemplate {
+function savedTemplate(document: Document, id: string): SavedTemplate {
 	return Object.freeze({
 		id,
+		element: document.createElement('template'),
+		configurations: new Map(),
 		attributes: new Map([['id', id], ['data-default', 'authored']]),
 		cloneContent: mock(() => { throw new Error('The guard must not inspect saved content.'); }),
 	});
@@ -66,7 +68,7 @@ describe('createTemplateNestingGuard', () => {
 	test('defaults to the shared limit when no override is supplied', () => {
 		// Omitting the override exercises the production allowance.
 		guard = createTemplateNestingGuard(diagnostics);
-		const template = savedTemplate('default-choice');
+		const template = savedTemplate(document, 'default-choice');
 		const blocked = mock(() => {});
 		const elements = createInstances(TEMPLATE_NESTING_LIMIT, 'default', 'default-choice');
 		nestedOccurrences(template, elements, () => {
@@ -85,7 +87,7 @@ describe('createTemplateNestingGuard', () => {
 
 	test.each([limit, limit + 1])('starts callbacks within the allowance on a path with %i occurrences', count => {
 		// Assign IDs inside accepted callbacks, before descendants, just as expansion prepares instance identity.
-		const template = savedTemplate('AuThOrEd-Choice');
+		const template = savedTemplate(document, 'AuThOrEd-Choice');
 		const elements = Array.from({ length: count }, () => document.createElement('my-choice'));
 		const last = elements[count - 1]!;
 		last.setAttribute('data-original', 'keep');
@@ -128,8 +130,8 @@ describe('createTemplateNestingGuard', () => {
 
 	test('shares the allowance across alternating templates and reports the last active instance', () => {
 		// Alternating definitions consume the same slots; the last B supplies the source for the refused A.
-		const first = savedTemplate('A-Choice');
-		const second = savedTemplate('B-Choice');
+		const first = savedTemplate(document, 'A-Choice');
+		const second = savedTemplate(document, 'B-Choice');
 		const elements = Array.from({ length: limit }, (_, index) => {
 			const tagName = index % 2 === 0 ? 'a-choice' : 'b-choice';
 			return createInstances(1, `active-${index + 1}`, tagName)[0]!;
@@ -160,7 +162,7 @@ describe('createTemplateNestingGuard', () => {
 
 	test('shares the allowance even when no saved definition repeats on the path', () => {
 		// A path of distinct templates still refuses the next invocation at the combined limit.
-		const templates = Array.from({ length: limit + 1 }, (_, index) => savedTemplate(`choice-${index + 1}`));
+		const templates = Array.from({ length: limit + 1 }, (_, index) => savedTemplate(document, `choice-${index + 1}`));
 		const elements = createInstances(limit + 1, 'distinct');
 		const blocked = mock(() => {});
 		const descend = (index: number): void => {
@@ -181,7 +183,7 @@ describe('createTemplateNestingGuard', () => {
 
 	test('releases completed sibling branches while retaining the active ancestor allowance', () => {
 		// Each sibling fills the last slot under shared active ancestors and gets its own diagnostic context.
-		const template = savedTemplate('branch-choice');
+		const template = savedTemplate(document, 'branch-choice');
 		const branches = createInstances(2, 'branch', 'branch-choice');
 		const blocked = mock(() => {});
 		nestedOccurrences(template, createInstances(limit - 1, 'ancestor'), () => {
@@ -200,7 +202,7 @@ describe('createTemplateNestingGuard', () => {
 
 	test('retries full independent paths after an earlier operation reached the limit', () => {
 		// Reaching the boundary twice must neither invalidate the saved definition nor suppress a later report.
-		const template = savedTemplate('retry-choice');
+		const template = savedTemplate(document, 'retry-choice');
 		const blocked = mock(() => {});
 		const sources: Element[] = [];
 		for (const prefix of ['earlier', 'later']) {
@@ -217,8 +219,8 @@ describe('createTemplateNestingGuard', () => {
 
 	test('propagates expansion failures and unwinds all same-template and different-template frames', () => {
 		// Throw at the combined limit with two active templates, forcing every frame to unwind.
-		const first = savedTemplate('first-choice');
-		const second = savedTemplate('second-choice');
+		const first = savedTemplate(document, 'first-choice');
+		const second = savedTemplate(document, 'second-choice');
 		const failure = new Error('Expansion failed');
 		let caught: unknown;
 		try {
@@ -241,7 +243,7 @@ describe('createTemplateNestingGuard', () => {
 
 	test('cleans up a caught child failure while keeping its same-template ancestors active', () => {
 		// A failure in the last permitted occurrence is caught by its parent rather than escaping the whole operation.
-		const template = savedTemplate('caught-choice');
+		const template = savedTemplate(document, 'caught-choice');
 		const failed = createInstances(1, 'failed')[0]!;
 		const retry = createInstances(1, 'retry', 'retry-choice')[0]!;
 		const blocked = mock(() => {});
@@ -264,7 +266,7 @@ describe('createTemplateNestingGuard', () => {
 
 	test('preserves an authored empty source ID instead of assigning a diagnostic ID', () => {
 		// Reporting the last permitted active instance preserves its explicitly empty ID.
-		const template = savedTemplate('empty-id-choice');
+		const template = savedTemplate(document, 'empty-id-choice');
 		const source = document.createElement('empty-id-choice');
 		source.setAttribute('id', '');
 		const blocked = mock(() => {});
@@ -281,7 +283,7 @@ describe('createTemplateNestingGuard', () => {
 
 	test('reports the supplied template ID separately from the active instance source', () => {
 		// The supplied saved ID retains its authored spelling independently of the active instance identity.
-		const template = savedTemplate('MiXeD-Choice');
+		const template = savedTemplate(document, 'MiXeD-Choice');
 		const blocked = mock(() => {});
 		const elements = createInstances(limit, 'instance', 'mixed-choice');
 		nestedOccurrences(template, elements, () => {
@@ -491,7 +493,8 @@ describe('template nesting during expansion', () => {
 			expect(started.every(([element]) => element.firstElementChild?.textContent === 'Started')).toBe(true);
 			const repeated = started[limit - 1]![0].querySelector('loop-choice')!;
 			expect(root.querySelector('p')?.textContent).toBe('Started');
-			expect(root.hasAttribute('selectable')).toBe(true);
+			expect(root.hasAttribute('selectable')).toBe(false);
+			expect(records.get(root)?.attributes.get('selectable')?.resolvedValue).toBe('true');
 			expect(repeated.hasAttribute('id')).toBe(false);
 			expect(repeated.hasAttribute('selectable')).toBe(false);
 			expect(repeated.getAttribute('selected')).toBe('points += 1');
