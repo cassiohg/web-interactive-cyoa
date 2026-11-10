@@ -1,4 +1,5 @@
 import { Window } from 'happy-dom';
+import { allocateId } from '../../src/id-allocator.ts';
 
 /** Serializable observations of the real entry point in one isolated page/module lifetime. */
 export interface StartupComponentResult {
@@ -94,7 +95,7 @@ try {
 	// A later runtime consumer must continue the sequence consumed by both initially expanded instances.
 	const allocated = document.createElement('aside');
 	outer.append(allocated);
-	const allocatedAfterStartup = context.allocateId(allocated);
+	const allocatedAfterStartup = allocateId(allocated);
 	const expandedMarkup = cards.map(card => card.outerHTML);
 	const headings = cards.map(card => card.querySelector('h2'));
 	const counters = cards.map(card => card.querySelector('wic-counter'));

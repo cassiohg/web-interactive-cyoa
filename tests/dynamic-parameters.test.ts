@@ -1,25 +1,21 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, spyOn, test, type Mock } from 'bun:test';
 import { Window } from 'happy-dom';
-import type { ConfigurationDiagnostic, Diagnostics } from '../src/diagnostics.ts';
+import { diagnostics, type ConfigurationDiagnostic } from '../src/diagnostics.ts';
 import type { CapturedAttributes } from '../src/configuration-data.ts';
-import { createConfigurationProcessor, substituteDynamicValue } from '../src/configuration-processing.ts';
-import { createIdAllocator } from '../src/id-allocator.ts';
-import { createPreparation } from '../src/template-expansion.ts';
+import {
+	processInstanceConfiguration, processOrdinaryAttributes, processProvidedConfiguration, substituteDynamicValue,
+} from '../src/configuration-capturing.ts';
+import { initializeElements } from '../src/elements-initialization.ts';
 import { discoverTemplates } from '../src/template-discovery.ts';
-import { createTemplateNestingGuard } from '../src/template-nesting.ts';
-
-/** Exercise the ordinary path with the same services used by configuration owners. */
-function processOrdinaryAttributes(element: Element, scopeIds: readonly string[], diagnostics: Diagnostics): boolean {
-	const processor = createConfigurationProcessor(diagnostics);
-	return processor.processOrdinaryAttributes(element, scopeIds);
-}
+import { initializeWicState } from '../src/wic-state.ts';
 
 describe('substituteDynamicValue', () => {
 	let window: Window;
 	let document: Document;
 	let element: Element;
 	let errors: ConfigurationDiagnostic[];
-	let diagnostics: Diagnostics;
+	let errorSpy: Mock<typeof diagnostics.error>;
+	let warnSpy: Mock<typeof diagnostics.warn>;
 
 	beforeEach(() => {
 		// Supply real element sources while capturing diagnostics independently of the console.
@@ -29,21 +25,20 @@ describe('substituteDynamicValue', () => {
 		element = document.createElement('gear-choice');
 		element.id = 'gear-choice_7';
 		errors = [];
-		diagnostics = {
-			error: diagnostic => { errors.push(diagnostic); },
-			warn: () => {},
-			stateChange: () => {},
-		};
+		errorSpy = spyOn(diagnostics, 'error').mockImplementation(diagnostic => { errors.push(diagnostic); });
+		warnSpy = spyOn(diagnostics, 'warn').mockImplementation(() => {});
 	});
 
 	afterEach(async () => {
+		errorSpy.mockRestore();
+		warnSpy.mockRestore();
 		// Release each isolated window even when an assertion fails.
 		await window.happyDOM.close();
 	});
 
 	test.each(['', '\tgold += -2;\nselected("choice-a") '])('preserves values without runs: %j', value => {
 		// A value without a scope reference needs no ancestors, even when it is empty.
-		expect(substituteDynamicValue(value, [], element, 'selected', diagnostics)).toBe(value);
+		expect(substituteDynamicValue(value, [], element, 'selected')).toBe(value);
 		expect(errors).toEqual([]);
 	});
 
@@ -54,7 +49,7 @@ describe('substituteDynamicValue', () => {
 			localName: { configurable: true, get(): string { throw new Error('Unexpected diagnostic tag read.'); } },
 		});
 		try {
-			expect(substituteDynamicValue('@gold', ['trip-a'], element, 'selected', diagnostics)).toBe('trip_a__gold');
+			expect(substituteDynamicValue('@gold', ['trip-a'], element, 'selected')).toBe('trip_a__gold');
 			expect(errors).toEqual([]);
 		} finally {
 			// Restore normal DOM properties before closing the fixture.
@@ -70,7 +65,7 @@ describe('substituteDynamicValue', () => {
 	] as const)('resolves %s as one reference to its requested ancestor', (value, expected) => {
 		// Each extra @ selects one farther ancestor rather than adding another copy of the nearest prefix.
 		const scopes = Object.freeze(['trip_a__week-2', 'trip-a', 'year-2026']);
-		expect(substituteDynamicValue(value, scopes, element, 'selected', diagnostics)).toBe(expected);
+		expect(substituteDynamicValue(value, scopes, element, 'selected')).toBe(expected);
 		expect(errors).toEqual([]);
 	});
 
@@ -79,7 +74,7 @@ describe('substituteDynamicValue', () => {
 		const value = ' \t#@notes?outer=@@notes&label=a-b;\nselected("@choice") && @@gold >= 1 \r\n';
 		const expected = ' \t#week_2__notes?outer=trip_a__notes&label=a-b;\nselected("week_2__choice")'
 			+ ' && trip_a__gold >= 1 \r\n';
-		expect(substituteDynamicValue(value, ['week-2', 'trip-a'], element, 'selected', diagnostics)).toBe(expected);
+		expect(substituteDynamicValue(value, ['week-2', 'trip-a'], element, 'selected')).toBe(expected);
 		expect(errors).toEqual([]);
 	});
 
@@ -87,21 +82,21 @@ describe('substituteDynamicValue', () => {
 		// An ordinary link can retain hyphens in its target ID while its scope prefix is normalized.
 		const link = document.createElement('a');
 		link.id = 'notes-link';
-		expect(substituteDynamicValue('#@notes-for-day', ['trip--a-b'], link, 'href', diagnostics))
+		expect(substituteDynamicValue('#@notes-for-day', ['trip--a-b'], link, 'href'))
 			.toBe('#trip__a_b__notes-for-day');
 		expect(errors).toEqual([]);
 	});
 
 	test('does not reinterpret @ characters inside an inserted scope prefix', () => {
 		// Resolve original runs once; a supplied scope ID remains literal apart from hyphen normalization.
-		expect(substituteDynamicValue('@first + @second', ['kept-@scope'], element, 'selected', diagnostics))
+		expect(substituteDynamicValue('@first + @second', ['kept-@scope'], element, 'selected'))
 			.toBe('kept_@scope__first + kept_@scope__second');
 		expect(errors).toEqual([]);
 	});
 
 	test('accepts an existing empty scope ID without reporting missing depth', () => {
 		// An empty nearest ID still occupies a scope level, leaving the next run to select its outer ancestor.
-		expect(substituteDynamicValue('@gold + @@gold', ['', 'trip-a'], element, 'selected', diagnostics))
+		expect(substituteDynamicValue('@gold + @@gold', ['', 'trip-a'], element, 'selected'))
 			.toBe('__gold + trip_a__gold');
 		expect(errors).toEqual([]);
 	});
@@ -111,7 +106,7 @@ describe('substituteDynamicValue', () => {
 		{ value: '@@gold', scopes: ['trip-a'], run: '@@', depth: 2 },
 	])('reports insufficient depth and retains the empty-ID separator: %j', ({ value, scopes, run, depth }) => {
 		// Even with no matching ancestor, retain the parameter suffix and provide full attribute-origin context.
-		expect(substituteDynamicValue(value, scopes, element, 'selected', diagnostics)).toBe('__gold');
+		expect(substituteDynamicValue(value, scopes, element, 'selected')).toBe('__gold');
 		expect(errors).toEqual([{
 			source: element,
 			attributeName: 'selected',
@@ -128,7 +123,7 @@ describe('substituteDynamicValue', () => {
 		const value = '@gold + @@@silver + @@bronze + @@@copper';
 		const counter = document.createElement('wic-counter');
 		counter.id = '';
-		expect(substituteDynamicValue(value, ['trip-a', 'year'], counter, 'expression', diagnostics))
+		expect(substituteDynamicValue(value, ['trip-a', 'year'], counter, 'expression'))
 			.toBe('trip_a__gold + __silver + year__bronze + __copper');
 		const expectedDiagnostic = {
 			source: counter,
@@ -147,7 +142,8 @@ describe('processOrdinaryAttributes', () => {
 	let window: Window;
 	let document: Document;
 	let errors: ConfigurationDiagnostic[];
-	let diagnostics: Diagnostics;
+	let errorSpy: Mock<typeof diagnostics.error>;
+	let warnSpy: Mock<typeof diagnostics.warn>;
 
 	beforeEach(() => {
 		// Isolate ordinary HTML markup and collect diagnostics without using the console.
@@ -155,14 +151,13 @@ describe('processOrdinaryAttributes', () => {
 		// Bridge Happy DOM's declarations to browser DOM types only at the fixture boundary.
 		document = window.document as unknown as Document;
 		errors = [];
-		diagnostics = {
-			error: diagnostic => { errors.push(diagnostic); },
-			warn: () => {},
-			stateChange: () => {},
-		};
+		errorSpy = spyOn(diagnostics, 'error').mockImplementation(diagnostic => { errors.push(diagnostic); });
+		warnSpy = spyOn(diagnostics, 'warn').mockImplementation(() => {});
 	});
 
 	afterEach(async () => {
+		errorSpy.mockRestore();
+		warnSpy.mockRestore();
 		// Release the isolated window after successful or failed assertions.
 		await window.happyDOM.close();
 	});
@@ -176,7 +171,7 @@ describe('processOrdinaryAttributes', () => {
 		if (list !== undefined) element.setAttribute('wic-dynamic', list);
 		const original = element.outerHTML;
 		const expected = list !== undefined;
-		expect(processOrdinaryAttributes(element, ['trip-a'], diagnostics)).toBe(expected);
+		expect(processOrdinaryAttributes(element, ['trip-a'])).toBe(expected);
 		expect(element.outerHTML).toBe(original);
 		expect(errors).toEqual([]);
 	});
@@ -188,7 +183,7 @@ describe('processOrdinaryAttributes', () => {
 		element.setAttribute('title', '@title / @@heading');
 		const list = ' ; href ; \t title;;';
 		element.setAttribute('wic-dynamic', list);
-		const optedIn = processOrdinaryAttributes(element, ['week-2', 'trip-a'], diagnostics);
+		const optedIn = processOrdinaryAttributes(element, ['week-2', 'trip-a']);
 		expect(element.getAttribute('href')).toBe('#week_2__notes');
 		expect(element.getAttribute('title')).toBe('week_2__title / trip_a__heading');
 		expect(element.getAttribute('wic-dynamic')).toBe(list);
@@ -201,7 +196,7 @@ describe('processOrdinaryAttributes', () => {
 		const element = document.createElement('p');
 		element.setAttribute('wic-dynamic', 'missing; data-label');
 		element.setAttribute('data-label', '@caption');
-		expect(processOrdinaryAttributes(element, ['trip-a'], diagnostics)).toBe(true);
+		expect(processOrdinaryAttributes(element, ['trip-a'])).toBe(true);
 		expect(element.hasAttribute('missing')).toBe(false);
 		expect(element.getAttribute('data-label')).toBe('trip_a__caption');
 		expect(errors).toEqual([]);
@@ -212,7 +207,7 @@ describe('processOrdinaryAttributes', () => {
 		const element = document.createElement('a');
 		element.setAttribute('href', '#@notes');
 		element.setAttribute('wic-dynamic', list);
-		expect(processOrdinaryAttributes(element, ['kept-@scope'], diagnostics)).toBe(true);
+		expect(processOrdinaryAttributes(element, ['kept-@scope'])).toBe(true);
 		expect(element.getAttribute('href')).toBe('#kept_@scope__notes');
 		expect(errors).toEqual([]);
 	});
@@ -226,7 +221,7 @@ describe('processOrdinaryAttributes', () => {
 		`;
 		const element = document.body.firstElementChild!;
 		const originalContent = element.innerHTML;
-		const optedIn = processOrdinaryAttributes(element, ['trip-a'], diagnostics);
+		const optedIn = processOrdinaryAttributes(element, ['trip-a']);
 		expect(element.getAttribute('href')).toBe('#trip_a__notes');
 		expect(element.id).toBe('@link');
 		expect(element.getAttribute('title')).toBe('@title');
@@ -240,7 +235,7 @@ describe('processOrdinaryAttributes', () => {
 		element.id = '@notes';
 		element.setAttribute('data-label', '@caption');
 		element.setAttribute('wic-dynamic', 'id;data-label');
-		expect(processOrdinaryAttributes(element, ['trip-a'], diagnostics)).toBe(true);
+		expect(processOrdinaryAttributes(element, ['trip-a'])).toBe(true);
 		expect(element.id).toBe('trip_a__notes');
 		expect(element.getAttribute('data-label')).toBe('trip_a__caption');
 	});
@@ -252,7 +247,7 @@ describe('processOrdinaryAttributes', () => {
 		element.setAttribute('title', 'Plain-text');
 		element.setAttribute('wic-dynamic', 'data-empty;title');
 		const original = element.outerHTML;
-		expect(processOrdinaryAttributes(element, [], diagnostics)).toBe(true);
+		expect(processOrdinaryAttributes(element, [])).toBe(true);
 		expect(element.outerHTML).toBe(original);
 		expect(errors).toEqual([]);
 	});
@@ -264,7 +259,7 @@ describe('processOrdinaryAttributes', () => {
 		element.setAttribute('href', '#@notes?outer=@@title');
 		element.setAttribute('data-extra', '@@@extra');
 		element.setAttribute('wic-dynamic', 'href;data-extra');
-		const optedIn = processOrdinaryAttributes(element, ['trip-a'], diagnostics);
+		const optedIn = processOrdinaryAttributes(element, ['trip-a']);
 		expect(element.getAttribute('href')).toBe('#trip_a__notes?outer=__title');
 		expect(element.getAttribute('data-extra')).toBe('__extra');
 		expect(optedIn).toBe(true);
@@ -294,34 +289,32 @@ describe('configuration processor dynamic attributes', () => {
 	let window: Window;
 	let document: Document;
 	let errors: ConfigurationDiagnostic[];
-	let diagnostics: Diagnostics;
+	let errorSpy: Mock<typeof diagnostics.error>;
+	let warnSpy: Mock<typeof diagnostics.warn>;
 
 	beforeEach(() => {
 		window = new Window();
 		document = window.document as unknown as Document;
 		errors = [];
-		diagnostics = {
-			error: diagnostic => { errors.push(diagnostic); },
-			warn: () => {},
-			stateChange: () => {},
-		};
+		errorSpy = spyOn(diagnostics, 'error').mockImplementation(diagnostic => { errors.push(diagnostic); });
+		warnSpy = spyOn(diagnostics, 'warn').mockImplementation(() => {});
 	});
 
 	afterEach(async () => {
+		errorSpy.mockRestore();
+		warnSpy.mockRestore();
 		await window.happyDOM.close();
 	});
 
 	function processInstance(element: Element, scopeIds: readonly string[]): CapturedAttributes {
-		const processor = createConfigurationProcessor(diagnostics);
 		const attributes: CapturedAttributes = new Map();
-		processor.processInstanceConfiguration(element, scopeIds, attributes);
+		processInstanceConfiguration(element, scopeIds, attributes);
 		return attributes;
 	}
 
 	function processProvided(element: Element, scopeIds: readonly string[]): CapturedAttributes {
-		const processor = createConfigurationProcessor(diagnostics);
 		const providedElements = new Map<Element, CapturedAttributes>();
-		processor.processProvidedConfiguration(element, scopeIds, providedElements);
+		processProvidedConfiguration(element, scopeIds, providedElements);
 		return providedElements.get(element)!;
 	}
 
@@ -331,21 +324,21 @@ describe('configuration processor dynamic attributes', () => {
 
 	test.each([
 		['id', '@choice', 'trip_a__choice'],
-		['selected', '@gold += -2', 'trip_a__gold += -2'],
-		['exclusive', '@tools; @@gear', 'trip_a__tools; season__gear'],
-		['colors', '@accent: @gold > 0', 'trip_a__accent: trip_a__gold > 0'],
-		['selectable', '@gold >= 2', 'trip_a__gold >= 2'],
-		['lock', 'selected("@gate")', 'selected("trip_a__gate")'],
-		['force-select', '@bonus > 0', 'trip_a__bonus > 0'],
-		['freeze', 'selected("@trigger")', 'selected("trip_a__trigger")'],
-		['hide', '@days <= 0', 'trip_a__days <= 0'],
-	] as const)('resolves supported instance attribute %s without an opt-in list', (name, rawValue, resolvedValue) => {
+		['selected', '@gold += -2', '@gold += -2'],
+		['exclusive', '@tools; @@gear', '@tools; @@gear'],
+		['colors', '@accent: @gold > 0', '@accent: @gold > 0'],
+		['selectable', '@gold >= 2', '@gold >= 2'],
+		['lock', 'selected("@gate")', 'selected("@gate")'],
+		['force-select', '@bonus > 0', '@bonus > 0'],
+		['freeze', 'selected("@trigger")', 'selected("@trigger")'],
+		['hide', '@days <= 0', '@days <= 0'],
+	] as const)('captures instance %s during traversal and resolves only its ID', (name, rawValue, traversalValue) => {
 		const element = document.createElement('gear-choice');
 		element.id = 'authored-choice';
 		element.setAttribute(name, rawValue);
 		const attributes = processInstance(element, ['trip-a', 'season']);
-		expectSaved(attributes, name, rawValue, resolvedValue);
-		expect(element.getAttribute(name)).toBe(resolvedValue);
+		expectSaved(attributes, name, rawValue, traversalValue);
+		expect(element.getAttribute(name)).toBe(traversalValue);
 		expect(errors).toEqual([]);
 	});
 
@@ -380,7 +373,7 @@ describe('configuration processor dynamic attributes', () => {
 		element.innerHTML = '<span selected="@child += 1">@body</span>';
 		const originalContent = element.innerHTML;
 		const attributes = processInstance(element, ['trip-a']);
-		expectSaved(attributes, 'selected', '@gold += 1', 'trip_a__gold += 1');
+		expectSaved(attributes, 'selected', '@gold += 1', '@gold += 1');
 		for (const name of excluded) {
 			expect(element.getAttribute(name)).toBe('@untouched');
 			expect(attributes.has(name)).toBe(false);
@@ -397,17 +390,17 @@ describe('configuration processor dynamic attributes', () => {
 		['wic-cloner-remover', 'id', '@control', 'trip_a__control'],
 		['wic-summary', 'id', '@control', 'trip_a__control'],
 		['wic-reset', 'id', '@control', 'trip_a__control'],
-		['wic-counter', 'expression', ' @gold + @@silver ', ' trip_a__gold + season__silver '],
-		['wic-counter', 'colors', '@accent: @@gold > 0', 'trip_a__accent: season__gold > 0'],
+		['wic-counter', 'expression', ' @gold + @@silver ', ' @gold + @@silver '],
+		['wic-counter', 'colors', '@accent: @@gold > 0', '@accent: @@gold > 0'],
 		['wic-cloner', 'location', '#@notes, #@@heading', '#trip_a__notes, #season__heading'],
 		['wic-cloner', 'template', '@my-card', 'trip_a__my-card'],
 		['wic-cloner-remover', 'for', '@@cards', 'season__cards'],
 		['wic-summary', 'selector', '#@choice, #@@choice', '#trip_a__choice, #season__choice'],
-		['wic-clipboard', 'expression-total', ' @gold + @@silver ', ' trip_a__gold + season__silver '],
-		['wic-clipboard', 'selected-choice', '@gold += -2', 'trip_a__gold += -2'],
-		['wic-clipboard', 'exclusive-choice', '@tools; @@gear', 'trip_a__tools; season__gear'],
-		['wic-clipboard', 'colors-theme', '@accent: @@gold > 0', 'trip_a__accent: season__gold > 0'],
-	] as const)('resolves provided %s %s while saving both strings', (tag, name, rawValue, resolvedValue) => {
+		['wic-clipboard', 'expression-total', ' @gold + @@silver ', ' @gold + @@silver '],
+		['wic-clipboard', 'selected-choice', '@gold += -2', '@gold += -2'],
+		['wic-clipboard', 'exclusive-choice', '@tools; @@gear', '@tools; @@gear'],
+		['wic-clipboard', 'colors-theme', '@accent: @@gold > 0', '@accent: @@gold > 0'],
+	] as const)('captures provided %s %s while resolving IDs and control attributes', (tag, name, rawValue, resolvedValue) => {
 		const element = document.createElement(tag);
 		element.id = 'authored-control';
 		element.setAttribute(name, rawValue);
@@ -438,8 +431,8 @@ describe('configuration processor dynamic attributes', () => {
 			for (const name of names) expectSaved(attributes, name, value, value);
 			expect(element.outerHTML).toBe(original);
 		}
-		// Empty or structurally invalid list values can have extraction errors, but never scope-depth errors.
-		expect(errors.filter(error => error.reason.includes('ancestor scopes'))).toEqual([]);
+		// Traversal captures even empty or malformed configuration values for later validation.
+		expect(errors).toEqual([]);
 	});
 
 	test.each([
@@ -476,10 +469,8 @@ describe('configuration processor dynamic attributes', () => {
 		scope.id = 'trip-a';
 		scope.setAttribute('scope', '');
 		scope.append(element);
-		const prepare = createPreparation(
-			new Map(), createIdAllocator(document), createTemplateNestingGuard(diagnostics), diagnostics, true,
-		);
-		const result = prepare(scope);
+		initializeWicState(new Map(), true);
+		const result = initializeElements(scope);
 		expect(result.instances.size).toBe(0);
 		expect(result.providedElements.size).toBe(0);
 		if (tag !== 'div') expect(element.outerHTML).toBe(original);
@@ -498,7 +489,7 @@ describe('configuration processor dynamic attributes', () => {
 		element.innerHTML = '<wic-counter id="@child" expression="@silver">@body</wic-counter>';
 		const originalContent = element.innerHTML;
 		const attributes = processProvided(element, ['trip-a']);
-		expectSaved(attributes, 'expression', '@gold', 'trip_a__gold');
+		expectSaved(attributes, 'expression', '@gold', '@gold');
 		for (const name of ['title', 'class', 'href', 'data-label']) {
 			expect(element.getAttribute(name)).toBe('@untouched');
 			expect(attributes.has(name)).toBe(false);
@@ -508,20 +499,33 @@ describe('configuration processor dynamic attributes', () => {
 		expect(errors).toEqual([]);
 	});
 
+	function prepareOwner(element: Element, scopeId?: string): CapturedAttributes {
+		document.body.innerHTML = '<template id="gear-choice"></template>';
+		const parent = scopeId === undefined ? document.body : document.createElement('section');
+		if (scopeId !== undefined) {
+			parent.id = scopeId;
+			parent.setAttribute('scope', '');
+			document.body.append(parent);
+		}
+		parent.append(element);
+		initializeWicState(discoverTemplates(document), true);
+		const prepared = initializeElements(document);
+		return prepared.instances.get(element)?.attributes ?? prepared.providedElements.get(element)!;
+	}
+
 	test.each([
 		['gear-choice', 'selectable', '@@gold > 0', '__gold > 0'],
 		['wic-counter', 'expression', '@gold + @@silver', 'trip_a__gold + __silver'],
-		['wic-clipboard', 'expression-total', '@gold + @@silver', 'trip_a__gold + __silver'],
 	] as const)('resolves %s ID before reporting errors in earlier-authored %s', (tag, name, rawValue, resolvedValue) => {
 		const element = document.createElement(tag);
 		element.setAttribute(name, rawValue);
 		element.id = '@control';
 		const reportedIds: string[] = [];
-		diagnostics.error = diagnostic => {
+		errorSpy.mockImplementation(diagnostic => {
 			reportedIds.push(diagnostic.source.id);
 			errors.push(diagnostic);
-		};
-		const attributes = tag === 'gear-choice' ? processInstance(element, ['trip-a']) : processProvided(element, ['trip-a']);
+		});
+		const attributes = prepareOwner(element, 'trip-a');
 		expectSaved(attributes, 'id', '@control', 'trip_a__control');
 		expectSaved(attributes, name, rawValue, resolvedValue);
 		expect(element.id).toBe('trip_a__control');
@@ -546,11 +550,11 @@ describe('configuration processor dynamic attributes', () => {
 		element.id = '@control';
 		element.setAttribute(name, rawValue);
 		const reportedIds: string[] = [];
-		diagnostics.error = diagnostic => {
+		errorSpy.mockImplementation(diagnostic => {
 			reportedIds.push(diagnostic.source.id);
 			errors.push(diagnostic);
-		};
-		const attributes = tag === 'gear-choice' ? processInstance(element, []) : processProvided(element, []);
+		});
+		const attributes = prepareOwner(element);
 		expectSaved(attributes, 'id', '@control', '__control');
 		expectSaved(attributes, name, rawValue, resolvedValue);
 		expect(element.id).toBe('__control');
@@ -571,6 +575,17 @@ describe('configuration processor dynamic attributes', () => {
 		expect(errors[1]?.attributeValue).toBe(rawValue);
 	});
 
+	test('resolves the clipboard ID while preserving configuration with unavailable scope depths', () => {
+		const clipboard = document.createElement('wic-clipboard');
+		clipboard.setAttribute('expression-total', '@gold + @@silver');
+		clipboard.id = '@control';
+		const attributes = prepareOwner(clipboard, 'trip-a');
+		expectSaved(attributes, 'id', '@control', 'trip_a__control');
+		expectSaved(attributes, 'expression-total', '@gold + @@silver', '@gold + @@silver');
+		expect(clipboard.getAttribute('expression-total')).toBe('@gold + @@silver');
+		expect(errors).toEqual([]);
+	});
+
 	test.each([
 		['gear-choice', 'selected'],
 		['wic-clipboard', 'selected-choice'],
@@ -579,11 +594,11 @@ describe('configuration processor dynamic attributes', () => {
 		element.id = 'authored-choice';
 		element.setAttribute(name, '@gold += 1');
 		const attributes = tag === 'gear-choice' ? processInstance(element, ['trip-a']) : processProvided(element, ['trip-a']);
-		expect(element.getAttribute(name)).toBe('trip_a__gold += 1');
+		expect(element.getAttribute(name)).toBe('@gold += 1');
 		element.setAttribute(name, 'edited');
-		expectSaved(attributes, name, '@gold += 1', 'trip_a__gold += 1');
+		expectSaved(attributes, name, '@gold += 1', '@gold += 1');
 		element.removeAttribute(name);
-		expectSaved(attributes, name, '@gold += 1', 'trip_a__gold += 1');
+		expectSaved(attributes, name, '@gold += 1', '@gold += 1');
 		expect(errors).toEqual([]);
 	});
 });
@@ -592,9 +607,8 @@ describe('dynamic parameters during template expansion', () => {
 	let window: Window;
 	let document: Document;
 	let errors: ConfigurationDiagnostic[];
-	let diagnostics: Diagnostics;
-	let allocateId: (element: Element) => string;
-	let guard: ReturnType<typeof createTemplateNestingGuard>;
+	let errorSpy: Mock<typeof diagnostics.error>;
+	let warnSpy: Mock<typeof diagnostics.warn>;
 
 	beforeEach(() => {
 		// Use actual preparation services in an isolated document for each integration case.
@@ -602,16 +616,13 @@ describe('dynamic parameters during template expansion', () => {
 		// Happy DOM's declarations differ from lib.dom; bridge only at the fixture boundary.
 		document = window.document as unknown as Document;
 		errors = [];
-		diagnostics = {
-			error: diagnostic => { errors.push(diagnostic); },
-			warn: () => {},
-			stateChange: () => {},
-		};
-		allocateId = createIdAllocator(document);
-		guard = createTemplateNestingGuard(diagnostics);
+		errorSpy = spyOn(diagnostics, 'error').mockImplementation(diagnostic => { errors.push(diagnostic); });
+		warnSpy = spyOn(diagnostics, 'warn').mockImplementation(() => {});
 	});
 
 	afterEach(async () => {
+		errorSpy.mockRestore();
+		warnSpy.mockRestore();
 		// Release the isolated DOM even when an assertion fails.
 		await window.happyDOM.close();
 	});
@@ -632,16 +643,18 @@ describe('dynamic parameters during template expansion', () => {
 				</my-week>
 			</section>
 		`;
-		const templates = discoverTemplates(document, diagnostics);
-		const result = createPreparation(templates, allocateId, guard, diagnostics, false)(document);
+		const templates = discoverTemplates(document);
+		initializeWicState(templates, false);
+		const result = initializeElements(document);
 		const week = document.querySelector('my-week')!;
 		const counter = week.querySelector('wic-counter')!;
 		const [link, plain] = Array.from(week.querySelectorAll('a'));
 
 		// The instance excludes its own scope, while descendants use its already resolved ID.
 		expect(week.id).toBe('year_a__week');
-		expect(week.getAttribute('selected')).toBe('year_a__tokens += 1');
-		expect(counter.getAttribute('expression')).toBe('year_a__week__tokens');
+		expect(week.hasAttribute('selected')).toBe(false);
+		expect(result.instances.get(week)?.attributes.get('selected')?.resolvedValue).toBe('year_a__tokens += 1');
+		expect(counter.hasAttribute('expression')).toBe(false);
 		expect(link!.id).toBe('year_a__week__link');
 		expect(link!.getAttribute('href')).toBe('#year_a__week__tokens');
 		expect(link!.getAttribute('title')).toBe('@untouched');

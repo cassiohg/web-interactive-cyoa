@@ -10,6 +10,7 @@ lerna-debug.log*
 /dist
 /agents
 /benchmarks
+/poc
 /playground
 /playwright-report
 /tests/browsers/

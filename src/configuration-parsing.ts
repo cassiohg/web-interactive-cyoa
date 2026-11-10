@@ -1,14 +1,23 @@
 import { addBinaryOp, jsep, parse, type AnyExpression } from 'jse-eval';
 import { FUNCTION_ARITIES, type CapturedAttribute, type ExtractedList } from './configuration-data';
-import type { Diagnostics } from './diagnostics';
-import { IDENTIFIER_NAME, parseListLabel } from './label-validation';
+import { diagnostics } from './diagnostics';
+import { IDENTIFIER_NAME, parseListLabel, QUOTED_STRING_PATTERN, readQuotedString } from './label-validation';
 
 // Configure the shared parser once at module initialization, removing overlapping operators before adding aliases.
 for (const operator of ['&', '|', '^', '??', '<<', '>>', '>>>']) jsep.removeBinaryOp(operator);
 jsep.removeUnaryOp('~');
 jsep.removeLiteral('null');
 // The callable compatibility export copies primitive settings; configure this spelling on the actual parser class.
-(jsep as typeof jsep & { Jsep: { this_str: string } }).Jsep.this_str = '';
+type ExpressionParser = Omit<jsep.HookScope, 'gobbleExpressions' | 'gobbleExpression' | 'gobbleArguments'> & {
+	parse(): AnyExpression;
+	gobbleExpressions(until?: number): AnyExpression[];
+	gobbleExpression(): AnyExpression | false;
+	gobbleArguments(termination: number): (AnyExpression | null)[];
+};
+const Jsep = (jsep as typeof jsep & {
+	Jsep: { new (text: string): ExpressionParser; this_str: string };
+}).Jsep;
+Jsep.this_str = '';
 addBinaryOp('**', 11, true, (left, right) => left ** right);
 addBinaryOp('^', 11, true, (left, right) => left ** right);
 addBinaryOp('|', 1, (left, right) => left || right);
@@ -18,6 +27,36 @@ const BINARY_OPERATORS = new Set([
 	'||', '|', '&&', '&', '==', '!=', '===', '!==', '<', '>', '<=', '>=', '+', '-', '*', '/', '%', '**', '^',
 ]);
 const UNARY_OPERATORS = new Set(['!', '+', '-']);
+const UNSUPPORTED_TOKEN = new RegExp(`${QUOTED_STRING_PATTERN}|(?<operator>\\+\\+|--)`, 'gu');
+const CLOSE_PARENTHESIS = ')'.charCodeAt(0);
+
+/** Uses jsep's operators and expression nodes with WIC's stricter expression and argument boundaries. */
+class SyntaxParser extends Jsep {
+	override gobbleExpressions(until?: number): AnyExpression[] {
+		const expression = this.gobbleExpression();
+		const ended = until === undefined ? this.index === this.expr.length : this.code === until;
+		if (!expression || !ended) this.throwError('Expected exactly one expression');
+		return [expression];
+	}
+
+	override gobbleArguments(termination: number): (AnyExpression | null)[] {
+		if (termination !== CLOSE_PARENTHESIS) return super.gobbleArguments(termination);
+		const args: AnyExpression[] = [];
+		this.gobbleSpaces();
+		while (this.code !== termination) {
+			const argument = this.gobbleExpression();
+			if (!argument) this.throwError('Expected an argument expression');
+			args.push(argument);
+			if (this.char !== ',') break;
+			this.index++;
+			this.gobbleSpaces();
+		}
+		if (this.code !== termination) this.throwError('Expected a comma or closing parenthesis');
+		this.index++;
+		return args;
+	}
+}
+
 /** Identifies one unsupported part of a tree; its containing expression is rejected as a whole. */
 interface InvalidExpression {
 	readonly reason: string;
@@ -25,17 +64,18 @@ interface InvalidExpression {
 }
 
 /** Checks every reachable node without evaluating branches, function arguments or target references. */
-function validateExpression(expression: AnyExpression): InvalidExpression | undefined {
+function validateExpression(expression: AnyExpression, resolved = false): InvalidExpression | undefined {
 	// An explicit stack checks nested nodes without imposing the JavaScript call stack's depth on validation.
 	const pending = [expression];
 	while (pending.length) {
 		const node = pending.pop()!;
 		switch (node.type) {
 			case 'Literal': {
-				const value = (node as jsep.Literal).value;
+				const { value, raw } = node as jsep.Literal;
 				if (typeof value !== 'number' && typeof value !== 'string' && typeof value !== 'boolean') {
 					return { reason: 'Only number, boolean and string literals are allowed.', node };
 				}
+				if (resolved && typeof value === 'string') readQuotedString(raw);
 				break;
 			}
 			case 'Identifier':
@@ -67,10 +107,16 @@ function validateExpression(expression: AnyExpression): InvalidExpression | unde
 			}
 			case 'CallExpression': {
 				const call = node as jsep.CallExpression;
+				if (resolved && call.optional) {
+					return { reason: 'Optional calls are not supported.', node };
+				}
 				if (call.callee.type !== 'Identifier') {
 					return { reason: 'Only direct calls to WIC functions are allowed.', node: call.callee };
 				}
 				const name = (call.callee as jsep.Identifier).name;
+				if (resolved && name === 'copy') {
+					return { reason: 'Expected a direct copy call with a quoted ID and a literal attribute name.', node };
+				}
 				const arities = FUNCTION_ARITIES[name];
 				if (!arities) return { reason: `Unsupported function "${name}".`, node: call.callee };
 				if (!arities.includes(call.arguments.length)) {
@@ -88,13 +134,29 @@ function validateExpression(expression: AnyExpression): InvalidExpression | unde
 	return undefined;
 }
 
+/**
+ * Checks syntax without keeping the parsed tree or allowing an unresolved copy call through.
+ * @param text Expression text with any copy calls replaced by grouped operands and parameters bound or masked.
+ * @returns A rejection reason, or undefined if the text uses supported WIC expression syntax.
+ */
+export function validateConfigurationExpressionSyntax(text: string): string | undefined {
+	// The parser splits ++/-- into adjacent operators instead of rejecting increment and decrement.
+	for (const match of text.matchAll(UNSUPPORTED_TOKEN)) {
+		if (match.groups?.operator) return `Unsupported expression token "${match[0]}".`;
+	}
+	try {
+		return validateExpression(new SyntaxParser(text).parse(), true)?.reason;
+	} catch (error) {
+		return `Unable to parse expression: ${error instanceof Error ? error.message : String(error)}`;
+	}
+}
+
 /** Parses one expression and reports rejection using saved source text rather than the current DOM. */
 function parseExpression(
 	expressionText: string,
 	element: Element,
 	attributeName: string,
 	attribute: CapturedAttribute,
-	diagnostics: Diagnostics,
 	item?: ExtractedList['items'][number],
 ): AnyExpression | null {
 	// Syntax and tree validation share expression-level rejection, while successful trees retain their original nodes.
@@ -142,14 +204,12 @@ function parseExpression(
  * @param element Actual source element retained for diagnostics, including after DOM edits or removal.
  * @param attributeName Name of the captured attribute, used for diagnostics and the empty selectable default.
  * @param attribute Captured attribute whose extracted record receives decoded labels, trees or scalar rejection.
- * @param diagnostics Existing reporting service supplied with saved original values and reconstructed whole items.
  * @returns Nothing; source strings, owner maps and surviving item identities remain intact.
  */
 export function parseConfigurationAttributeExpressions(
 	element: Element,
 	attributeName: string,
 	attribute: CapturedAttribute,
-	diagnostics: Diagnostics,
 ): void {
 	// Nonconfiguration values and records not yet extracted have no expression content to parse.
 	if (!attribute.kind || !attribute.extracted) return;
@@ -158,7 +218,7 @@ export function parseConfigurationAttributeExpressions(
 		if (content.expression === undefined) {
 			// An empty selectable requests its saved-presence default without defining an expression to copy.
 			content.expression = attributeName === 'selectable' && content.expressionText === ''
-				? null : parseExpression(content.expressionText, element, attributeName, attribute, diagnostics);
+				? null : parseExpression(content.expressionText, element, attributeName, attribute);
 		}
 		return;
 	}
@@ -167,11 +227,11 @@ export function parseConfigurationAttributeExpressions(
 	const { items } = attribute.extracted;
 	let retained = 0;
 	for (const item of items) {
-		if (item.kind === 'entry' && !parseListLabel(attribute.kind, item, element, attributeName, attribute, diagnostics)) {
+		if (item.kind === 'entry' && !parseListLabel(attribute.kind, item, element, attributeName, attribute)) {
 			continue;
 		}
 		if (item.expressionText !== null && item.expression === undefined) {
-			const expression = parseExpression(item.expressionText, element, attributeName, attribute, diagnostics, item);
+			const expression = parseExpression(item.expressionText, element, attributeName, attribute, item);
 			if (expression === null) continue;
 			item.expression = expression;
 		}

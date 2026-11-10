@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import type { Mock } from 'bun:test';
 import { Window } from 'happy-dom';
-import { createDiagnostics } from '../src/diagnostics.ts';
+import { diagnostics, setStateChangeLogging } from '../src/diagnostics.ts';
 
-describe('createDiagnostics', () => {
+describe('diagnostics', () => {
 	let errorSpy: Mock<typeof console.error>;
 	let warnSpy: Mock<typeof console.warn>;
 	let logSpy: Mock<typeof console.log>;
@@ -24,6 +24,7 @@ describe('createDiagnostics', () => {
 		errorSpy.mockRestore();
 		warnSpy.mockRestore();
 		logSpy.mockRestore();
+		setStateChangeLogging(false);
 		await window.happyDOM.close();
 	});
 
@@ -37,7 +38,8 @@ describe('createDiagnostics', () => {
 			attributeValue: "selected('first') && invalid('second')",
 			reason: 'Unknown function: invalid',
 		};
-		createDiagnostics(enabled).error(diagnostic);
+		setStateChangeLogging(enabled);
+		diagnostics.error(diagnostic);
 
 		// Required context remains inspectable on the error channel in either debug mode.
 		expect(errorSpy).toHaveBeenCalledTimes(1);
@@ -57,7 +59,7 @@ describe('createDiagnostics', () => {
 			source, attributeName: 'scope', attributeValue: 'ignored-value',
 			reason: 'The scope attribute ignores its value',
 		};
-		createDiagnostics(false).warn(diagnostic);
+		diagnostics.warn(diagnostic);
 
 		// Preserve warning context on its own console channel.
 		expect(warnSpy).toHaveBeenCalledTimes(1);
@@ -75,7 +77,7 @@ describe('createDiagnostics', () => {
 		const attributeName = channel === 'error' ? 'expression' : 'scope';
 		const attributeValue = channel === 'error' ? null : 'ignored-value';
 		const reason = channel === 'error' ? 'Required attribute is missing' : 'The scope attribute ignores its value';
-		createDiagnostics(false)[channel]({ source, attributeName, attributeValue, reason });
+		diagnostics[channel]({ source, attributeName, attributeValue, reason });
 
 		// Missing offending-part and details fields must not interrupt reporting.
 		const output = channel === 'error' ? errorSpy : warnSpy;
@@ -90,7 +92,7 @@ describe('createDiagnostics', () => {
 		// Content-origin diagnostics need only the actual element and a reason.
 		const source = document.createElement('section');
 		const diagnostic = { source, reason: 'Invalid content' };
-		createDiagnostics(false).error(diagnostic);
+		diagnostics.error(diagnostic);
 
 		// Reporting preserves the same object without adding absent attribute context.
 		expect(errorSpy.mock.calls[0]?.[1]).toBe(diagnostic);
@@ -100,7 +102,6 @@ describe('createDiagnostics', () => {
 
 	test('distinguishes a missing attribute from an authored empty value', () => {
 		// Report the two source values through the same reporter.
-		const diagnostics = createDiagnostics(false);
 		const source = document.createElement('wic-counter');
 		source.id = 'counter-3';
 		for (const attributeValue of [null, '']) {
@@ -129,7 +130,7 @@ describe('createDiagnostics', () => {
 		};
 		const source = document.createElement('my-choice');
 		source.id = 'choice-a';
-		createDiagnostics(false).error({
+		diagnostics.error({
 			source,
 			attributeName: 'selectable',
 			attributeValue: "true && copy('choice-b', 'selectable')",
@@ -155,7 +156,6 @@ describe('createDiagnostics', () => {
 		source.setAttribute(attributeName, originalValue);
 		document.body.append(source);
 		const diagnostic = { source, attributeName, attributeValue: source.getAttribute(attributeName), reason };
-		const diagnostics = createDiagnostics(false);
 		const output = channel === 'error' ? errorSpy : warnSpy;
 
 		// Each report retains the original object while the element reflects its current DOM state.
@@ -185,7 +185,6 @@ describe('createDiagnostics', () => {
 
 	test('emits every repeated identical error', () => {
 		// Repeated detection remains observable even when the same diagnostic is reused.
-		const diagnostics = createDiagnostics(false);
 		const source = document.createElement('my-choice');
 		source.id = 'choice-4';
 		const diagnostic = {
@@ -202,7 +201,6 @@ describe('createDiagnostics', () => {
 
 	test('does not log state changes when disabled', () => {
 		// Exercise both boolean transitions with optional logging disabled.
-		const diagnostics = createDiagnostics(false);
 		diagnostics.stateChange('choice-5', 'selected', true);
 		diagnostics.stateChange('choice-5', 'selected', false);
 
@@ -214,7 +212,8 @@ describe('createDiagnostics', () => {
 
 	test.each([true, false])('logs an enabled state change with value %j', value => {
 		// Supply a saved instance ID, state name, and boolean transition value.
-		createDiagnostics(true).stateChange('choice-6', 'selected', value);
+		setStateChangeLogging(true);
+		diagnostics.stateChange('choice-6', 'selected', value);
 
 		// Both boolean values must remain visible with the instance and state context.
 		expect(logSpy).toHaveBeenCalledTimes(1);

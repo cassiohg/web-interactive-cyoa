@@ -1,6 +1,7 @@
 import type { AnyExpression } from 'jse-eval';
+import type { ConfigurationDefinition } from './configuration-definitions';
 
-/** Configuration formats whose resolved text supplies extraction and later validation. */
+/** Supported reusable-definition and resolved-receiver formats. */
 export type ConfigurationKind = 'expression' | 'contributions' | 'groups' | 'colors';
 
 /** One scalar's source text and optional parsing result, retained independently of live attributes. */
@@ -43,12 +44,30 @@ export type ExtractedConfiguration = ExtractedExpression | ExtractedList;
 interface CapturedValues {
 	/** The complete value before substitution; missing attributes have no entry in the containing map. */
 	readonly originalValue: string;
-	/** The prepared value used for extraction; an authored empty value remains an empty string. */
-	readonly resolvedValue: string;
+	/** Accepted final text on receivers, reusable text on inert sources, or the substituted nonconfiguration value. */
+	resolvedValue: string;
+	/** Syntax-checked reusable source; null records a rejected scalar independently of its receiver result. */
+	definition?: ConfigurationDefinition | null;
+	/** Final receiver text and winning entries; runtime expression parsing is a subsequent stage. */
+	resolved?: ResolvedConfiguration | null;
 }
 
+/** One winning list value after copying, receiver substitution and label validation. */
+export interface ResolvedListEntry {
+	readonly kind: 'entry';
+	readonly label: string;
+	readonly labelText: string;
+	readonly expressionText: string | null;
+}
+
+/** Copy resolution's public output, without runtime expression trees or reactive dependencies. */
+export type ResolvedConfiguration =
+	| { readonly kind: 'expression'; readonly expressionText: string }
+	| { readonly kind: Exclude<ConfigurationKind, 'expression'>; readonly items: readonly ResolvedListEntry[] };
+
 /**
- * The attribute's kind determines its extracted shape; content is optional until extraction runs.
+ * Production adds independent definition and resolved records after capture. The extracted field belongs to
+ * structural extraction and the standalone parsing helper; production source checking uses it only temporarily.
  * Containing maps retain source elements and names without duplicating them in each record.
  */
 export type CapturedAttribute = CapturedValues & (

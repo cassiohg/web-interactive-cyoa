@@ -1,6 +1,7 @@
 import { Window } from 'happy-dom';
 import type { DebugSettings } from '../../src/debug-settings.ts';
-import type { ConfigurationDiagnostic } from '../../src/diagnostics.ts';
+import { diagnostics, type ConfigurationDiagnostic } from '../../src/diagnostics.ts';
+import { allocateId } from '../../src/id-allocator.ts';
 
 /** Serializable observations from one isolated page/module lifetime. */
 export interface RuntimeComponentResult {
@@ -47,8 +48,8 @@ try {
 	source.setAttribute('selected', 'invalid(');
 	source.setAttribute('scope', 'ignored');
 	document.body.append(source);
-	const firstId = first.allocateId(source);
-	first.diagnostics.stateChange(firstId, 'selected', true);
+	const firstId = allocateId(source);
+	diagnostics.stateChange(firstId, 'selected', true);
 
 	// Consumers capture source identity and configuration values before later DOM edits.
 	const error: ConfigurationDiagnostic = {
@@ -78,13 +79,13 @@ try {
 	const second = await runtime;
 	const div = document.createElement('div');
 	document.body.append(div);
-	const secondId = second.allocateId(div);
+	const secondId = allocateId(div);
 	const nextSection = document.createElement('section');
 	document.body.append(nextSection);
-	const thirdId = first.allocateId(nextSection);
-	second.diagnostics.error(error);
-	second.diagnostics.warn(warning);
-	second.diagnostics.stateChange(secondId, 'selected', false);
+	const thirdId = allocateId(nextSection);
+	diagnostics.error(error);
+	diagnostics.warn(warning);
+	diagnostics.stateChange(secondId, 'selected', false);
 	// Encode source identity and current DOM state only at the child-process serialization boundary.
 	const serializeMessage = (values: unknown[]): unknown[] => values.map(value => {
 		if (typeof value !== 'object' || value === null || !('source' in value)) return value;

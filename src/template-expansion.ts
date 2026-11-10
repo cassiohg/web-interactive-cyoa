@@ -1,9 +1,15 @@
-import type { Diagnostics } from './diagnostics';
+import { diagnostics } from './diagnostics';
 import { HTML_NAMESPACE_URI } from './constants';
 import { PROVIDED_ATTRIBUTES, type CapturedAttributes } from './configuration-data';
-import { createConfigurationProcessor } from './configuration-processing';
-import type { createTemplateNestingGuard } from './template-nesting';
+import {
+	processInstanceConfiguration, processOrdinaryAttributes, processProvidedConfiguration,
+} from './configuration-capturing';
+import { createTemplateNestingGuard } from './template-nesting';
 import type { SavedTemplate } from './template-discovery';
+import type { ConfigurationOwner } from './configuration-copying';
+import { extendScope, EMPTY_SCOPE, type ScopeContext } from './configuration-scopes';
+import { allocateId, type ReservedIds } from './id-allocator';
+import type { WicState } from './wic-state';
 
 /** One instance's captured attributes and expansion metadata, keyed by its actual element in preparation. */
 export interface PreparedInstance {
@@ -22,19 +28,25 @@ export interface PreparationResult {
 	readonly providedElements: Map<Element, CapturedAttributes>;
 }
 
+/** Captured records and owners for one traversal. */
+interface PreparationBatch {
+	readonly result: PreparationResult;
+	readonly owners: readonly ConfigurationOwner[];
+}
+
 /**
  * Applies one saved template's defaults and resolved content to an instance.
  * Nested expansion belongs to the caller, which enforces the nesting limit throughout the nested operation.
  *
  * @param element Instance whose direct replacements supply content for this expansion.
  * @param template Saved definition already matched to this instance by its caller.
- * @param allocateId Shared runtime allocator that preserves authored IDs and assigns missing ones.
- * @returns One record containing saved metadata and an empty attribute map for the caller's configuration processing.
+ * @param reservedIds Saved source IDs to avoid when generating an ID.
+ * @returns Saved metadata and an attribute map seeded with inherited definitions for the caller's capture step.
  */
 export function expandInstance(
 	element: Element,
 	template: SavedTemplate,
-	allocateId: (element: Element) => string,
+	reservedIds?: ReservedIds,
 ): PreparedInstance {
 	// Retain direct sources before replacing content; later same-name sources take precedence.
 	const replacements = new Map<string, Element>();
@@ -44,15 +56,23 @@ export function expandInstance(
 		if (name !== null) replacements.set(name, child);
 	});
 
-	// Inherit all defaults except the declaration ID, preserving even empty instance overrides.
+	// Inherit accepted defaults, sharing their syntax-checked definitions while preserving every authored override.
+	const attributes: CapturedAttributes = new Map();
 	template.attributes.forEach((value, name) => {
-		if (name !== 'id' && !element.hasAttribute(name)) element.setAttribute(name, value);
+		if (name === 'id' || element.hasAttribute(name)) return;
+		element.setAttribute(name, value);
+		const configuration = template.configurations.get(name);
+		if (configuration) {
+			attributes.set(name, {
+				kind: configuration.kind, originalValue: value, resolvedValue: value, definition: configuration.definition,
+			});
+		}
 	});
-	allocateId(element);
+	allocateId(element, reservedIds);
 
 	// Keep the instance's attribute storage and saved presence together before later validation or cleanup.
 	const record: PreparedInstance = {
-		attributes: new Map(),
+		attributes,
 		template,
 		selectablePresent: element.hasAttribute('selectable'),
 		selectedPresent: element.hasAttribute('selected'),
@@ -81,39 +101,18 @@ export function expandInstance(
 }
 
 /**
- * Placeholder for removing a clipboard wrapper and promoting its children after their preparation finishes.
- * @param _element HTML clipboard whose configuration is saved and whose descendants have already been visited.
- * @returns Nothing; wrapper removal is not implemented yet.
- */
-function removeClipboardWrapper(_element: Element): void {}
-
-/**
- * Creates one template expansion and configuration preparation operation for an initial document and later subtrees.
+ * Expands templates and captures configuration for an initial document or later subtree.
  * Each instance expands before its own substitution; its resolved scope ID is available before visiting descendants.
- * Retain this operation so later calls reuse saved scope IDs after configuration cleanup or DOM attribute changes.
  *
- * @param templates Previously discovered definitions keyed by browser-normalized HTML tag names.
- * @param allocateId Shared runtime allocator reused by expansion and scope preparation.
- * @param guard Shared nesting guard that counts occurrences through their complete nested expansion.
- * @param diagnostics Shared reporting service for scope, extraction, syntax and expression-tree errors.
- * @param keepConfigurations Saved debug flag; false removes processed directives and true preserves them.
- * @returns An operation accepting a document, fragment or element root and returning only its new preparation records.
- * Prepare the initial document before later subtree calls; external ancestor scopes use saved IDs and actual positions.
- * Already prepared elements are traversed without expanding or substituting them again.
+ * @param root Document, fragment or element to visit.
+ * @param state Saved templates, sources and scope IDs shared across traversals.
+ * @returns Newly captured records and owners for validation and copy resolution.
  */
-export function createPreparation(
-	templates: ReadonlyMap<string, SavedTemplate>,
-	allocateId: (element: Element) => string,
-	guard: ReturnType<typeof createTemplateNestingGuard>,
-	diagnostics: Diagnostics,
-	keepConfigurations: boolean,
-): (root: Document | DocumentFragment | Element) => PreparationResult {
-	// Preserve prepared identities and scope values without keeping removed elements alive.
-	const preparedElements = new WeakSet<Element>();
-	const preparedScopeIds = new WeakMap<Element, string>();
-
-	// Configuration processing receives ancestor scope context and writes directly into the preparation maps.
-	const configuration = createConfigurationProcessor(diagnostics);
+export function traverseElements(root: Document | DocumentFragment | Element, state: WicState): PreparationBatch {
+	const {
+		templates, templateNestingLimit, sources, scopeCache, preparedElements, preparedScopeIds, keepConfigurations,
+	} = state;
+	const guard = createTemplateNestingGuard(templateNestingLimit);
 
 	/** Ensures a present scope has an ID and reports whether traversal must save and propagate its final identity. */
 	function prepareScope(element: Element): boolean {
@@ -122,7 +121,7 @@ export function createPreparation(
 		if (scopeValue === null) return false;
 
 		// Share allocation with expansion while preserving authored IDs, including empty and dynamic values.
-		allocateId(element);
+		allocateId(element, sources);
 		if (scopeValue !== '') {
 			// Report the original ignored value before this element's attribute path can change it.
 			diagnostics.warn({
@@ -137,80 +136,88 @@ export function createPreparation(
 		return true;
 	}
 
-	return root => {
-		// Keep records for this preparation separate from all earlier instances and provided elements.
-		const result: PreparationResult = { instances: new Map(), providedElements: new Map() };
+	// Keep records for this preparation separate from all earlier instances and provided elements.
+	const result: PreparationResult = { instances: new Map(), providedElements: new Map() };
+	const owners: ConfigurationOwner[] = [];
 
-		// Follow actual external ancestry using saved scopes, even after their attributes have been removed or edited.
-		const ancestorScopeIds: string[] = [];
-		for (let ancestor = root.parentElement; ancestor; ancestor = ancestor.parentElement) {
-			const scopeId = preparedScopeIds.get(ancestor);
-			if (scopeId !== undefined) ancestorScopeIds.push(scopeId);
+	// Follow actual external ancestry using saved scopes, even after their attributes have been removed or edited.
+	const ancestorScopeIds: string[] = [];
+	for (let ancestor = root.parentElement; ancestor; ancestor = ancestor.parentElement) {
+		const scopeId = preparedScopeIds.get(ancestor);
+		if (scopeId !== undefined) ancestorScopeIds.push(scopeId);
+	}
+	let ancestorScope = EMPTY_SCOPE;
+	for (let index = ancestorScopeIds.length - 1; index >= 0; index--) {
+		ancestorScope = extendScope(scopeCache, ancestorScope, ancestorScopeIds[index]!);
+	}
+
+	// These traversal helpers coordinate the current batch's element visits and scope lifecycle.
+	function visit(element: Element, scope: ScopeContext): void {
+		// Native declarations stay inert; prepared elements retain their configuration and instance records.
+		const isHtml = element.namespaceURI === HTML_NAMESPACE_URI;
+		if (isHtml && element.localName === 'template') return;
+		if (preparedElements.has(element)) {
+			const scopeId = preparedScopeIds.get(element);
+			return visitChildren(element, scopeId === undefined ? scope : extendScope(scopeCache, scope, scopeId));
 		}
 
-		// These traversal helpers coordinate the current batch's element visits and scope lifecycle.
-		function visit(element: Element, scopeIds: readonly string[]): void {
-			// Native declarations stay inert; prepared elements retain their configuration and instance records.
-			const isHtml = element.namespaceURI === HTML_NAMESPACE_URI;
-			if (isHtml && element.localName === 'template') return;
-			if (preparedElements.has(element)) {
-				const scopeId = preparedScopeIds.get(element);
-				return visitChildren(element, scopeId === undefined ? scopeIds : [scopeId, ...scopeIds]);
-			}
+		// Ordinary and provided elements share the same scope-aware walk without creating instance records.
+		const template = isHtml ? templates.get(element.localName) : undefined;
+		if (!template) return visitUnpreparedElement(element, scope);
 
-			// Ordinary and provided elements share the same scope-aware walk without creating instance records.
-			const template = isHtml ? templates.get(element.localName) : undefined;
-			if (!template) return visitUnpreparedElement(element, scopeIds);
+		// Refuse excess invocations before any preparation; accepted parents remain active through their descendants.
+		guard(template, element, () => {
+			const instance = expandInstance(element, template, sources);
+			result.instances.set(element, instance);
+			visitUnpreparedElement(element, scope, instance);
+		});
+	}
 
-			// Refuse excess invocations before any preparation; accepted parents remain active through their descendants.
-			guard(template, element, () => {
-				const instance = expandInstance(element, template, allocateId);
-				result.instances.set(element, instance);
-				visitUnpreparedElement(element, scopeIds, instance);
-			});
+	function visitUnpreparedElement(element: Element, scope: ScopeContext, instance?: PreparedInstance): void {
+		// Prepare shared scope context before dispatching the work specific to this element's kind.
+		const scopePresent = prepareScope(element);
+		let ordinaryDirective = false;
+		if (instance) {
+			processInstanceConfiguration(element, scope, instance.attributes);
+		} else if (element.namespaceURI === HTML_NAMESPACE_URI && PROVIDED_ATTRIBUTES[element.localName]) {
+			processProvidedConfiguration(element, scope, result.providedElements);
+		} else if (element.namespaceURI === HTML_NAMESPACE_URI && !element.localName.startsWith('wic-')) {
+			ordinaryDirective = processOrdinaryAttributes(element, scope);
+		}
+		const attributes = instance?.attributes ?? result.providedElements.get(element);
+		if (attributes) {
+			const clipboard = element.localName === 'wic-clipboard';
+			const owner: ConfigurationOwner = {
+				element, attributes, id: attributes.get('id')?.resolvedValue ?? null, scope,
+				copyable: !!instance || clipboard, receiver: !clipboard,
+			};
+			owners.push(owner);
+			if (owner.id !== null) sources.set(owner.id, owner);
 		}
 
-		function visitUnpreparedElement(element: Element, scopeIds: readonly string[], instance?: PreparedInstance): void {
-			// Prepare shared scope context before dispatching the work specific to this element's kind.
-			const scopePresent = prepareScope(element);
-			let ordinaryDirective = false;
-			if (instance) {
-				configuration.processInstanceConfiguration(element, scopeIds, instance.attributes);
-			} else if (element.namespaceURI === HTML_NAMESPACE_URI && PROVIDED_ATTRIBUTES[element.localName]) {
-				configuration.processProvidedConfiguration(element, scopeIds, result.providedElements);
-			} else if (element.namespaceURI === HTML_NAMESPACE_URI && !element.localName.startsWith('wic-')) {
-				ordinaryDirective = configuration.processOrdinaryAttributes(element, scopeIds);
-			}
+		// Preparation saves this element's final scope ID after its attributes resolve against ancestor scopes.
+		// Descendants and later subtree calls use this saved identity after directive removal or later ID edits.
+		if (scopePresent) preparedScopeIds.set(element, element.id);
 
-			// Preparation saves this element's final scope ID after its attributes resolve against ancestor scopes.
-			// Descendants and later subtree calls use this saved identity after directive removal or later ID edits.
-			if (scopePresent) preparedScopeIds.set(element, element.id);
-
-			// Directive cleanup follows scope capture so descendants and later subtree calls retain the prepared identity.
-			if (!keepConfigurations) {
-				if (scopePresent) element.removeAttribute('scope');
-				if (ordinaryDirective) element.removeAttribute('wic-dynamic');
-			}
-
-			// Preparation records this element before visiting its children so later calls cannot process it again.
-			preparedElements.add(element);
-			visitChildren(element, scopePresent ? [element.id, ...scopeIds] : scopeIds);
-
-			// Clipboard promotion waits until the current children have completed this same preparation traversal.
-			if (element.namespaceURI === HTML_NAMESPACE_URI && element.localName === 'wic-clipboard' && !keepConfigurations) {
-				removeClipboardWrapper(element);
-			}
+		// Directive cleanup follows scope capture so descendants and later subtree calls retain the prepared identity.
+		if (!keepConfigurations) {
+			if (scopePresent) element.removeAttribute('scope');
+			if (ordinaryDirective) element.removeAttribute('wic-dynamic');
 		}
 
-		// Read children only after their parent's expansion has produced the content that will survive.
-		function visitChildren(parent: ParentNode, scopeIds: readonly string[]): void {
-			Array.from(parent.children).forEach(child => visit(child, scopeIds));
-		}
+		// Preparation records this element before visiting its children so later calls cannot process it again.
+		preparedElements.add(element);
+		visitChildren(element, scopePresent ? extendScope(scopeCache, scope, element.id) : scope);
+	}
 
-		// Include an element root itself; documents and fragments supply their child elements.
-		if ('localName' in root) visit(root, ancestorScopeIds);
-		else visitChildren(root, ancestorScopeIds);
+	// Read children only after their parent's expansion has produced the content that will survive.
+	function visitChildren(parent: ParentNode, scope: ScopeContext): void {
+		Array.from(parent.children).forEach(child => visit(child, scope));
+	}
 
-		return result;
-	};
+	// Include an element root itself; documents and fragments supply their child elements.
+	if ('localName' in root) visit(root, ancestorScope);
+	else visitChildren(root, ancestorScope);
+
+	return { result, owners };
 }

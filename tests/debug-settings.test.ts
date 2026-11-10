@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import type { Mock } from 'bun:test';
 import { Window } from 'happy-dom';
 import { initializeDebugSettings } from '../src/debug-settings.ts';
-import { createDiagnostics } from '../src/diagnostics.ts';
+import { diagnostics, setStateChangeLogging } from '../src/diagnostics.ts';
 
 describe('initializeDebugSettings', () => {
 	let window: Window;
@@ -20,6 +20,7 @@ describe('initializeDebugSettings', () => {
 	afterEach(async () => {
 		// Restore the owned spy and release pending DOM work.
 		logSpy.mockRestore();
+		setStateChangeLogging(false);
 		await window.happyDOM.close();
 	});
 
@@ -154,7 +155,7 @@ describe('initializeDebugSettings', () => {
 		debug.setAttribute('state-change', String(enabled));
 		document.body.append(debug);
 		const settings = initializeDebugSettings(document);
-		const diagnostics = createDiagnostics(settings.stateChange);
+		setStateChangeLogging(settings.stateChange);
 		expect(debug.isConnected).toBe(true);
 		expect(settings).toEqual({ keepConfigurations: true, stateChange: enabled });
 		diagnostics.stateChange('choice-1', 'selected', true);

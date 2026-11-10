@@ -1,22 +1,22 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, spyOn, test, type Mock } from 'bun:test';
 import { Window } from 'happy-dom';
 import type {
 	CapturedAttribute, CapturedAttributes, ConfigurationKind, ExtractedExpression, ExtractedList,
 } from '../src/configuration-data.ts';
 import { extractConfigurationAttribute } from '../src/configuration-extraction.ts';
 import { parseConfigurationAttributeExpressions } from '../src/configuration-parsing.ts';
-import type { ConfigurationDiagnostic, Diagnostics } from '../src/diagnostics.ts';
-import { createIdAllocator } from '../src/id-allocator.ts';
-import { createPreparation } from '../src/template-expansion.ts';
+import { diagnostics, type ConfigurationDiagnostic } from '../src/diagnostics.ts';
+import { initializeElements } from '../src/elements-initialization.ts';
 import { discoverTemplates } from '../src/template-discovery.ts';
-import { createTemplateNestingGuard } from '../src/template-nesting.ts';
+import { initializeWicState } from '../src/wic-state.ts';
 
 describe('configuration expression parsing', () => {
 	let window: Window;
 	let document: Document;
 	let source: Element;
 	let errors: ConfigurationDiagnostic[];
-	let diagnostics: Diagnostics;
+	let errorSpy: Mock<typeof diagnostics.error>;
+	let warnSpy: Mock<typeof diagnostics.warn>;
 
 	beforeEach(() => {
 		window = new Window();
@@ -24,14 +24,13 @@ describe('configuration expression parsing', () => {
 		source = document.createElement('my-choice');
 		document.body.append(source);
 		errors = [];
-		diagnostics = {
-			error: diagnostic => { errors.push(diagnostic); },
-			warn: () => {},
-			stateChange: () => {},
-		};
+		errorSpy = spyOn(diagnostics, 'error').mockImplementation(diagnostic => { errors.push(diagnostic); });
+		warnSpy = spyOn(diagnostics, 'warn').mockImplementation(() => {});
 	});
 
 	afterEach(async () => {
+		errorSpy.mockRestore();
+		warnSpy.mockRestore();
 		await window.happyDOM.close();
 	});
 
@@ -39,7 +38,7 @@ describe('configuration expression parsing', () => {
 	function extract(kind: ConfigurationKind, value: string, name = 'configuration', originalValue = value) {
 		const attribute: CapturedAttribute = { kind, originalValue, resolvedValue: value };
 		const attributes: CapturedAttributes = new Map([[name, attribute]]);
-		extractConfigurationAttribute(source, name, attribute, diagnostics);
+		extractConfigurationAttribute(source, name, attribute);
 		return { attribute, attributes };
 	}
 
@@ -60,17 +59,14 @@ describe('configuration expression parsing', () => {
 	/** Parses a scalar and returns its saved result without evaluating it. */
 	function parse(value: string) {
 		const { attribute } = extract('expression', value);
-		parseConfigurationAttributeExpressions(source, 'configuration', attribute, diagnostics);
+		parseConfigurationAttributeExpressions(source, 'configuration', attribute);
 		return scalar(attribute).expression;
 	}
 
-	/** Creates the actual retained preparation operation for initial and later subtree calls. */
-	function preparation(markup: string, keepConfigurations = false) {
+	/** Loads the markup and initializes WIC state for the test. */
+	function setupMarkup(markup: string, keepConfigurations = false) {
 		document.body.innerHTML = markup;
-		return createPreparation(
-			discoverTemplates(document, diagnostics), createIdAllocator(document),
-			createTemplateNestingGuard(diagnostics), diagnostics, keepConfigurations,
-		);
+		initializeWicState(discoverTemplates(document), keepConfigurations);
 	}
 
 	test('adds an AST in place while preserving saved strings, extracted records and attribute maps', () => {
@@ -81,7 +77,7 @@ describe('configuration expression parsing', () => {
 		expect(content).not.toHaveProperty('expression');
 
 		for (const [name, attribute] of attributes) {
-			parseConfigurationAttributeExpressions(source, name, attribute, diagnostics);
+			parseConfigurationAttributeExpressions(source, name, attribute);
 		}
 
 		expect(attributes.get('selectable')).toBe(attribute);
@@ -109,7 +105,7 @@ describe('configuration expression parsing', () => {
 		}
 
 		for (const [name, attribute] of attributes) {
-			parseConfigurationAttributeExpressions(source, name, attribute, diagnostics);
+			parseConfigurationAttributeExpressions(source, name, attribute);
 		}
 
 		expect(attributes.has('missing')).toBe(false);
@@ -127,24 +123,23 @@ describe('configuration expression parsing', () => {
 	});
 
 	test.each(['selectable', 'selectable=""', 'selectable=" \t "'])(
-		'prepares %s without a parsing error or a default expression tree', attribute => {
-			const prepare = preparation(`
+		'prepares %s without a parsing error or a copyable expression', attribute => {
+			setupMarkup(`
 				<template id="my-choice" selectable="ready"></template>
 				<my-choice ${attribute}></my-choice>
 			`);
-			const prepared = prepare(document);
+			const prepared = initializeElements(document);
 			const choice = document.querySelector('my-choice')!;
 			const instance = prepared.instances.get(choice)!;
 
 			// Empty overrides retain presence and source while leaving the state default unavailable as a copy expression.
 			expect(instance.selectablePresent).toBe(true);
 			expect(instance.selectedPresent).toBe(false);
-			expect(instance.attributes.get('selectable')?.extracted).toEqual({ expressionText: '', expression: null });
+			const selectable = instance.attributes.get('selectable');
+			expect(selectable?.definition).toEqual({ kind: 'expression', parts: null, text: '' });
+			expect(selectable?.resolved).toBeNull();
 			expect(errors).toHaveLength(0);
-			expect(prepare(document).instances.size).toBe(0);
-			for (const [name, attribute] of instance.attributes) {
-				parseConfigurationAttributeExpressions(choice, name, attribute, diagnostics);
-			}
+			expect(initializeElements(document).instances.size).toBe(0);
 			expect(errors).toHaveLength(0);
 		},
 	);
@@ -262,7 +257,7 @@ describe('configuration expression parsing', () => {
 			const survivors = [items[0]!, items[2]!, items[3]!, items[5]!];
 
 			for (const [name, attribute] of attributes) {
-				parseConfigurationAttributeExpressions(source, name, attribute, diagnostics);
+				parseConfigurationAttributeExpressions(source, name, attribute);
 			}
 
 			expect(attribute.extracted).toBe(content);
@@ -287,7 +282,7 @@ describe('configuration expression parsing', () => {
 				copy('a;:+=\'name', "colors-\"quoted"); copy('', '')`;
 			const { attribute } = extract(kind, value);
 
-			parseConfigurationAttributeExpressions(source, 'configuration', attribute, diagnostics);
+			parseConfigurationAttributeExpressions(source, 'configuration', attribute);
 
 			const items = list(attribute).items;
 			expect(items).toHaveLength(4);
@@ -314,7 +309,7 @@ describe('configuration expression parsing', () => {
 					const { attribute } = extract(kind, expressionText);
 					const errorCount = errors.length;
 
-					parseConfigurationAttributeExpressions(source, 'configuration', attribute, diagnostics);
+					parseConfigurationAttributeExpressions(source, 'configuration', attribute);
 
 					expect(list(attribute).items).toEqual([]);
 					expect(errors).toHaveLength(errorCount + 1);
@@ -332,7 +327,7 @@ describe('configuration expression parsing', () => {
 			const separator = kind === 'contributions' ? '+=' : ':';
 			const { attribute } = extract(kind, `local ${separator} copy(flag ? 'a' : 'b', attribute + suffix)`);
 
-			parseConfigurationAttributeExpressions(source, 'configuration', attribute, diagnostics);
+			parseConfigurationAttributeExpressions(source, 'configuration', attribute);
 
 			expect(list(attribute).items).toMatchObject([{ kind: 'entry', expression: {
 				type: 'CallExpression', arguments: [{ type: 'ConditionalExpression' }, { type: 'BinaryExpression' }],
@@ -346,7 +341,7 @@ describe('configuration expression parsing', () => {
 			const { attribute } = extract(kind,
 				'copy(1); copy(1, 2, 3); copy(target, unknown(1)); copy(target, [1]); copy(1 +, "attribute")');
 
-			parseConfigurationAttributeExpressions(source, 'configuration', attribute, diagnostics);
+			parseConfigurationAttributeExpressions(source, 'configuration', attribute);
 
 			expect(list(attribute).items).toEqual([]);
 			expect(errors.map(error => error.reason)).toEqual([
@@ -370,7 +365,7 @@ describe('configuration expression parsing', () => {
 			source.setAttribute('rules', 'edited');
 			source.remove();
 
-			parseConfigurationAttributeExpressions(source, 'rules', attribute, diagnostics);
+			parseConfigurationAttributeExpressions(source, 'rules', attribute);
 
 			expect(attributes.get('rules')).toBe(attribute);
 			expect(attribute.extracted).toBe(content);
@@ -387,7 +382,7 @@ describe('configuration expression parsing', () => {
 			}]);
 			const trees = items.map(item => item.expression);
 
-			parseConfigurationAttributeExpressions(source, 'rules', attribute, diagnostics);
+			parseConfigurationAttributeExpressions(source, 'rules', attribute);
 
 			items.forEach((item, index) => expect(item.expression).toBe(trees[index]));
 			expect(errors).toHaveLength(1);
@@ -400,7 +395,7 @@ describe('configuration expression parsing', () => {
 		const items = list(attribute).items;
 		const records = [...items];
 
-		parseConfigurationAttributeExpressions(source, 'configuration', attribute, diagnostics);
+		parseConfigurationAttributeExpressions(source, 'configuration', attribute);
 
 		expect(items).toEqual([
 			{ kind: 'entry', labelText: 'hand', label: 'hand', expressionText: null },
@@ -416,7 +411,7 @@ describe('configuration expression parsing', () => {
 			},
 		]);
 		const trees = items.map(item => item.expression);
-		parseConfigurationAttributeExpressions(source, 'configuration', attribute, diagnostics);
+		parseConfigurationAttributeExpressions(source, 'configuration', attribute);
 		expect(list(attribute).items).toBe(items);
 		items.forEach((item, index) => {
 			expect(item).toBe(records[index]!);
@@ -437,7 +432,7 @@ describe('configuration expression parsing', () => {
 			source.remove();
 
 			for (const [name, attribute] of attributes) {
-				parseConfigurationAttributeExpressions(source, name, attribute, diagnostics);
+				parseConfigurationAttributeExpressions(source, name, attribute);
 			}
 
 			expect(list(attribute).items).toEqual([]);
@@ -490,7 +485,7 @@ describe('configuration expression parsing', () => {
 		source.remove();
 
 		for (const [name, attribute] of attributes) {
-			parseConfigurationAttributeExpressions(source, name, attribute, diagnostics);
+			parseConfigurationAttributeExpressions(source, name, attribute);
 		}
 
 		expect(scalar(attribute)).toEqual({ expressionText: 'trip__gold + [1]', expression: null });
@@ -500,14 +495,14 @@ describe('configuration expression parsing', () => {
 		});
 	});
 
-	test('preparation parses inherited defaults and substitutions before descendant diagnostics', () => {
+	test('preparation rejects malformed template defaults and preserves reusable parameters', () => {
 		let descendantVisited = false;
-		diagnostics.warn = () => {
+		warnSpy.mockImplementation(() => {
 			descendantVisited = true;
 			expect(errors).toHaveLength(1);
-			expect(errors[0]).toMatchObject({ attributeName: 'lock', offendingPart: 'trip_a__ready + [1]' });
-		};
-		const prepare = preparation(`
+			expect(errors[0]).toMatchObject({ attributeName: 'lock', offendingPart: '@ready + [1]' });
+		});
+		setupMarkup(`
 			<template id="my-choice" selectable="@ready" lock="@ready + [1]" selected="@gold += 2">
 				<section scope="ignored"></section>
 			</template>
@@ -516,235 +511,238 @@ describe('configuration expression parsing', () => {
 				<wic-clipboard expression-test="@ready" exclusive-gear="hand; tool: @ready"></wic-clipboard>
 			</section>
 		`);
-		const prepared = prepare(document);
+		const clipboard = document.querySelector('wic-clipboard')!;
+		const prepared = initializeElements(document);
 		const choice = document.querySelector('my-choice')!;
 		const instance = prepared.instances.get(choice)!;
 		const counter = document.querySelector('wic-counter')!;
-		const clipboard = document.querySelector('wic-clipboard')!;
 
 		expect(descendantVisited).toBe(true);
 		expect(instance.selectablePresent).toBe(true);
 		expect(instance.selectedPresent).toBe(true);
 		expect(instance.attributes.get('selectable')).toMatchObject({
 			originalValue: '@ready', resolvedValue: 'trip_a__ready',
-			extracted: { expressionText: 'trip_a__ready', expression: { type: 'Identifier', name: 'trip_a__ready' } },
+			definition: { kind: 'expression', text: '@ready' },
+			resolved: { kind: 'expression', expressionText: 'trip_a__ready' },
 		});
-		expect(instance.attributes.get('lock')?.extracted).toEqual({
-			expressionText: 'trip_a__ready + [1]', expression: null,
+		expect(instance.attributes.get('selectable')).not.toHaveProperty('extracted');
+		expect(instance.attributes.has('lock')).toBe(false);
+		expect(instance.template.configurations.get('lock')).toMatchObject({ originalValue: '@ready + [1]', definition: null });
+		expect(errors[0]!.source).toBe(instance.template.element);
+		expect(instance.attributes.get('selected')?.resolved).toMatchObject({
+			kind: 'contributions', items: [{ labelText: 'trip_a__gold', expressionText: '2' }],
 		});
-		expect(list(instance.attributes.get('selected')!).items[0]).toMatchObject({
-			labelText: 'trip_a__gold', expression: { type: 'Literal', value: 2 },
+		expect(prepared.providedElements.get(counter)?.get('expression')?.resolved).toEqual({
+			kind: 'expression', expressionText: 'trip_a__gold + 1',
 		});
-		expect(prepared.providedElements.get(counter)?.get('expression')?.extracted).toMatchObject({
-			expressionText: 'trip_a__gold + 1', expression: { type: 'BinaryExpression', operator: '+' },
+		expect(prepared.providedElements.get(clipboard)?.get('expression-test')?.definition).toMatchObject({
+			kind: 'expression', text: '@ready',
 		});
-		expect(prepared.providedElements.get(clipboard)?.get('expression-test')?.extracted).toMatchObject({
-			expression: { type: 'Identifier', name: 'trip_a__ready' },
+		expect(prepared.providedElements.get(clipboard)?.get('exclusive-gear')?.definition).toMatchObject({
+			kind: 'groups', items: [{ expressionText: null }, { expressionText: '@ready' }],
 		});
-		expect(list(prepared.providedElements.get(clipboard)!.get('exclusive-gear')!).items).toMatchObject([
-			{ expressionText: null }, { expression: { type: 'Identifier', name: 'trip_a__ready' } },
-		]);
 	});
 
 	test.each([false, true])('prepares quoted groups on both owners with retention %s', keepConfigurations => {
 		const value = `'@hand'; "@hand": @ready; ''; "  "`;
-		const resolved = `'trip_a__hand'; "trip_a__hand": trip_a__ready; ''; "  "`;
-		const prepare = preparation(`
+		setupMarkup(`
 			<template id="my-choice" exclusive="'@hand'; &quot;@hand&quot;: @ready; ''; &quot;  &quot;"></template>
 			<section id="trip-a" scope><my-choice></my-choice>
 				<wic-clipboard exclusive-gear="'@hand'; &quot;@hand&quot;: @ready; ''; &quot;  &quot;"></wic-clipboard>
 			</section>
 		`, keepConfigurations);
-		const prepared = prepare(document);
-		const choice = document.querySelector('my-choice')!;
 		const clipboard = document.querySelector('wic-clipboard')!;
-		const attributes = [
-			prepared.instances.get(choice)!.attributes.get('exclusive')!,
-			prepared.providedElements.get(clipboard)!.get('exclusive-gear')!,
-		];
+		const prepared = initializeElements(document);
+		const choice = document.querySelector('my-choice')!;
+		const receiver = prepared.instances.get(choice)!.attributes.get('exclusive')!;
+		const reusable = prepared.providedElements.get(clipboard)!.get('exclusive-gear')!;
 
-		for (const attribute of attributes) {
+		for (const attribute of [receiver, reusable]) {
 			expect(attribute.originalValue).toBe(value);
-			expect(attribute.resolvedValue).toBe(resolved);
-			expect(list(attribute).items).toMatchObject([
-				{ labelText: "'trip_a__hand'", label: 'trip_a__hand', expressionText: null },
-				{
-					labelText: '"trip_a__hand"', label: 'trip_a__hand', expressionText: 'trip_a__ready',
-					expression: { type: 'Identifier', name: 'trip_a__ready' },
-				},
-				{ labelText: "''", label: '', expressionText: null },
-				{ labelText: '"  "', label: '  ', expressionText: null },
-			]);
+			expect(attribute.definition).toMatchObject({ kind: 'groups', items: [
+				{ labelText: "'@hand'", expressionText: null },
+				{ labelText: '"@hand"', expressionText: '@ready' },
+				{ labelText: "''", expressionText: null },
+				{ labelText: '"  "', expressionText: null },
+			] });
 		}
-		expect(choice.getAttribute('exclusive')).toBe(resolved);
-		expect(clipboard.getAttribute('exclusive-gear')).toBe(resolved);
-		expect(prepare(document).instances.size).toBe(0);
+		if (receiver.resolved?.kind !== 'groups') throw new Error('Expected resolved groups.');
+		expect(new Set(receiver.resolved.items)).toEqual(new Set([
+			{ kind: 'entry', labelText: '"trip_a__hand"', label: 'trip_a__hand', expressionText: 'trip_a__ready' },
+			{ kind: 'entry', labelText: "''", label: '', expressionText: null },
+			{ kind: 'entry', labelText: '"  "', label: '  ', expressionText: null },
+		]));
+		expect(reusable.resolvedValue).toBe(value);
+		expect(choice.getAttribute('exclusive')).toBe(keepConfigurations ? receiver.resolvedValue : null);
+		expect(clipboard.isConnected).toBe(keepConfigurations);
+		if (keepConfigurations) expect(clipboard.getAttribute('exclusive-gear')).toBe(value);
+		expect(initializeElements(document).instances.size).toBe(0);
 		expect(errors).toEqual([]);
 	});
 
-	test('finishes an earlier attribute before substituting the next while preserving original diagnostic values', () => {
-		const prepare = preparation(`
-			<template id="my-choice"></template>
+	test('validates captured receiver attributes after traversal and preserves original diagnostic values', () => {
+		setupMarkup(`
+			<template id="my-choice"><a href="#@done" wic-dynamic="href"></a></template>
 			<section id="trip-a" scope>
 				<my-choice lock="@@missing" selectable="@ready + [1]" id="@choice"></my-choice>
 			</section>
 		`);
 		const choice = document.querySelector('my-choice')!;
-		const observed: { attributeName: string | undefined; id: string; lock: string | null }[] = [];
-		diagnostics.error = diagnostic => {
+		const observed: { attributeName: string | undefined; id: string; href: string | null }[] = [];
+		errorSpy.mockImplementation(diagnostic => {
 			errors.push(diagnostic);
-			observed.push({ attributeName: diagnostic.attributeName, id: diagnostic.source.id, lock: choice.getAttribute('lock') });
-		};
+			observed.push({
+				attributeName: diagnostic.attributeName, id: diagnostic.source.id,
+				href: choice.querySelector('a')!.getAttribute('href'),
+			});
+		});
 
-		const instance = prepare(document).instances.get(choice)!;
+		const instance = initializeElements(document).instances.get(choice)!;
 
-		// The first parser error occurs while the later attribute still contains its authored dynamic reference.
 		expect(observed).toEqual([
-			{ attributeName: 'selectable', id: 'trip_a__choice', lock: '@@missing' },
-			{ attributeName: 'lock', id: 'trip_a__choice', lock: '@@missing' },
+			{ attributeName: 'selectable', id: 'trip_a__choice', href: '#trip_a__done' },
+			{ attributeName: 'lock', id: 'trip_a__choice', href: '#trip_a__done' },
 		]);
 		expect(errors).toMatchObject([
-			{ source: choice, attributeName: 'selectable', attributeValue: '@ready + [1]', offendingPart: 'trip_a__ready + [1]' },
+			{ source: choice, attributeName: 'selectable', attributeValue: '@ready + [1]', offendingPart: '@ready + [1]' },
 			{ source: choice, attributeName: 'lock', attributeValue: '@@missing', offendingPart: '@@' },
 		]);
 		expect(instance.attributes.get('selectable')).toMatchObject({
-			originalValue: '@ready + [1]', resolvedValue: 'trip_a__ready + [1]',
-			extracted: { expressionText: 'trip_a__ready + [1]', expression: null },
+			originalValue: '@ready + [1]', resolvedValue: '', definition: null, resolved: null,
 		});
 		expect(instance.attributes.get('lock')).toMatchObject({
 			originalValue: '@@missing', resolvedValue: '__missing',
-			extracted: { expressionText: '__missing', expression: { type: 'Identifier', name: '__missing' } },
+			definition: { kind: 'expression', text: '@@missing' },
+			resolved: { kind: 'expression', expressionText: '__missing' },
 		});
 	});
 
-	test.each([false, true])('preparation validates list copies on every owner with retention %s', keepConfigurations => {
-		const prepare = preparation(`
+	test.each([false, true])('preparation validates copy arguments on every owner with retention %s', keepConfigurations => {
+		setupMarkup(`
 			<template id="my-choice"
-				selected="before += 1; copy(@target, 'selected'); after += copy(target, attribute)"
-				exclusive="before; copy('target', @attribute); after: true"
-				colors="before: true; copy(false, 'colors'); after: false">
+				selected="before += 1; copy(@target, selected); after += copy('@rules', expression-value)"
+				exclusive="before; copy('target', attribute + suffix); after: true"
+				colors="before: true; copy(false, colors); after: false">
 				<a data-descendant href="#@done" wic-dynamic="href"></a>
 			</template>
 			<section id="trip-a" scope>
-				<my-choice id="@choice"></my-choice>
-				<wic-clipboard
-					selected-points="before += 1; copy('target', 1); after += 2"
-					exclusive-groups="before; copy(flag ? 'a' : 'b', 'exclusive'); after: true"
+				<my-choice id="@choice" freeze="copy(target, attribute)"></my-choice>
+				<wic-clipboard id="@rules" expression-value="@gold"
+					selected-points="before += 1; copy('target', 1 + 2); after += 2"
+					exclusive-groups="before; copy(flag ? 'a' : 'b', exclusive); after: true"
 					colors-classes="before: true; copy('target', 'colors' + suffix); after: false"></wic-clipboard>
 				<wic-counter expression="copy(target, attribute)"
-					colors="before: true; copy(selected('choice'), 'colors'); after: false"></wic-counter>
+					colors="before: true; copy(selected('choice'), colors); after: false"></wic-counter>
 			</section>
 		`, keepConfigurations);
 		const choice = document.querySelector('my-choice')!;
-		diagnostics.error = diagnostic => {
-			errors.push(diagnostic);
-			if (diagnostic.source === choice && diagnostic.attributeName === 'selected') {
-				// This error precedes later attribute substitution and descendant preparation on the same instance.
-				expect(choice.id).toBe('trip_a__choice');
-				expect(choice.getAttribute('exclusive')).toBe("before; copy('target', @attribute); after: true");
-				expect(choice.querySelector('[data-descendant]')?.getAttribute('href')).toBe('#@done');
-			}
-		};
-
-		const prepared = prepare(document);
+		const clipboard = document.querySelector('wic-clipboard')!;
+		const counter = document.querySelector('wic-counter')!;
+		const prepared = initializeElements(document);
 		const instance = prepared.instances.get(choice)!;
-		const clipboard = prepared.providedElements.get(document.querySelector('wic-clipboard')!)!;
-		const counter = prepared.providedElements.get(document.querySelector('wic-counter')!)!;
+		const clipboardAttributes = prepared.providedElements.get(clipboard)!;
+		const counterAttributes = prepared.providedElements.get(counter)!;
 
 		for (const attribute of [
 			instance.attributes.get('selected'), instance.attributes.get('exclusive'), instance.attributes.get('colors'),
-			clipboard.get('selected-points'), clipboard.get('exclusive-groups'), clipboard.get('colors-classes'),
-			counter.get('colors'),
+			clipboardAttributes.get('selected-points'), clipboardAttributes.get('exclusive-groups'),
+			clipboardAttributes.get('colors-classes'), counterAttributes.get('colors'),
 		]) {
-			expect(list(attribute!).items.map(item => item.kind === 'entry' ? item.labelText : 'copy')).toEqual([
-				'before', 'after',
-			]);
+			expect(attribute?.definition).toMatchObject({ items: [
+				{ kind: 'entry', labelText: 'before' }, { kind: 'entry', labelText: 'after' },
+			] });
 		}
+		expect(instance.attributes.get('selected')?.resolvedValue).toBe('before += 1; after += (trip_a__gold)');
+		expect(instance.attributes.get('freeze')?.resolved).toBeNull();
+		expect(counterAttributes.get('expression')?.resolved).toBeNull();
 		expect(instance.selectedPresent).toBe(true);
 		expect(instance.selectablePresent).toBe(false);
-		expect(errors).toHaveLength(7);
-		expect(errors.every(error => error.reason === 'Standalone list copy arguments must be string literals.')).toBe(true);
+		expect(errors.map(error => [error.source, error.attributeName])).toEqual([
+			[instance.template.element, 'selected'], [instance.template.element, 'exclusive'], [instance.template.element, 'colors'],
+			[choice, 'freeze'],
+			[clipboard, 'selected-points'], [clipboard, 'exclusive-groups'], [clipboard, 'colors-classes'],
+			[counter, 'expression'], [counter, 'colors'],
+		]);
 		expect(errors[0]).toMatchObject({
-			attributeValue: "before += 1; copy(@target, 'selected'); after += copy(target, attribute)",
-			offendingPart: "copy(trip_a__target, 'selected')",
+			attributeValue: "before += 1; copy(@target, selected); after += copy('@rules', expression-value)",
+			offendingPart: 'copy(@target, selected)',
 		});
 		expect(choice.querySelector('[data-descendant]')?.getAttribute('href')).toBe('#trip_a__done');
-		expect(prepare(document).instances.size).toBe(0);
-		expect(errors).toHaveLength(7);
+		expect(initializeElements(document).instances.size).toBe(0);
+		expect(errors).toHaveLength(9);
 
-		// Later subtree preparation reuses the saved ancestor scope after directive removal or live ID changes.
 		const parent = document.querySelector('section')!;
 		parent.id = 'edited';
 		const later = document.createElement('wic-counter');
-		later.setAttribute('colors', "copy(@target, 'colors'); later: true");
+		later.setAttribute('colors', "copy('@target', colors); later: true");
 		parent.append(later);
-		const next = prepare(later);
-		expect(list(next.providedElements.get(later)!.get('colors')!).items).toMatchObject([{ labelText: 'later' }]);
-		expect(errors).toHaveLength(8);
-		expect(errors[7]).toMatchObject({
-			source: later, attributeValue: "copy(@target, 'colors'); later: true",
-			offendingPart: "copy(trip_a__target, 'colors')",
+		const next = initializeElements(later);
+		expect(next.providedElements.get(later)!.get('colors')?.resolved).toMatchObject({
+			kind: 'colors', items: [{ labelText: 'later' }],
 		});
+		expect(errors).toHaveLength(10);
+		expect(errors[9]).toMatchObject({
+			source: later, attributeValue: "copy('@target', colors); later: true",
+		});
+		expect(JSON.stringify(errors[9]!.details)).toContain('trip_a__target');
 	});
 
 	test('preserves presence flags for rejected and empty overrides without synthesizing missing configuration', () => {
-		const prepare = preparation(`
+		setupMarkup(`
 			<template id="my-choice" selectable="true" selected="gold += 1"></template>
 			<template id="my-plain"></template>
 			<my-choice selectable="" selected="gold += [1]"></my-choice><my-plain></my-plain>
 			<wic-counter></wic-counter><wic-counter expression=""></wic-counter>
 		`);
-		const prepared = prepare(document);
+		const prepared = initializeElements(document);
 		const instance = prepared.instances.get(document.querySelector('my-choice')!)!;
 		const plain = prepared.instances.get(document.querySelector('my-plain')!)!;
 		const counters = document.querySelectorAll('wic-counter');
 
 		expect(instance.selectablePresent).toBe(true);
 		expect(instance.selectedPresent).toBe(true);
-		expect(instance.attributes.get('selectable')?.extracted).toEqual({ expressionText: '', expression: null });
-		expect(instance.attributes.get('selected')?.extracted).toEqual({ items: [] });
+		expect(instance.attributes.get('selectable')).toMatchObject({ originalValue: '', resolved: null });
+		expect(instance.attributes.get('selected')).toMatchObject({ originalValue: 'gold += [1]', resolvedValue: '' });
 		expect(plain.selectablePresent).toBe(false);
 		expect(plain.selectedPresent).toBe(false);
 		expect(plain.attributes.has('selectable')).toBe(false);
 		expect(plain.attributes.has('selected')).toBe(false);
 		expect(prepared.providedElements.get(counters[0]!)?.has('expression')).toBe(false);
-		expect(prepared.providedElements.get(counters[1]!)?.get('expression')?.extracted).toEqual({
-			expressionText: '', expression: null,
+		expect(prepared.providedElements.get(counters[1]!)?.get('expression')).toMatchObject({
+			originalValue: '', resolved: null,
 		});
 		expect(errors.map(error => error.attributeName)).toEqual(['selected', 'expression']);
 	});
 
-	test('retains prior AST identities across repeated preparation and parses later subtrees using saved scopes', () => {
-		const prepare = preparation(`
+	test('retains saved definition and result identities across repeated preparation and resolves later subtrees', () => {
+		setupMarkup(`
 			<template id="my-choice" selectable="@ready" lock="[1]"></template>
 			<section id="trip-a" scope><my-choice></my-choice></section>
 		`);
-		const first = prepare(document);
+		const first = initializeElements(document);
 		const parent = document.querySelector('section')!;
 		const choice = document.querySelector('my-choice')!;
 		const attributes = first.instances.get(choice)!.attributes;
-		const content = scalar(attributes.get('selectable')!);
-		const tree = content.expression;
+		const selectable = attributes.get('selectable')!;
+		const { definition, resolved } = selectable;
 		choice.setAttribute('selectable', 'edited + [1]');
 		parent.id = 'edited-scope';
 
-		expect(prepare(document).instances.size).toBe(0);
-		for (const [name, attribute] of attributes) {
-			parseConfigurationAttributeExpressions(choice, name, attribute, diagnostics);
-		}
-		expect(content.expression).toBe(tree);
+		expect(initializeElements(document).instances.size).toBe(0);
+		expect(attributes.get('selectable')).toBe(selectable);
+		expect(selectable.definition).toBe(definition);
+		expect(selectable.resolved).toBe(resolved);
+		expect(selectable.resolvedValue).toBe('trip_a__ready');
 		expect(errors).toHaveLength(1);
 
 		const later = document.createElement('wic-counter');
 		later.setAttribute('expression', '@gold + 2');
 		parent.append(later);
-		const next = prepare(later);
+		const next = initializeElements(later);
 		expect(next.instances.size).toBe(0);
 		expect(next.providedElements.size).toBe(1);
-		expect(next.providedElements.get(later)?.get('expression')?.extracted).toMatchObject({
-			expressionText: 'trip_a__gold + 2', expression: {
-				type: 'BinaryExpression', operator: '+', left: { type: 'Identifier', name: 'trip_a__gold' },
-			},
+		expect(next.providedElements.get(later)?.get('expression')?.resolved).toEqual({
+			kind: 'expression', expressionText: 'trip_a__gold + 2',
 		});
 		expect(errors).toHaveLength(1);
 	});

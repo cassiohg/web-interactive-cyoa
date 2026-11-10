@@ -1,23 +1,23 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, spyOn, test, type Mock } from 'bun:test';
 import { Window } from 'happy-dom';
 import type {
 	CapturedAttribute, CapturedAttributes, ConfigurationKind, ExtractedList, ExtractedListEntry,
 } from '../src/configuration-data.ts';
 import { extractConfigurationAttribute } from '../src/configuration-extraction.ts';
 import { parseConfigurationAttributeExpressions } from '../src/configuration-parsing.ts';
-import type { ConfigurationDiagnostic, Diagnostics } from '../src/diagnostics.ts';
-import { createIdAllocator } from '../src/id-allocator.ts';
+import { diagnostics, type ConfigurationDiagnostic } from '../src/diagnostics.ts';
 import { parseListLabel } from '../src/label-validation.ts';
-import { createPreparation } from '../src/template-expansion.ts';
+import { initializeElements } from '../src/elements-initialization.ts';
 import { discoverTemplates } from '../src/template-discovery.ts';
-import { createTemplateNestingGuard } from '../src/template-nesting.ts';
+import { initializeWicState } from '../src/wic-state.ts';
 
 describe('local list label validation', () => {
 	let window: Window;
 	let document: Document;
 	let source: Element;
 	let errors: ConfigurationDiagnostic[];
-	let diagnostics: Diagnostics;
+	let errorSpy: Mock<typeof diagnostics.error>;
+	let warnSpy: Mock<typeof diagnostics.warn>;
 
 	beforeEach(() => {
 		window = new Window();
@@ -25,14 +25,13 @@ describe('local list label validation', () => {
 		source = document.createElement('my-choice');
 		document.body.append(source);
 		errors = [];
-		diagnostics = {
-			error: diagnostic => { errors.push(diagnostic); },
-			warn: () => {},
-			stateChange: () => {},
-		};
+		errorSpy = spyOn(diagnostics, 'error').mockImplementation(diagnostic => { errors.push(diagnostic); });
+		warnSpy = spyOn(diagnostics, 'warn').mockImplementation(() => {});
 	});
 
 	afterEach(async () => {
+		errorSpy.mockRestore();
+		warnSpy.mockRestore();
 		await window.happyDOM.close();
 	});
 
@@ -49,8 +48,8 @@ describe('local list label validation', () => {
 		}));
 
 		for (const item of items) {
-			expect(parseListLabel(kind, item, source, 'configuration', attribute, diagnostics)).toBe(true);
-			expect(parseListLabel(kind, item, source, 'configuration', attribute, diagnostics)).toBe(true);
+			expect(parseListLabel(kind, item, source, 'configuration', attribute)).toBe(true);
+			expect(parseListLabel(kind, item, source, 'configuration', attribute)).toBe(true);
 		}
 
 		expect(items.map(item => item.label)).toEqual(spellings);
@@ -73,7 +72,7 @@ describe('local list label validation', () => {
 		}));
 
 		for (const item of items) {
-			expect(parseListLabel(kind, item, source, 'configuration', attribute, diagnostics)).toBe(false);
+			expect(parseListLabel(kind, item, source, 'configuration', attribute)).toBe(false);
 			expect(item).not.toHaveProperty('label');
 		}
 
@@ -99,10 +98,10 @@ describe('local list label validation', () => {
 				{ kind: 'entry', labelText: name, expressionText: 'true' },
 			];
 
-			expect(parseListLabel('contributions', counterItem, source, 'selected', counter, diagnostics)).toBe(false);
+			expect(parseListLabel('contributions', counterItem, source, 'selected', counter)).toBe(false);
 			expect(counterItem).not.toHaveProperty('label');
 			for (const item of groupItems) {
-				expect(parseListLabel('groups', item, source, 'exclusive', group, diagnostics)).toBe(true);
+				expect(parseListLabel('groups', item, source, 'exclusive', group)).toBe(true);
 				expect(item.label).toBe(name);
 				expect(item.labelText).toBe(name);
 			}
@@ -127,11 +126,11 @@ describe('local list label validation', () => {
 				const attribute: CapturedAttribute = { kind, originalValue: value, resolvedValue: value };
 				const item: ExtractedListEntry = { kind: 'entry', labelText, expressionText: 'true' };
 
-				expect(parseListLabel(kind, item, source, 'configuration', attribute, diagnostics)).toBe(true);
+				expect(parseListLabel(kind, item, source, 'configuration', attribute)).toBe(true);
 				expect(item).toEqual({ kind: 'entry', labelText, label, expressionText: 'true' });
 				expect(attribute.originalValue).toBe(value);
 				expect(attribute.resolvedValue).toBe(value);
-				expect(parseListLabel(kind, item, source, 'configuration', attribute, diagnostics)).toBe(true);
+				expect(parseListLabel(kind, item, source, 'configuration', attribute)).toBe(true);
 				expect(item).toEqual({ kind: 'entry', labelText, label, expressionText: 'true' });
 			}
 			expect(errors).toEqual([]);
@@ -143,7 +142,7 @@ describe('local list label validation', () => {
 			const value = `${labelText}: true`;
 			const attribute: CapturedAttribute = { kind: 'colors', originalValue: value, resolvedValue: value };
 			const item: ExtractedListEntry = { kind: 'entry', labelText, expressionText: 'true' };
-			expect(parseListLabel('colors', item, source, 'colors', attribute, diagnostics)).toBe(true);
+			expect(parseListLabel('colors', item, source, 'colors', attribute)).toBe(true);
 			expect(item.label).toBe(labelText);
 			expect(errors).toEqual([]);
 		},
@@ -155,7 +154,7 @@ describe('local list label validation', () => {
 			for (const labelText of [`"${name}"`, `'${name}'`]) {
 				const attribute: CapturedAttribute = { kind: 'groups', originalValue: labelText, resolvedValue: labelText };
 				const item: ExtractedListEntry = { kind: 'entry', labelText, expressionText: null };
-				expect(parseListLabel('groups', item, source, 'exclusive', attribute, diagnostics)).toBe(true);
+				expect(parseListLabel('groups', item, source, 'exclusive', attribute)).toBe(true);
 				expect(item).toEqual({ kind: 'entry', labelText, label: name, expressionText: null });
 			}
 			expect(errors).toEqual([]);
@@ -168,7 +167,7 @@ describe('local list label validation', () => {
 				const value = `${labelText}: unknown(1)`;
 				const attribute: CapturedAttribute = { kind: 'colors', originalValue: value, resolvedValue: value };
 				const item: ExtractedListEntry = { kind: 'entry', labelText, expressionText: 'unknown(1)' };
-				expect(parseListLabel('colors', item, source, 'colors', attribute, diagnostics)).toBe(false);
+				expect(parseListLabel('colors', item, source, 'colors', attribute)).toBe(false);
 				expect(item).not.toHaveProperty('label');
 				expect(item.labelText).toBe(labelText);
 				expect(errors.at(-1)).toEqual({
@@ -188,7 +187,7 @@ describe('local list label validation', () => {
 			const value = `${labelText}: unknown(1)`;
 			const attribute: CapturedAttribute = { kind, originalValue: value, resolvedValue: value };
 			const item: ExtractedListEntry = { kind: 'entry', labelText, expressionText: 'unknown(1)' };
-			expect(parseListLabel(kind, item, source, 'configuration', attribute, diagnostics)).toBe(false);
+			expect(parseListLabel(kind, item, source, 'configuration', attribute)).toBe(false);
 			expect(item).not.toHaveProperty('label');
 			expect(item.labelText).toBe(labelText);
 			expect(errors.at(-1)).toEqual({
@@ -204,7 +203,7 @@ describe('local list label validation', () => {
 		function extract(kind: ConfigurationKind, value: string, name = 'configuration', originalValue = value) {
 			const attribute: CapturedAttribute = { kind, originalValue, resolvedValue: value };
 			const attributes: CapturedAttributes = new Map([[name, attribute]]);
-			extractConfigurationAttribute(source, name, attribute, diagnostics);
+			extractConfigurationAttribute(source, name, attribute);
 			return { attribute, attributes };
 		}
 
@@ -216,19 +215,16 @@ describe('local list label validation', () => {
 			return attribute.extracted;
 		}
 
-		/** Creates the actual retained preparation operation for initial and later subtree calls. */
-		function preparation(markup: string, keepConfigurations = false) {
+		/** Loads the markup and initializes WIC state for the test. */
+		function setupMarkup(markup: string, keepConfigurations = false) {
 			document.body.innerHTML = markup;
-			return createPreparation(
-				discoverTemplates(document, diagnostics), createIdAllocator(document),
-				createTemplateNestingGuard(diagnostics), diagnostics, keepConfigurations,
-			);
+			initializeWicState(discoverTemplates(document), keepConfigurations);
 		}
 
 		test('rejects invalid conditional group labels before parsing their expressions', () => {
 			const { attribute } = extract('groups', 'broken-name: unknown(1); "with;colon:": false');
 
-			parseConfigurationAttributeExpressions(source, 'configuration', attribute, diagnostics);
+			parseConfigurationAttributeExpressions(source, 'configuration', attribute);
 
 			expect(list(attribute).items).toMatchObject([{
 				labelText: '"with;colon:"', label: 'with;colon:', expression: { type: 'Literal', value: false },
@@ -246,7 +242,7 @@ describe('local list label validation', () => {
 			source.setAttribute('selected', 'edited');
 			source.remove();
 
-			parseConfigurationAttributeExpressions(source, 'selected', attribute, diagnostics);
+			parseConfigurationAttributeExpressions(source, 'selected', attribute);
 
 			expect(list(attribute).items).toBe(items);
 			expect(items).toHaveLength(2);
@@ -274,7 +270,7 @@ describe('local list label validation', () => {
 				source.setAttribute('rules', 'edited');
 				source.remove();
 
-				parseConfigurationAttributeExpressions(source, 'rules', attribute, diagnostics);
+				parseConfigurationAttributeExpressions(source, 'rules', attribute);
 
 				expect(attributes.get('rules')).toBe(attribute);
 				expect(attribute.extracted).toBe(content);
@@ -291,7 +287,7 @@ describe('local list label validation', () => {
 						: 'Invalid WIC identifier label.',
 				}]);
 				const trees = items.map(item => item.expression);
-				parseConfigurationAttributeExpressions(source, 'rules', attribute, diagnostics);
+				parseConfigurationAttributeExpressions(source, 'rules', attribute);
 				items.forEach((item, index) => expect(item.expression).toBe(trees[index]));
 				expect(errors).toHaveLength(1);
 			},
@@ -299,7 +295,7 @@ describe('local list label validation', () => {
 
 		test('reports a rejected bare group using only its saved label spelling', () => {
 			const { attribute } = extract('groups', 'before; bad-name; after');
-			parseConfigurationAttributeExpressions(source, 'exclusive', attribute, diagnostics);
+			parseConfigurationAttributeExpressions(source, 'exclusive', attribute);
 			expect(list(attribute).items).toEqual([
 				{ kind: 'entry', labelText: 'before', label: 'before', expressionText: null },
 				{ kind: 'entry', labelText: 'after', label: 'after', expressionText: null },
@@ -311,7 +307,7 @@ describe('local list label validation', () => {
 		});
 
 		test.each([false, true])('preparation validates labels on every owner with retention %s', keepConfigurations => {
-			const prepare = preparation(`
+			setupMarkup(`
 				<template id="my-choice"
 					selected="@gold += 1; bad-name += unknown(1); @gold += 2"
 					exclusive="@hand; true: unknown(1); selected"
@@ -327,33 +323,36 @@ describe('local list label validation', () => {
 				</section>
 			`, keepConfigurations);
 			const choice = document.querySelector('my-choice')!;
-			diagnostics.error = diagnostic => {
-				errors.push(diagnostic);
-				if (diagnostic.source === choice && diagnostic.attributeName === 'selected') {
-					expect(choice.id).toBe('trip_a__choice');
-					expect(choice.getAttribute('exclusive')).toBe('@hand; true: unknown(1); selected');
-					expect(choice.querySelector('[data-label-descendant]')?.getAttribute('href')).toBe('#@done');
-				}
-			};
-
-			const prepared = prepare(document);
+			const clipboard = document.querySelector('wic-clipboard')!;
+			const counter = document.querySelector('wic-counter')!;
+			const prepared = initializeElements(document);
 			const instance = prepared.instances.get(choice)!;
-			const clipboard = prepared.providedElements.get(document.querySelector('wic-clipboard')!)!;
-			const counter = prepared.providedElements.get(document.querySelector('wic-counter')!)!;
-			expect(list(instance.attributes.get('selected')!).items).toMatchObject([
-				{ labelText: 'trip_a__gold', label: 'trip_a__gold' },
-				{ labelText: 'trip_a__gold', label: 'trip_a__gold' },
-			]);
-			expect(list(instance.attributes.get('exclusive')!).items).toEqual([
+			const clipboardAttributes = prepared.providedElements.get(clipboard)!;
+			const counterAttributes = prepared.providedElements.get(counter)!;
+			expect(instance.attributes.get('selected')?.resolved).toEqual({
+				kind: 'contributions', items: [
+					{ kind: 'entry', labelText: 'trip_a__gold', label: 'trip_a__gold', expressionText: '2' },
+				],
+			});
+			expect(instance.attributes.get('selected')?.definition).toMatchObject({ kind: 'contributions', items: [
+				{ labelText: '@gold', expressionText: '1' }, { labelText: '@gold', expressionText: '2' },
+			] });
+			const groups = instance.attributes.get('exclusive')?.resolved;
+			if (groups?.kind !== 'groups') throw new Error('Expected resolved groups.');
+			expect(new Set(groups.items)).toEqual(new Set([
 				{ kind: 'entry', labelText: 'trip_a__hand', label: 'trip_a__hand', expressionText: null },
 				{ kind: 'entry', labelText: 'selected', label: 'selected', expressionText: null },
-			]);
-			expect(list(instance.attributes.get('colors')!).items).toMatchObject([{ label: 'warm' }, { label: 'cool' }]);
+			]));
+			const colors = instance.attributes.get('colors')?.resolved;
+			if (colors?.kind !== 'colors') throw new Error('Expected resolved colors.');
+			expect(new Set(colors.items.map(item => item.label))).toEqual(new Set(['warm', 'cool']));
 			for (const attribute of [
-				clipboard.get('selected-points'), clipboard.get('exclusive-groups'), clipboard.get('colors-classes'),
-				counter.get('colors'),
+				clipboardAttributes.get('selected-points'), clipboardAttributes.get('exclusive-groups'),
+				clipboardAttributes.get('colors-classes'), counterAttributes.get('colors'),
 			]) {
-				expect(list(attribute!).items).toMatchObject([{ label: 'before' }, { label: 'after' }]);
+				expect(attribute?.definition).toMatchObject({
+					items: [{ kind: 'entry', labelText: 'before' }, { kind: 'entry', labelText: 'after' }],
+				});
 			}
 			expect(instance.selectedPresent).toBe(true);
 			expect(instance.selectablePresent).toBe(false);
@@ -361,14 +360,16 @@ describe('local list label validation', () => {
 				'selected', 'exclusive', 'colors', 'selected-points', 'exclusive-groups', 'colors-classes', 'colors',
 			]);
 			expect(errors[0]).toEqual({
-				source: choice, attributeName: 'selected',
+				source: instance.template.element, attributeName: 'selected',
 				attributeValue: '@gold += 1; bad-name += unknown(1); @gold += 2',
 				offendingPart: 'bad-name += unknown(1)', reason: 'Invalid WIC identifier label.',
 			});
 			expect(errors.every(error => !Object.hasOwn(error, 'details'))).toBe(true);
 			expect(choice.querySelector('[data-label-descendant]')?.getAttribute('href')).toBe('#trip_a__done');
-			expect(choice.getAttribute('selected')).toBe('trip_a__gold += 1; bad-name += unknown(1); trip_a__gold += 2');
-			expect(prepare(document).instances.size).toBe(0);
+			expect(choice.getAttribute('selected')).toBe(keepConfigurations ? 'trip_a__gold += 2' : null);
+			expect(clipboard.isConnected).toBe(keepConfigurations);
+			if (keepConfigurations) expect(clipboard.getAttribute('selected-points')).toBe('before += 1; after += 2');
+			expect(initializeElements(document).instances.size).toBe(0);
 			expect(errors).toHaveLength(7);
 
 			const parent = document.querySelector('section')!;
@@ -376,11 +377,11 @@ describe('local list label validation', () => {
 			const later = document.createElement('wic-clipboard');
 			later.setAttribute('selected-later', '@gold += 3; false += unknown(1)');
 			parent.append(later);
-			const next = prepare(later);
+			const next = initializeElements(later);
 			expect(next.providedElements.get(later)?.get('selected-later')).toMatchObject({
 				originalValue: '@gold += 3; false += unknown(1)',
-				resolvedValue: 'trip_a__gold += 3; false += unknown(1)',
-				extracted: { items: [{ labelText: 'trip_a__gold', label: 'trip_a__gold' }] },
+				resolvedValue: '@gold += 3',
+				definition: { kind: 'contributions', items: [{ kind: 'entry', labelText: '@gold', expressionText: '3' }] },
 			});
 			expect(errors).toHaveLength(8);
 			expect(errors[7]).toEqual({

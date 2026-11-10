@@ -1,16 +1,16 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, spyOn, test, type Mock } from 'bun:test';
 import { Window } from 'happy-dom';
-import type { ConfigurationDiagnostic, Diagnostics } from '../src/diagnostics.ts';
+import { diagnostics, type ConfigurationDiagnostic } from '../src/diagnostics.ts';
 import { discoverTemplates } from '../src/template-discovery.ts';
-import { createIdAllocator } from '../src/id-allocator.ts';
-import { createPreparation } from '../src/template-expansion.ts';
-import { createTemplateNestingGuard } from '../src/template-nesting.ts';
+import { initializeElements } from '../src/elements-initialization.ts';
+import { initializeWicState } from '../src/wic-state.ts';
 
 describe('discoverTemplates', () => {
 	let window: Window;
 	let document: Document;
 	let errors: ConfigurationDiagnostic[];
-	let diagnostics: Diagnostics;
+	let errorSpy: Mock<typeof diagnostics.error>;
+	let warnSpy: Mock<typeof diagnostics.warn>;
 
 	beforeEach(() => {
 		// Give each discovery an isolated document and capture detector-supplied diagnostic context.
@@ -18,14 +18,13 @@ describe('discoverTemplates', () => {
 		// Happy DOM's declarations differ from lib.dom; bridge only at the fixture boundary.
 		document = window.document as unknown as Document;
 		errors = [];
-		diagnostics = {
-			error: diagnostic => { errors.push(diagnostic); },
-			warn: () => {},
-			stateChange: () => {},
-		};
+		errorSpy = spyOn(diagnostics, 'error').mockImplementation(diagnostic => { errors.push(diagnostic); });
+		warnSpy = spyOn(diagnostics, 'warn').mockImplementation(() => {});
 	});
 
 	afterEach(async () => {
+		errorSpy.mockRestore();
+		warnSpy.mockRestore();
 		// Release the isolated DOM even when an assertion fails.
 		await window.happyDOM.close();
 	});
@@ -33,7 +32,7 @@ describe('discoverTemplates', () => {
 	test('returns an empty lookup when no declarations exist', () => {
 		// Ordinary page content supplies no reusable definitions.
 		document.body.innerHTML = '<section><my-choice>Authored content</my-choice></section>';
-		const templates = discoverTemplates(document, diagnostics);
+		const templates = discoverTemplates(document);
 
 		// Absence of declarations is harmless and does not change the page.
 		expect(templates.size).toBe(0);
@@ -59,7 +58,7 @@ describe('discoverTemplates', () => {
 		`;
 		document.body.innerHTML = before ? declarations + instances : instances + declarations;
 		const originalMarkup = document.body.innerHTML;
-		const templates = discoverTemplates(document, diagnostics);
+		const templates = discoverTemplates(document);
 
 		// Both definitions are available without expanding invocations or consuming replacement content.
 		expect(new Set(templates.keys())).toEqual(new Set(['outer-choice', 'inner-choice']));
@@ -79,7 +78,7 @@ describe('discoverTemplates', () => {
 			</template>
 			<template><template id="hidden-choice"></template></template>
 		`;
-		const templates = discoverTemplates(document, diagnostics);
+		const templates = discoverTemplates(document);
 
 		// Only the document-visible definition is saved; hidden declarations are not read or validated.
 		expect(new Set(templates.keys())).toEqual(new Set(['visible-choice']));
@@ -93,7 +92,7 @@ describe('discoverTemplates', () => {
 				<template id="nested-choice"><p>Nested</p></template>
 			</template>
 		`;
-		const templates = discoverTemplates(document, diagnostics);
+		const templates = discoverTemplates(document);
 		document.body.append(templates.get('outer-choice')!.cloneContent());
 		const later = document.createElement('template');
 		later.id = 'later-choice';
@@ -113,7 +112,7 @@ describe('discoverTemplates', () => {
 			<MiXeD-Choice></MiXeD-Choice>
 		`;
 		const instance = document.querySelector('mixed-choice')!;
-		const templates = discoverTemplates(document, diagnostics);
+		const templates = discoverTemplates(document);
 		const saved = templates.get(instance.localName)!;
 
 		// Matching uses the normalized name; saved ID and attributes keep the original value.
@@ -131,7 +130,7 @@ describe('discoverTemplates', () => {
 			<template id="my-choice"><p>Valid</p></template>
 		`;
 		const declaration = document.querySelector('template')!;
-		const templates = discoverTemplates(document, diagnostics);
+		const templates = discoverTemplates(document);
 		declaration.id = 'changed-choice';
 		declaration.remove();
 
@@ -154,7 +153,7 @@ describe('discoverTemplates', () => {
 			</template>
 		`;
 		const declaration = document.querySelector('template')!;
-		const templates = discoverTemplates(document, diagnostics);
+		const templates = discoverTemplates(document);
 		const saved = templates.get('gear-choice')!;
 
 		// Replace or remove every relevant authored surface after the initial read.
@@ -195,7 +194,7 @@ describe('discoverTemplates', () => {
 			</template>
 		`;
 		const declaration = document.querySelector('template')!;
-		const saved = discoverTemplates(document, diagnostics).get('my-choice')!;
+		const saved = discoverTemplates(document).get('my-choice')!;
 		const first = saved.cloneContent();
 		const second = saved.cloneContent();
 
@@ -222,9 +221,8 @@ describe('template discovery during expansion', () => {
 	let window: Window;
 	let document: Document;
 	let errors: ConfigurationDiagnostic[];
-	let diagnostics: Diagnostics;
-	let allocateId: (element: Element) => string;
-	let guard: ReturnType<typeof createTemplateNestingGuard>;
+	let errorSpy: Mock<typeof diagnostics.error>;
+	let warnSpy: Mock<typeof diagnostics.warn>;
 
 	beforeEach(() => {
 		// Use actual preparation services in an isolated document for each integration case.
@@ -232,16 +230,13 @@ describe('template discovery during expansion', () => {
 		// Happy DOM's declarations differ from lib.dom; bridge only at the fixture boundary.
 		document = window.document as unknown as Document;
 		errors = [];
-		diagnostics = {
-			error: diagnostic => { errors.push(diagnostic); },
-			warn: () => {},
-			stateChange: () => {},
-		};
-		allocateId = createIdAllocator(document);
-		guard = createTemplateNestingGuard(diagnostics);
+		errorSpy = spyOn(diagnostics, 'error').mockImplementation(diagnostic => { errors.push(diagnostic); });
+		warnSpy = spyOn(diagnostics, 'warn').mockImplementation(() => {});
 	});
 
 	afterEach(async () => {
+		errorSpy.mockRestore();
+		warnSpy.mockRestore();
 		// Release the isolated DOM even when an assertion fails.
 		await window.happyDOM.close();
 	});
@@ -259,9 +254,9 @@ describe('template discovery during expansion', () => {
 			<my-panel></my-panel>
 			<my-panel></my-panel>
 		`;
-		const templates = discoverTemplates(document, diagnostics);
-		const prepare = createPreparation(templates, allocateId, guard, diagnostics, false);
-		const records = prepare(document).instances;
+		const templates = discoverTemplates(document);
+		initializeWicState(templates, false);
+		const records = initializeElements(document).instances;
 		const panels = Array.from(document.querySelectorAll('my-panel'));
 
 		// Copied declarations and recursion within their native fragments neither initialize nor report.

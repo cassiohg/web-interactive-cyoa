@@ -65,7 +65,7 @@ function expansionMarkup(keep) {
 	<wic-summary id="@summary" selector="#@target" mode="@mode"></wic-summary>
 	<wic-reset id="@reset" mode="@mode"></wic-reset>
 	<wic-clipboard id="@clipboard" expression-test="@points" selected-test="@points += 1"
-		exclusive-test="@club" colors-test="warm: @points > 0" mode="@mode"></wic-clipboard>
+		exclusive-test="@club" colors-test="warm: @points > 0" mode="@mode"><b data-clipboard-child>Clipboard child</b></wic-clipboard>
 	<wic-debug data-copied-debug id="@debug" keep-configurations="${keep ? 'false' : 'true'}"
 		scope wic-dynamic="id"></wic-debug>
 	<template data-native scope wic-dynamic="id">
@@ -87,13 +87,13 @@ function expansionMarkup(keep) {
 </section>`;
 }
 
-/** Both debug modes exercise parsing after scope substitution, without exposing internal configuration records. */
+/** Both debug modes exercise source validation and receiver resolution through the distributed script. */
 function parsingMarkup(keep) {
 	return `
 <wic-debug keep-configurations="${keep}"></wic-debug>
-<template id="parsing-choice" selectable="true" lock="unknown(@bad)" freeze="1 +"
+<template id="parsing-choice" data-source="parsing-template" selectable="true" lock="unknown(@bad)" freeze="1 +"
 	selected="before += 1; bad_points += unknown(@bad); after += round(2.5); copy('other')"
-	exclusive="club; gated: [1]; later: true; copy('other', 'exclusive')"
+	exclusive="club; gated: [1]; later: true; copy('other', exclusive-groups)"
 	colors="warm: @points > 0; broken: @points.value; cool: false">
 	<wic-counter data-source="counter" expression="@points.value" colors="warm: true"></wic-counter>
 	<a data-parsing-link href="#@target" wic-dynamic="href">Prepared descendant</a>
@@ -105,20 +105,23 @@ function parsingMarkup(keep) {
 		exclusive-bad="club; gated: [1]" colors-bad="broken: @points.value"
 		selected-valid="points += copy('other', 'selected')" exclusive-valid="club; gated: true"
 		colors-valid="warm: selected('other') &amp; true"></wic-clipboard>
-	<wic-counter data-parsing-later expression="copy('other', 'expression') + ceil(2.5)"></wic-counter>
+	<wic-counter data-parsing-later expression="copy('other', expression-value) + ceil(2.5)"></wic-counter>
+	<wic-clipboard id="other" expression-value="@points" exclusive-groups="imported"></wic-clipboard>
 </section>`;
 }
 
-/** Standalone copies use literals, while copies inside local/scalar expressions can use dynamic arguments. */
+/** Both standalone copies and copies in expressions require literal addresses. */
 function listCopyValue(attribute) {
 	const separator = attribute.startsWith('selected') ? '+=' : ':';
-	return `before ${separator} 1; (copy(@target, 'selected')); copy('other', @attribute); `
-		+ `copy(1, 'selected'); copy('other', false); (copy('missing', 'selected')); copy('', ''); `
+	const target = attribute.startsWith('selected') ? 'selected-list'
+		: attribute.startsWith('exclusive') ? 'exclusive-list' : 'colors-list';
+	return `before ${separator} 1; (copy(@target, selected)); copy('other', attribute + suffix); `
+		+ `copy(1, selected); copy('other', false ? a : b); (copy('@rules', ${target})); `
 		+ `dynamic ${separator} copy(@target, @attribute); after ${separator} true`;
 }
 
 const listCopyOwners = [
-	['copy-instance', ['selected', 'exclusive', 'colors']],
+	['copy-template', ['selected', 'exclusive', 'colors']],
 	['copy-counter', ['colors']],
 	['copy-clipboard', ['selected-test', 'exclusive-test', 'colors-test']],
 ];
@@ -127,7 +130,7 @@ function listCopyMarkup(keep) {
 	const attributes = names => names.map(name => `${name}="${listCopyValue(name)}"`).join('\n\t');
 	return `
 <wic-debug keep-configurations="${keep}"></wic-debug>
-<template id="copy-choice" selectable="copy(@target, @attribute)"
+<template id="copy-choice" data-source="copy-template" selectable="copy(@target, @attribute)"
 	${attributes(listCopyOwners[0][1])}>
 	<wic-counter data-source="copy-counter" expression="copy(@target, @attribute)"
 		${attributes(listCopyOwners[1][1])}></wic-counter>
@@ -137,7 +140,10 @@ function listCopyMarkup(keep) {
 	<copy-choice data-source="copy-instance" id="@choice"></copy-choice>
 	<wic-clipboard data-source="copy-clipboard" expression-test="copy(@target, @attribute)"
 		${attributes(listCopyOwners[2][1])} selected-errors="${listCopyGeneric}"></wic-clipboard>
-	<wic-counter data-copy-later expression="copy(@target, @attribute)"></wic-counter>
+	<wic-counter data-copy-later expression="copy('@rules', expression-value)"></wic-counter>
+	<wic-clipboard id="@rules" expression-value="@points"
+		selected-list="before += 2; imported += 3" exclusive-list="before: false; imported"
+		colors-list="before: false; imported: true"></wic-clipboard>
 </section>`;
 }
 
@@ -190,11 +196,19 @@ function labelAttributeValue(kind) {
 		: `${labelText} ${separator} ${expressionText}`).join('; ');
 }
 
+function acceptedLabelValue(kind, scopePrefix = '') {
+	const separator = kind === 'contributions' ? ' += ' : ': ';
+	return labelItems(kind).filter(item => !item.reason).map(({ labelText, expressionText }) => {
+		const value = expressionText === null ? labelText : labelText + separator + expressionText;
+		return scopePrefix ? value.replaceAll('@', scopePrefix) : value;
+	}).join('; ');
+}
+
 function labelMarkup(keep) {
 	const attributes = entries => entries.map(([name, kind]) => `${name}="${labelAttributeValue(kind)}"`).join('\n\t');
 	return `
 <wic-debug keep-configurations="${keep}"></wic-debug>
-<template id="label-choice" selectable="null + this" ${attributes(labelOwners[0][1])}>
+<template id="label-choice" data-source="label-template" selectable="null + this" ${attributes(labelOwners[0][1])}>
 	<wic-counter data-source="label-counter" expression="null + this" ${attributes(labelOwners[1][1])}></wic-counter>
 	<a data-label-link href="#@target" wic-dynamic="href">Prepared descendant</a>
 </template>
@@ -297,6 +311,7 @@ const fixtures = [
 	{
 		name: 'finite-depth-100',
 		markup: `
+<wic-debug keep-configurations></wic-debug>
 <template id="finite-choice" selectable="true">
 	<placeholder for="body">
 		<finite-choice>
@@ -310,7 +325,7 @@ ${suppliedChain('finite-choice', 99, 'finite', '')}`,
 	},
 	{
 		name: 'finite-depth-101-distinct',
-		markup: `<step-1></step-1>\n` + Array.from({ length: 101 }, (_, index) => {
+		markup: `<wic-debug keep-configurations></wic-debug><step-1></step-1>\n` + Array.from({ length: 101 }, (_, index) => {
 			const depth = 101 - index;
 			const child = depth === 100 ? `
 	<step-101 scope selected="@untouched">
@@ -323,6 +338,7 @@ ${suppliedChain('finite-choice', 99, 'finite', '')}`,
 	{
 		name: 'direct-and-growing-recursion',
 		markup: `
+<wic-debug keep-configurations></wic-debug>
 <template id="direct-choice" selectable="true">
 	<p>Started</p>
 	<direct-choice selected="points += 1"><b>Authored refusal content</b></direct-choice>
@@ -355,6 +371,7 @@ ${suppliedChain('finite-choice', 99, 'finite', '')}`,
 	{
 		name: 'sibling-and-independent-branches',
 		markup: `
+<wic-debug keep-configurations></wic-debug>
 <template id="branch-choice" selectable="true"><placeholder for="body">Default end</placeholder></template>
 <branch-choice id="parent">
 	<replacement for="body">
@@ -398,6 +415,10 @@ function fixtureHtml(fixture) {
 </head>
 <body>
 ${fixture.markup}
+<script>
+	window.fixtureSources = new Map(Array.from(document.querySelectorAll('[data-source]'),
+		element => [element.getAttribute('data-source'), element]));
+</script>
 <section id="completion-scope" scope>
 	<span data-completion data-ready="@done" wic-dynamic="data-ready"></span>
 </section>
@@ -421,6 +442,7 @@ async function observe(page, name) {
 		const checks = {};
 		const check = (label, condition) => { checks[label] = Boolean(condition); };
 		const attr = (element, name) => element?.getAttribute(name);
+		const retained = (element, attribute, expected, keep) => attr(element, attribute) === (keep ? expected : null);
 		const all = selector => [...document.querySelectorAll(selector)];
 		if (name === 'expansion-cleanup' || name === 'expansion-keep') {
 			const keep = name === 'expansion-keep';
@@ -428,9 +450,9 @@ async function observe(page, name) {
 			const second = document.querySelector('section#second-area > sample-choice');
 			check('resolvedInstanceIds', first.id === 'first_area__choice' && second.id === 'second_area__choice');
 			check('defaultsAndEmptyOverrides', attr(first, 'class') === 'authored' && attr(first, 'title') === ''
-				&& attr(first, 'selected') === '' && attr(first, 'data-default') === 'saved'
+				&& retained(first, 'selected', '', keep) && attr(first, 'data-default') === 'saved'
 				&& attr(second, 'class') === 'default' && attr(second, 'title') === 'Default'
-				&& attr(second, 'selected') === 'second_area__points += 2');
+				&& retained(second, 'selected', 'second_area__points += 2', keep));
 			check('directLastReplacementWins', first.querySelector('header b')?.textContent === 'Supplied'
 				&& first.querySelector('footer b')?.textContent === 'Supplied');
 			check('distinctDefaultsAndEmptySource', second.querySelector('header b')?.textContent === 'First default'
@@ -446,10 +468,10 @@ async function observe(page, name) {
 				check(`${outer}:ordinaryOptIn`, attr(link, 'title') === '@literal' && link.textContent === 'Link @text'
 					&& attr(instance, 'data-literal') === '@unchanged');
 				check(`${outer}:instanceSurfaces`, ['selectable', 'lock', 'force-select', 'freeze', 'hide']
-					.every(attribute => attr(instance, attribute) === `${outer}__${attribute === 'selectable' ? 'ready'
-						: attribute === 'force-select' ? 'force' : attribute}`)
-					&& attr(instance, 'exclusive') === `${outer}__club`
-					&& attr(instance, 'colors') === `warm: ${outer}__points > 0`);
+					.every(attribute => retained(instance, attribute, `${outer}__${attribute === 'selectable' ? 'ready'
+						: attribute === 'force-select' ? 'force' : attribute}`, keep))
+					&& retained(instance, 'exclusive', `${outer}__club`, keep)
+					&& retained(instance, 'colors', `warm: ${outer}__points > 0`, keep));
 				const counter = instance.querySelector('wic-counter');
 				const cloner = instance.querySelector('wic-cloner');
 				const remover = instance.querySelector('wic-cloner-remover');
@@ -458,19 +480,26 @@ async function observe(page, name) {
 				const clipboard = instance.querySelector('wic-clipboard');
 				check(`${outer}:providedIds`, [
 					[counter, 'counter'], [cloner, 'cloner'], [remover, 'remover'],
-					[summary, 'summary'], [reset, 'reset'], [clipboard, 'clipboard'],
+					[summary, 'summary'], [reset, 'reset'],
 				].every(([element, suffix]) => element.id === `${prefix}__${suffix}`));
-				check(`${outer}:providedDynamicSurfaces`, attr(counter, 'expression') === `${prefix}__points`
-					&& attr(counter, 'colors') === `warm: ${prefix}__points > 0`
-					&& attr(cloner, 'location') === `#${prefix}__target` && attr(cloner, 'template') === `${prefix}__template`
-					&& attr(remover, 'for') === `${prefix}__cloner` && attr(summary, 'selector') === `#${prefix}__target`
-					&& attr(clipboard, 'expression-test') === `${prefix}__points`
-					&& attr(clipboard, 'selected-test') === `${prefix}__points += 1`
-					&& attr(clipboard, 'exclusive-test') === `${prefix}__club`
-					&& attr(clipboard, 'colors-test') === `warm: ${prefix}__points > 0`);
-				check(`${outer}:excludedValues`, attr(cloner, 'limit') === '@limit' && attr(cloner, 'mode') === '@mode'
-					&& attr(remover, 'order') === '@order' && attr(counter, 'rounding') === '@rounding'
-					&& [summary, reset, clipboard].every(element => attr(element, 'mode') === '@mode'));
+				check(`${outer}:providedDynamicSurfaces`, retained(counter, 'expression', `${prefix}__points`, keep)
+					&& retained(counter, 'colors', `warm: ${prefix}__points > 0`, keep)
+					&& retained(cloner, 'location', `#${prefix}__target`, keep)
+					&& retained(cloner, 'template', `${prefix}__template`, keep)
+					&& retained(remover, 'for', `${prefix}__cloner`, keep)
+					&& retained(summary, 'selector', `#${prefix}__target`, keep));
+				check(`${outer}:clipboardPresentation`, keep ? clipboard?.id === `${prefix}__clipboard`
+					&& attr(clipboard, 'expression-test') === '@points'
+					&& attr(clipboard, 'selected-test') === '@points += 1'
+					&& attr(clipboard, 'exclusive-test') === '@club'
+					&& attr(clipboard, 'colors-test') === 'warm: @points > 0'
+					&& attr(clipboard, 'mode') === '@mode'
+					&& clipboard.querySelector('[data-clipboard-child]')?.textContent === 'Clipboard child'
+					: !clipboard && instance.querySelector(':scope > [data-clipboard-child]')?.textContent === 'Clipboard child');
+				check(`${outer}:excludedValues`, retained(cloner, 'limit', '@limit', keep)
+					&& retained(cloner, 'mode', '@mode', keep) && retained(remover, 'order', '@order', keep)
+					&& attr(counter, 'rounding') === '@rounding'
+					&& [summary, reset].every(element => attr(element, 'mode') === '@mode'));
 				check(`${outer}:processedDirectivePolicy`,
 					[instance, article].every(element => element.hasAttribute('scope') === keep)
 					&& link.hasAttribute('wic-dynamic') === keep && article.hasAttribute('wic-dynamic') === keep);
@@ -496,28 +525,29 @@ async function observe(page, name) {
 			check('independentContentCopies', first.querySelector('footer b')?.textContent === 'Supplied'
 				&& attr(first.querySelector('footer b'), 'data-copy') === 'original'
 				&& second.querySelector('header b')?.textContent === 'First default'
-				&& declaration.content.querySelector('header placeholder b')?.textContent === 'First default');
-			check('savedDeclarationUnchanged', attr(declaration, 'selected') === '@points += 2'
+				&& (!keep || declaration?.content.querySelector('header placeholder b')?.textContent === 'First default'));
+			check('savedDeclarationPresentation', keep ? attr(declaration, 'selected') === '@points += 2'
 				&& declaration.content.querySelector('article').id === '@inner'
-				&& attr(declaration.content.querySelector('article a'), 'href') === '#@target/@@target/@@@target');
+				&& attr(declaration.content.querySelector('article a'), 'href') === '#@target/@@target/@@@target'
+				: declaration === null);
 		} else if (name === 'empty-configurations-cleanup' || name === 'empty-configurations-keep') {
 			const keep = name === 'empty-configurations-keep';
-			for (const [variant, value] of [['bare', ''], ['empty', ''], ['whitespace', ' \t '], ['separators', ' ; \t ;; ']]) {
+			for (const variant of ['bare', 'empty', 'whitespace', 'separators']) {
 				const instance = document.querySelector(`[data-source="empty-instance-${variant}"]`);
 				const counter = document.querySelector(`[data-source="empty-counter-${variant}"]`);
 				const clipboard = document.querySelector(`[data-source="empty-clipboard-${variant}"]`);
-				check(`${variant}:emptySelectableRetainsPresence`, instance.hasAttribute('selectable')
-					&& attr(instance, 'selectable') === (variant === 'separators' ? ' ' : value));
-				check(`${variant}:authoredListValuesRemain`, ['selected', 'exclusive', 'colors']
-					.every(attribute => attr(instance, attribute) === value)
-					&& attr(counter, 'colors') === value
-					&& ['selected-test', 'exclusive-test', 'colors-test'].every(attribute => attr(clipboard, attribute) === value));
+				check(`${variant}:presenceOnlySelectablePresentation`, retained(instance, 'selectable', '', keep));
+				check(`${variant}:emptyListPresentation`, ['selected', 'exclusive', 'colors']
+					.every(attribute => retained(instance, attribute, '', keep))
+					&& retained(counter, 'colors', '', keep)
+					&& (keep ? ['selected-test', 'exclusive-test', 'colors-test']
+						.every(attribute => attr(clipboard, attribute) === '') : !clipboard));
 				check(`${variant}:preparationContinues`, instance.id === `empty_area__${variant}`
 					&& instance.querySelector('b')?.textContent === 'Expanded empty configuration'
 					&& attr(instance.querySelector('[data-empty-link]'), 'href') === '#empty_area__target'
 					&& instance.querySelector('[data-empty-link]').hasAttribute('wic-dynamic') === keep);
 			}
-			check('missingConfigurationsStayAbsent', all('[data-source^="empty-missing-"]').length === 3
+			check('missingConfigurationsStayAbsent', all('[data-source^="empty-missing-"]').length === (keep ? 3 : 2)
 				&& all('[data-source^="empty-missing-"]').every(element =>
 					['selectable', 'lock', 'selected', 'exclusive', 'colors', 'expression',
 						'selected-test', 'exclusive-test', 'colors-test']
@@ -530,14 +560,15 @@ async function observe(page, name) {
 			const counter = instance.querySelector('[data-source="label-counter"]');
 			const link = instance.querySelector('[data-label-link]');
 			for (const { owner, attribute, value } of labelValues) {
-				check(`${owner}:${attribute}:resolvedAttributeRemains`,
-					attr(document.querySelector(`[data-source="${owner}"]`), attribute) === value);
+				const element = document.querySelector(`[data-source="${owner}"]`);
+				check(`${owner}:${attribute}:acceptedAttributePresentation`,
+					element ? retained(element, attribute, value, keep) : !keep && owner !== 'label-instance' && owner !== 'label-counter');
 			}
-			check('nullAndThisScalarExpressionsAccepted', attr(instance, 'selectable') === 'null + this'
-				&& attr(counter, 'expression') === 'null + this');
+			check('nullAndThisScalarExpressionsAccepted', retained(instance, 'selectable', 'null + this', keep)
+				&& retained(counter, 'expression', 'null + this', keep));
 			check('descendantsAndLaterOwnersPreparedAfterLabelErrors', instance.id === 'label_area__choice'
 				&& attr(link, 'href') === '#label_area__target' && link.hasAttribute('wic-dynamic') === keep
-				&& attr(document.querySelector('[data-label-later]'), 'expression') === 'null + this + label_area__points');
+				&& retained(document.querySelector('[data-label-later]'), 'expression', 'null + this + label_area__points', keep));
 			check('savedDebugPolicyStillApplies', document.getElementById('label-area').hasAttribute('scope') === keep
 				&& document.querySelectorAll('wic-debug').length === Number(keep));
 		} else if (name === 'list-copies-cleanup' || name === 'list-copies-keep') {
@@ -546,25 +577,23 @@ async function observe(page, name) {
 			const counter = instance.querySelector('[data-source="copy-counter"]');
 			const clipboard = document.querySelector('[data-source="copy-clipboard"]');
 			const link = instance.querySelector('[data-copy-link]');
-			const dynamic = 'copy(copy_area__target, copy_area__attribute)';
-			check('dynamicScalarCopiesRemainAccepted', attr(instance, 'selectable') === dynamic
-				&& attr(counter, 'expression') === dynamic && attr(clipboard, 'expression-test') === dynamic);
-			for (const [owner, attributes] of [
-				[instance, ['selected', 'exclusive', 'colors']], [counter, ['colors']],
-				[clipboard, ['selected-test', 'exclusive-test', 'colors-test']],
-			]) {
-				for (const attribute of attributes) {
-					const separator = attribute.startsWith('selected') ? '+=' : ':';
-					const expected = `before ${separator} 1; (copy(copy_area__target, 'selected')); `
-						+ "copy('other', copy_area__attribute); copy(1, 'selected'); copy('other', false); "
-						+ `(copy('missing', 'selected')); copy('', ''); dynamic ${separator} ${dynamic}; `
-						+ `after ${separator} true`;
-					check(`${owner.localName}:${attribute}:resolvedAttributeRemains`, attr(owner, attribute) === expected);
-				}
+			check('invalidScalarCopiesRemoved', !instance.hasAttribute('selectable') && !counter.hasAttribute('expression')
+				&& (keep ? !clipboard.hasAttribute('expression-test') : !clipboard));
+			for (const [attribute, expected] of [
+				['selected', 'before += 2; imported += 3; after += true'],
+				['exclusive', 'before: false; imported; after: true'],
+				['colors', 'before: false; imported: true; after: true'],
+			]) check(`receiver:${attribute}:copyResolved`, retained(instance, attribute, expected, keep));
+			check('counterListCopyResolved', retained(counter, 'colors', 'before: false; imported: true; after: true', keep));
+			if (keep) {
+				check('clipboardListCopiesRemainReusable', attr(clipboard, 'selected-test') ===
+					"before += 1; (copy('@rules', selected-list)); after += true"
+					&& attr(clipboard, 'exclusive-test') === "before: 1; (copy('@rules', exclusive-list)); after: true"
+					&& attr(clipboard, 'colors-test') === "before: 1; (copy('@rules', colors-list)); after: true");
 			}
 			check('descendantsAndLaterOwnersPreparedAfterCopyErrors', instance.id === 'copy_area__choice'
 				&& attr(link, 'href') === '#copy_area__target' && link.hasAttribute('wic-dynamic') === keep
-				&& attr(document.querySelector('[data-copy-later]'), 'expression') === dynamic);
+				&& retained(document.querySelector('[data-copy-later]'), 'expression', '(copy_area__points)', keep));
 			check('savedDebugPolicyStillApplies', document.getElementById('copy-area').hasAttribute('scope') === keep
 				&& document.querySelectorAll('wic-debug').length === Number(keep));
 		} else if (name === 'parsing-cleanup' || name === 'parsing-keep') {
@@ -573,25 +602,21 @@ async function observe(page, name) {
 			const counter = instance.querySelector('[data-source="counter"]');
 			const clipboard = document.querySelector('[data-source="clipboard"]');
 			const link = instance.querySelector('[data-parsing-link]');
-			check('invalidConfigurationsLeavePreparedAttributes', instance.id === 'parse_area__choice'
-				&& attr(instance, 'lock') === 'unknown(parse_area__bad)' && attr(instance, 'freeze') === '1 +'
-				&& attr(instance, 'selected') === "before += 1; bad_points += unknown(parse_area__bad); "
-					+ "after += round(2.5); copy('other')"
-				&& attr(instance, 'exclusive') === "club; gated: [1]; later: true; copy('other', 'exclusive')"
-				&& attr(instance, 'colors') === 'warm: parse_area__points > 0; broken: parse_area__points.value; cool: false');
-			check('descendantsPreparedAfterOwnerErrors', attr(counter, 'expression') === 'parse_area__points.value'
+			check('onlyAcceptedConfigurationsRemain', instance.id === 'parse_area__choice'
+				&& !instance.hasAttribute('lock') && !instance.hasAttribute('freeze')
+				&& retained(instance, 'selected', 'before += 1; after += round(2.5)', keep)
+				&& retained(instance, 'exclusive', 'club; later: true; imported', keep)
+				&& retained(instance, 'colors', 'warm: parse_area__points > 0; cool: false', keep));
+			check('descendantsPreparedAfterOwnerErrors', !counter.hasAttribute('expression')
 				&& attr(link, 'href') === '#parse_area__target' && link.hasAttribute('wic-dynamic') === keep);
-			check('clipboardFormatsRetainResolvedSource', attr(clipboard, 'expression-bad') === 'unknown(parse_area__bad)'
-				&& attr(clipboard, 'selected-bad') === "clipboard_points += unknown(parse_area__bad)"
-				&& attr(clipboard, 'exclusive-bad') === 'club; gated: [1]'
-				&& attr(clipboard, 'colors-bad') === 'broken: parse_area__points.value');
-			check('validConfigurationsAndLaterOwnersRemain', attr(instance, 'selectable') === 'true'
-				&& attr(clipboard, 'expression-valid') === '2 ^ 3 ^ 2'
+			check('clipboardShowsOnlyReusableSource', keep ? !clipboard.hasAttribute('expression-bad')
+				&& attr(clipboard, 'selected-bad') === '' && attr(clipboard, 'exclusive-bad') === 'club'
+				&& attr(clipboard, 'colors-bad') === '' && attr(clipboard, 'expression-valid') === '2 ^ 3 ^ 2'
 				&& attr(clipboard, 'selected-valid') === "points += copy('other', 'selected')"
 				&& attr(clipboard, 'exclusive-valid') === 'club; gated: true'
-				&& attr(clipboard, 'colors-valid') === "warm: selected('other') & true"
-				&& attr(document.querySelector('[data-parsing-later]'), 'expression')
-					=== "copy('other', 'expression') + ceil(2.5)");
+				&& attr(clipboard, 'colors-valid') === "warm: selected('other') & true" : !clipboard);
+			check('validConfigurationsAndLaterOwnersRemain', retained(instance, 'selectable', 'true', keep)
+				&& retained(document.querySelector('[data-parsing-later]'), 'expression', '(parse_area__points) + ceil(2.5)', keep));
 			check('savedDebugPolicyStillApplies', document.getElementById('parse-area').hasAttribute('scope') === keep
 				&& document.querySelectorAll('wic-debug').length === Number(keep));
 		} else if (name === 'forwarded-placeholders') {
@@ -696,7 +721,7 @@ async function observe(page, name) {
 			check('scopeAndOrdinaryDirectivesRemoved', !ordinary.hasAttribute('scope')
 				&& !ordinary.hasAttribute('wic-dynamic') && !valued.hasAttribute('scope'));
 			check('missingDepthUsesEmptyPrefix', attr(ordinary, 'href') === '#__missing/__also'
-				&& instance.id === '__choice' && attr(instance, 'selected') === '__tokens += 1');
+				&& instance.id === '__choice' && !instance.hasAttribute('selected'));
 			check('valuedScopeStillAllocatesId', /^section_\d+$/.test(valued.id));
 			check('unrelatedValidMarkupPrepared',
 				document.getElementById('valid_area__valid')?.querySelector('b')?.textContent
@@ -711,7 +736,9 @@ async function observe(page, name) {
 		name,
 		labelValues: name.startsWith('labels-') ? labelOwners.flatMap(([owner, attributes]) =>
 			attributes.map(([attribute, kind]) => ({ owner, attribute,
-				value: labelAttributeValue(kind).replaceAll('@', 'label_area__'),
+				value: acceptedLabelValue(kind, owner === 'label-clipboard' ? '' : 'label_area__'),
+			}))).concat(labelOwners[0][1].map(([attribute, kind]) => ({
+				owner: 'label-template', attribute, value: acceptedLabelValue(kind),
 			}))) : [],
 	});
 }
@@ -765,98 +792,64 @@ function expectedDiagnostics(name) {
 		}
 		return expected;
 	}
+	const syntaxError = (owner, attributeName, attributeValue, offendingPart, reason) => ({
+		type: 'error', selector: `[data-source="${owner}"]`, payload: {
+			attributeName, attributeValue, offendingPart, reason,
+		},
+	});
 	if (name === 'labels-cleanup' || name === 'labels-keep') {
 		return labelOwners.flatMap(([owner, attributes]) => attributes.flatMap(([attributeName, kind]) =>
 			labelItems(kind).filter(item => item.reason).map(({ labelText, expressionText, reason }) => {
-				const separator = kind === 'contributions' ? '+=' : ':';
-				const item = expressionText === null ? labelText : `${labelText} ${separator} ${expressionText}`;
-				return { type: 'error', selector: `[data-source="${owner}"]`, payload: {
-					attributeName, attributeValue: labelAttributeValue(kind), reason,
-					offendingPart: item.replaceAll('@', 'label_area__'),
-					...(reason === 'Unsupported function "unknown".' ? { details: {
-						expressionText: expressionText.replaceAll('@', 'label_area__'),
-						node: { type: 'Identifier', name: 'unknown' },
-					} } : {}),
-				} };
+				const separator = kind === 'contributions' ? ' += ' : ': ';
+				const item = expressionText === null ? labelText : labelText + separator + expressionText;
+				return syntaxError(owner === 'label-instance' ? 'label-template' : owner, attributeName,
+					labelAttributeValue(kind), item, reason);
 			})));
 	}
+	const invalidCopy = 'Expected a direct copy call with a quoted ID and a literal attribute name.';
 	if (name === 'list-copies-cleanup' || name === 'list-copies-keep') {
-		const identifier = name => ({ type: 'Identifier', name });
-		const literal = (value, raw) => ({ type: 'Literal', value, raw });
-		const diagnostic = (owner, attributeName, attributeValue, expressionText, reason, node) => ({
-			type: 'error', selector: `[data-source="${owner}"]`, payload: {
-				attributeName, attributeValue, offendingPart: expressionText, reason, details: { expressionText, node },
-			},
-		});
+		const invalidExpression = 'copy(@target, @attribute)';
+		const scalarAttributes = ['selectable', 'expression', 'expression-test'];
 		const expected = [];
-		for (const [owner, attributes] of listCopyOwners) {
+		for (const [index, [owner, attributes]] of listCopyOwners.entries()) {
+			expected.push(syntaxError(owner, scalarAttributes[index], invalidExpression, invalidExpression, invalidCopy));
 			for (const attribute of attributes) {
-				for (const [expression, node] of [
-					["(copy(copy_area__target, 'selected'))", identifier('copy_area__target')],
-					["copy('other', copy_area__attribute)", identifier('copy_area__attribute')],
-					["copy(1, 'selected')", literal(1, '1')],
-					["copy('other', false)", literal(false, 'false')],
-				]) {
-					expected.push(diagnostic(owner, attribute, listCopyValue(attribute), expression,
-						'Standalone list copy arguments must be string literals.', node));
-				}
+				const separator = attribute.startsWith('selected') ? ' += ' : ': ';
+				for (const part of [
+					'(copy(@target, selected))', "copy('other', attribute + suffix)", 'copy(1, selected)',
+					"copy('other', false ? a : b)", 'dynamic' + separator + invalidExpression,
+				]) expected.push(syntaxError(owner, attribute, listCopyValue(attribute), part, invalidCopy));
 			}
 		}
-		const generic = (expression, reason, node) => diagnostic('copy-clipboard', 'selected-errors',
-			listCopyGeneric, expression, reason, node);
-		expected.push(
-			generic('copy(1 +)', 'Unable to parse expression: Expected expression after + at character 8'),
-			generic('copy(1)', 'Function "copy" expects 2 arguments.', {
-				type: 'CallExpression', callee: identifier('copy'), arguments: [literal(1, '1')],
-			}),
-			generic('copy(copy_area__target, unknown(1))', 'Unsupported function "unknown".', identifier('unknown')),
-		);
+		for (const part of ['copy(1 +)', 'copy(1)', 'copy(@target, unknown(1))']) {
+			expected.push(syntaxError('copy-clipboard', 'selected-errors', listCopyGeneric, part, invalidCopy));
+		}
 		return expected;
 	}
 	if (name === 'parsing-cleanup' || name === 'parsing-keep') {
-		const identifier = name => ({ type: 'Identifier', name });
-		const parser = (owner, attributeName, attributeValue, offendingPart, expressionText, reason) => {
-			let node;
-			if (reason === 'Unsupported function "unknown".') node = identifier('unknown');
-			if (reason === 'Unsupported expression node "ArrayExpression".') node = {
-				type: 'ArrayExpression', elements: [{ type: 'Literal', value: 1, raw: '1' }],
-			};
-			if (reason === 'Unsupported expression node "MemberExpression".') node = {
-				type: 'MemberExpression', computed: false,
-				object: identifier('parse_area__points'), property: identifier('value'),
-			};
-			if (reason === 'Function "copy" expects 2 arguments.') node = {
-				type: 'CallExpression', callee: identifier('copy'),
-				arguments: [{ type: 'Literal', value: 'other', raw: "'other'" }],
-			};
-			return { type: 'error', selector: `[data-source="${owner}"]`, payload: {
-				attributeName, attributeValue, offendingPart, reason, details: { expressionText, node },
-			} };
-		};
 		const unknown = 'Unsupported function "unknown".';
 		const member = 'Unsupported expression node "MemberExpression".';
 		const array = 'Unsupported expression node "ArrayExpression".';
 		return [
-			parser('parsing-instance', 'lock', 'unknown(@bad)', 'unknown(parse_area__bad)', 'unknown(parse_area__bad)', unknown),
-			parser('parsing-instance', 'freeze', '1 +', '1 +', '1 +',
+			syntaxError('parsing-template', 'lock', 'unknown(@bad)', 'unknown(@bad)', unknown),
+			syntaxError('parsing-template', 'freeze', '1 +', '1 +',
 				'Unable to parse expression: Expected expression after + at character 3'),
-			parser('parsing-instance', 'selected',
+			syntaxError('parsing-template', 'selected',
 				"before += 1; bad_points += unknown(@bad); after += round(2.5); copy('other')",
-				"bad_points += unknown(parse_area__bad)", 'unknown(parse_area__bad)', unknown),
-			parser('parsing-instance', 'selected',
+				'bad_points += unknown(@bad)', unknown),
+			syntaxError('parsing-template', 'selected',
 				"before += 1; bad_points += unknown(@bad); after += round(2.5); copy('other')",
-				"copy('other')", "copy('other')", 'Function "copy" expects 2 arguments.'),
-			parser('parsing-instance', 'exclusive', "club; gated: [1]; later: true; copy('other', 'exclusive')",
-				'gated : [1]', '[1]', array),
-			parser('parsing-instance', 'colors', 'warm: @points > 0; broken: @points.value; cool: false',
-				'broken : parse_area__points.value', 'parse_area__points.value', member),
-			parser('counter', 'expression', '@points.value', 'parse_area__points.value', 'parse_area__points.value', member),
-			parser('clipboard', 'expression-bad', 'unknown(@bad)', 'unknown(parse_area__bad)', 'unknown(parse_area__bad)', unknown),
-			parser('clipboard', 'selected-bad', "clipboard_points += unknown(@bad)",
-				"clipboard_points += unknown(parse_area__bad)", 'unknown(parse_area__bad)', unknown),
-			parser('clipboard', 'exclusive-bad', 'club; gated: [1]', 'gated : [1]', '[1]', array),
-			parser('clipboard', 'colors-bad', 'broken: @points.value',
-				'broken : parse_area__points.value', 'parse_area__points.value', member),
+				"copy('other')", invalidCopy),
+			syntaxError('parsing-template', 'exclusive', "club; gated: [1]; later: true; copy('other', exclusive-groups)",
+				'gated: [1]', array),
+			syntaxError('parsing-template', 'colors', 'warm: @points > 0; broken: @points.value; cool: false',
+				'broken: @points.value', member),
+			syntaxError('counter', 'expression', '@points.value', '@points.value', member),
+			syntaxError('clipboard', 'expression-bad', 'unknown(@bad)', 'unknown(@bad)', unknown),
+			syntaxError('clipboard', 'selected-bad', 'clipboard_points += unknown(@bad)',
+				'clipboard_points += unknown(@bad)', unknown),
+			syntaxError('clipboard', 'exclusive-bad', 'club; gated: [1]', 'gated: [1]', array),
+			syntaxError('clipboard', 'colors-bad', 'broken: @points.value', 'broken: @points.value', member),
 		];
 	}
 	if (name !== 'scope-diagnostics') return [];
@@ -874,10 +867,10 @@ function expectedDiagnostics(name) {
 		depth('[data-source="ordinary"]', 'href', '#@@missing/@also', '@@', 2),
 		depth('[data-source="ordinary"]', 'href', '#@@missing/@also', '@', 1),
 		depth('[data-source="instance"]', 'id', '@choice', '@', 1),
-		depth('[data-source="instance"]', 'selected', '@tokens += 1', '@', 1),
 		{ type: 'warning', selector: '[data-source="valued"]', payload: {
 			attributeName: 'scope', attributeValue: ' ', reason: 'The scope attribute ignores its value.',
 		} },
+		depth('[data-source="instance"]', 'selected', '@tokens += 1', '@', 1),
 	];
 }
 
@@ -950,7 +943,10 @@ async function checkCase(origin, fixture) {
 		const diagnostics = messages.filter(message => message.type === 'error' || message.type === 'warning');
 		result.diagnostics = [];
 		for (const [index, item] of expected.entries()) {
-			const source = await page.$(item.selector);
+			const source = await page.evaluateHandle(selector => {
+				const marker = /^\[data-source="([^"]+)"\]$/.exec(selector)?.[1];
+				return document.querySelector(selector) ?? window.fixtureSources.get(marker);
+			}, item.selector);
 			sources.push(source);
 			const observation = diagnostics[index] && source
 				? await inspectDiagnostic(diagnostics[index], source, item) : { sourceIdentity: false };
@@ -965,7 +961,7 @@ async function checkCase(origin, fixture) {
 			|| fixture.name.startsWith('labels-')) {
 			// The page changes and removes the actual sources while retained diagnostic objects must preserve their references.
 			await page.evaluate(() => {
-				for (const element of document.querySelectorAll('[data-source]')) {
+				for (const element of new Set([...window.fixtureSources.values(), ...document.querySelectorAll('[data-source]')])) {
 					element.id = 'deliberately-edited';
 					element.setAttribute('scope', 'edited');
 					element.setAttribute('href', 'edited');
@@ -976,7 +972,8 @@ async function checkCase(origin, fixture) {
 			});
 			result.afterSourceRemoval = [];
 			for (const [index, item] of expected.entries()) {
-				result.afterSourceRemoval.push(await inspectDiagnostic(diagnostics[index], sources[index], item));
+				result.afterSourceRemoval.push(diagnostics[index]
+					? await inspectDiagnostic(diagnostics[index], sources[index], item) : { sourceIdentity: false });
 			}
 			result.checks.sourceAndOriginalPayloadSurviveEdits = result.afterSourceRemoval.every(observed =>
 				observed.sourceIdentity && observed.sourceKeyPresent && observed.payloadMatches);
