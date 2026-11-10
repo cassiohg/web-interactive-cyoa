@@ -1,6 +1,6 @@
 import { traverseElements, type PreparationResult } from './template-expansion';
-import { validateConfigurationDefinitions } from './configuration-definitions';
-import { resolveConfigurationCopies, type ConfigurationOwner } from './configuration-copying';
+import { readConfigurationDefinitions } from './configuration-definitions';
+import { publishConfigurations, resolveConfigurationCopies, type ConfigurationOwner } from './configuration-copying';
 import { getWicState } from './wic-state';
 
 /**
@@ -11,8 +11,9 @@ import { getWicState } from './wic-state';
 export function initializeElements(root: Document | DocumentFragment | Element): PreparationResult {
 	const state = getWicState();
 	const { result, owners } = traverseElements(root, state);
-	validateConfigurationDefinitions(owners);
-	resolveConfigurationCopies(state.sources, owners, state.keepConfigurations);
+	readConfigurationDefinitions(owners);
+	resolveConfigurationCopies(state.sources, owners);
+	publishConfigurations(owners, state.keepConfigurations);
 	if (!state.keepConfigurations) promoteClipboardChildren(owners);
 	return result;
 }

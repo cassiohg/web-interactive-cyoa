@@ -82,7 +82,7 @@ describe('copy resolution during preparation', () => {
 			definition: { kind: 'expression', text: blueDefinition },
 			resolvedValue: expressionText,
 		});
-		expect(saved(result, 'blue__choice', 'hide')?.resolved).toEqual({ kind: 'expression', expressionText });
+		expect(saved(result, 'blue__choice', 'hide')?.resolved).toMatchObject({ kind: 'expression', expressionText });
 		expect(errors).toHaveLength(1);
 		expect(errors[0]?.source).toBe(element('red__choice'));
 		expect(errors[0]?.attributeName).toBe('hide');
@@ -112,7 +112,7 @@ describe('copy resolution during preparation', () => {
 		const expressionText = '((north_side__west_wing__gate + north_side__gate) + 2) * 3';
 		expect(element('north_side__west_wing__result').getAttribute('hide')).toBe(expressionText);
 		expect(saved(result, 'north_side__west_wing__result', 'hide')?.resolved)
-			.toEqual({ kind: 'expression', expressionText });
+			.toMatchObject({ kind: 'expression', expressionText });
 		expect(element('north_side__west_wing__result').getAttribute('freeze')).toBe('(9)');
 		expect(element('middle').getAttribute('hide')).toBe('(remote__gate + outside__gate) + 2');
 		expect(element('leaf').getAttribute('expression-cost')).toBe('@gate + @@gate');
@@ -243,12 +243,14 @@ describe('copy resolution during preparation', () => {
 
 		const colors = saved(result, 'receiver', 'colors');
 		expect(colors?.resolvedValue).toBe(element('receiver').getAttribute('colors')!);
-		expect(colors?.resolved).toEqual({
+		expect(colors?.resolved).toMatchObject({
 			kind: 'colors',
-			items: expect.arrayContaining([
-				{ kind: 'entry', label: 'blue__warm', labelText: 'blue__warm', expressionText: 'false' },
-				{ kind: 'entry', label: 'red__warm', labelText: 'red__warm', expressionText: 'true' },
-			]),
+			items: [
+				{ kind: 'entry', label: 'blue__warm', labelText: 'blue__warm', expressionText: 'false',
+					expression: { type: 'Literal', value: false } },
+				{ kind: 'entry', label: 'red__warm', labelText: 'red__warm', expressionText: 'true',
+					expression: { type: 'Literal', value: true } },
+			],
 		});
 		expect(errors).toHaveLength(1);
 		expect(errors[0]?.source).toBe(element('receiver'));
@@ -452,7 +454,7 @@ describe('copy resolution during preparation', () => {
 			get parts(): ExpandedList['parts'] {
 				visits++;
 				return [{
-					kind: 'entry', label: 'score', labelText: 'score', expression: { kind: 'expression', parts: ['1'] },
+					kind: 'entry', label: 'score', labelText: 'score', expression: { kind: 'expression', parts: ['1'], expression: { type: 'Literal', value: 1, raw: '1' } },
 				}];
 			},
 		};
@@ -465,27 +467,28 @@ describe('copy resolution during preparation', () => {
 			kind: 'contributions',
 			parts: [
 				result,
-				{ kind: 'entry', label: 'score', labelText: 'score', expression: { kind: 'expression', parts: ['2'] } },
+				{ kind: 'entry', label: 'score', labelText: 'score', expression: { kind: 'expression', parts: ['2'], expression: { type: 'Literal', value: 2, raw: '2' } } },
 				result,
 			],
 		})).toEqual({
 			kind: 'contributions',
-			items: [{ kind: 'entry', label: 'score', labelText: 'score', expressionText: '1' }],
+			items: [{ kind: 'entry', label: 'score', labelText: 'score', expressionText: '1',
+				expression: { type: 'Literal', value: 1, raw: '1' } }],
 		});
 		expect(visits).toBe(1);
 	});
 
 	test('stores final text only for the requested expression in a deep copy chain', () => {
-		let root: ExpandedExpression = { kind: 'expression', parts: ['1'] };
+		let root: ExpandedExpression = { kind: 'expression', parts: ['1'], expression: { type: 'Literal', value: 1, raw: '1' } };
 		const operands: ExpandedExpression[] = [];
 		const depth = 1000;
 		for (let index = 0; index < depth; index++) {
 			operands.push(root);
-			root = { kind: 'expression', parts: ['(', root, ')'] };
+			root = { kind: 'expression', parts: ['(', root, ')'], expression: root.expression };
 		}
 
 		const expressionText = '('.repeat(depth) + '1' + ')'.repeat(depth);
-		expect(materializeConfiguration(root)).toEqual({ kind: 'expression', expressionText });
+		expect(materializeConfiguration(root)).toEqual({ kind: 'expression', expressionText, expression: root.expression });
 		expect(root.text).toBe(expressionText);
 		expect(operands.every(operand => operand.text === undefined)).toBe(true);
 	});

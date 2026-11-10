@@ -792,15 +792,18 @@ function expectedDiagnostics(name) {
 		}
 		return expected;
 	}
-	const syntaxError = (owner, attributeName, attributeValue, offendingPart, reason) => ({
+	const syntaxError = (owner, attributeName, attributeValue, offendingPart, reason, details) => ({
 		type: 'error', selector: `[data-source="${owner}"]`, payload: {
-			attributeName, attributeValue, offendingPart, reason,
+			attributeName, attributeValue, offendingPart, reason, ...(details && { details }),
 		},
 	});
 	if (name === 'labels-cleanup' || name === 'labels-keep') {
-		return labelOwners.flatMap(([owner, attributes]) => attributes.flatMap(([attributeName, kind]) =>
+		// Reusable sources are checked before receiver labels are bound and validated.
+		const owners = ['label-instance', 'label-clipboard', 'label-counter'].map(
+			name => labelOwners.find(([owner]) => owner === name));
+		return owners.flatMap(([owner, attributes]) => attributes.flatMap(([attributeName, kind]) =>
 			labelItems(kind).filter(item => item.reason).map(({ labelText, expressionText, reason }) => {
-				const separator = kind === 'contributions' ? ' += ' : ': ';
+				const separator = kind === 'contributions' ? ' += ' : owner === 'label-counter' ? ' : ' : ': ';
 				const item = expressionText === null ? labelText : labelText + separator + expressionText;
 				return syntaxError(owner === 'label-instance' ? 'label-template' : owner, attributeName,
 					labelAttributeValue(kind), item, reason);
@@ -844,12 +847,18 @@ function expectedDiagnostics(name) {
 				'gated: [1]', array),
 			syntaxError('parsing-template', 'colors', 'warm: @points > 0; broken: @points.value; cool: false',
 				'broken: @points.value', member),
-			syntaxError('counter', 'expression', '@points.value', '@points.value', member),
 			syntaxError('clipboard', 'expression-bad', 'unknown(@bad)', 'unknown(@bad)', unknown),
 			syntaxError('clipboard', 'selected-bad', 'clipboard_points += unknown(@bad)',
 				'clipboard_points += unknown(@bad)', unknown),
 			syntaxError('clipboard', 'exclusive-bad', 'club; gated: [1]', 'gated: [1]', array),
 			syntaxError('clipboard', 'colors-bad', 'broken: @points.value', 'broken: @points.value', member),
+			syntaxError('counter', 'expression', '@points.value', '@points.value', member, {
+				node: {
+					type: 'MemberExpression', computed: false,
+					object: { type: 'Identifier', name: 'parse_area__points' },
+					property: { type: 'Identifier', name: 'value' },
+				},
+			}),
 		];
 	}
 	if (name !== 'scope-diagnostics') return [];

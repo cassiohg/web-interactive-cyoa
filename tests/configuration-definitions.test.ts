@@ -34,20 +34,32 @@ describe('reusable configuration definitions', () => {
 		const secondCopy = 'copy("rules", "expression-price")';
 		const text = `round(2 * ${firstCopy}, @precision)  ||  (enabled ? ${secondCopy} : @discount)`;
 		expect(read(`  ${text}   `)).toEqual({
-			kind: 'expression', text, parts: [
+			kind: 'expression', text, parts: { segments: [
 				'round(2 * ',
 				{ id: '@@gate', attribute: 'expression-@cost', text: firstCopy },
 				', @precision)  ||  (enabled ? ',
 				{ id: 'rules', attribute: 'expression-price', text: secondCopy },
 				' : @discount)',
-			],
+			] },
 		});
 		expect(errors).toEqual([]);
 	});
 
 	test('preserves copy-like text inside escaped strings and identifiers', () => {
 		const text = String.raw`selected("text\"copy('other', hide)") || copycat || @copy || 'copy("other", hide)'`;
-		expect(read(text)).toEqual({ kind: 'expression', text, parts: [text] });
+		expect(read(text)).toEqual({ kind: 'expression', text, parts: { segments: [text] } });
+		expect(errors).toEqual([]);
+	});
+
+	test('saves a source-check tree only when the parser receives the exact authored expression', () => {
+		const text = "'@quoted'";
+		expect(read(text)).toMatchObject({
+			kind: 'expression', text,
+			parts: { segments: [text], checked: { type: 'Literal', value: '@quoted' } },
+		});
+		expect(read('@unquoted')).toEqual({
+			kind: 'expression', text: '@unquoted', parts: { segments: ['@unquoted'] },
+		});
 		expect(errors).toEqual([]);
 	});
 
@@ -56,7 +68,7 @@ describe('reusable configuration definitions', () => {
 			String.raw`suffix', "expression-\u0040(\x2c\073)")`;
 		expect(read(text)).toEqual({
 			kind: 'expression', text,
-			parts: [{ id: 'abc🚀\'"\\\0\nsuffix', attribute: 'expression-@(,;)', text }],
+			parts: { segments: [{ id: 'abc🚀\'"\\\0\nsuffix', attribute: 'expression-@(,;)', text }] },
 		});
 		expect(errors).toEqual([]);
 	});
@@ -64,7 +76,7 @@ describe('reusable configuration definitions', () => {
 	test('reads punctuation inside a bare HTML name as literal name characters', () => {
 		const text = "copy('rules', expression-cost.+:@gold)";
 		expect(read(text)).toEqual({
-			kind: 'expression', text, parts: [{ id: 'rules', attribute: 'expression-cost.+:@gold', text }],
+			kind: 'expression', text, parts: { segments: [{ id: 'rules', attribute: 'expression-cost.+:@gold', text }] },
 		});
 		expect(errors).toEqual([]);
 	});
@@ -74,11 +86,11 @@ describe('reusable configuration definitions', () => {
 		const text = `round(${copy}, ) + floor(3, 1,) + ceil(1,)`;
 		expect(read(text)).toEqual({
 			kind: 'expression', text,
-			parts: [
+			parts: { segments: [
 				'round(',
 				{ id: 'rules', attribute: 'expression-price', text: copy },
 				', ) + floor(3, 1,) + ceil(1,)',
-			],
+			] },
 		});
 		expect(errors).toEqual([]);
 	});
@@ -151,13 +163,15 @@ describe('reusable configuration definitions', () => {
 			items: [
 				{
 					kind: 'entry', labelText: '@score', expressionText: "copy('rules', expression-value) * 2",
-					expression: [{ id: 'rules', attribute: 'expression-value', text: "copy('rules', expression-value)" }, ' * 2'],
+					expression: { segments: [
+						{ id: 'rules', attribute: 'expression-value', text: "copy('rules', expression-value)" }, ' * 2',
+					] },
 				},
 				{
 					kind: 'copy',
 					reference: { id: 'rules', attribute: 'selected-@list', text: listCopy },
 				},
-				{ kind: 'entry', labelText: '@score', expressionText: '@@base', expression: ['@@base'] },
+				{ kind: 'entry', labelText: '@score', expressionText: '@@base', expression: { segments: ['@@base'] } },
 			],
 		});
 		expect(errors).toHaveLength(5);
@@ -175,7 +189,8 @@ describe('reusable configuration definitions', () => {
 			kind: 'groups', text: String.raw`@hand; "\u0068and;:@tool": @enabled; ''`,
 			items: [
 				{ kind: 'entry', labelText: '@hand', expressionText: null, expression: null },
-				{ kind: 'entry', labelText: String.raw`"\u0068and;:@tool"`, expressionText: '@enabled', expression: ['@enabled'] },
+				{ kind: 'entry', labelText: String.raw`"\u0068and;:@tool"`, expressionText: '@enabled',
+					expression: { segments: ['@enabled'] } },
 				{ kind: 'entry', labelText: "''", expressionText: null, expression: null },
 			],
 		});

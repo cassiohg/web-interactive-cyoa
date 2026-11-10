@@ -1,7 +1,6 @@
-import { addBinaryOp, jsep, parse, type AnyExpression } from 'jse-eval';
-import { FUNCTION_ARITIES, type CapturedAttribute, type ExtractedList } from './configuration-data';
-import { diagnostics } from './diagnostics';
-import { IDENTIFIER_NAME, parseListLabel, QUOTED_STRING_PATTERN, readQuotedString } from './label-validation';
+import { addBinaryOp, jsep, type AnyExpression } from 'jse-eval';
+import { FUNCTION_ARITIES } from './configuration-data';
+import { IDENTIFIER_NAME, QUOTED_STRING_PATTERN, readQuotedString } from './label-validation';
 
 // Configure the shared parser once at module initialization, removing overlapping operators before adding aliases.
 for (const operator of ['&', '|', '^', '??', '<<', '>>', '>>>']) jsep.removeBinaryOp(operator);
@@ -64,18 +63,19 @@ interface InvalidExpression {
 }
 
 /** Checks every reachable node without evaluating branches, function arguments or target references. */
-function validateExpression(expression: AnyExpression, resolved = false): InvalidExpression | undefined {
+function validateExpression(expression: AnyExpression): InvalidExpression | undefined {
 	// An explicit stack checks nested nodes without imposing the JavaScript call stack's depth on validation.
 	const pending = [expression];
 	while (pending.length) {
 		const node = pending.pop()!;
 		switch (node.type) {
 			case 'Literal': {
-				const { value, raw } = node as jsep.Literal;
+				const literal = node as jsep.Literal;
+				const { value, raw } = literal;
 				if (typeof value !== 'number' && typeof value !== 'string' && typeof value !== 'boolean') {
 					return { reason: 'Only number, boolean and string literals are allowed.', node };
 				}
-				if (resolved && typeof value === 'string') readQuotedString(raw);
+				if (typeof value === 'string') literal.value = readQuotedString(raw);
 				break;
 			}
 			case 'Identifier':
@@ -107,14 +107,14 @@ function validateExpression(expression: AnyExpression, resolved = false): Invali
 			}
 			case 'CallExpression': {
 				const call = node as jsep.CallExpression;
-				if (resolved && call.optional) {
+				if (call.optional) {
 					return { reason: 'Optional calls are not supported.', node };
 				}
 				if (call.callee.type !== 'Identifier') {
 					return { reason: 'Only direct calls to WIC functions are allowed.', node: call.callee };
 				}
 				const name = (call.callee as jsep.Identifier).name;
-				if (resolved && name === 'copy') {
+				if (name === 'copy') {
 					return { reason: 'Expected a direct copy call with a quoted ID and a literal attribute name.', node };
 				}
 				const arities = FUNCTION_ARITIES[name];
@@ -135,107 +135,21 @@ function validateExpression(expression: AnyExpression, resolved = false): Invali
 }
 
 /**
- * Checks syntax without keeping the parsed tree or allowing an unresolved copy call through.
- * @param text Expression text with any copy calls replaced by grouped operands and parameters bound or masked.
- * @returns A rejection reason, or undefined if the text uses supported WIC expression syntax.
+ * Parses and validates one complete expression in the strict WIC dialect.
+ * @param text Expression text with copy calls expanded or masked and parameters bound or masked.
+ * @returns The validated AST or the reason the expression was rejected.
  */
-export function validateConfigurationExpressionSyntax(text: string): string | undefined {
+export function parseConfigurationExpression(text: string): { expression: AnyExpression } | {
+	reason: string; node?: AnyExpression;
+} {
 	// The parser splits ++/-- into adjacent operators instead of rejecting increment and decrement.
 	for (const match of text.matchAll(UNSUPPORTED_TOKEN)) {
-		if (match.groups?.operator) return `Unsupported expression token "${match[0]}".`;
+		if (match.groups?.operator) return { reason: `Unsupported expression token "${match[0]}".` };
 	}
 	try {
-		return validateExpression(new SyntaxParser(text).parse(), true)?.reason;
+		const expression = new SyntaxParser(text).parse();
+		return validateExpression(expression) ?? { expression };
 	} catch (error) {
-		return `Unable to parse expression: ${error instanceof Error ? error.message : String(error)}`;
+		return { reason: `Unable to parse expression: ${error instanceof Error ? error.message : String(error)}` };
 	}
-}
-
-/** Parses one expression and reports rejection using saved source text rather than the current DOM. */
-function parseExpression(
-	expressionText: string,
-	element: Element,
-	attributeName: string,
-	attribute: CapturedAttribute,
-	item?: ExtractedList['items'][number],
-): AnyExpression | null {
-	// Syntax and tree validation share expression-level rejection, while successful trees retain their original nodes.
-	let reason: string;
-	let invalidNode: AnyExpression | undefined;
-	try {
-		const expression = parse(expressionText);
-		let invalid = validateExpression(expression);
-		// Extraction identifies standalone copy calls; check their fixed arguments before saving the accepted tree.
-		if (!invalid) {
-			const argument = item?.kind === 'copy'
-				? (expression as jsep.CallExpression).arguments.find(argument =>
-					argument.type !== 'Literal' || typeof (argument as jsep.Literal).value !== 'string')
-				: undefined;
-			if (!argument) return expression;
-			invalid = { reason: 'Standalone list copy arguments must be string literals.', node: argument };
-		}
-		reason = invalid.reason;
-		invalidNode = invalid.node;
-	} catch (error) {
-		reason = `Unable to parse expression: ${error instanceof Error ? error.message : String(error)}`;
-	}
-
-	// Local entries reconstruct their whole item; copies and scalars already retain the complete offending expression.
-	const separator = attribute.kind === 'contributions' ? '+=' : ':';
-	const offendingPart = item?.kind === 'entry'
-		? `${item.labelText} ${separator} ${expressionText}` : expressionText;
-	diagnostics.error({
-		source: element,
-		attributeName,
-		attributeValue: attribute.originalValue,
-		offendingPart,
-		reason,
-		details: { expressionText, node: invalidNode },
-	});
-	return null;
-}
-
-/**
- * Parses local labels and expressions in one attribute, saving accepted names and whole-tree-validated ASTs.
- * A rejected scalar retains null instead of a usable tree; a rejected label or list expression removes only its item.
- * Standalone list copies require two string-literal arguments; expression copies allow supported expressions.
- * Copy targets, evaluation and DOM presentation remain later operations.
- *
- * @param element Actual source element retained for diagnostics, including after DOM edits or removal.
- * @param attributeName Name of the captured attribute, used for diagnostics and the empty selectable default.
- * @param attribute Captured attribute whose extracted record receives decoded labels, trees or scalar rejection.
- * @returns Nothing; source strings, owner maps and surviving item identities remain intact.
- */
-export function parseConfigurationAttributeExpressions(
-	element: Element,
-	attributeName: string,
-	attribute: CapturedAttribute,
-): void {
-	// Nonconfiguration values and records not yet extracted have no expression content to parse.
-	if (!attribute.kind || !attribute.extracted) return;
-	if (attribute.kind === 'expression') {
-		const content = attribute.extracted;
-		if (content.expression === undefined) {
-			// An empty selectable requests its saved-presence default without defining an expression to copy.
-			content.expression = attributeName === 'selectable' && content.expressionText === ''
-				? null : parseExpression(content.expressionText, element, attributeName, attribute);
-		}
-		return;
-	}
-
-	// Validate local labels before their expressions, compacting the same list without losing valid neighbors.
-	const { items } = attribute.extracted;
-	let retained = 0;
-	for (const item of items) {
-		if (item.kind === 'entry' && !parseListLabel(attribute.kind, item, element, attributeName, attribute)) {
-			continue;
-		}
-		if (item.expressionText !== null && item.expression === undefined) {
-			const expression = parseExpression(item.expressionText, element, attributeName, attribute, item);
-			if (expression === null) continue;
-			item.expression = expression;
-		}
-		items[retained++] = item;
-	}
-	items.length = retained;
 }

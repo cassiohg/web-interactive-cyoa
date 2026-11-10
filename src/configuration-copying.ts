@@ -1,3 +1,4 @@
+import type { AnyExpression } from 'jse-eval';
 import type {
 	CapturedAttribute, CapturedAttributes, ConfigurationKind, ResolvedConfiguration, ResolvedListEntry,
 } from './configuration-data';
@@ -5,7 +6,7 @@ import type { ConfigurationDefinition, CopyReference, ExpressionParts } from './
 import { substituteScopeValue, type ScopeContext } from './configuration-scopes';
 import { diagnostics } from './diagnostics';
 import { parseListLabel } from './label-validation';
-import { validateConfigurationExpressionSyntax } from './configuration-parsing';
+import { parseConfigurationExpression } from './configuration-parsing';
 
 /** Saved owner identity and configuration; only instances, templates and clipboards are eligible sources. */
 export interface ConfigurationOwner {
@@ -18,25 +19,30 @@ export interface ConfigurationOwner {
 }
 
 /**
- * Resolves copies for the current owners and applies the configuration retention setting to their HTML.
+ * Resolves and validates configurations for the current receivers.
  * @param registry Saved owners indexed by final ID, including owners from earlier preparations.
- * @param owners Owners captured during the current traversal with source syntax already checked.
- * @param keepConfigurations Whether to retain accepted configuration attributes.
+ * @param owners Owners captured during the current traversal with reusable definitions already read.
  */
 export function resolveConfigurationCopies(
 	registry: ReadonlyMap<string, ConfigurationOwner>,
 	owners: readonly ConfigurationOwner[],
-	keepConfigurations: boolean,
 ): void {
-	// New receivers resolve against the full registry in their own scopes.
-	const batch = createCopyResolutionBatch(registry, owners.filter(owner => owner.receiver));
+	const receivers = owners.filter(owner => owner.receiver);
+	const batch = createCopyResolutionBatch(registry, receivers);
+	for (const owner of receivers) {
+		for (const [name, attribute] of owner.attributes) {
+			if (attribute.kind) attribute.resolved = materializeConfiguration(batch.get(owner, name));
+		}
+	}
+}
+
+/** Applies the retention setting using the completed receiver records and accepted inert definitions. */
+export function publishConfigurations(owners: readonly ConfigurationOwner[], keepConfigurations: boolean): void {
 	for (const owner of owners) {
 		for (const [name, attribute] of owner.attributes) {
 			if (attribute.kind) {
-				if (owner.receiver) {
-					attribute.resolved = materializeConfiguration(batch.get(owner, name));
-					attribute.resolvedValue = serializeConfiguration(attribute.resolved);
-				} else attribute.resolvedValue = attribute.definition?.text ?? '';
+				attribute.resolvedValue = owner.receiver
+					? serializeConfiguration(attribute.resolved ?? null) : attribute.definition?.text ?? '';
 			}
 			if (name === 'id') continue;
 			const rejected = attribute.kind && (!attribute.definition ||
@@ -48,11 +54,12 @@ export function resolveConfigurationCopies(
 	}
 }
 
-/** Shared expression operands are flattened only when a receiver publishes its final text. */
+/** A validated operand shared by callers within the same scope. */
 export interface ExpandedExpression {
 	readonly kind: 'expression';
 	readonly parts: readonly (string | ExpandedExpression)[];
-	/** Cached only when this expression's complete text is requested for publication or token-boundary validation. */
+	readonly expression: AnyExpression;
+	/** Complete text cached on publication. Parsing uses temporary text for source-only dependencies. */
 	text?: string;
 }
 
@@ -101,7 +108,7 @@ interface ResolutionNode {
 /** Lists every copy occurrence and its required target format without parsing or rewriting source definitions. */
 function* references(definition: ConfigurationDefinition): Generator<readonly [CopyReference, ConfigurationKind]> {
 	function* expression(parts: ExpressionParts): Generator<readonly [CopyReference, ConfigurationKind]> {
-		for (const part of parts) if (typeof part !== 'string') yield [part, 'expression'];
+		for (const part of parts.segments) if (typeof part !== 'string') yield [part, 'expression'];
 	}
 	if (definition.kind === 'expression') {
 		if (definition.parts) yield* expression(definition.parts);
@@ -306,41 +313,38 @@ export function createCopyResolutionBatch(
 	function expression(
 		parts: ExpressionParts, node: ResolutionNode, offendingPart = node.source.definition.text,
 	): ExpandedExpression | null {
-		const result: (string | ExpandedExpression)[] = [];
+		const operands: (string | ExpandedExpression)[] = [];
 		let valid = true;
-		let substituted = false;
-		for (const part of parts) {
-			if (typeof part === 'string') {
-				const value = bind(part, node);
-				substituted ||= value !== part;
-				result.push(value);
-			}
+		for (const part of parts.segments) {
+			if (typeof part === 'string') operands.push(part);
 			else {
 				const target = follow(part, node);
-				if (target?.kind === 'expression') result.push('(', target, ')');
+				if (target?.kind === 'expression') operands.push('(', target, ')');
 				else valid = false;
 			}
 		}
-		// A scope ID can introduce invalid syntax. Check only changed local text with valid imports as grouped operands.
-		// Ordinary prefixes need only masked imports; no temporary syntax check saves a runtime expression tree.
-		const expanded: ExpandedExpression = { kind: 'expression', parts: result };
-		if (valid && substituted) {
-			// Quotes or escapes can turn an imported operand into string contents; that exceptional case needs its real text.
-			const reason = validateConfigurationExpressionSyntax(
-				node.scope.syntaxSensitive ? expressionText(expanded) :
-					result.map(part => typeof part === 'string' ? part : '0').join(''),
-			);
-			if (reason) {
-				valid = false;
-				node.failure = `${label(node)}: ${reason}`;
-				diagnostics.error({
-					source: node.source.owner.element, attributeName: node.source.name,
-					attributeValue: node.source.attribute.originalValue, offendingPart,
-					reason: `Expression is invalid after receiver-scope substitution: ${reason}`,
-				});
-			}
-		}
-		return valid ? expanded : null;
+		if (!valid) return null;
+
+		let substituted = false;
+		const bound = operands.map(part => {
+			if (typeof part !== 'string') return part;
+			const value = bind(part, node);
+			substituted ||= value !== part;
+			return value;
+		});
+		// The source tree can be reused when the checked text needed neither masking nor substitution.
+		if (parts.checked && !substituted) return { kind: 'expression', parts: bound, expression: parts.checked };
+
+		const parsed = parseConfigurationExpression(flattenExpressionParts(bound));
+		if ('expression' in parsed) return { kind: 'expression', parts: bound, expression: parsed.expression };
+		node.failure = `${label(node)}: ${parsed.reason}`;
+		diagnostics.error({
+			source: node.source.owner.element, attributeName: node.source.name,
+			attributeValue: node.source.attribute.originalValue, offendingPart,
+			reason: parsed.reason,
+			...(parsed.node && { details: { node: parsed.node } }),
+		});
+		return null;
 	}
 
 	// Dependencies finish first. Cyclic edges are already invalid, so surviving lists and expression operands are reusable.
@@ -387,11 +391,10 @@ export function createCopyResolutionBatch(
 	};
 }
 
-/** Flattens only the requested expression, avoiding intermediate strings along source-only dependency chains. */
-function expressionText(expression: ExpandedExpression): string {
-	if (expression.text !== undefined) return expression.text;
+/** Flattens a complete expression without caching intermediate text on its dependencies. */
+function flattenExpressionParts(parts: ExpandedExpression['parts']): string {
 	const chunks: string[] = [];
-	const pending = [expression.parts[Symbol.iterator]()];
+	const pending = [parts[Symbol.iterator]()];
 	while (pending.length) {
 		const next = pending[pending.length - 1]!.next();
 		if (next.done) pending.pop();
@@ -399,17 +402,23 @@ function expressionText(expression: ExpandedExpression): string {
 		else if (next.value.text !== undefined) chunks.push(next.value.text);
 		else pending.push(next.value.parts[Symbol.iterator]());
 	}
-	return expression.text = chunks.join('');
+	return chunks.join('');
+}
+
+function expressionText(expression: ExpandedExpression): string {
+	return expression.text ??= flattenExpressionParts(expression.parts);
 }
 
 /**
  * Materializes only a receiver's final expression or winning list entries from the shared resolution result.
  * @param result Completed expression/list graph, or null for a rejected or presence-only scalar.
- * @returns Final text records ready for later runtime parsing, without mutating reusable definitions.
+ * @returns Final text and validated trees for later evaluation.
  */
 export function materializeConfiguration(result: ExpandedConfiguration | null): ResolvedConfiguration | null {
 	if (!result) return null;
-	if (result.kind === 'expression') return { kind: 'expression', expressionText: expressionText(result) };
+	if (result.kind === 'expression') {
+		return { kind: 'expression', expressionText: expressionText(result), expression: result.expression };
+	}
 	const winners = new Map<string, ExpandedEntry>();
 	const visited = new Set<ExpandedList>([result]);
 	const pending = [{ parts: result.parts, index: result.parts.length - 1 }];
@@ -432,7 +441,8 @@ export function materializeConfiguration(result: ExpandedConfiguration | null): 
 	const items: ResolvedListEntry[] = [];
 	for (const entry of Array.from(winners.values()).reverse()) {
 		items.push({ kind: 'entry', label: entry.label, labelText: entry.labelText,
-			expressionText: entry.expression ? expressionText(entry.expression) : null });
+			expressionText: entry.expression ? expressionText(entry.expression) : null,
+			expression: entry.expression?.expression ?? null });
 	}
 	return { kind: result.kind, items };
 }

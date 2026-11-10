@@ -74,7 +74,7 @@ export function expandInstance(
 	const record: PreparedInstance = {
 		attributes,
 		template,
-		selectablePresent: element.hasAttribute('selectable'),
+		selectablePresent: element.hasAttribute('selectable') || template.configurations.has('selectable'),
 		selectedPresent: element.hasAttribute('selected'),
 	};
 

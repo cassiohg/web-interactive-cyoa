@@ -8,7 +8,7 @@ In order to allow full artistic freedom to CYOAs, the project produces a JavaScr
 This project is structured as a npm project. Vite is used to compile and produce the distributed code. Vite library entry is `src/index.ts`; the output is a minified IIFE at `dist/wic.min.js` that bundles Solid 2.
 
 Solidjs v2 is used as the reactivity framework as it provides a reactivity graph based on signals used inside callbacks that are run when the signals, being read inside them, change in value.
-[jse-eval](https://www.npmjs.com/package/jse-eval) provides expression parsing and evaluation. This pacakge has two main functions, a `parse()` that reads string containing a expression returning a tree data structure and `evaluate()` that iterates over the tree structure and applies the operations between the operands.
+WIC builds its strict expression parser on the jsep parser provided by [jse-eval](https://www.npmjs.com/package/jse-eval). The package’s `evaluate()` applies operations to a saved expression tree using the receiver’s game-state context.
 
 WIC’s minimum supported Google Chrome version is 132, released in January 2025. All required WIC behavior must work in that version without experimental browser flags.
 WIC uses the latest available versions of its dependencies compatible with the framework and browser requirements defined here, including Solid 2 and support for Chrome 132.
@@ -48,7 +48,7 @@ Placeholder replacement happens before nested instances are expanded. A parent c
 `my-day` first resolves `first-title` while preserving the surrounding `replacement for="title"`. The nested `my-choice` then reads that surviving direct replacement and resolves its own `title` placeholder. Alternating placeholder and replacement layers forward content through nested template scopes without an extra scope attribute.
 
 Every placeholder already in a cloned template scope belongs to that template, including one inside a replacement for a nested instance. The nested expansion then establishes the nested scope from the surviving replacement elements.
-A template supplies an attribute other than `id` only when the instance lacks that attribute. Before passing expression or list defaults to any instance, WIC checks the syntax of the template's own configurations. It discards a malformed expression or individual invalid list items and preserves valid `copy(...)` calls and `@` parameters in the accepted definitions. A bare, empty, or whitespace-only `selectable` passes to the instance as the presence-only setting described under [Instance states](#instance-states). An attribute authored on the instance overrides the whole template attribute, even if instance validation later discards its contents.
+A template supplies an attribute other than `id` only when the instance lacks that attribute. Before passing expression or list defaults to any instance, WIC applies the [source checks](#source-validation-and-receiver-scope) to the template's configurations. It discards a malformed expression or individual invalid list items and preserves valid `copy(...)` calls and `@` parameters in the accepted definitions. A template's authored `selectable` supplies saved presence to an instance that lacks the attribute even when the source check rejects its expression. In that case, the template supplies no value to copy or publish in HTML. A bare, empty, or whitespace-only `selectable` passes to the instance as the presence-only setting described under [Instance states](#instance-states). An attribute authored on the instance overrides the whole template attribute, even if instance validation later discards its contents.
 If the instance doesn't have an id, an automatic id should be given to it. This supplies an instance identity and allows local scopes to be defined by concatenating parent id to child id.
 
 In order to prevent infinite expansions, WIC limits the current expansion path to 100 active template invocations in total, shared by all saved templates and counting the first instance as 1. This is because predicting whether an expansion would be infinite is too complex.
@@ -70,7 +70,7 @@ A WIC identifier follows JavaScript's `IdentifierName` character rules, without 
 
 An instance-state function evaluates its target ID argument and converts the result using JavaScript `String(value)` before target lookup.
 
-WIC parses the receiver's complete expression after resolving copies and substituting dynamic parameters. It saves the parsed expression for evaluation against the receiver's game-state context.
+WIC strictly validates the receiver's complete expression after resolving all its copies and substituting dynamic parameters. It parses the complete text once and may reuse an already validated tree when the source check parsed the exact same text. If a required copy fails, WIC discards the expression before parsing it. WIC saves each accepted expression tree for evaluation against the receiver's game-state context.
 
 jse-eval comes with several operators that WIC doesn't need. These are turned off:
 - binary: `&`, `|`, `^`, `??`, `<<`, `>>`, `>>>`
@@ -180,7 +180,7 @@ States should be implemented as a Solid 2 signal and their behavior should be im
 While an instance `selected` state is true, it receives class `.selected`. Default value is false.
 
 While `selectable` expression is falsy, `selectable` state should be false, the instance `selected` state should remain false, clicks don't toggle its selected state and it should receive class `.unselectable`.
-While `selectable` expression is truthy, `selectable` state should be true, the instance can receive clicks to toggle its selected state and it should lose its `.unselectable` class. The selectable state defaults to false only when both `selectable` and `selected` attributes were absent after template attributes were applied and before configuration validation. Otherwise, it defaults to true. This attribute presence is saved for the instance's lifetime; discarding an invalid expression or removing configuration attributes does not change the default. Higher-precedence states still apply.
+While `selectable` expression is truthy, `selectable` state should be true, the instance can receive clicks to toggle its selected state and it should lose its `.unselectable` class. The selectable state defaults to false only when neither `selectable` nor `selected` has saved presence after template defaults are applied. Otherwise, it defaults to true. This attribute presence is saved for the instance's lifetime; discarding an invalid expression or removing configuration attributes does not change the default. Higher-precedence states still apply.
 For example, an instance with `id="choice1" selectable="("` remains eligible for clicks even though its invalid expression is discarded. Its selectable default is true, so `selectable("choice1")` returns true unless a higher-precedence state makes it false. The discarded expression is unavailable to `copy("choice1", "selectable")`, so that copy call is invalid.
 A bare `selectable` attribute, an explicit empty value and a whitespace-only value request that saved-presence default without a parsing error but they do not define an expression available to `copy` calls.
 
@@ -218,15 +218,16 @@ For example, these instances use one definition in two scopes:
 </section>
 ```
 
-When resolving `red__choice.hide` for red, WIC looks for `red__gate`. That target is missing, so WIC logs the failure and discards red's local `hide` expression. The authored definition passed its syntax check and is still a copy source. When blue copies it, the nested call finds `blue__gate`, and blue's `hide` resolves to `(blue__gold < 1) && blue__wood < 1`.
+When resolving `red__choice.hide` for red, WIC looks for `red__gate`. That target is missing, so WIC logs the failure and discards red's local `hide` expression. The authored definition remains a copy source because copy lookup and expression parsing apply independently in each receiving scope. When blue copies it, the nested call finds `blue__gate`, and blue's `hide` resolves to `(blue__gold < 1) && blue__wood < 1`.
 
 ## Source validation and receiver scope
 
 A copy can target a compatible definition on an instance, a saved template, or a [`wic-clipboard`](#wic-clipboard). An instance can supply an authored or inherited definition. A template can be targeted by its own ID even if it has no instances.
 
-1. WIC checks template configuration syntax before passing [template defaults](#template-expansion). During traversal it expands all instances being initialized, establishes their scopes, and resolves element IDs.
-2. After traversal, WIC extracts configurations from instances and WIC-provided elements. Before resolving any copies, it checks each authored expression and each list item against its expected syntax. This check recognizes `@` parameters and checks each copy call's literal arguments. A syntax error discards the expression attribute or just the offending list item. Accepted definitions retain their `@` parameters, copy calls, and list item order.
-3. WIC resolves each receiver's copies recursively against those definitions. It uses the receiver's [scope chain](#dynamic-parameters) both to resolve each copy address before lookup and to substitute parameters in the imported labels and expressions. Every nested copy uses that same scope chain. Other callers can still use a definition that failed in its source's scope, or a valid item that lost precedence there. Results are independent of the order in which instances are processed.
+1. WIC checks the syntax of saved template configurations before passing [template defaults](#template-expansion). During traversal it expands all instances being initialized, establishes their scopes, and resolves element IDs. After traversal WIC also checks the syntax of inert clipboard configurations.
+2. For these inert sources, WIC checks each copy call's literal arguments and temporarily replaces expression copies with grouped operands. The syntax check treats each `@` outside quoted strings as `_`. It leaves the saved definition's text and list order intact for later use. The check performs no source-scope substitution or copy lookup.
+3. After traversal, WIC extracts the structure of configurations authored on receivers, including each copy call's literal address. WIC defers parsing their expressions until receiver resolution. Malformed structure or an invalid copy address discards the affected attribute or list item.
+4. WIC resolves each receiver's copies recursively against the saved definitions. It uses the original receiver's [scope chain](#dynamic-parameters) to resolve copy addresses before lookup and to substitute parameters in local and imported labels and expressions. Every nested copy uses that same scope chain. Once the dependencies of an expression resolve, WIC checks the complete expression under the [expression rules](#expressions) before accepting it. Other callers can still use a definition that failed in its source's scope, or a valid item that lost precedence there. Results are independent of the order in which instances are processed.
 
 A missing target, a missing or incompatible attribute, or a cycle makes the affected copy invalid for that receiver. WIC logs the resolved arguments and reason for failure. When a chain reaches a configuration already active in that chain, WIC logs the whole cycle and invalidates every participating call.
 
@@ -401,7 +402,7 @@ Attributes in this element turn a feature on or off. Trim leading and trailing w
 ### `keep-configurations`
 
 When active, WIC displays only accepted designer-supplied configuration in the HTML. Runtime changes to these attributes are ignored; WIC continues using its saved configuration. Internal defaults are not written into configuration attributes.
-On each receiver, WIC writes the final accepted expression or list to its attribute after expanding copies, substituting `@` parameters in the receiver's scope, discarding invalid items, and applying list precedence. For example, a receiver in scope `blue` displays `blue__gold < 1` for the expression `@gold < 1`. On retained templates and clipboards, WIC shows the accepted reusable definitions with their `@` parameters and copy calls.
+On each receiver, WIC writes the final accepted expression or list to its attribute after expanding copies, substituting `@` parameters in the receiver's scope, parsing expressions, discarding invalid items, and applying list precedence. For example, a receiver in scope `blue` displays `blue__gold < 1` for the expression `@gold < 1`. On retained templates and clipboards, WIC shows the accepted reusable definitions with their `@` parameters and copy calls.
 Discarding an expression that occupies an entire attribute removes that attribute. Discarding an expression within a list removes only its list item, preserving the remaining accepted items.
 
 ### `state-change`
@@ -410,7 +411,7 @@ When active, when a instance state changes, logs instance id, the state that cha
 
 # Clicks
 
-WIC determines an template instance’s click eligibility after template attributes have been applied and before configuration validation. A template instance with a selectable or selected attribute remains eligible even if validation later discards the attribute or its contents. This eligibility is saved for the instance’s lifetime. The same saved attribute presence determines the selectable default described in [Instance states](#instance-states). The instance’s current behavior states determine whether a click can change its selection.
+WIC determines a template instance’s click eligibility from saved `selectable` or `selected` presence after template defaults are applied. The instance remains eligible when a saved presence flag comes from a rejected value. This eligibility is saved for the instance’s lifetime. The same saved attribute presence determines the selectable default described in [Instance states](#instance-states). The instance’s current behavior states determine whether a click can change its selection.
 Starting with the clicked element and proceeding through its ancestors, WIC chooses the first element eligible to receive clicks as the click’s only WIC target. That element remains the target even if it currently cannot perform its action; WIC does not try an ancestor instead.
 Enable user click capture after the reset baseline has been established.
 
