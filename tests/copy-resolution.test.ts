@@ -7,10 +7,10 @@ import {
 import { readConfigurationDefinition } from '../src/configuration-definitions.ts';
 import { createScopeFactory, EMPTY_SCOPE, type ScopeContext } from '../src/configuration-scopes.ts';
 import { diagnostics, type ConfigurationDiagnostic } from '../src/diagnostics.ts';
-import { createIdAllocator } from '../src/id-allocator.ts';
 import { discoverTemplates } from '../src/template-discovery.ts';
 import { createPreparation, type PreparationResult } from '../src/template-expansion.ts';
 import { createTemplateNestingGuard } from '../src/template-nesting.ts';
+import { nextIdNumber } from './fixtures/id-sequence.ts';
 
 describe('copy resolution during preparation', () => {
 	let window: Window;
@@ -37,7 +37,7 @@ describe('copy resolution during preparation', () => {
 		document.body.innerHTML = markup;
 		const templates = discoverTemplates(document, keepConfigurations);
 		const prepare = createPreparation(
-			templates, createIdAllocator(document), createTemplateNestingGuard(), keepConfigurations,
+			templates, createTemplateNestingGuard(), keepConfigurations,
 		);
 		return { prepare, result: prepare(document) };
 	}
@@ -365,23 +365,26 @@ describe('copy resolution during preparation', () => {
 	});
 
 	test('generated IDs preserve removed template and clipboard sources across initialization batches', () => {
+		const nextId = nextIdNumber(document);
+		const templateId = `my-choice_${nextId}`;
+		const clipboardId = `my-choice_${nextId + 2}`;
 		const { prepare, result } = prepareMarkup(`
 			<template id="my-choice"></template>
-			<template id="my-choice_1" hide="7"></template>
-			<wic-clipboard id="my-choice_3" expression-value="9"></wic-clipboard>
-			<my-choice data-generated hide="copy('my-choice_1', hide)"></my-choice>
+			<template id="${templateId}" hide="7"></template>
+			<wic-clipboard id="${clipboardId}" expression-value="9"></wic-clipboard>
+			<my-choice data-generated hide="copy('${templateId}', hide)"></my-choice>
 		`, false);
 		const initial = document.querySelector('my-choice')!;
-		expect(initial.id).toBe('my-choice_2');
+		expect(initial.id).toBe(`my-choice_${nextId + 1}`);
 		expect(result.instances.get(initial)?.attributes.get('hide')?.resolvedValue).toBe('(7)');
 		expect(document.querySelector('template, wic-clipboard')).toBeNull();
 
 		const later = document.createElement('my-choice');
-		later.setAttribute('hide', "copy('my-choice_3', expression-value)");
-		later.setAttribute('lock', "copy('my-choice_1', hide)");
+		later.setAttribute('hide', `copy('${clipboardId}', expression-value)`);
+		later.setAttribute('lock', `copy('${templateId}', hide)`);
 		document.body.append(later);
 		const next = prepare(later);
-		expect(later.id).toBe('my-choice_4');
+		expect(later.id).toBe(`my-choice_${nextId + 3}`);
 		expect(next.instances.get(later)?.attributes.get('hide')?.resolvedValue).toBe('(9)');
 		expect(next.instances.get(later)?.attributes.get('lock')?.resolvedValue).toBe('(7)');
 		expect(result.instances.get(initial)?.attributes.get('hide')?.resolvedValue).toBe('(7)');

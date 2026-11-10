@@ -3,7 +3,6 @@ import { Window } from 'happy-dom';
 import { diagnostics, type ConfigurationDiagnostic } from '../src/diagnostics.ts';
 import type { CapturedAttributes } from '../src/configuration-data.ts';
 import { createConfigurationProcessor, substituteDynamicValue } from '../src/configuration-processing.ts';
-import { createIdAllocator } from '../src/id-allocator.ts';
 import { createPreparation } from '../src/template-expansion.ts';
 import { discoverTemplates } from '../src/template-discovery.ts';
 import { createTemplateNestingGuard } from '../src/template-nesting.ts';
@@ -477,7 +476,7 @@ describe('configuration processor dynamic attributes', () => {
 		scope.setAttribute('scope', '');
 		scope.append(element);
 		const prepare = createPreparation(
-			new Map(), createIdAllocator(document), createTemplateNestingGuard(), true,
+			new Map(), createTemplateNestingGuard(), true,
 		);
 		const result = prepare(scope);
 		expect(result.instances.size).toBe(0);
@@ -518,7 +517,7 @@ describe('configuration processor dynamic attributes', () => {
 		}
 		parent.append(element);
 		const prepare = createPreparation(
-			discoverTemplates(document), createIdAllocator(document),
+			discoverTemplates(document),
 			createTemplateNestingGuard(), true,
 		);
 		const prepared = prepare(document);
@@ -621,7 +620,6 @@ describe('dynamic parameters during template expansion', () => {
 	let errors: ConfigurationDiagnostic[];
 	let errorSpy: Mock<typeof diagnostics.error>;
 	let warnSpy: Mock<typeof diagnostics.warn>;
-	let allocateId: (element: Element) => string;
 	let guard: ReturnType<typeof createTemplateNestingGuard>;
 
 	beforeEach(() => {
@@ -632,7 +630,6 @@ describe('dynamic parameters during template expansion', () => {
 		errors = [];
 		errorSpy = spyOn(diagnostics, 'error').mockImplementation(diagnostic => { errors.push(diagnostic); });
 		warnSpy = spyOn(diagnostics, 'warn').mockImplementation(() => {});
-		allocateId = createIdAllocator(document);
 		guard = createTemplateNestingGuard();
 	});
 
@@ -660,7 +657,7 @@ describe('dynamic parameters during template expansion', () => {
 			</section>
 		`;
 		const templates = discoverTemplates(document);
-		const result = createPreparation(templates, allocateId, guard, false)(document);
+		const result = createPreparation(templates, guard, false)(document);
 		const week = document.querySelector('my-week')!;
 		const counter = week.querySelector('wic-counter')!;
 		const [link, plain] = Array.from(week.querySelectorAll('a'));

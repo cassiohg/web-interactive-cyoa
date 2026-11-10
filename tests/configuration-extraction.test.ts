@@ -3,7 +3,6 @@ import { Window } from 'happy-dom';
 import type { CapturedAttribute, CapturedAttributes, ConfigurationKind } from '../src/configuration-data.ts';
 import { extractConfigurationAttribute } from '../src/configuration-extraction.ts';
 import { diagnostics, type ConfigurationDiagnostic } from '../src/diagnostics.ts';
-import { createIdAllocator } from '../src/id-allocator.ts';
 import { createPreparation } from '../src/template-expansion.ts';
 import { discoverTemplates } from '../src/template-discovery.ts';
 import { createTemplateNestingGuard } from '../src/template-nesting.ts';
@@ -45,9 +44,8 @@ describe('configuration extraction', () => {
 	function prepareMarkup(markup: string) {
 		document.body.innerHTML = markup;
 		const templates = discoverTemplates(document);
-		const allocateId = createIdAllocator(document);
 		const guard = createTemplateNestingGuard();
-		return createPreparation(templates, allocateId, guard, false)(document);
+		return createPreparation(templates, guard, false)(document);
 	}
 
 	test('trims scalar expressions while retaining their complete captured values and record identity', () => {

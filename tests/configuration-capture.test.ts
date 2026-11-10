@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test, type Mock } from 'bun:test';
 import { Window } from 'happy-dom';
 import { diagnostics, type ConfigurationDiagnostic } from '../src/diagnostics.ts';
-import { createIdAllocator } from '../src/id-allocator.ts';
 import { createPreparation } from '../src/template-expansion.ts';
 import { discoverTemplates } from '../src/template-discovery.ts';
 import { createTemplateNestingGuard } from '../src/template-nesting.ts';
@@ -33,9 +32,8 @@ describe('configuration capture during preparation', () => {
 	function prepareMarkup(markup: string, keepConfigurations = false) {
 		document.body.innerHTML = markup;
 		const templates = discoverTemplates(document);
-		const allocateId = createIdAllocator(document);
 		const guard = createTemplateNestingGuard();
-		return createPreparation(templates, allocateId, guard, keepConfigurations)(document);
+		return createPreparation(templates, guard, keepConfigurations)(document);
 	}
 
 	test('stores every instance configuration by its actual element and attribute name after defaults', () => {

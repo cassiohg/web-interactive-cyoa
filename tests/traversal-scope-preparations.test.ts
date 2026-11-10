@@ -1,15 +1,15 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test, type Mock } from 'bun:test';
 import { Window } from 'happy-dom';
 import { diagnostics, type ConfigurationDiagnostic } from '../src/diagnostics.ts';
-import { createIdAllocator } from '../src/id-allocator.ts';
+import { allocateId } from '../src/id-allocator.ts';
 import { createTemplateNestingGuard } from '../src/template-nesting.ts';
 import { createPreparation } from '../src/template-expansion.ts';
 import { discoverTemplates } from '../src/template-discovery.ts';
+import { nextIdNumber } from './fixtures/id-sequence.ts';
 
 describe('scope preparation during traversal', () => {
 	let window: Window;
 	let document: Document;
-	let allocateId: ReturnType<typeof createIdAllocator>;
 	let prepare: ReturnType<typeof createPreparation>;
 	let warnings: ConfigurationDiagnostic[];
 	let errors: ConfigurationDiagnostic[];
@@ -17,17 +17,16 @@ describe('scope preparation during traversal', () => {
 	let warnSpy: Mock<typeof diagnostics.warn>;
 
 	beforeEach(() => {
-		// Isolate scope elements, shared allocation state and diagnostic output for each test.
+		// Isolate scope elements and diagnostic output for each test.
 		window = new Window();
 		// Bridge Happy DOM's declarations to the browser DOM types at the fixture boundary.
 		document = window.document as unknown as Document;
-		allocateId = createIdAllocator(document);
 		warnings = [];
 		errors = [];
 		errorSpy = spyOn(diagnostics, 'error').mockImplementation(diagnostic => { errors.push(diagnostic); });
 		warnSpy = spyOn(diagnostics, 'warn').mockImplementation(diagnostic => { warnings.push(diagnostic); });
 		prepare = createPreparation(
-			new Map(), allocateId, createTemplateNestingGuard(), true,
+			new Map(), createTemplateNestingGuard(), true,
 		);
 	});
 
@@ -39,29 +38,32 @@ describe('scope preparation during traversal', () => {
 	});
 
 	test('leaves an element without scope unchanged and consumes no automatic ID', () => {
+		const next = nextIdNumber(document);
 		// An unrelated element must not acquire an ID or advance the shared allocator.
 		const element = document.createElement('section');
 		element.setAttribute('class', 'ordinary');
 		const original = element.outerHTML;
 		prepare(element);
 		expect(element.outerHTML).toBe(original);
-		expect(allocateId(document.createElement('p'))).toBe('p_1');
+		expect(allocateId(document.createElement('p'))).toBe(`p_${next}`);
 		expect(warnings).toEqual([]);
 		expect(errors).toEqual([]);
 	});
 
 	test('recognizes a bare scope and assigns a missing ID without a warning', () => {
+		const next = nextIdNumber(document);
 		// Presence with an empty value establishes a scope and leaves the authored setting available.
 		const element = document.createElement('section');
 		element.setAttribute('scope', '');
 		prepare(element);
-		expect(element.id).toBe('section_1');
+		expect(element.id).toBe(`section_${next}`);
 		expect(element.getAttribute('scope')).toBe('');
 		expect(warnings).toEqual([]);
 		expect(errors).toEqual([]);
 	});
 
 	test.each(['authored-id', '', '@child'])('preserves authored ID %j without advancing allocation', id => {
+		const next = nextIdNumber(document);
 		// Scope handling preserves even empty or dynamic authored IDs for later processing.
 		const element = document.createElement('section');
 		element.id = id;
@@ -69,15 +71,16 @@ describe('scope preparation during traversal', () => {
 		prepare(element);
 		expect(element.id).toBe(id);
 		expect(element.getAttribute('id')).toBe(id);
-		expect(allocateId(document.createElement('p'))).toBe('p_1');
+		expect(allocateId(document.createElement('p'))).toBe(`p_${next}`);
 	});
 
 	test.each(['ignored-name', 'false', ' \t '])('warns about ignored scope value %j after assigning an ID', value => {
+		const next = nextIdNumber(document);
 		// Non-empty values do not disable or name the scope; warnings retain their exact authored text.
 		const element = document.createElement('section');
 		element.setAttribute('scope', value);
 		prepare(element);
-		expect(element.id).toBe('section_1');
+		expect(element.id).toBe(`section_${next}`);
 		expect(element.getAttribute('scope')).toBe(value);
 		expect(warnings).toEqual([{
 			source: element,
@@ -113,7 +116,6 @@ describe('scope propagation across expansion and later preparation', () => {
 	let errors: ConfigurationDiagnostic[];
 	let errorSpy: Mock<typeof diagnostics.error>;
 	let warnSpy: Mock<typeof diagnostics.warn>;
-	let allocateId: (element: Element) => string;
 	let guard: ReturnType<typeof createTemplateNestingGuard>;
 
 	beforeEach(() => {
@@ -124,7 +126,6 @@ describe('scope propagation across expansion and later preparation', () => {
 		errors = [];
 		errorSpy = spyOn(diagnostics, 'error').mockImplementation(diagnostic => { errors.push(diagnostic); });
 		warnSpy = spyOn(diagnostics, 'warn').mockImplementation(() => {});
-		allocateId = createIdAllocator(document);
 		guard = createTemplateNestingGuard();
 	});
 
@@ -136,6 +137,7 @@ describe('scope propagation across expansion and later preparation', () => {
 	});
 
 	test('shares scope allocation with instances and distinguishes empty IDs from missing scope depth', () => {
+		const next = nextIdNumber(document);
 		// Scope creation shares allocation with expansion, and an empty ID still occupies a scope level.
 		document.body.innerHTML = `
 			<template id="my-choice" selected="@tokens += 1"></template>
@@ -147,17 +149,17 @@ describe('scope propagation across expansion and later preparation', () => {
 			</aside>
 		`;
 		const templates = discoverTemplates(document);
-		const result = createPreparation(templates, allocateId, guard, false)(document);
+		const result = createPreparation(templates, guard, false)(document);
 		const section = document.querySelector('section')!;
 		const choice = document.querySelector('my-choice')!;
 		const emptyScope = document.querySelector('aside')!;
 		const counter = document.querySelector('wic-counter')!;
 
 		// The empty authored ID consumes no number and still supplies the nearest scope.
-		expect(section.id).toBe('section_1');
-		expect(choice.id).toBe('my-choice_2');
+		expect(section.id).toBe(`section_${next}`);
+		expect(choice.id).toBe(`my-choice_${next + 1}`);
 		expect(choice.hasAttribute('selected')).toBe(false);
-		expect(result.instances.get(choice)?.attributes.get('selected')?.resolvedValue).toBe('section_1__tokens += 1');
+		expect(result.instances.get(choice)?.attributes.get('selected')?.resolvedValue).toBe(`section_${next}__tokens += 1`);
 		expect(emptyScope.id).toBe('');
 		expect(counter.hasAttribute('expression')).toBe(false);
 		expect(result.providedElements.get(counter)?.get('expression')?.resolvedValue).toBe('__tokens + __missing');
@@ -179,7 +181,7 @@ describe('scope propagation across expansion and later preparation', () => {
 			<aside id="second-year" scope></aside>
 		`;
 		const templates = discoverTemplates(document);
-		const prepare = createPreparation(templates, allocateId, guard, false);
+		const prepare = createPreparation(templates, guard, false);
 		const scopes = Array.from(document.querySelectorAll('[scope]'));
 		const initial = prepare(document);
 		const original = document.querySelector('my-choice')!;

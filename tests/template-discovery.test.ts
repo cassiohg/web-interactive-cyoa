@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, spyOn, test, type Mock } from 
 import { Window } from 'happy-dom';
 import { diagnostics, type ConfigurationDiagnostic } from '../src/diagnostics.ts';
 import { discoverTemplates } from '../src/template-discovery.ts';
-import { createIdAllocator } from '../src/id-allocator.ts';
 import { createPreparation } from '../src/template-expansion.ts';
 import { createTemplateNestingGuard } from '../src/template-nesting.ts';
 
@@ -224,7 +223,6 @@ describe('template discovery during expansion', () => {
 	let errors: ConfigurationDiagnostic[];
 	let errorSpy: Mock<typeof diagnostics.error>;
 	let warnSpy: Mock<typeof diagnostics.warn>;
-	let allocateId: (element: Element) => string;
 	let guard: ReturnType<typeof createTemplateNestingGuard>;
 
 	beforeEach(() => {
@@ -235,7 +233,6 @@ describe('template discovery during expansion', () => {
 		errors = [];
 		errorSpy = spyOn(diagnostics, 'error').mockImplementation(diagnostic => { errors.push(diagnostic); });
 		warnSpy = spyOn(diagnostics, 'warn').mockImplementation(() => {});
-		allocateId = createIdAllocator(document);
 		guard = createTemplateNestingGuard();
 	});
 
@@ -260,7 +257,7 @@ describe('template discovery during expansion', () => {
 			<my-panel></my-panel>
 		`;
 		const templates = discoverTemplates(document);
-		const prepare = createPreparation(templates, allocateId, guard, false);
+		const prepare = createPreparation(templates, guard, false);
 		const records = prepare(document).instances;
 		const panels = Array.from(document.querySelectorAll('my-panel'));
 

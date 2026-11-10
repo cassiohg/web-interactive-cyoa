@@ -9,6 +9,7 @@ import {
 	createCopyResolutionBatch, materializeConfiguration, serializeConfiguration, type ConfigurationOwner,
 } from './configuration-copying';
 import { createScopeFactory, EMPTY_SCOPE, type ScopeContext } from './configuration-scopes';
+import { allocateId, type ReservedIds } from './id-allocator';
 
 /** One instance's captured attributes and expansion metadata, keyed by its actual element in preparation. */
 export interface PreparedInstance {
@@ -33,13 +34,13 @@ export interface PreparationResult {
  *
  * @param element Instance whose direct replacements supply content for this expansion.
  * @param template Saved definition already matched to this instance by its caller.
- * @param allocateId Shared runtime allocator that preserves authored IDs and assigns missing ones.
+ * @param reservedIds Saved source IDs to avoid when generating an ID.
  * @returns Saved metadata and an attribute map seeded with inherited definitions for the caller's capture step.
  */
 export function expandInstance(
 	element: Element,
 	template: SavedTemplate,
-	allocateId: (element: Element) => string,
+	reservedIds?: ReservedIds,
 ): PreparedInstance {
 	// Retain direct sources before replacing content; later same-name sources take precedence.
 	const replacements = new Map<string, Element>();
@@ -61,7 +62,7 @@ export function expandInstance(
 			});
 		}
 	});
-	allocateId(element);
+	allocateId(element, reservedIds);
 
 	// Keep the instance's attribute storage and saved presence together before later validation or cleanup.
 	const record: PreparedInstance = {
@@ -99,7 +100,6 @@ export function expandInstance(
  * Retain this operation so later calls reuse saved scope IDs after configuration cleanup or DOM attribute changes.
  *
  * @param templates Previously discovered definitions keyed by browser-normalized HTML tag names.
- * @param allocateId Shared runtime allocator reused by expansion and scope preparation.
  * @param guard Shared nesting guard that counts occurrences through their complete nested expansion.
  * @param keepConfigurations Saved flag controlling removal or accepted-value presentation of configurations.
  * @returns An operation accepting a document, fragment or element root and returning only its new preparation records.
@@ -108,7 +108,6 @@ export function expandInstance(
  */
 export function createPreparation(
 	templates: ReadonlyMap<string, SavedTemplate>,
-	allocateId: (element: Element) => string,
 	guard: ReturnType<typeof createTemplateNestingGuard>,
 	keepConfigurations: boolean,
 ): (root: Document | DocumentFragment | Element) => PreparationResult {
@@ -130,17 +129,6 @@ export function createPreparation(
 	// Configuration capture receives shared ancestor context and leaves expression/list parameters reusable.
 	const configuration = createConfigurationProcessor();
 
-	/** Keeps generated identities distinct from saved sources whose declaration or wrapper has left the DOM. */
-	function allocatePreparedId(element: Element): string {
-		if (element.hasAttribute('id')) return allocateId(element);
-		let id = allocateId(element);
-		while (sources.has(id)) {
-			element.removeAttribute('id');
-			id = allocateId(element);
-		}
-		return id;
-	}
-
 	/** Ensures a present scope has an ID and reports whether traversal must save and propagate its final identity. */
 	function prepareScope(element: Element): boolean {
 		// Attribute presence establishes a scope; unrelated elements need no ID or diagnostics.
@@ -148,7 +136,7 @@ export function createPreparation(
 		if (scopeValue === null) return false;
 
 		// Share allocation with expansion while preserving authored IDs, including empty and dynamic values.
-		allocatePreparedId(element);
+		allocateId(element, sources);
 		if (scopeValue !== '') {
 			// Report the original ignored value before this element's attribute path can change it.
 			diagnostics.warn({
@@ -195,7 +183,7 @@ export function createPreparation(
 
 			// Refuse excess invocations before any preparation; accepted parents remain active through their descendants.
 			guard(template, element, () => {
-				const instance = expandInstance(element, template, allocatePreparedId);
+				const instance = expandInstance(element, template, sources);
 				result.instances.set(element, instance);
 				visitUnpreparedElement(element, scope, instance);
 			});

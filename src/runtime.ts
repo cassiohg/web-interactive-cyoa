@@ -1,12 +1,10 @@
 import { initializeDebugSettings, type DebugSettings } from './debug-settings';
 import { setStateChangeLogging } from './diagnostics';
-import { createIdAllocator } from './id-allocator';
 import { createReadiness, type Readiness } from './readiness';
 
 /** Shared services and lifecycle signals retained for one document's runtime. */
 export interface RuntimeContext {
 	readonly document: Document;
-	readonly allocateId: (element: Element) => string;
 	readonly debugSettings: DebugSettings;
 	readonly readiness: Readiness;
 }
@@ -20,10 +18,9 @@ export const runtime: Promise<RuntimeContext> = readiness.domContentLoaded.then(
 	const debugSettings = initializeDebugSettings(document);
 	setStateChangeLogging(debugSettings.stateChange);
 
-	// Create the shared ID allocator and retain independent load readiness for later summary initialization.
+	// Retain independent load readiness for later summary initialization.
 	return {
 		document,
-		allocateId: createIdAllocator(document),
 		debugSettings,
 		readiness,
 	};

@@ -6,7 +6,6 @@ import type {
 import { extractConfigurationAttribute } from '../src/configuration-extraction.ts';
 import { parseConfigurationAttributeExpressions } from '../src/configuration-parsing.ts';
 import { diagnostics, type ConfigurationDiagnostic } from '../src/diagnostics.ts';
-import { createIdAllocator } from '../src/id-allocator.ts';
 import { parseListLabel } from '../src/label-validation.ts';
 import { createPreparation } from '../src/template-expansion.ts';
 import { discoverTemplates } from '../src/template-discovery.ts';
@@ -220,7 +219,7 @@ describe('local list label validation', () => {
 		function preparation(markup: string, keepConfigurations = false) {
 			document.body.innerHTML = markup;
 			return createPreparation(
-				discoverTemplates(document), createIdAllocator(document),
+				discoverTemplates(document),
 				createTemplateNestingGuard(), keepConfigurations,
 			);
 		}

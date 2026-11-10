@@ -12,11 +12,9 @@ runtime.then(context => {
 		// Discovery saves the initial declarations before preparation expands instances or changes their configuration.
 		const templates = discoverTemplates(context.document, context.debugSettings.keepConfigurations);
 
-		// Startup creates one guarded preparation operation using the shared services and saved keepConfigurations setting.
+		// Startup creates one guarded preparation operation using the saved keepConfigurations setting.
 		const guard = createTemplateNestingGuard();
-		const prepare = createPreparation(
-			templates, context.allocateId, guard, context.debugSettings.keepConfigurations,
-		);
+		const prepare = createPreparation(templates, guard, context.debugSettings.keepConfigurations);
 
 		// The existing parent-first traversal expands the document and resolves each scope before visiting its descendants.
 		prepare(context.document);

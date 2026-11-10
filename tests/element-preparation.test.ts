@@ -2,10 +2,10 @@ import { afterEach, beforeEach, describe, expect, spyOn, test, type Mock } from 
 import { Window } from 'happy-dom';
 import { diagnostics, type ConfigurationDiagnostic } from '../src/diagnostics.ts';
 import { initializeDebugSettings } from '../src/debug-settings.ts';
-import { createIdAllocator } from '../src/id-allocator.ts';
 import { createTemplateNestingGuard } from '../src/template-nesting.ts';
 import { createPreparation } from '../src/template-expansion.ts';
 import { discoverTemplates } from '../src/template-discovery.ts';
+import { nextIdNumber } from './fixtures/id-sequence.ts';
 
 describe('createPreparation', () => {
 	let window: Window;
@@ -13,7 +13,6 @@ describe('createPreparation', () => {
 	let errors: ConfigurationDiagnostic[];
 	let errorSpy: Mock<typeof diagnostics.error>;
 	let warnSpy: Mock<typeof diagnostics.warn>;
-	let allocateId: (element: Element) => string;
 	let guard: ReturnType<typeof createTemplateNestingGuard>;
 
 	beforeEach(() => {
@@ -24,7 +23,6 @@ describe('createPreparation', () => {
 		errors = [];
 		errorSpy = spyOn(diagnostics, 'error').mockImplementation(diagnostic => { errors.push(diagnostic); });
 		warnSpy = spyOn(diagnostics, 'warn').mockImplementation(() => {});
-		allocateId = createIdAllocator(document);
 		guard = createTemplateNestingGuard();
 	});
 
@@ -36,13 +34,14 @@ describe('createPreparation', () => {
 	});
 
 	test('prepares element and fragment subtrees with saved services without revisiting earlier instances', () => {
+		const next = nextIdNumber(document);
 		// Start with document traversal, then change and remove the original declaration.
 		document.body.innerHTML = `
 			<template id="my-choice" selectable="true"><p>Saved content</p></template>
 			<my-choice></my-choice>
 		`;
 		const templates = discoverTemplates(document);
-		const prepare = createPreparation(templates, allocateId, guard, false);
+		const prepare = createPreparation(templates, guard, false);
 		const originalRecords = prepare(document).instances;
 		const original = Array.from(originalRecords.keys())[0]!;
 		original.querySelector('p')!.textContent = 'Player content';
@@ -72,7 +71,7 @@ describe('createPreparation', () => {
 			Array.from(originalRecords.keys())[0]!, ...laterRecords.keys(), ...fragmentRecords.keys(),
 		];
 		expect(allElements.map(element => element.id)).toEqual([
-			'my-choice_1', 'my-choice_2', 'my-choice_3', 'my-choice_4',
+			`my-choice_${next}`, `my-choice_${next + 1}`, `my-choice_${next + 2}`, `my-choice_${next + 3}`,
 		]);
 		for (const [element, record] of [...laterRecords, ...fragmentRecords]) {
 			expect(element.querySelector('p')?.textContent).toBe('Saved content');
@@ -108,7 +107,7 @@ describe('createPreparation', () => {
 			`;
 			const settings = initializeDebugSettings(document);
 			const templates = discoverTemplates(document);
-			const prepare = createPreparation(templates, allocateId, guard, settings.keepConfigurations);
+			const prepare = createPreparation(templates, guard, settings.keepConfigurations);
 			const section = document.querySelector('section')!;
 			const ordinary = Array.from(section.querySelectorAll('a, span'));
 			const directives = ordinary.map(element => element.getAttribute('wic-dynamic'));
@@ -189,7 +188,7 @@ describe('createPreparation', () => {
 			</section>
 		`;
 		const templates = discoverTemplates(document);
-		const prepare = createPreparation(templates, allocateId, guard, false);
+		const prepare = createPreparation(templates, guard, false);
 		const initial = prepare(document);
 		const root = document.querySelector('section')!;
 		const choice = root.querySelector('my-choice')!;

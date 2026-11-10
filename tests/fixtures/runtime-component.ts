@@ -1,6 +1,7 @@
 import { Window } from 'happy-dom';
 import type { DebugSettings } from '../../src/debug-settings.ts';
 import { diagnostics, type ConfigurationDiagnostic } from '../../src/diagnostics.ts';
+import { allocateId } from '../../src/id-allocator.ts';
 
 /** Serializable observations from one isolated page/module lifetime. */
 export interface RuntimeComponentResult {
@@ -47,7 +48,7 @@ try {
 	source.setAttribute('selected', 'invalid(');
 	source.setAttribute('scope', 'ignored');
 	document.body.append(source);
-	const firstId = first.allocateId(source);
+	const firstId = allocateId(source);
 	diagnostics.stateChange(firstId, 'selected', true);
 
 	// Consumers capture source identity and configuration values before later DOM edits.
@@ -78,10 +79,10 @@ try {
 	const second = await runtime;
 	const div = document.createElement('div');
 	document.body.append(div);
-	const secondId = second.allocateId(div);
+	const secondId = allocateId(div);
 	const nextSection = document.createElement('section');
 	document.body.append(nextSection);
-	const thirdId = first.allocateId(nextSection);
+	const thirdId = allocateId(nextSection);
 	diagnostics.error(error);
 	diagnostics.warn(warning);
 	diagnostics.stateChange(secondId, 'selected', false);
