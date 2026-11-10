@@ -17,6 +17,37 @@ export interface ConfigurationOwner {
 	readonly receiver: boolean;
 }
 
+/**
+ * Resolves copies for the current owners and applies the configuration retention setting to their HTML.
+ * @param registry Saved owners indexed by final ID, including owners from earlier preparations.
+ * @param owners Owners captured during the current traversal with source syntax already checked.
+ * @param keepConfigurations Whether to retain accepted configuration attributes.
+ */
+export function resolveConfigurationCopies(
+	registry: ReadonlyMap<string, ConfigurationOwner>,
+	owners: readonly ConfigurationOwner[],
+	keepConfigurations: boolean,
+): void {
+	// New receivers resolve against the full registry in their own scopes.
+	const batch = createCopyResolutionBatch(registry, owners.filter(owner => owner.receiver));
+	for (const owner of owners) {
+		for (const [name, attribute] of owner.attributes) {
+			if (attribute.kind) {
+				if (owner.receiver) {
+					attribute.resolved = materializeConfiguration(batch.get(owner, name));
+					attribute.resolvedValue = serializeConfiguration(attribute.resolved);
+				} else attribute.resolvedValue = attribute.definition?.text ?? '';
+			}
+			if (name === 'id') continue;
+			const rejected = attribute.kind && (!attribute.definition ||
+				(owner.receiver && attribute.resolved === null && attribute.definition.kind === 'expression' &&
+					attribute.definition.parts !== null));
+			if (!keepConfigurations || rejected) owner.element.removeAttribute(name);
+			else owner.element.setAttribute(name, attribute.resolvedValue);
+		}
+	}
+}
+
 /** Shared expression operands are flattened only when a receiver publishes its final text. */
 export interface ExpandedExpression {
 	readonly kind: 'expression';

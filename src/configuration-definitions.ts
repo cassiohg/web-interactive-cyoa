@@ -1,4 +1,4 @@
-import type { CapturedAttribute, ConfigurationKind } from './configuration-data';
+import type { CapturedAttribute, CapturedAttributes, ConfigurationKind } from './configuration-data';
 import { extractConfigurationAttribute } from './configuration-extraction';
 import { validateConfigurationExpressionSyntax } from './configuration-parsing';
 import { diagnostics } from './diagnostics';
@@ -153,4 +153,22 @@ export function readConfigurationDefinition(
 		}
 	}
 	return { kind: attribute.kind, items, text: acceptedText.join('; ') };
+}
+
+/**
+ * Checks captured source syntax after traversal and saves definitions for copy resolution.
+ * @param owners Owners captured during the current traversal, in visitation order.
+ */
+export function validateConfigurationDefinitions(
+	owners: readonly { readonly element: Element; readonly attributes: CapturedAttributes }[],
+): void {
+	// Reuse checked definitions, including inherited ones and null results for rejected syntax.
+	for (const owner of owners) {
+		for (const [name, attribute] of owner.attributes) {
+			if (!attribute.kind || attribute.definition !== undefined) continue;
+			attribute.definition = readConfigurationDefinition(
+				owner.element, name, attribute.kind, attribute.originalValue,
+			);
+		}
+	}
 }

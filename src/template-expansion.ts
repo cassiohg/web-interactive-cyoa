@@ -6,10 +6,8 @@ import {
 } from './configuration-capturing';
 import type { createTemplateNestingGuard } from './template-nesting';
 import type { SavedTemplate } from './template-discovery';
-import { readConfigurationDefinition } from './configuration-definitions';
-import {
-	createCopyResolutionBatch, materializeConfiguration, serializeConfiguration, type ConfigurationOwner,
-} from './configuration-copying';
+import { validateConfigurationDefinitions } from './configuration-definitions';
+import { resolveConfigurationCopies, type ConfigurationOwner } from './configuration-copying';
 import { createScopeFactory, EMPTY_SCOPE, type ScopeContext } from './configuration-scopes';
 import { allocateId, type ReservedIds } from './id-allocator';
 
@@ -234,34 +232,8 @@ export function createPreparation(
 		if ('localName' in root) visit(root, ancestorScope);
 		else visitChildren(root, ancestorScope);
 
-		// Syntax validation starts after traversal has established every owner and ID; inherited definitions are shared.
-		for (const owner of owners) {
-			for (const [name, attribute] of owner.attributes) {
-				if (!attribute.kind || attribute.definition !== undefined) continue;
-				attribute.definition = readConfigurationDefinition(
-					owner.element, name, attribute.kind, attribute.originalValue,
-				);
-			}
-		}
-
-		// The batch resolves only new receivers; retained definitions can be reconsidered in their receiving scope.
-		const batch = createCopyResolutionBatch(sources, owners.filter(owner => owner.receiver));
-		for (const owner of owners) {
-			for (const [name, attribute] of owner.attributes) {
-				if (attribute.kind) {
-					if (owner.receiver) {
-						attribute.resolved = materializeConfiguration(batch.get(owner, name));
-						attribute.resolvedValue = serializeConfiguration(attribute.resolved);
-					} else attribute.resolvedValue = attribute.definition?.text ?? '';
-				}
-				if (name === 'id') continue;
-				const rejected = attribute.kind && (!attribute.definition ||
-					(owner.receiver && attribute.resolved === null && attribute.definition.kind === 'expression' &&
-						attribute.definition.parts !== null));
-				if (!keepConfigurations || rejected) owner.element.removeAttribute(name);
-				else owner.element.setAttribute(name, attribute.resolvedValue);
-			}
-		}
+		validateConfigurationDefinitions(owners);
+		resolveConfigurationCopies(sources, owners, keepConfigurations);
 
 		// Saved clipboard sources survive wrapper promotion, which happens after their descendant scopes and records settle.
 		if (!keepConfigurations) {
