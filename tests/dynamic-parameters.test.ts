@@ -5,7 +5,7 @@ import type { CapturedAttributes } from '../src/configuration-data.ts';
 import {
 	processInstanceConfiguration, processOrdinaryAttributes, processProvidedConfiguration, substituteDynamicValue,
 } from '../src/configuration-capturing.ts';
-import { createPreparation } from '../src/template-expansion.ts';
+import { createTestPreparation } from './fixtures/element-preparation.ts';
 import { discoverTemplates } from '../src/template-discovery.ts';
 import { createTemplateNestingGuard } from '../src/template-nesting.ts';
 
@@ -469,7 +469,7 @@ describe('configuration processor dynamic attributes', () => {
 		scope.id = 'trip-a';
 		scope.setAttribute('scope', '');
 		scope.append(element);
-		const prepare = createPreparation(
+		const prepare = createTestPreparation(
 			new Map(), createTemplateNestingGuard(), true,
 		);
 		const result = prepare(scope);
@@ -510,7 +510,7 @@ describe('configuration processor dynamic attributes', () => {
 			document.body.append(parent);
 		}
 		parent.append(element);
-		const prepare = createPreparation(
+		const prepare = createTestPreparation(
 			discoverTemplates(document),
 			createTemplateNestingGuard(), true,
 		);
@@ -651,7 +651,7 @@ describe('dynamic parameters during template expansion', () => {
 			</section>
 		`;
 		const templates = discoverTemplates(document);
-		const result = createPreparation(templates, guard, false)(document);
+		const result = createTestPreparation(templates, guard, false)(document);
 		const week = document.querySelector('my-week')!;
 		const counter = week.querySelector('wic-counter')!;
 		const [link, plain] = Array.from(week.querySelectorAll('a'));

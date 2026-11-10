@@ -3,7 +3,7 @@ import { Window } from 'happy-dom';
 import { diagnostics, type ConfigurationDiagnostic } from '../src/diagnostics.ts';
 import type { SavedTemplate } from '../src/template-discovery.ts';
 import { createTemplateNestingGuard, TEMPLATE_NESTING_LIMIT } from '../src/template-nesting.ts';
-import { createPreparation } from '../src/template-expansion.ts';
+import { createTestPreparation } from './fixtures/element-preparation.ts';
 import { discoverTemplates } from '../src/template-discovery.ts';
 import { nextIdNumber } from './fixtures/id-sequence.ts';
 
@@ -336,7 +336,7 @@ describe('template nesting during expansion', () => {
 			</template>
 		`;
 		const templates = discoverTemplates(document);
-		const prepare = createPreparation(templates, guard, false);
+		const prepare = createTestPreparation(templates, guard, false);
 		const root = document.createElement('mixed-choice');
 		root.id = 'finite-1';
 		let deepest = root;
@@ -392,7 +392,7 @@ describe('template nesting during expansion', () => {
 			<growing-choice></growing-choice>
 		`;
 		const templates = discoverTemplates(document);
-		const prepare = createPreparation(templates, guard, false);
+		const prepare = createTestPreparation(templates, guard, false);
 		const records = prepare(document).instances;
 		const refused = Array.from(records.keys())[limit - 1]!.querySelector('growing-choice')!;
 
@@ -416,7 +416,7 @@ describe('template nesting during expansion', () => {
 			<template id="branch-choice" selectable="true"><placeholder for="body">Default end</placeholder></template>
 		`;
 		const templates = discoverTemplates(document);
-		const prepare = createPreparation(templates, guard, false);
+		const prepare = createTestPreparation(templates, guard, false);
 		const root = document.createElement('branch-choice');
 		root.id = 'parent';
 		const replacement = document.createElement('replacement');
@@ -477,7 +477,7 @@ describe('template nesting during expansion', () => {
 			<leaf-choice></leaf-choice>
 		`;
 		const templates = discoverTemplates(document);
-		const prepare = createPreparation(templates, guard, false);
+		const prepare = createTestPreparation(templates, guard, false);
 		const records = prepare(document).instances;
 		const roots = Array.from(document.body.children).filter(element => element.localName === 'loop-choice');
 
@@ -542,7 +542,7 @@ describe('template nesting during expansion', () => {
 			<my-caller></my-caller>
 		`;
 		const templates = discoverTemplates(document);
-		const prepare = createPreparation(templates, guard, false);
+		const prepare = createTestPreparation(templates, guard, false);
 		const records = prepare(document).instances;
 		const aRecords = Array.from(records.keys()).filter(element => element.localName === 'choice-a');
 		const bRecords = Array.from(records.keys()).filter(element => element.localName === 'choice-b');
@@ -587,7 +587,7 @@ describe('template nesting during expansion', () => {
 		`;
 		const templates = discoverTemplates(document);
 		const shortGuard = createTemplateNestingGuard(1);
-		const result = createPreparation(templates, shortGuard, false)(document);
+		const result = createTestPreparation(templates, shortGuard, false)(document);
 		const parent = document.querySelector('my-parent')!;
 		const refused = parent.querySelector('child-choice')!;
 		const counter = refused.querySelector('wic-counter')!;
@@ -626,7 +626,7 @@ describe('template nesting during expansion', () => {
 			</template>
 		`;
 		const templates = new Map(discoverTemplates(document));
-		const prepare = createPreparation(
+		const prepare = createTestPreparation(
 			templates, createTemplateNestingGuard(2), false,
 		);
 		const saved = templates.get('my-choice')!;

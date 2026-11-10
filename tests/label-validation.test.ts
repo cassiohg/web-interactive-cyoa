@@ -7,7 +7,7 @@ import { extractConfigurationAttribute } from '../src/configuration-extraction.t
 import { parseConfigurationAttributeExpressions } from '../src/configuration-parsing.ts';
 import { diagnostics, type ConfigurationDiagnostic } from '../src/diagnostics.ts';
 import { parseListLabel } from '../src/label-validation.ts';
-import { createPreparation } from '../src/template-expansion.ts';
+import { createTestPreparation } from './fixtures/element-preparation.ts';
 import { discoverTemplates } from '../src/template-discovery.ts';
 import { createTemplateNestingGuard } from '../src/template-nesting.ts';
 
@@ -218,7 +218,7 @@ describe('local list label validation', () => {
 		/** Creates the actual retained preparation operation for initial and later subtree calls. */
 		function preparation(markup: string, keepConfigurations = false) {
 			document.body.innerHTML = markup;
-			return createPreparation(
+			return createTestPreparation(
 				discoverTemplates(document),
 				createTemplateNestingGuard(), keepConfigurations,
 			);

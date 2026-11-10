@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, spyOn, test, type Mock } from 
 import { Window } from 'happy-dom';
 import { diagnostics, type ConfigurationDiagnostic } from '../src/diagnostics.ts';
 import { allocateId } from '../src/id-allocator.ts';
-import { createPreparation, expandInstance } from '../src/template-expansion.ts';
+import { createTestPreparation } from './fixtures/element-preparation.ts';
+import { expandInstance } from '../src/template-expansion.ts';
 import { discoverTemplates } from '../src/template-discovery.ts';
 import { createTemplateNestingGuard } from '../src/template-nesting.ts';
 import { nextIdNumber } from './fixtures/id-sequence.ts';
@@ -424,7 +425,7 @@ describe('nested template expansion', () => {
 			</my-day>
 		`;
 		const templates = discoverTemplates(document);
-		const prepare = createPreparation(templates, guard, false);
+		const prepare = createTestPreparation(templates, guard, false);
 		const source = document.querySelector('my-day > replacement b')!;
 		const records = prepare(document).instances;
 		const choices = Array.from(document.querySelectorAll('my-choice'));
@@ -470,7 +471,7 @@ describe('nested template expansion', () => {
 			</my-panel>
 		`;
 		const templates = discoverTemplates(document);
-		const prepare = createPreparation(templates, guard, false);
+		const prepare = createTestPreparation(templates, guard, false);
 		const discarded = document.querySelector('my-panel > replacement[for="unused"] > discarded-choice')!;
 		const records = prepare(document).instances;
 
@@ -510,7 +511,7 @@ describe('nested template expansion', () => {
 			`;
 		}
 		const templates = discoverTemplates(document);
-		const prepare = createPreparation(templates, guard, false);
+		const prepare = createTestPreparation(templates, guard, false);
 		const records = prepare(root).instances;
 
 		// Forwarded replacements terminate the recursive default after the expected finite nesting.

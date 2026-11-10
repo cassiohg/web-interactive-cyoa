@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, spyOn, test, type Mock } from 
 import { Window } from 'happy-dom';
 import { diagnostics, type ConfigurationDiagnostic } from '../src/diagnostics.ts';
 import { discoverTemplates } from '../src/template-discovery.ts';
-import { createPreparation } from '../src/template-expansion.ts';
+import { createTestPreparation } from './fixtures/element-preparation.ts';
 import { createTemplateNestingGuard } from '../src/template-nesting.ts';
 
 describe('discoverTemplates', () => {
@@ -257,7 +257,7 @@ describe('template discovery during expansion', () => {
 			<my-panel></my-panel>
 		`;
 		const templates = discoverTemplates(document);
-		const prepare = createPreparation(templates, guard, false);
+		const prepare = createTestPreparation(templates, guard, false);
 		const records = prepare(document).instances;
 		const panels = Array.from(document.querySelectorAll('my-panel'));
 

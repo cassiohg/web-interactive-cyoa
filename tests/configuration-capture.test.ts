@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test, type Mock } from 'bun:test';
 import { Window } from 'happy-dom';
 import { diagnostics, type ConfigurationDiagnostic } from '../src/diagnostics.ts';
-import { createPreparation } from '../src/template-expansion.ts';
+import { createTestPreparation } from './fixtures/element-preparation.ts';
 import { discoverTemplates } from '../src/template-discovery.ts';
 import { createTemplateNestingGuard } from '../src/template-nesting.ts';
 
@@ -33,7 +33,7 @@ describe('configuration capture during preparation', () => {
 		document.body.innerHTML = markup;
 		const templates = discoverTemplates(document);
 		const guard = createTemplateNestingGuard();
-		return createPreparation(templates, guard, keepConfigurations)(document);
+		return createTestPreparation(templates, guard, keepConfigurations)(document);
 	}
 
 	test('stores every instance configuration by its actual element and attribute name after defaults', () => {

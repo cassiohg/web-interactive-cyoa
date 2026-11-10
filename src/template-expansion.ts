@@ -6,8 +6,7 @@ import {
 } from './configuration-capturing';
 import type { createTemplateNestingGuard } from './template-nesting';
 import type { SavedTemplate } from './template-discovery';
-import { validateConfigurationDefinitions } from './configuration-definitions';
-import { resolveConfigurationCopies, type ConfigurationOwner } from './configuration-copying';
+import type { ConfigurationOwner } from './configuration-copying';
 import { createScopeFactory, EMPTY_SCOPE, type ScopeContext } from './configuration-scopes';
 import { allocateId, type ReservedIds } from './id-allocator';
 
@@ -26,6 +25,13 @@ export interface PreparationResult {
 	readonly instances: Map<Element, PreparedInstance>;
 	/** Recognized provided elements, including those with no dynamic attributes; excludes the already handled wic-debug. */
 	readonly providedElements: Map<Element, CapturedAttributes>;
+}
+
+/** Captured records and owners for one traversal, with the registry shared across traversals. */
+interface PreparationBatch {
+	readonly result: PreparationResult;
+	readonly owners: readonly ConfigurationOwner[];
+	readonly sources: ReadonlyMap<string, ConfigurationOwner>;
 }
 
 /**
@@ -95,22 +101,22 @@ export function expandInstance(
 }
 
 /**
- * Creates one template expansion and configuration preparation operation for an initial document and later subtrees.
+ * Creates a traversal that expands templates and captures configuration for an initial document and later subtrees.
  * Each instance expands before its own substitution; its resolved scope ID is available before visiting descendants.
  * Retain this operation so later calls reuse saved scope IDs after configuration cleanup or DOM attribute changes.
  *
  * @param templates Previously discovered definitions keyed by browser-normalized HTML tag names.
  * @param guard Shared nesting guard that counts occurrences through their complete nested expansion.
- * @param keepConfigurations Saved flag controlling removal or accepted-value presentation of configurations.
- * @returns An operation accepting a document, fragment or element root and returning only its new preparation records.
- * Prepare the initial document before later subtree calls; external ancestor scopes use saved IDs and actual positions.
- * Already prepared elements are traversed without expanding or substituting them again.
+ * @param keepConfigurations Saved flag controlling removal of template declarations and processed traversal directives.
+ * @returns A traversal accepting a document, fragment or element and returning its new records and the source registry.
+ * Finish processing each batch before starting another traversal. Later calls use saved ancestor IDs and actual positions.
+ * The traversal revisits previously captured elements without expanding or substituting them again.
  */
 export function createPreparation(
 	templates: ReadonlyMap<string, SavedTemplate>,
 	guard: ReturnType<typeof createTemplateNestingGuard>,
 	keepConfigurations: boolean,
-): (root: Document | DocumentFragment | Element) => PreparationResult {
+): (root: Document | DocumentFragment | Element) => PreparationBatch {
 	// Scope/traversal bookkeeping uses weak keys; the separate source registry retains eligible definitions.
 	const preparedElements = new WeakSet<Element>();
 	const preparedScopeIds = new WeakMap<Element, string>();
@@ -232,18 +238,6 @@ export function createPreparation(
 		if ('localName' in root) visit(root, ancestorScope);
 		else visitChildren(root, ancestorScope);
 
-		validateConfigurationDefinitions(owners);
-		resolveConfigurationCopies(sources, owners, keepConfigurations);
-
-		// Saved clipboard sources survive wrapper promotion, which happens after their descendant scopes and records settle.
-		if (!keepConfigurations) {
-			for (const owner of owners) {
-				if (owner.element.localName === 'wic-clipboard') {
-					owner.element.replaceWith(...Array.from(owner.element.childNodes));
-				}
-			}
-		}
-
-		return result;
+		return { result, owners, sources };
 	};
 }

@@ -8,7 +8,8 @@ import { readConfigurationDefinition } from '../src/configuration-definitions.ts
 import { createScopeFactory, EMPTY_SCOPE, type ScopeContext } from '../src/configuration-scopes.ts';
 import { diagnostics, type ConfigurationDiagnostic } from '../src/diagnostics.ts';
 import { discoverTemplates } from '../src/template-discovery.ts';
-import { createPreparation, type PreparationResult } from '../src/template-expansion.ts';
+import { createTestPreparation } from './fixtures/element-preparation.ts';
+import { type PreparationResult } from '../src/template-expansion.ts';
 import { createTemplateNestingGuard } from '../src/template-nesting.ts';
 import { nextIdNumber } from './fixtures/id-sequence.ts';
 
@@ -36,7 +37,7 @@ describe('copy resolution during preparation', () => {
 	function prepareMarkup(markup: string, keepConfigurations = true) {
 		document.body.innerHTML = markup;
 		const templates = discoverTemplates(document, keepConfigurations);
-		const prepare = createPreparation(
+		const prepare = createTestPreparation(
 			templates, createTemplateNestingGuard(), keepConfigurations,
 		);
 		return { prepare, result: prepare(document) };

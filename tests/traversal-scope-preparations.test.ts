@@ -3,14 +3,14 @@ import { Window } from 'happy-dom';
 import { diagnostics, type ConfigurationDiagnostic } from '../src/diagnostics.ts';
 import { allocateId } from '../src/id-allocator.ts';
 import { createTemplateNestingGuard } from '../src/template-nesting.ts';
-import { createPreparation } from '../src/template-expansion.ts';
+import { createTestPreparation } from './fixtures/element-preparation.ts';
 import { discoverTemplates } from '../src/template-discovery.ts';
 import { nextIdNumber } from './fixtures/id-sequence.ts';
 
 describe('scope preparation during traversal', () => {
 	let window: Window;
 	let document: Document;
-	let prepare: ReturnType<typeof createPreparation>;
+	let prepare: ReturnType<typeof createTestPreparation>;
 	let warnings: ConfigurationDiagnostic[];
 	let errors: ConfigurationDiagnostic[];
 	let errorSpy: Mock<typeof diagnostics.error>;
@@ -25,7 +25,7 @@ describe('scope preparation during traversal', () => {
 		errors = [];
 		errorSpy = spyOn(diagnostics, 'error').mockImplementation(diagnostic => { errors.push(diagnostic); });
 		warnSpy = spyOn(diagnostics, 'warn').mockImplementation(diagnostic => { warnings.push(diagnostic); });
-		prepare = createPreparation(
+		prepare = createTestPreparation(
 			new Map(), createTemplateNestingGuard(), true,
 		);
 	});
@@ -149,7 +149,7 @@ describe('scope propagation across expansion and later preparation', () => {
 			</aside>
 		`;
 		const templates = discoverTemplates(document);
-		const result = createPreparation(templates, guard, false)(document);
+		const result = createTestPreparation(templates, guard, false)(document);
 		const section = document.querySelector('section')!;
 		const choice = document.querySelector('my-choice')!;
 		const emptyScope = document.querySelector('aside')!;
@@ -181,7 +181,7 @@ describe('scope propagation across expansion and later preparation', () => {
 			<aside id="second-year" scope></aside>
 		`;
 		const templates = discoverTemplates(document);
-		const prepare = createPreparation(templates, guard, false);
+		const prepare = createTestPreparation(templates, guard, false);
 		const scopes = Array.from(document.querySelectorAll('[scope]'));
 		const initial = prepare(document);
 		const original = document.querySelector('my-choice')!;

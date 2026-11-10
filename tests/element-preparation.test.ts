@@ -3,11 +3,11 @@ import { Window } from 'happy-dom';
 import { diagnostics, type ConfigurationDiagnostic } from '../src/diagnostics.ts';
 import { initializeDebugSettings } from '../src/debug-settings.ts';
 import { createTemplateNestingGuard } from '../src/template-nesting.ts';
-import { createPreparation } from '../src/template-expansion.ts';
+import { createTestPreparation } from './fixtures/element-preparation.ts';
 import { discoverTemplates } from '../src/template-discovery.ts';
 import { nextIdNumber } from './fixtures/id-sequence.ts';
 
-describe('createPreparation', () => {
+describe('initializeElements', () => {
 	let window: Window;
 	let document: Document;
 	let errors: ConfigurationDiagnostic[];
@@ -41,7 +41,7 @@ describe('createPreparation', () => {
 			<my-choice></my-choice>
 		`;
 		const templates = discoverTemplates(document);
-		const prepare = createPreparation(templates, guard, false);
+		const prepare = createTestPreparation(templates, guard, false);
 		const originalRecords = prepare(document).instances;
 		const original = Array.from(originalRecords.keys())[0]!;
 		original.querySelector('p')!.textContent = 'Player content';
@@ -107,7 +107,7 @@ describe('createPreparation', () => {
 			`;
 			const settings = initializeDebugSettings(document);
 			const templates = discoverTemplates(document);
-			const prepare = createPreparation(templates, guard, settings.keepConfigurations);
+			const prepare = createTestPreparation(templates, guard, settings.keepConfigurations);
 			const section = document.querySelector('section')!;
 			const ordinary = Array.from(section.querySelectorAll('a, span'));
 			const directives = ordinary.map(element => element.getAttribute('wic-dynamic'));
@@ -188,7 +188,7 @@ describe('createPreparation', () => {
 			</section>
 		`;
 		const templates = discoverTemplates(document);
-		const prepare = createPreparation(templates, guard, false);
+		const prepare = createTestPreparation(templates, guard, false);
 		const initial = prepare(document);
 		const root = document.querySelector('section')!;
 		const choice = root.querySelector('my-choice')!;
