@@ -1,28 +1,19 @@
-import type { SavedTemplate } from './template-discovery';
-import { createPreparation, type PreparationResult } from './template-expansion';
-import { createTemplateNestingGuard } from './template-nesting';
+import { traverseElements, type PreparationResult } from './template-expansion';
 import { validateConfigurationDefinitions } from './configuration-definitions';
 import { resolveConfigurationCopies, type ConfigurationOwner } from './configuration-copying';
+import { getWicState } from './wic-state';
 
 /**
  * Traverses a root, then validates and publishes its newly captured configurations.
  * @param root Initial document or later subtree to prepare.
- * @param templatesOrTraversal Saved template definitions or an existing traversal that retains earlier state.
- * @param keepConfigurations Whether to retain accepted configuration in the HTML. Use the traversal's setting when reusing it.
  * @returns Records for the elements newly initialized by this call.
  */
-export function initializeElements(
-	root: Document | DocumentFragment | Element,
-	templatesOrTraversal: ReadonlyMap<string, SavedTemplate> | ReturnType<typeof createPreparation>,
-	keepConfigurations: boolean,
-): PreparationResult {
-	const traverse = typeof templatesOrTraversal === 'function'
-		? templatesOrTraversal
-		: createPreparation(templatesOrTraversal, createTemplateNestingGuard(), keepConfigurations);
-	const { result, owners, sources } = traverse(root);
+export function initializeElements(root: Document | DocumentFragment | Element): PreparationResult {
+	const state = getWicState();
+	const { result, owners } = traverseElements(root, state);
 	validateConfigurationDefinitions(owners);
-	resolveConfigurationCopies(sources, owners, keepConfigurations);
-	if (!keepConfigurations) promoteClipboardChildren(owners);
+	resolveConfigurationCopies(state.sources, owners, state.keepConfigurations);
+	if (!state.keepConfigurations) promoteClipboardChildren(owners);
 	return result;
 }
 

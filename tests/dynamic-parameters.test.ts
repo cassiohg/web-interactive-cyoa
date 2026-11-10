@@ -5,9 +5,9 @@ import type { CapturedAttributes } from '../src/configuration-data.ts';
 import {
 	processInstanceConfiguration, processOrdinaryAttributes, processProvidedConfiguration, substituteDynamicValue,
 } from '../src/configuration-capturing.ts';
-import { createTestPreparation } from './fixtures/element-preparation.ts';
+import { initializeElements } from '../src/elements-initialization.ts';
 import { discoverTemplates } from '../src/template-discovery.ts';
-import { createTemplateNestingGuard } from '../src/template-nesting.ts';
+import { initializeWicState } from '../src/wic-state.ts';
 
 describe('substituteDynamicValue', () => {
 	let window: Window;
@@ -469,10 +469,8 @@ describe('configuration processor dynamic attributes', () => {
 		scope.id = 'trip-a';
 		scope.setAttribute('scope', '');
 		scope.append(element);
-		const prepare = createTestPreparation(
-			new Map(), createTemplateNestingGuard(), true,
-		);
-		const result = prepare(scope);
+		initializeWicState(new Map(), true);
+		const result = initializeElements(scope);
 		expect(result.instances.size).toBe(0);
 		expect(result.providedElements.size).toBe(0);
 		if (tag !== 'div') expect(element.outerHTML).toBe(original);
@@ -510,11 +508,8 @@ describe('configuration processor dynamic attributes', () => {
 			document.body.append(parent);
 		}
 		parent.append(element);
-		const prepare = createTestPreparation(
-			discoverTemplates(document),
-			createTemplateNestingGuard(), true,
-		);
-		const prepared = prepare(document);
+		initializeWicState(discoverTemplates(document), true);
+		const prepared = initializeElements(document);
 		return prepared.instances.get(element)?.attributes ?? prepared.providedElements.get(element)!;
 	}
 
@@ -614,7 +609,6 @@ describe('dynamic parameters during template expansion', () => {
 	let errors: ConfigurationDiagnostic[];
 	let errorSpy: Mock<typeof diagnostics.error>;
 	let warnSpy: Mock<typeof diagnostics.warn>;
-	let guard: ReturnType<typeof createTemplateNestingGuard>;
 
 	beforeEach(() => {
 		// Use actual preparation services in an isolated document for each integration case.
@@ -624,7 +618,6 @@ describe('dynamic parameters during template expansion', () => {
 		errors = [];
 		errorSpy = spyOn(diagnostics, 'error').mockImplementation(diagnostic => { errors.push(diagnostic); });
 		warnSpy = spyOn(diagnostics, 'warn').mockImplementation(() => {});
-		guard = createTemplateNestingGuard();
 	});
 
 	afterEach(async () => {
@@ -651,7 +644,8 @@ describe('dynamic parameters during template expansion', () => {
 			</section>
 		`;
 		const templates = discoverTemplates(document);
-		const result = createTestPreparation(templates, guard, false)(document);
+		initializeWicState(templates, false);
+		const result = initializeElements(document);
 		const week = document.querySelector('my-week')!;
 		const counter = week.querySelector('wic-counter')!;
 		const [link, plain] = Array.from(week.querySelectorAll('a'));

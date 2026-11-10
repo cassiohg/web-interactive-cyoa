@@ -3,8 +3,9 @@ import { Window } from 'happy-dom';
 import { diagnostics, type ConfigurationDiagnostic } from '../src/diagnostics.ts';
 import type { SavedTemplate } from '../src/template-discovery.ts';
 import { createTemplateNestingGuard, TEMPLATE_NESTING_LIMIT } from '../src/template-nesting.ts';
-import { createTestPreparation } from './fixtures/element-preparation.ts';
+import { initializeElements } from '../src/elements-initialization.ts';
 import { discoverTemplates } from '../src/template-discovery.ts';
+import { initializeWicState } from '../src/wic-state.ts';
 import { nextIdNumber } from './fixtures/id-sequence.ts';
 
 /** Creates a frozen definition whose content must never be inspected by the guard. */
@@ -308,7 +309,6 @@ describe('template nesting during expansion', () => {
 	let errors: ConfigurationDiagnostic[];
 	let errorSpy: Mock<typeof diagnostics.error>;
 	let warnSpy: Mock<typeof diagnostics.warn>;
-	let guard: ReturnType<typeof createTemplateNestingGuard>;
 
 	beforeEach(() => {
 		// Use actual preparation services in an isolated document for each integration case.
@@ -318,7 +318,6 @@ describe('template nesting during expansion', () => {
 		errors = [];
 		errorSpy = spyOn(diagnostics, 'error').mockImplementation(diagnostic => { errors.push(diagnostic); });
 		warnSpy = spyOn(diagnostics, 'warn').mockImplementation(() => {});
-		guard = createTemplateNestingGuard();
 	});
 
 	afterEach(async () => {
@@ -336,7 +335,7 @@ describe('template nesting during expansion', () => {
 			</template>
 		`;
 		const templates = discoverTemplates(document);
-		const prepare = createTestPreparation(templates, guard, false);
+		initializeWicState(templates, false);
 		const root = document.createElement('mixed-choice');
 		root.id = 'finite-1';
 		let deepest = root;
@@ -352,7 +351,7 @@ describe('template nesting during expansion', () => {
 		deepest.innerHTML = '<replacement for="body"><b>Finite end</b></replacement>';
 		const deepestMarkup = deepest.outerHTML;
 		document.body.append(root);
-		const records = prepare(root).instances;
+		const records = initializeElements(root).instances;
 
 		// The full allowance registers normally even when the next instance would have terminated the expansion.
 		expect(records.size).toBe(limit);
@@ -392,8 +391,8 @@ describe('template nesting during expansion', () => {
 			<growing-choice></growing-choice>
 		`;
 		const templates = discoverTemplates(document);
-		const prepare = createTestPreparation(templates, guard, false);
-		const records = prepare(document).instances;
+		initializeWicState(templates, false);
+		const records = initializeElements(document).instances;
 		const refused = Array.from(records.keys())[limit - 1]!.querySelector('growing-choice')!;
 
 		// Content growth does not evade the nesting bound or process the refused invocation's source.
@@ -416,7 +415,7 @@ describe('template nesting during expansion', () => {
 			<template id="branch-choice" selectable="true"><placeholder for="body">Default end</placeholder></template>
 		`;
 		const templates = discoverTemplates(document);
-		const prepare = createTestPreparation(templates, guard, false);
+		initializeWicState(templates, false);
 		const root = document.createElement('branch-choice');
 		root.id = 'parent';
 		const replacement = document.createElement('replacement');
@@ -437,7 +436,7 @@ describe('template nesting during expansion', () => {
 			}
 			container.innerHTML = '<b>Branch end</b>';
 		}
-		const records = prepare(root).instances;
+		const records = initializeElements(root).instances;
 
 		// Each branch gets the remaining slots and reports its own latest active instance rather than a stale sibling.
 		expect(Array.from(records.keys(), element => element.id)).toEqual([
@@ -477,8 +476,8 @@ describe('template nesting during expansion', () => {
 			<leaf-choice></leaf-choice>
 		`;
 		const templates = discoverTemplates(document);
-		const prepare = createTestPreparation(templates, guard, false);
-		const records = prepare(document).instances;
+		initializeWicState(templates, false);
+		const records = initializeElements(document).instances;
 		const roots = Array.from(document.body.children).filter(element => element.localName === 'loop-choice');
 
 		// Completed siblings release their allowance; each fills it with started records before refusing its next child.
@@ -513,9 +512,9 @@ describe('template nesting during expansion', () => {
 			details: { templateId: 'loop-choice', limit },
 		})));
 
-		// Reusing the guard for another subtree is independent of earlier recursive attempts.
+		// Another subtree gets the full nesting allowance after earlier recursive attempts.
 		const later = document.createElement('loop-choice');
-		const laterRecords = prepare(later).instances;
+		const laterRecords = initializeElements(later).instances;
 		expect(laterRecords.size).toBe(limit);
 		expect(Array.from(laterRecords.keys())[0]!).toBe(later);
 		expect(later.querySelector('p')?.textContent).toBe('Started');
@@ -542,8 +541,8 @@ describe('template nesting during expansion', () => {
 			<my-caller></my-caller>
 		`;
 		const templates = discoverTemplates(document);
-		const prepare = createTestPreparation(templates, guard, false);
-		const records = prepare(document).instances;
+		initializeWicState(templates, false);
+		const records = initializeElements(document).instances;
 		const aRecords = Array.from(records.keys()).filter(element => element.localName === 'choice-a');
 		const bRecords = Array.from(records.keys()).filter(element => element.localName === 'choice-b');
 		const last = Array.from(records.keys())[limit - 1]!;
@@ -586,8 +585,8 @@ describe('template nesting during expansion', () => {
 			<my-parent></my-parent>
 		`;
 		const templates = discoverTemplates(document);
-		const shortGuard = createTemplateNestingGuard(1);
-		const result = createTestPreparation(templates, shortGuard, false)(document);
+		initializeWicState(templates, false, 1);
+		const result = initializeElements(document);
 		const parent = document.querySelector('my-parent')!;
 		const refused = parent.querySelector('child-choice')!;
 		const counter = refused.querySelector('wic-counter')!;
@@ -614,7 +613,7 @@ describe('template nesting during expansion', () => {
 		}]);
 	});
 
-	test('unwinds the active chain after a nested expansion throws so a later operation can use the same guard', () => {
+	test('can expand a later subtree after a nested expansion throws', () => {
 		// Inject a controlled content-copy failure without changing any production service or saved declaration.
 		document.body.innerHTML = `
 			<template id="my-panel">
@@ -626,9 +625,6 @@ describe('template nesting during expansion', () => {
 			</template>
 		`;
 		const templates = new Map(discoverTemplates(document));
-		const prepare = createTestPreparation(
-			templates, createTemplateNestingGuard(2), false,
-		);
 		const saved = templates.get('my-choice')!;
 		let fail = true;
 		templates.set('my-choice', {
@@ -638,16 +634,16 @@ describe('template nesting during expansion', () => {
 				return saved.cloneContent();
 			},
 		});
+		initializeWicState(templates, false, 2);
 		const failed = document.createElement('my-panel');
-		expect(() => prepare(failed).instances).toThrow('Controlled content failure');
+		expect(() => initializeElements(failed).instances).toThrow('Controlled content failure');
 		expect(failed.querySelector('p')?.textContent).toBe('Parent started');
 
-		// The test disables the controlled failure and calls the same preparation function on a new my-panel element.
-		// The preparation function must expand the new my-panel and nested my-choice instances using the saved definitions.
+		// The test disables the controlled failure and initializes a new my-panel with the same WIC state.
 		// The parent and child fill both slots, so any count left active by the exception would refuse part of this retry.
 		fail = false;
 		const later = document.createElement('my-panel');
-		const records = prepare(later).instances;
+		const records = initializeElements(later).instances;
 		expect(Array.from(records.keys(), element => element.localName)).toEqual(['my-panel', 'my-choice']);
 		expect(later.querySelector('my-choice h2')?.textContent).toBe('Recovered');
 		expect(errors).toEqual([]);

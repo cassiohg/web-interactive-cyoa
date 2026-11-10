@@ -4,11 +4,12 @@ import { PROVIDED_ATTRIBUTES, type CapturedAttributes } from './configuration-da
 import {
 	processInstanceConfiguration, processOrdinaryAttributes, processProvidedConfiguration,
 } from './configuration-capturing';
-import type { createTemplateNestingGuard } from './template-nesting';
+import { createTemplateNestingGuard } from './template-nesting';
 import type { SavedTemplate } from './template-discovery';
 import type { ConfigurationOwner } from './configuration-copying';
-import { createScopeFactory, EMPTY_SCOPE, type ScopeContext } from './configuration-scopes';
+import { extendScope, EMPTY_SCOPE, type ScopeContext } from './configuration-scopes';
 import { allocateId, type ReservedIds } from './id-allocator';
+import type { WicState } from './wic-state';
 
 /** One instance's captured attributes and expansion metadata, keyed by its actual element in preparation. */
 export interface PreparedInstance {
@@ -27,11 +28,10 @@ export interface PreparationResult {
 	readonly providedElements: Map<Element, CapturedAttributes>;
 }
 
-/** Captured records and owners for one traversal, with the registry shared across traversals. */
+/** Captured records and owners for one traversal. */
 interface PreparationBatch {
 	readonly result: PreparationResult;
 	readonly owners: readonly ConfigurationOwner[];
-	readonly sources: ReadonlyMap<string, ConfigurationOwner>;
 }
 
 /**
@@ -101,36 +101,18 @@ export function expandInstance(
 }
 
 /**
- * Creates a traversal that expands templates and captures configuration for an initial document and later subtrees.
+ * Expands templates and captures configuration for an initial document or later subtree.
  * Each instance expands before its own substitution; its resolved scope ID is available before visiting descendants.
- * Retain this operation so later calls reuse saved scope IDs after configuration cleanup or DOM attribute changes.
  *
- * @param templates Previously discovered definitions keyed by browser-normalized HTML tag names.
- * @param guard Shared nesting guard that counts occurrences through their complete nested expansion.
- * @param keepConfigurations Saved flag controlling removal of template declarations and processed traversal directives.
- * @returns A traversal accepting a document, fragment or element and returning its new records and the source registry.
- * Finish processing each batch before starting another traversal. Later calls use saved ancestor IDs and actual positions.
- * The traversal revisits previously captured elements without expanding or substituting them again.
+ * @param root Document, fragment or element to visit.
+ * @param state Saved templates, sources and scope IDs shared across traversals.
+ * @returns Newly captured records and owners for validation and copy resolution.
  */
-export function createPreparation(
-	templates: ReadonlyMap<string, SavedTemplate>,
-	guard: ReturnType<typeof createTemplateNestingGuard>,
-	keepConfigurations: boolean,
-): (root: Document | DocumentFragment | Element) => PreparationBatch {
-	// Scope/traversal bookkeeping uses weak keys; the separate source registry retains eligible definitions.
-	const preparedElements = new WeakSet<Element>();
-	const preparedScopeIds = new WeakMap<Element, string>();
-
-	// Definitions outlive local results and removed template/clipboard elements; each later batch creates fresh links.
-	const sources = new Map<string, ConfigurationOwner>();
-	const extendScope = createScopeFactory();
-	for (const template of templates.values()) {
-		sources.set(template.id, {
-			element: template.element, id: template.id, attributes: template.configurations, scope: EMPTY_SCOPE,
-			copyable: true, receiver: false,
-		});
-		if (!keepConfigurations) template.element.remove();
-	}
+export function traverseElements(root: Document | DocumentFragment | Element, state: WicState): PreparationBatch {
+	const {
+		templates, templateNestingLimit, sources, scopeCache, preparedElements, preparedScopeIds, keepConfigurations,
+	} = state;
+	const guard = createTemplateNestingGuard(templateNestingLimit);
 
 	/** Ensures a present scope has an ID and reports whether traversal must save and propagate its final identity. */
 	function prepareScope(element: Element): boolean {
@@ -154,90 +136,88 @@ export function createPreparation(
 		return true;
 	}
 
-	return root => {
-		// Keep records for this preparation separate from all earlier instances and provided elements.
-		const result: PreparationResult = { instances: new Map(), providedElements: new Map() };
-		const owners: ConfigurationOwner[] = [];
+	// Keep records for this preparation separate from all earlier instances and provided elements.
+	const result: PreparationResult = { instances: new Map(), providedElements: new Map() };
+	const owners: ConfigurationOwner[] = [];
 
-		// Follow actual external ancestry using saved scopes, even after their attributes have been removed or edited.
-		const ancestorScopeIds: string[] = [];
-		for (let ancestor = root.parentElement; ancestor; ancestor = ancestor.parentElement) {
-			const scopeId = preparedScopeIds.get(ancestor);
-			if (scopeId !== undefined) ancestorScopeIds.push(scopeId);
-		}
-		let ancestorScope = EMPTY_SCOPE;
-		for (let index = ancestorScopeIds.length - 1; index >= 0; index--) {
-			ancestorScope = extendScope(ancestorScope, ancestorScopeIds[index]!);
-		}
+	// Follow actual external ancestry using saved scopes, even after their attributes have been removed or edited.
+	const ancestorScopeIds: string[] = [];
+	for (let ancestor = root.parentElement; ancestor; ancestor = ancestor.parentElement) {
+		const scopeId = preparedScopeIds.get(ancestor);
+		if (scopeId !== undefined) ancestorScopeIds.push(scopeId);
+	}
+	let ancestorScope = EMPTY_SCOPE;
+	for (let index = ancestorScopeIds.length - 1; index >= 0; index--) {
+		ancestorScope = extendScope(scopeCache, ancestorScope, ancestorScopeIds[index]!);
+	}
 
-		// These traversal helpers coordinate the current batch's element visits and scope lifecycle.
-		function visit(element: Element, scope: ScopeContext): void {
-			// Native declarations stay inert; prepared elements retain their configuration and instance records.
-			const isHtml = element.namespaceURI === HTML_NAMESPACE_URI;
-			if (isHtml && element.localName === 'template') return;
-			if (preparedElements.has(element)) {
-				const scopeId = preparedScopeIds.get(element);
-				return visitChildren(element, scopeId === undefined ? scope : extendScope(scope, scopeId));
-			}
-
-			// Ordinary and provided elements share the same scope-aware walk without creating instance records.
-			const template = isHtml ? templates.get(element.localName) : undefined;
-			if (!template) return visitUnpreparedElement(element, scope);
-
-			// Refuse excess invocations before any preparation; accepted parents remain active through their descendants.
-			guard(template, element, () => {
-				const instance = expandInstance(element, template, sources);
-				result.instances.set(element, instance);
-				visitUnpreparedElement(element, scope, instance);
-			});
+	// These traversal helpers coordinate the current batch's element visits and scope lifecycle.
+	function visit(element: Element, scope: ScopeContext): void {
+		// Native declarations stay inert; prepared elements retain their configuration and instance records.
+		const isHtml = element.namespaceURI === HTML_NAMESPACE_URI;
+		if (isHtml && element.localName === 'template') return;
+		if (preparedElements.has(element)) {
+			const scopeId = preparedScopeIds.get(element);
+			return visitChildren(element, scopeId === undefined ? scope : extendScope(scopeCache, scope, scopeId));
 		}
 
-		function visitUnpreparedElement(element: Element, scope: ScopeContext, instance?: PreparedInstance): void {
-			// Prepare shared scope context before dispatching the work specific to this element's kind.
-			const scopePresent = prepareScope(element);
-			let ordinaryDirective = false;
-			if (instance) {
-				processInstanceConfiguration(element, scope, instance.attributes);
-			} else if (element.namespaceURI === HTML_NAMESPACE_URI && PROVIDED_ATTRIBUTES[element.localName]) {
-				processProvidedConfiguration(element, scope, result.providedElements);
-			} else if (element.namespaceURI === HTML_NAMESPACE_URI && !element.localName.startsWith('wic-')) {
-				ordinaryDirective = processOrdinaryAttributes(element, scope);
-			}
-			const attributes = instance?.attributes ?? result.providedElements.get(element);
-			if (attributes) {
-				const clipboard = element.localName === 'wic-clipboard';
-				const owner: ConfigurationOwner = {
-					element, attributes, id: attributes.get('id')?.resolvedValue ?? null, scope,
-					copyable: !!instance || clipboard, receiver: !clipboard,
-				};
-				owners.push(owner);
-				if (owner.id !== null) sources.set(owner.id, owner);
-			}
+		// Ordinary and provided elements share the same scope-aware walk without creating instance records.
+		const template = isHtml ? templates.get(element.localName) : undefined;
+		if (!template) return visitUnpreparedElement(element, scope);
 
-			// Preparation saves this element's final scope ID after its attributes resolve against ancestor scopes.
-			// Descendants and later subtree calls use this saved identity after directive removal or later ID edits.
-			if (scopePresent) preparedScopeIds.set(element, element.id);
+		// Refuse excess invocations before any preparation; accepted parents remain active through their descendants.
+		guard(template, element, () => {
+			const instance = expandInstance(element, template, sources);
+			result.instances.set(element, instance);
+			visitUnpreparedElement(element, scope, instance);
+		});
+	}
 
-			// Directive cleanup follows scope capture so descendants and later subtree calls retain the prepared identity.
-			if (!keepConfigurations) {
-				if (scopePresent) element.removeAttribute('scope');
-				if (ordinaryDirective) element.removeAttribute('wic-dynamic');
-			}
-
-			// Preparation records this element before visiting its children so later calls cannot process it again.
-			preparedElements.add(element);
-			visitChildren(element, scopePresent ? extendScope(scope, element.id) : scope);
+	function visitUnpreparedElement(element: Element, scope: ScopeContext, instance?: PreparedInstance): void {
+		// Prepare shared scope context before dispatching the work specific to this element's kind.
+		const scopePresent = prepareScope(element);
+		let ordinaryDirective = false;
+		if (instance) {
+			processInstanceConfiguration(element, scope, instance.attributes);
+		} else if (element.namespaceURI === HTML_NAMESPACE_URI && PROVIDED_ATTRIBUTES[element.localName]) {
+			processProvidedConfiguration(element, scope, result.providedElements);
+		} else if (element.namespaceURI === HTML_NAMESPACE_URI && !element.localName.startsWith('wic-')) {
+			ordinaryDirective = processOrdinaryAttributes(element, scope);
+		}
+		const attributes = instance?.attributes ?? result.providedElements.get(element);
+		if (attributes) {
+			const clipboard = element.localName === 'wic-clipboard';
+			const owner: ConfigurationOwner = {
+				element, attributes, id: attributes.get('id')?.resolvedValue ?? null, scope,
+				copyable: !!instance || clipboard, receiver: !clipboard,
+			};
+			owners.push(owner);
+			if (owner.id !== null) sources.set(owner.id, owner);
 		}
 
-		// Read children only after their parent's expansion has produced the content that will survive.
-		function visitChildren(parent: ParentNode, scope: ScopeContext): void {
-			Array.from(parent.children).forEach(child => visit(child, scope));
+		// Preparation saves this element's final scope ID after its attributes resolve against ancestor scopes.
+		// Descendants and later subtree calls use this saved identity after directive removal or later ID edits.
+		if (scopePresent) preparedScopeIds.set(element, element.id);
+
+		// Directive cleanup follows scope capture so descendants and later subtree calls retain the prepared identity.
+		if (!keepConfigurations) {
+			if (scopePresent) element.removeAttribute('scope');
+			if (ordinaryDirective) element.removeAttribute('wic-dynamic');
 		}
 
-		// Include an element root itself; documents and fragments supply their child elements.
-		if ('localName' in root) visit(root, ancestorScope);
-		else visitChildren(root, ancestorScope);
+		// Preparation records this element before visiting its children so later calls cannot process it again.
+		preparedElements.add(element);
+		visitChildren(element, scopePresent ? extendScope(scopeCache, scope, element.id) : scope);
+	}
 
-		return { result, owners, sources };
-	};
+	// Read children only after their parent's expansion has produced the content that will survive.
+	function visitChildren(parent: ParentNode, scope: ScopeContext): void {
+		Array.from(parent.children).forEach(child => visit(child, scope));
+	}
+
+	// Include an element root itself; documents and fragments supply their child elements.
+	if ('localName' in root) visit(root, ancestorScope);
+	else visitChildren(root, ancestorScope);
+
+	return { result, owners };
 }

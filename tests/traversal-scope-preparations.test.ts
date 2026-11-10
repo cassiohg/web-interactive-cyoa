@@ -2,15 +2,14 @@ import { afterEach, beforeEach, describe, expect, spyOn, test, type Mock } from 
 import { Window } from 'happy-dom';
 import { diagnostics, type ConfigurationDiagnostic } from '../src/diagnostics.ts';
 import { allocateId } from '../src/id-allocator.ts';
-import { createTemplateNestingGuard } from '../src/template-nesting.ts';
-import { createTestPreparation } from './fixtures/element-preparation.ts';
+import { initializeElements } from '../src/elements-initialization.ts';
 import { discoverTemplates } from '../src/template-discovery.ts';
+import { initializeWicState } from '../src/wic-state.ts';
 import { nextIdNumber } from './fixtures/id-sequence.ts';
 
 describe('scope preparation during traversal', () => {
 	let window: Window;
 	let document: Document;
-	let prepare: ReturnType<typeof createTestPreparation>;
 	let warnings: ConfigurationDiagnostic[];
 	let errors: ConfigurationDiagnostic[];
 	let errorSpy: Mock<typeof diagnostics.error>;
@@ -25,9 +24,7 @@ describe('scope preparation during traversal', () => {
 		errors = [];
 		errorSpy = spyOn(diagnostics, 'error').mockImplementation(diagnostic => { errors.push(diagnostic); });
 		warnSpy = spyOn(diagnostics, 'warn').mockImplementation(diagnostic => { warnings.push(diagnostic); });
-		prepare = createTestPreparation(
-			new Map(), createTemplateNestingGuard(), true,
-		);
+		initializeWicState(new Map(), true);
 	});
 
 	afterEach(async () => {
@@ -43,7 +40,7 @@ describe('scope preparation during traversal', () => {
 		const element = document.createElement('section');
 		element.setAttribute('class', 'ordinary');
 		const original = element.outerHTML;
-		prepare(element);
+		initializeElements(element);
 		expect(element.outerHTML).toBe(original);
 		expect(allocateId(document.createElement('p'))).toBe(`p_${next}`);
 		expect(warnings).toEqual([]);
@@ -55,7 +52,7 @@ describe('scope preparation during traversal', () => {
 		// Presence with an empty value establishes a scope and leaves the authored setting available.
 		const element = document.createElement('section');
 		element.setAttribute('scope', '');
-		prepare(element);
+		initializeElements(element);
 		expect(element.id).toBe(`section_${next}`);
 		expect(element.getAttribute('scope')).toBe('');
 		expect(warnings).toEqual([]);
@@ -68,7 +65,7 @@ describe('scope preparation during traversal', () => {
 		const element = document.createElement('section');
 		element.id = id;
 		element.setAttribute('scope', '');
-		prepare(element);
+		initializeElements(element);
 		expect(element.id).toBe(id);
 		expect(element.getAttribute('id')).toBe(id);
 		expect(allocateId(document.createElement('p'))).toBe(`p_${next}`);
@@ -79,7 +76,7 @@ describe('scope preparation during traversal', () => {
 		// Non-empty values do not disable or name the scope; warnings retain their exact authored text.
 		const element = document.createElement('section');
 		element.setAttribute('scope', value);
-		prepare(element);
+		initializeElements(element);
 		expect(element.id).toBe(`section_${next}`);
 		expect(element.getAttribute('scope')).toBe(value);
 		expect(warnings).toEqual([{
@@ -97,7 +94,7 @@ describe('scope preparation during traversal', () => {
 		const element = document.createElement('article');
 		element.id = '';
 		element.setAttribute('scope', 'ignored-name');
-		prepare(element);
+		initializeElements(element);
 		expect(element.id).toBe('');
 		expect(element.getAttribute('id')).toBe('');
 		expect(warnings).toEqual([{
@@ -116,7 +113,6 @@ describe('scope propagation across expansion and later preparation', () => {
 	let errors: ConfigurationDiagnostic[];
 	let errorSpy: Mock<typeof diagnostics.error>;
 	let warnSpy: Mock<typeof diagnostics.warn>;
-	let guard: ReturnType<typeof createTemplateNestingGuard>;
 
 	beforeEach(() => {
 		// Use actual preparation services in an isolated document for each integration case.
@@ -126,7 +122,6 @@ describe('scope propagation across expansion and later preparation', () => {
 		errors = [];
 		errorSpy = spyOn(diagnostics, 'error').mockImplementation(diagnostic => { errors.push(diagnostic); });
 		warnSpy = spyOn(diagnostics, 'warn').mockImplementation(() => {});
-		guard = createTemplateNestingGuard();
 	});
 
 	afterEach(async () => {
@@ -149,7 +144,8 @@ describe('scope propagation across expansion and later preparation', () => {
 			</aside>
 		`;
 		const templates = discoverTemplates(document);
-		const result = createTestPreparation(templates, guard, false)(document);
+		initializeWicState(templates, false);
+		const result = initializeElements(document);
 		const section = document.querySelector('section')!;
 		const choice = document.querySelector('my-choice')!;
 		const emptyScope = document.querySelector('aside')!;
@@ -181,9 +177,9 @@ describe('scope propagation across expansion and later preparation', () => {
 			<aside id="second-year" scope></aside>
 		`;
 		const templates = discoverTemplates(document);
-		const prepare = createTestPreparation(templates, guard, false);
+		initializeWicState(templates, false);
 		const scopes = Array.from(document.querySelectorAll('[scope]'));
-		const initial = prepare(document);
+		const initial = initializeElements(document);
 		const original = document.querySelector('my-choice')!;
 		const paragraph = original.querySelector('p')!;
 		const originalMarkup = original.outerHTML;
@@ -197,7 +193,7 @@ describe('scope propagation across expansion and later preparation', () => {
 		const later = document.createElement('my-choice');
 		later.id = '@later';
 		inner.append(later);
-		const result = prepare(later);
+		const result = initializeElements(later);
 
 		// New values use retained identities but the moved scope's actual outer ancestor.
 		expect(later.id).toBe('saved_week__later');

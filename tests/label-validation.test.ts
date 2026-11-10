@@ -7,9 +7,9 @@ import { extractConfigurationAttribute } from '../src/configuration-extraction.t
 import { parseConfigurationAttributeExpressions } from '../src/configuration-parsing.ts';
 import { diagnostics, type ConfigurationDiagnostic } from '../src/diagnostics.ts';
 import { parseListLabel } from '../src/label-validation.ts';
-import { createTestPreparation } from './fixtures/element-preparation.ts';
+import { initializeElements } from '../src/elements-initialization.ts';
 import { discoverTemplates } from '../src/template-discovery.ts';
-import { createTemplateNestingGuard } from '../src/template-nesting.ts';
+import { initializeWicState } from '../src/wic-state.ts';
 
 describe('local list label validation', () => {
 	let window: Window;
@@ -215,13 +215,10 @@ describe('local list label validation', () => {
 			return attribute.extracted;
 		}
 
-		/** Creates the actual retained preparation operation for initial and later subtree calls. */
-		function preparation(markup: string, keepConfigurations = false) {
+		/** Loads the markup and initializes WIC state for the test. */
+		function setupMarkup(markup: string, keepConfigurations = false) {
 			document.body.innerHTML = markup;
-			return createTestPreparation(
-				discoverTemplates(document),
-				createTemplateNestingGuard(), keepConfigurations,
-			);
+			initializeWicState(discoverTemplates(document), keepConfigurations);
 		}
 
 		test('rejects invalid conditional group labels before parsing their expressions', () => {
@@ -310,7 +307,7 @@ describe('local list label validation', () => {
 		});
 
 		test.each([false, true])('preparation validates labels on every owner with retention %s', keepConfigurations => {
-			const prepare = preparation(`
+			setupMarkup(`
 				<template id="my-choice"
 					selected="@gold += 1; bad-name += unknown(1); @gold += 2"
 					exclusive="@hand; true: unknown(1); selected"
@@ -328,7 +325,7 @@ describe('local list label validation', () => {
 			const choice = document.querySelector('my-choice')!;
 			const clipboard = document.querySelector('wic-clipboard')!;
 			const counter = document.querySelector('wic-counter')!;
-			const prepared = prepare(document);
+			const prepared = initializeElements(document);
 			const instance = prepared.instances.get(choice)!;
 			const clipboardAttributes = prepared.providedElements.get(clipboard)!;
 			const counterAttributes = prepared.providedElements.get(counter)!;
@@ -372,7 +369,7 @@ describe('local list label validation', () => {
 			expect(choice.getAttribute('selected')).toBe(keepConfigurations ? 'trip_a__gold += 2' : null);
 			expect(clipboard.isConnected).toBe(keepConfigurations);
 			if (keepConfigurations) expect(clipboard.getAttribute('selected-points')).toBe('before += 1; after += 2');
-			expect(prepare(document).instances.size).toBe(0);
+			expect(initializeElements(document).instances.size).toBe(0);
 			expect(errors).toHaveLength(7);
 
 			const parent = document.querySelector('section')!;
@@ -380,7 +377,7 @@ describe('local list label validation', () => {
 			const later = document.createElement('wic-clipboard');
 			later.setAttribute('selected-later', '@gold += 3; false += unknown(1)');
 			parent.append(later);
-			const next = prepare(later);
+			const next = initializeElements(later);
 			expect(next.providedElements.get(later)?.get('selected-later')).toMatchObject({
 				originalValue: '@gold += 3; false += unknown(1)',
 				resolvedValue: '@gold += 3',

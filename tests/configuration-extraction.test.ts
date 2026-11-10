@@ -3,9 +3,9 @@ import { Window } from 'happy-dom';
 import type { CapturedAttribute, CapturedAttributes, ConfigurationKind } from '../src/configuration-data.ts';
 import { extractConfigurationAttribute } from '../src/configuration-extraction.ts';
 import { diagnostics, type ConfigurationDiagnostic } from '../src/diagnostics.ts';
-import { createTestPreparation } from './fixtures/element-preparation.ts';
+import { initializeElements } from '../src/elements-initialization.ts';
 import { discoverTemplates } from '../src/template-discovery.ts';
-import { createTemplateNestingGuard } from '../src/template-nesting.ts';
+import { initializeWicState } from '../src/wic-state.ts';
 
 describe('configuration extraction', () => {
 	let window: Window;
@@ -44,8 +44,8 @@ describe('configuration extraction', () => {
 	function prepareMarkup(markup: string) {
 		document.body.innerHTML = markup;
 		const templates = discoverTemplates(document);
-		const guard = createTemplateNestingGuard();
-		return createTestPreparation(templates, guard, false)(document);
+		initializeWicState(templates, false);
+		return initializeElements(document);
 	}
 
 	test('trims scalar expressions while retaining their complete captured values and record identity', () => {

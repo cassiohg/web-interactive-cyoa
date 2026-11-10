@@ -2,9 +2,9 @@ import { afterEach, beforeEach, describe, expect, spyOn, test, type Mock } from 
 import { Window } from 'happy-dom';
 import { diagnostics, type ConfigurationDiagnostic } from '../src/diagnostics.ts';
 import { initializeDebugSettings } from '../src/debug-settings.ts';
-import { createTemplateNestingGuard } from '../src/template-nesting.ts';
-import { createTestPreparation } from './fixtures/element-preparation.ts';
+import { initializeElements } from '../src/elements-initialization.ts';
 import { discoverTemplates } from '../src/template-discovery.ts';
+import { initializeWicState } from '../src/wic-state.ts';
 import { nextIdNumber } from './fixtures/id-sequence.ts';
 
 describe('initializeElements', () => {
@@ -13,7 +13,6 @@ describe('initializeElements', () => {
 	let errors: ConfigurationDiagnostic[];
 	let errorSpy: Mock<typeof diagnostics.error>;
 	let warnSpy: Mock<typeof diagnostics.warn>;
-	let guard: ReturnType<typeof createTemplateNestingGuard>;
 
 	beforeEach(() => {
 		// Share runtime services within each isolated document, including later subtree preparation.
@@ -23,7 +22,6 @@ describe('initializeElements', () => {
 		errors = [];
 		errorSpy = spyOn(diagnostics, 'error').mockImplementation(diagnostic => { errors.push(diagnostic); });
 		warnSpy = spyOn(diagnostics, 'warn').mockImplementation(() => {});
-		guard = createTemplateNestingGuard();
 	});
 
 	afterEach(async () => {
@@ -41,8 +39,8 @@ describe('initializeElements', () => {
 			<my-choice></my-choice>
 		`;
 		const templates = discoverTemplates(document);
-		const prepare = createTestPreparation(templates, guard, false);
-		const originalRecords = prepare(document).instances;
+		initializeWicState(templates, false);
+		const originalRecords = initializeElements(document).instances;
 		const original = Array.from(originalRecords.keys())[0]!;
 		original.querySelector('p')!.textContent = 'Player content';
 		const originalParagraph = original.querySelector('p')!;
@@ -56,13 +54,13 @@ describe('initializeElements', () => {
 		// A later root can reuse its completed DOM ancestor's template; only active calls consume the allowance.
 		const later = document.createElement('my-choice');
 		original.append(later);
-		const laterRecords = prepare(later).instances;
+		const laterRecords = initializeElements(later).instances;
 		// Fragment traversal also reaches instances inside ordinary containers.
 		const fragment = document.createDocumentFragment();
 		const container = document.createElement('section');
 		container.innerHTML = '<my-choice></my-choice>';
 		fragment.append(container, document.createElement('my-choice'));
-		const fragmentRecords = prepare(fragment).instances;
+		const fragmentRecords = initializeElements(fragment).instances;
 
 		// Each operation returns only its own records and continues the same ID sequence from unchanged saved defaults.
 		expect(Array.from(laterRecords.keys())).toEqual([later]);
@@ -107,7 +105,7 @@ describe('initializeElements', () => {
 			`;
 			const settings = initializeDebugSettings(document);
 			const templates = discoverTemplates(document);
-			const prepare = createTestPreparation(templates, guard, settings.keepConfigurations);
+			initializeWicState(templates, settings.keepConfigurations);
 			const section = document.querySelector('section')!;
 			const ordinary = Array.from(section.querySelectorAll('a, span'));
 			const directives = ordinary.map(element => element.getAttribute('wic-dynamic'));
@@ -115,7 +113,7 @@ describe('initializeElements', () => {
 			// Later debug DOM edits request the opposite setting but cannot change the operation's saved flag.
 			if (keepConfigurations) document.querySelector('wic-debug')!.remove();
 			else document.body.insertAdjacentHTML('afterbegin', '<wic-debug keep-configurations></wic-debug>');
-			const result = prepare(document);
+			const result = initializeElements(document);
 			const choice = section.querySelector('my-choice')!;
 			const counter = section.querySelector('wic-counter')!;
 			const unknown = section.querySelector('wic-unknown')!;
@@ -161,7 +159,7 @@ describe('initializeElements', () => {
 			const later = document.createElement('my-choice');
 			later.id = '@later';
 			section.append(later);
-			const laterResult = prepare(later);
+			const laterResult = initializeElements(later);
 			const laterLink = later.querySelector('a')!;
 			const laterDebug = later.querySelector('wic-debug')!;
 			expect(later.id).toBe('year__later');
@@ -188,15 +186,15 @@ describe('initializeElements', () => {
 			</section>
 		`;
 		const templates = discoverTemplates(document);
-		const prepare = createTestPreparation(templates, guard, false);
-		const initial = prepare(document);
+		initializeWicState(templates, false);
+		const initial = initializeElements(document);
 		const root = document.querySelector('section')!;
 		const choice = root.querySelector('my-choice')!;
 		const paragraph = choice.querySelector('p')!;
 		const counter = root.querySelector('wic-counter')!;
 		const link = root.querySelector('a')!;
 		const markup = root.outerHTML;
-		const repeated = prepare(root);
+		const repeated = initializeElements(root);
 
 		// Previously returned metadata and live nodes retain their original identities and resolved configuration.
 		expect(repeated.instances.size).toBe(0);

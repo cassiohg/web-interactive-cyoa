@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test, type Mock } from 'bun:test';
 import { Window } from 'happy-dom';
 import { diagnostics, type ConfigurationDiagnostic } from '../src/diagnostics.ts';
-import { createTestPreparation } from './fixtures/element-preparation.ts';
+import { initializeElements } from '../src/elements-initialization.ts';
 import { discoverTemplates } from '../src/template-discovery.ts';
-import { createTemplateNestingGuard } from '../src/template-nesting.ts';
+import { initializeWicState } from '../src/wic-state.ts';
 
 describe('configuration capture during preparation', () => {
 	let window: Window;
@@ -32,8 +32,8 @@ describe('configuration capture during preparation', () => {
 	function prepareMarkup(markup: string, keepConfigurations = false) {
 		document.body.innerHTML = markup;
 		const templates = discoverTemplates(document);
-		const guard = createTemplateNestingGuard();
-		return createTestPreparation(templates, guard, keepConfigurations)(document);
+		initializeWicState(templates, keepConfigurations);
+		return initializeElements(document);
 	}
 
 	test('stores every instance configuration by its actual element and attribute name after defaults', () => {

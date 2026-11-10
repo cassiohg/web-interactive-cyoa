@@ -8,9 +8,9 @@ import { readConfigurationDefinition } from '../src/configuration-definitions.ts
 import { createScopeFactory, EMPTY_SCOPE, type ScopeContext } from '../src/configuration-scopes.ts';
 import { diagnostics, type ConfigurationDiagnostic } from '../src/diagnostics.ts';
 import { discoverTemplates } from '../src/template-discovery.ts';
-import { createTestPreparation } from './fixtures/element-preparation.ts';
+import { initializeElements } from '../src/elements-initialization.ts';
 import { type PreparationResult } from '../src/template-expansion.ts';
-import { createTemplateNestingGuard } from '../src/template-nesting.ts';
+import { initializeWicState } from '../src/wic-state.ts';
 import { nextIdNumber } from './fixtures/id-sequence.ts';
 
 describe('copy resolution during preparation', () => {
@@ -37,10 +37,8 @@ describe('copy resolution during preparation', () => {
 	function prepareMarkup(markup: string, keepConfigurations = true) {
 		document.body.innerHTML = markup;
 		const templates = discoverTemplates(document, keepConfigurations);
-		const prepare = createTestPreparation(
-			templates, createTemplateNestingGuard(), keepConfigurations,
-		);
-		return { prepare, result: prepare(document) };
+		initializeWicState(templates, keepConfigurations);
+		return initializeElements(document);
 	}
 
 	function element(id: string): HTMLElement {
@@ -70,7 +68,7 @@ describe('copy resolution during preparation', () => {
 				<my-choice id="@choice" hide="${blueDefinition}"></my-choice>
 				<my-choice id="@gate" hide="@gold < 1"></my-choice>
 			</section>`;
-		const { result } = prepareMarkup('<template id="my-choice"></template>' + (receiverFirst ? blue + red : red + blue));
+		const result = prepareMarkup('<template id="my-choice"></template>' + (receiverFirst ? blue + red : red + blue));
 
 		expect(element('red__choice').hasAttribute('hide')).toBe(false);
 		expect(saved(result, 'red__choice', 'hide')).toMatchObject({
@@ -93,7 +91,7 @@ describe('copy resolution during preparation', () => {
 	});
 
 	test('uses the receiver scope through forward copies and groups each imported operand', () => {
-		const { result } = prepareMarkup(`
+		const result = prepareMarkup(`
 			<template id="my-choice"></template>
 			<section id="north-side" scope>
 				<section id="@west-wing" wic-dynamic="id" scope>
@@ -122,7 +120,7 @@ describe('copy resolution during preparation', () => {
 	});
 
 	test('discards a scope-invalid expression throughout its chain and preserves the reusable definition', () => {
-		const { result } = prepareMarkup(`
+		const result = prepareMarkup(`
 			<template id="my-choice"></template>
 			<section id="1" scope>
 				<my-choice id="source" hide="@gold"></my-choice>
@@ -148,7 +146,7 @@ describe('copy resolution during preparation', () => {
 
 	test('rejects invalid syntax when scope substitution moves a copy into a quoted string', () => {
 		const definition = "@head + copy('rules', expression-leaf) + @@tail";
-		const { result } = prepareMarkup(`
+		const result = prepareMarkup(`
 			<template id="my-choice"></template>
 			<wic-clipboard id="rules" expression-leaf="&quot;It&apos;s&quot;"></wic-clipboard>
 			<section id="&apos;+" scope>
@@ -176,7 +174,7 @@ describe('copy resolution during preparation', () => {
 
 	test('validates template defaults and keeps template and clipboard definitions reusable', () => {
 		const clipboardDefinition = "copy('@gate', HIDE) + @cost";
-		const { result } = prepareMarkup(`
+		const result = prepareMarkup(`
 			<template id="my-choice" hide="unknown(1)" lock="@gate > 1"
 				selected="@gold += 2; bad += 1 +; gold += 3" selectable="  "></template>
 			<template id="unused-choice" lock="copy('rules', EXPRESSION-COST)" freeze="1 +"></template>
@@ -220,7 +218,7 @@ describe('copy resolution during preparation', () => {
 	});
 
 	test('resolves label collisions in each receiver and keeps the last valid local or imported value', () => {
-		const { result } = prepareMarkup(`
+		const result = prepareMarkup(`
 			<template id="my-choice"></template>
 			<section id="red" scope>
 				<my-choice id="base" selected="@gold += 1; red__gold += 2"
@@ -258,7 +256,7 @@ describe('copy resolution during preparation', () => {
 	});
 
 	test('discards cyclic calls and preserves sibling entries for callers outside the cycle', () => {
-		const { result } = prepareMarkup(`
+		const result = prepareMarkup(`
 			<template id="my-choice"></template>
 			<my-choice id="outside" hide="copy('a', hide)"
 				selected="copy('a', selected); safe += 4; safe += copy('a', hide); next += 5"></my-choice>
@@ -280,7 +278,7 @@ describe('copy resolution during preparation', () => {
 	});
 
 	test('accepts literal copy arguments and discards absent, incompatible, or ineligible targets', () => {
-		const { result } = prepareMarkup(`
+		const result = prepareMarkup(`
 			<template id="my-choice"></template>
 			<div id="native" hide="12"></div>
 			<my-choice id="presence" selectable></my-choice>
@@ -315,7 +313,7 @@ describe('copy resolution during preparation', () => {
 	});
 
 	test('reuses saved sources across later subtree preparation without changing earlier results', () => {
-		const { prepare, result } = prepareMarkup(`
+		const result = prepareMarkup(`
 			<template id="my-choice"><placeholder for="body"></placeholder></template>
 			<template id="unused-choice" lock="@cost + 3"></template>
 			<section id="blue" scope>
@@ -354,7 +352,7 @@ describe('copy resolution during preparation', () => {
 				</section>
 			</replacement>`;
 		element('blue').append(clone);
-		const later = prepare(clone);
+		const later = initializeElements(clone);
 
 		expect(saved(later, 'blue__clone', 'hide')?.resolvedValue).toBe('((blue__cost) + 1) * 2');
 		expect(saved(later, 'blue__clone', 'lock')?.resolvedValue).toBe('(blue__cost + 2)');
@@ -365,11 +363,26 @@ describe('copy resolution during preparation', () => {
 		expect(errors).toHaveLength(1);
 	});
 
+	test('starts with a fresh copy-source registry when WIC state is initialized again', () => {
+		const receiver = `<template id="my-choice"></template>
+			<my-choice id="receiver" hide="copy('rules', expression-cost)"></my-choice>`;
+		const first = prepareMarkup(
+			receiver + '<wic-clipboard id="rules" expression-cost="9"></wic-clipboard>', false,
+		);
+		expect(saved(first, 'receiver', 'hide')?.resolvedValue).toBe('(9)');
+
+		const second = prepareMarkup(receiver, false);
+		expect(saved(second, 'receiver', 'hide')?.resolved).toBeNull();
+		expect(errors.map(error => error.reason)).toEqual([
+			'receiver.hide: Copy target is missing. (rules.expression-cost)',
+		]);
+	});
+
 	test('generated IDs preserve removed template and clipboard sources across initialization batches', () => {
 		const nextId = nextIdNumber(document);
 		const templateId = `my-choice_${nextId}`;
 		const clipboardId = `my-choice_${nextId + 2}`;
-		const { prepare, result } = prepareMarkup(`
+		const result = prepareMarkup(`
 			<template id="my-choice"></template>
 			<template id="${templateId}" hide="7"></template>
 			<wic-clipboard id="${clipboardId}" expression-value="9"></wic-clipboard>
@@ -384,7 +397,7 @@ describe('copy resolution during preparation', () => {
 		later.setAttribute('hide', `copy('${clipboardId}', expression-value)`);
 		later.setAttribute('lock', `copy('${templateId}', hide)`);
 		document.body.append(later);
-		const next = prepare(later);
+		const next = initializeElements(later);
 		expect(later.id).toBe(`my-choice_${nextId + 3}`);
 		expect(next.instances.get(later)?.attributes.get('hide')?.resolvedValue).toBe('(9)');
 		expect(next.instances.get(later)?.attributes.get('lock')?.resolvedValue).toBe('(7)');

@@ -11,25 +11,37 @@ export interface ScopeContext {
 
 export const EMPTY_SCOPE: ScopeContext = { parent: null, prefix: '', depth: 0, syntaxSensitive: false };
 
+/** Child contexts indexed by their parent and resolved scope ID. */
+export type ScopeCache = WeakMap<ScopeContext, Map<string, ScopeContext>>;
+
 /**
- * Interns scope chains for one preparation lifetime so equal receiver contexts share resolution results.
+ * Looks up or creates the child context for a resolved scope ID.
+ * @param children Cache shared by calls that need to reuse equivalent contexts.
+ * @param parent Context for the enclosing scope.
+ * @param id Resolved ID of the scope to append.
+ * @returns Interned child context.
+ */
+export function extendScope(children: ScopeCache, parent: ScopeContext, id: string): ScopeContext {
+	let siblings = children.get(parent);
+	if (!siblings) children.set(parent, siblings = new Map());
+	let scope = siblings.get(id);
+	if (!scope) {
+		scope = {
+			parent, prefix: `${id.replaceAll('-', '_')}__`, depth: parent.depth + 1,
+			syntaxSensitive: parent.syntaxSensitive || /['"\\]/.test(id),
+		};
+		siblings.set(id, scope);
+	}
+	return scope;
+}
+
+/**
+ * Creates a private scope cache for a caller that builds its own scope chains.
  * @returns A function extending an existing ancestor chain with one resolved scope ID.
  */
 export function createScopeFactory(): (parent: ScopeContext, id: string) => ScopeContext {
-	const children = new WeakMap<ScopeContext, Map<string, ScopeContext>>();
-	return (parent, id) => {
-		let siblings = children.get(parent);
-		if (!siblings) children.set(parent, siblings = new Map());
-		let scope = siblings.get(id);
-		if (!scope) {
-			scope = {
-				parent, prefix: `${id.replaceAll('-', '_')}__`, depth: parent.depth + 1,
-				syntaxSensitive: parent.syntaxSensitive || /['"\\]/.test(id),
-			};
-			siblings.set(id, scope);
-		}
-		return scope;
-	};
+	const children: ScopeCache = new WeakMap();
+	return (parent, id) => extendScope(children, parent, id);
 }
 
 /**

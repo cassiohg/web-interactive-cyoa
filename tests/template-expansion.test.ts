@@ -2,10 +2,10 @@ import { afterEach, beforeEach, describe, expect, spyOn, test, type Mock } from 
 import { Window } from 'happy-dom';
 import { diagnostics, type ConfigurationDiagnostic } from '../src/diagnostics.ts';
 import { allocateId } from '../src/id-allocator.ts';
-import { createTestPreparation } from './fixtures/element-preparation.ts';
+import { initializeElements } from '../src/elements-initialization.ts';
 import { expandInstance } from '../src/template-expansion.ts';
 import { discoverTemplates } from '../src/template-discovery.ts';
-import { createTemplateNestingGuard } from '../src/template-nesting.ts';
+import { initializeWicState } from '../src/wic-state.ts';
 import { nextIdNumber } from './fixtures/id-sequence.ts';
 
 describe('expandInstance', () => {
@@ -381,7 +381,6 @@ describe('nested template expansion', () => {
 	let errors: ConfigurationDiagnostic[];
 	let errorSpy: Mock<typeof diagnostics.error>;
 	let warnSpy: Mock<typeof diagnostics.warn>;
-	let guard: ReturnType<typeof createTemplateNestingGuard>;
 
 	beforeEach(() => {
 		// Use actual preparation services in an isolated document for each integration case.
@@ -391,7 +390,6 @@ describe('nested template expansion', () => {
 		errors = [];
 		errorSpy = spyOn(diagnostics, 'error').mockImplementation(diagnostic => { errors.push(diagnostic); });
 		warnSpy = spyOn(diagnostics, 'warn').mockImplementation(() => {});
-		guard = createTemplateNestingGuard();
 	});
 
 	afterEach(async () => {
@@ -425,9 +423,9 @@ describe('nested template expansion', () => {
 			</my-day>
 		`;
 		const templates = discoverTemplates(document);
-		const prepare = createTestPreparation(templates, guard, false);
+		initializeWicState(templates, false);
 		const source = document.querySelector('my-day > replacement b')!;
-		const records = prepare(document).instances;
+		const records = initializeElements(document).instances;
 		const choices = Array.from(document.querySelectorAll('my-choice'));
 
 		// Records follow the surviving parent-before-child hierarchy and preserve inherited configuration presence.
@@ -471,9 +469,9 @@ describe('nested template expansion', () => {
 			</my-panel>
 		`;
 		const templates = discoverTemplates(document);
-		const prepare = createTestPreparation(templates, guard, false);
+		initializeWicState(templates, false);
 		const discarded = document.querySelector('my-panel > replacement[for="unused"] > discarded-choice')!;
-		const records = prepare(document).instances;
+		const records = initializeElements(document).instances;
 
 		// Only content reached after parent resolution receives records or IDs.
 		expect(Array.from(records.keys(), element => element.localName)).toEqual(['my-panel', 'my-choice']);
@@ -511,8 +509,8 @@ describe('nested template expansion', () => {
 			`;
 		}
 		const templates = discoverTemplates(document);
-		const prepare = createTestPreparation(templates, guard, false);
-		const records = prepare(root).instances;
+		initializeWicState(templates, false);
+		const records = initializeElements(root).instances;
 
 		// Forwarded replacements terminate the recursive default after the expected finite nesting.
 		expect(records.size).toBe(supplied ? 3 : 2);

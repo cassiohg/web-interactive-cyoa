@@ -6,9 +6,9 @@ import type {
 import { extractConfigurationAttribute } from '../src/configuration-extraction.ts';
 import { parseConfigurationAttributeExpressions } from '../src/configuration-parsing.ts';
 import { diagnostics, type ConfigurationDiagnostic } from '../src/diagnostics.ts';
-import { createTestPreparation } from './fixtures/element-preparation.ts';
+import { initializeElements } from '../src/elements-initialization.ts';
 import { discoverTemplates } from '../src/template-discovery.ts';
-import { createTemplateNestingGuard } from '../src/template-nesting.ts';
+import { initializeWicState } from '../src/wic-state.ts';
 
 describe('configuration expression parsing', () => {
 	let window: Window;
@@ -63,13 +63,10 @@ describe('configuration expression parsing', () => {
 		return scalar(attribute).expression;
 	}
 
-	/** Creates the actual retained preparation operation for initial and later subtree calls. */
-	function preparation(markup: string, keepConfigurations = false) {
+	/** Loads the markup and initializes WIC state for the test. */
+	function setupMarkup(markup: string, keepConfigurations = false) {
 		document.body.innerHTML = markup;
-		return createTestPreparation(
-			discoverTemplates(document),
-			createTemplateNestingGuard(), keepConfigurations,
-		);
+		initializeWicState(discoverTemplates(document), keepConfigurations);
 	}
 
 	test('adds an AST in place while preserving saved strings, extracted records and attribute maps', () => {
@@ -127,11 +124,11 @@ describe('configuration expression parsing', () => {
 
 	test.each(['selectable', 'selectable=""', 'selectable=" \t "'])(
 		'prepares %s without a parsing error or a copyable expression', attribute => {
-			const prepare = preparation(`
+			setupMarkup(`
 				<template id="my-choice" selectable="ready"></template>
 				<my-choice ${attribute}></my-choice>
 			`);
-			const prepared = prepare(document);
+			const prepared = initializeElements(document);
 			const choice = document.querySelector('my-choice')!;
 			const instance = prepared.instances.get(choice)!;
 
@@ -142,7 +139,7 @@ describe('configuration expression parsing', () => {
 			expect(selectable?.definition).toEqual({ kind: 'expression', parts: null, text: '' });
 			expect(selectable?.resolved).toBeNull();
 			expect(errors).toHaveLength(0);
-			expect(prepare(document).instances.size).toBe(0);
+			expect(initializeElements(document).instances.size).toBe(0);
 			expect(errors).toHaveLength(0);
 		},
 	);
@@ -505,7 +502,7 @@ describe('configuration expression parsing', () => {
 			expect(errors).toHaveLength(1);
 			expect(errors[0]).toMatchObject({ attributeName: 'lock', offendingPart: '@ready + [1]' });
 		});
-		const prepare = preparation(`
+		setupMarkup(`
 			<template id="my-choice" selectable="@ready" lock="@ready + [1]" selected="@gold += 2">
 				<section scope="ignored"></section>
 			</template>
@@ -515,7 +512,7 @@ describe('configuration expression parsing', () => {
 			</section>
 		`);
 		const clipboard = document.querySelector('wic-clipboard')!;
-		const prepared = prepare(document);
+		const prepared = initializeElements(document);
 		const choice = document.querySelector('my-choice')!;
 		const instance = prepared.instances.get(choice)!;
 		const counter = document.querySelector('wic-counter')!;
@@ -548,14 +545,14 @@ describe('configuration expression parsing', () => {
 
 	test.each([false, true])('prepares quoted groups on both owners with retention %s', keepConfigurations => {
 		const value = `'@hand'; "@hand": @ready; ''; "  "`;
-		const prepare = preparation(`
+		setupMarkup(`
 			<template id="my-choice" exclusive="'@hand'; &quot;@hand&quot;: @ready; ''; &quot;  &quot;"></template>
 			<section id="trip-a" scope><my-choice></my-choice>
 				<wic-clipboard exclusive-gear="'@hand'; &quot;@hand&quot;: @ready; ''; &quot;  &quot;"></wic-clipboard>
 			</section>
 		`, keepConfigurations);
 		const clipboard = document.querySelector('wic-clipboard')!;
-		const prepared = prepare(document);
+		const prepared = initializeElements(document);
 		const choice = document.querySelector('my-choice')!;
 		const receiver = prepared.instances.get(choice)!.attributes.get('exclusive')!;
 		const reusable = prepared.providedElements.get(clipboard)!.get('exclusive-gear')!;
@@ -579,12 +576,12 @@ describe('configuration expression parsing', () => {
 		expect(choice.getAttribute('exclusive')).toBe(keepConfigurations ? receiver.resolvedValue : null);
 		expect(clipboard.isConnected).toBe(keepConfigurations);
 		if (keepConfigurations) expect(clipboard.getAttribute('exclusive-gear')).toBe(value);
-		expect(prepare(document).instances.size).toBe(0);
+		expect(initializeElements(document).instances.size).toBe(0);
 		expect(errors).toEqual([]);
 	});
 
 	test('validates captured receiver attributes after traversal and preserves original diagnostic values', () => {
-		const prepare = preparation(`
+		setupMarkup(`
 			<template id="my-choice"><a href="#@done" wic-dynamic="href"></a></template>
 			<section id="trip-a" scope>
 				<my-choice lock="@@missing" selectable="@ready + [1]" id="@choice"></my-choice>
@@ -600,7 +597,7 @@ describe('configuration expression parsing', () => {
 			});
 		});
 
-		const instance = prepare(document).instances.get(choice)!;
+		const instance = initializeElements(document).instances.get(choice)!;
 
 		expect(observed).toEqual([
 			{ attributeName: 'selectable', id: 'trip_a__choice', href: '#trip_a__done' },
@@ -621,7 +618,7 @@ describe('configuration expression parsing', () => {
 	});
 
 	test.each([false, true])('preparation validates copy arguments on every owner with retention %s', keepConfigurations => {
-		const prepare = preparation(`
+		setupMarkup(`
 			<template id="my-choice"
 				selected="before += 1; copy(@target, selected); after += copy('@rules', expression-value)"
 				exclusive="before; copy('target', attribute + suffix); after: true"
@@ -641,7 +638,7 @@ describe('configuration expression parsing', () => {
 		const choice = document.querySelector('my-choice')!;
 		const clipboard = document.querySelector('wic-clipboard')!;
 		const counter = document.querySelector('wic-counter')!;
-		const prepared = prepare(document);
+		const prepared = initializeElements(document);
 		const instance = prepared.instances.get(choice)!;
 		const clipboardAttributes = prepared.providedElements.get(clipboard)!;
 		const counterAttributes = prepared.providedElements.get(counter)!;
@@ -671,7 +668,7 @@ describe('configuration expression parsing', () => {
 			offendingPart: 'copy(@target, selected)',
 		});
 		expect(choice.querySelector('[data-descendant]')?.getAttribute('href')).toBe('#trip_a__done');
-		expect(prepare(document).instances.size).toBe(0);
+		expect(initializeElements(document).instances.size).toBe(0);
 		expect(errors).toHaveLength(9);
 
 		const parent = document.querySelector('section')!;
@@ -679,7 +676,7 @@ describe('configuration expression parsing', () => {
 		const later = document.createElement('wic-counter');
 		later.setAttribute('colors', "copy('@target', colors); later: true");
 		parent.append(later);
-		const next = prepare(later);
+		const next = initializeElements(later);
 		expect(next.providedElements.get(later)!.get('colors')?.resolved).toMatchObject({
 			kind: 'colors', items: [{ labelText: 'later' }],
 		});
@@ -691,13 +688,13 @@ describe('configuration expression parsing', () => {
 	});
 
 	test('preserves presence flags for rejected and empty overrides without synthesizing missing configuration', () => {
-		const prepare = preparation(`
+		setupMarkup(`
 			<template id="my-choice" selectable="true" selected="gold += 1"></template>
 			<template id="my-plain"></template>
 			<my-choice selectable="" selected="gold += [1]"></my-choice><my-plain></my-plain>
 			<wic-counter></wic-counter><wic-counter expression=""></wic-counter>
 		`);
-		const prepared = prepare(document);
+		const prepared = initializeElements(document);
 		const instance = prepared.instances.get(document.querySelector('my-choice')!)!;
 		const plain = prepared.instances.get(document.querySelector('my-plain')!)!;
 		const counters = document.querySelectorAll('wic-counter');
@@ -718,11 +715,11 @@ describe('configuration expression parsing', () => {
 	});
 
 	test('retains saved definition and result identities across repeated preparation and resolves later subtrees', () => {
-		const prepare = preparation(`
+		setupMarkup(`
 			<template id="my-choice" selectable="@ready" lock="[1]"></template>
 			<section id="trip-a" scope><my-choice></my-choice></section>
 		`);
-		const first = prepare(document);
+		const first = initializeElements(document);
 		const parent = document.querySelector('section')!;
 		const choice = document.querySelector('my-choice')!;
 		const attributes = first.instances.get(choice)!.attributes;
@@ -731,7 +728,7 @@ describe('configuration expression parsing', () => {
 		choice.setAttribute('selectable', 'edited + [1]');
 		parent.id = 'edited-scope';
 
-		expect(prepare(document).instances.size).toBe(0);
+		expect(initializeElements(document).instances.size).toBe(0);
 		expect(attributes.get('selectable')).toBe(selectable);
 		expect(selectable.definition).toBe(definition);
 		expect(selectable.resolved).toBe(resolved);
@@ -741,7 +738,7 @@ describe('configuration expression parsing', () => {
 		const later = document.createElement('wic-counter');
 		later.setAttribute('expression', '@gold + 2');
 		parent.append(later);
-		const next = prepare(later);
+		const next = initializeElements(later);
 		expect(next.instances.size).toBe(0);
 		expect(next.providedElements.size).toBe(1);
 		expect(next.providedElements.get(later)?.get('expression')?.resolved).toEqual({
