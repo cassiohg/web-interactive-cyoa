@@ -1,6 +1,6 @@
-import { afterEach, beforeEach, describe, expect, mock, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, mock, spyOn, test, type Mock } from 'bun:test';
 import { Window } from 'happy-dom';
-import type { ConfigurationDiagnostic, Diagnostics } from '../src/diagnostics.ts';
+import { diagnostics, type ConfigurationDiagnostic } from '../src/diagnostics.ts';
 import type { SavedTemplate } from '../src/template-discovery.ts';
 import { createTemplateNestingGuard, TEMPLATE_NESTING_LIMIT } from '../src/template-nesting.ts';
 import { createIdAllocator } from '../src/id-allocator.ts';
@@ -23,7 +23,8 @@ describe('createTemplateNestingGuard', () => {
 	let window: Window;
 	let document: Document;
 	let errors: ConfigurationDiagnostic[];
-	let diagnostics: Diagnostics;
+	let errorSpy: Mock<typeof diagnostics.error>;
+	let warnSpy: Mock<typeof diagnostics.warn>;
 	let guard: ReturnType<typeof createTemplateNestingGuard>;
 
 	beforeEach(() => {
@@ -31,15 +32,14 @@ describe('createTemplateNestingGuard', () => {
 		window = new Window();
 		document = window.document as unknown as Document;
 		errors = [];
-		diagnostics = {
-			error: diagnostic => { errors.push(diagnostic); },
-			warn: () => {},
-			stateChange: () => {},
-		};
-		guard = createTemplateNestingGuard(diagnostics, limit);
+		errorSpy = spyOn(diagnostics, 'error').mockImplementation(diagnostic => { errors.push(diagnostic); });
+		warnSpy = spyOn(diagnostics, 'warn').mockImplementation(() => {});
+		guard = createTemplateNestingGuard(limit);
 	});
 
 	afterEach(async () => {
+		errorSpy.mockRestore();
+		warnSpy.mockRestore();
 		// Release the fixture even when a callback or assertion fails.
 		await window.happyDOM.close();
 	});
@@ -67,7 +67,7 @@ describe('createTemplateNestingGuard', () => {
 
 	test('defaults to the shared limit when no override is supplied', () => {
 		// Omitting the override exercises the production allowance.
-		guard = createTemplateNestingGuard(diagnostics);
+		guard = createTemplateNestingGuard();
 		const template = savedTemplate(document, 'default-choice');
 		const blocked = mock(() => {});
 		const elements = createInstances(TEMPLATE_NESTING_LIMIT, 'default', 'default-choice');
@@ -306,7 +306,8 @@ describe('template nesting during expansion', () => {
 	let window: Window;
 	let document: Document;
 	let errors: ConfigurationDiagnostic[];
-	let diagnostics: Diagnostics;
+	let errorSpy: Mock<typeof diagnostics.error>;
+	let warnSpy: Mock<typeof diagnostics.warn>;
 	let allocateId: (element: Element) => string;
 	let guard: ReturnType<typeof createTemplateNestingGuard>;
 
@@ -316,16 +317,15 @@ describe('template nesting during expansion', () => {
 		// Happy DOM's declarations differ from lib.dom; bridge only at the fixture boundary.
 		document = window.document as unknown as Document;
 		errors = [];
-		diagnostics = {
-			error: diagnostic => { errors.push(diagnostic); },
-			warn: () => {},
-			stateChange: () => {},
-		};
+		errorSpy = spyOn(diagnostics, 'error').mockImplementation(diagnostic => { errors.push(diagnostic); });
+		warnSpy = spyOn(diagnostics, 'warn').mockImplementation(() => {});
 		allocateId = createIdAllocator(document);
-		guard = createTemplateNestingGuard(diagnostics);
+		guard = createTemplateNestingGuard();
 	});
 
 	afterEach(async () => {
+		errorSpy.mockRestore();
+		warnSpy.mockRestore();
 		// Release the isolated DOM even when an assertion fails.
 		await window.happyDOM.close();
 	});
@@ -337,8 +337,8 @@ describe('template nesting during expansion', () => {
 				<article><placeholder for="body">Default</placeholder></article>
 			</template>
 		`;
-		const templates = discoverTemplates(document, diagnostics);
-		const prepare = createPreparation(templates, allocateId, guard, diagnostics, false);
+		const templates = discoverTemplates(document);
+		const prepare = createPreparation(templates, allocateId, guard, false);
 		const root = document.createElement('mixed-choice');
 		root.id = 'finite-1';
 		let deepest = root;
@@ -393,8 +393,8 @@ describe('template nesting during expansion', () => {
 			</template>
 			<growing-choice></growing-choice>
 		`;
-		const templates = discoverTemplates(document, diagnostics);
-		const prepare = createPreparation(templates, allocateId, guard, diagnostics, false);
+		const templates = discoverTemplates(document);
+		const prepare = createPreparation(templates, allocateId, guard, false);
 		const records = prepare(document).instances;
 		const refused = Array.from(records.keys())[limit - 1]!.querySelector('growing-choice')!;
 
@@ -417,8 +417,8 @@ describe('template nesting during expansion', () => {
 		document.body.innerHTML = `
 			<template id="branch-choice" selectable="true"><placeholder for="body">Default end</placeholder></template>
 		`;
-		const templates = discoverTemplates(document, diagnostics);
-		const prepare = createPreparation(templates, allocateId, guard, diagnostics, false);
+		const templates = discoverTemplates(document);
+		const prepare = createPreparation(templates, allocateId, guard, false);
 		const root = document.createElement('branch-choice');
 		root.id = 'parent';
 		const replacement = document.createElement('replacement');
@@ -477,8 +477,8 @@ describe('template nesting during expansion', () => {
 			<loop-choice></loop-choice>
 			<leaf-choice></leaf-choice>
 		`;
-		const templates = discoverTemplates(document, diagnostics);
-		const prepare = createPreparation(templates, allocateId, guard, diagnostics, false);
+		const templates = discoverTemplates(document);
+		const prepare = createPreparation(templates, allocateId, guard, false);
 		const records = prepare(document).instances;
 		const roots = Array.from(document.body.children).filter(element => element.localName === 'loop-choice');
 
@@ -542,8 +542,8 @@ describe('template nesting during expansion', () => {
 			</template>
 			<my-caller></my-caller>
 		`;
-		const templates = discoverTemplates(document, diagnostics);
-		const prepare = createPreparation(templates, allocateId, guard, diagnostics, false);
+		const templates = discoverTemplates(document);
+		const prepare = createPreparation(templates, allocateId, guard, false);
 		const records = prepare(document).instances;
 		const aRecords = Array.from(records.keys()).filter(element => element.localName === 'choice-a');
 		const bRecords = Array.from(records.keys()).filter(element => element.localName === 'choice-b');
@@ -586,9 +586,9 @@ describe('template nesting during expansion', () => {
 			<template id="Child-Choice" selectable="true"><p>Expanded</p></template>
 			<my-parent></my-parent>
 		`;
-		const templates = discoverTemplates(document, diagnostics);
-		const shortGuard = createTemplateNestingGuard(diagnostics, 1);
-		const result = createPreparation(templates, allocateId, shortGuard, diagnostics, false)(document);
+		const templates = discoverTemplates(document);
+		const shortGuard = createTemplateNestingGuard(1);
+		const result = createPreparation(templates, allocateId, shortGuard, false)(document);
 		const parent = document.querySelector('my-parent')!;
 		const refused = parent.querySelector('child-choice')!;
 		const counter = refused.querySelector('wic-counter')!;
@@ -626,9 +626,9 @@ describe('template nesting during expansion', () => {
 				<placeholder for="body"><h2>Recovered</h2></placeholder>
 			</template>
 		`;
-		const templates = new Map(discoverTemplates(document, diagnostics));
+		const templates = new Map(discoverTemplates(document));
 		const prepare = createPreparation(
-			templates, allocateId, createTemplateNestingGuard(diagnostics, 2), diagnostics, false,
+			templates, allocateId, createTemplateNestingGuard(2), false,
 		);
 		const saved = templates.get('my-choice')!;
 		let fail = true;

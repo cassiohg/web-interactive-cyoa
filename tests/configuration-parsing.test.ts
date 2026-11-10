@@ -1,11 +1,11 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, spyOn, test, type Mock } from 'bun:test';
 import { Window } from 'happy-dom';
 import type {
 	CapturedAttribute, CapturedAttributes, ConfigurationKind, ExtractedExpression, ExtractedList,
 } from '../src/configuration-data.ts';
 import { extractConfigurationAttribute } from '../src/configuration-extraction.ts';
 import { parseConfigurationAttributeExpressions } from '../src/configuration-parsing.ts';
-import type { ConfigurationDiagnostic, Diagnostics } from '../src/diagnostics.ts';
+import { diagnostics, type ConfigurationDiagnostic } from '../src/diagnostics.ts';
 import { createIdAllocator } from '../src/id-allocator.ts';
 import { createPreparation } from '../src/template-expansion.ts';
 import { discoverTemplates } from '../src/template-discovery.ts';
@@ -16,7 +16,8 @@ describe('configuration expression parsing', () => {
 	let document: Document;
 	let source: Element;
 	let errors: ConfigurationDiagnostic[];
-	let diagnostics: Diagnostics;
+	let errorSpy: Mock<typeof diagnostics.error>;
+	let warnSpy: Mock<typeof diagnostics.warn>;
 
 	beforeEach(() => {
 		window = new Window();
@@ -24,14 +25,13 @@ describe('configuration expression parsing', () => {
 		source = document.createElement('my-choice');
 		document.body.append(source);
 		errors = [];
-		diagnostics = {
-			error: diagnostic => { errors.push(diagnostic); },
-			warn: () => {},
-			stateChange: () => {},
-		};
+		errorSpy = spyOn(diagnostics, 'error').mockImplementation(diagnostic => { errors.push(diagnostic); });
+		warnSpy = spyOn(diagnostics, 'warn').mockImplementation(() => {});
 	});
 
 	afterEach(async () => {
+		errorSpy.mockRestore();
+		warnSpy.mockRestore();
 		await window.happyDOM.close();
 	});
 
@@ -39,7 +39,7 @@ describe('configuration expression parsing', () => {
 	function extract(kind: ConfigurationKind, value: string, name = 'configuration', originalValue = value) {
 		const attribute: CapturedAttribute = { kind, originalValue, resolvedValue: value };
 		const attributes: CapturedAttributes = new Map([[name, attribute]]);
-		extractConfigurationAttribute(source, name, attribute, diagnostics);
+		extractConfigurationAttribute(source, name, attribute);
 		return { attribute, attributes };
 	}
 
@@ -60,7 +60,7 @@ describe('configuration expression parsing', () => {
 	/** Parses a scalar and returns its saved result without evaluating it. */
 	function parse(value: string) {
 		const { attribute } = extract('expression', value);
-		parseConfigurationAttributeExpressions(source, 'configuration', attribute, diagnostics);
+		parseConfigurationAttributeExpressions(source, 'configuration', attribute);
 		return scalar(attribute).expression;
 	}
 
@@ -68,8 +68,8 @@ describe('configuration expression parsing', () => {
 	function preparation(markup: string, keepConfigurations = false) {
 		document.body.innerHTML = markup;
 		return createPreparation(
-			discoverTemplates(document, diagnostics), createIdAllocator(document),
-			createTemplateNestingGuard(diagnostics), diagnostics, keepConfigurations,
+			discoverTemplates(document), createIdAllocator(document),
+			createTemplateNestingGuard(), keepConfigurations,
 		);
 	}
 
@@ -81,7 +81,7 @@ describe('configuration expression parsing', () => {
 		expect(content).not.toHaveProperty('expression');
 
 		for (const [name, attribute] of attributes) {
-			parseConfigurationAttributeExpressions(source, name, attribute, diagnostics);
+			parseConfigurationAttributeExpressions(source, name, attribute);
 		}
 
 		expect(attributes.get('selectable')).toBe(attribute);
@@ -109,7 +109,7 @@ describe('configuration expression parsing', () => {
 		}
 
 		for (const [name, attribute] of attributes) {
-			parseConfigurationAttributeExpressions(source, name, attribute, diagnostics);
+			parseConfigurationAttributeExpressions(source, name, attribute);
 		}
 
 		expect(attributes.has('missing')).toBe(false);
@@ -261,7 +261,7 @@ describe('configuration expression parsing', () => {
 			const survivors = [items[0]!, items[2]!, items[3]!, items[5]!];
 
 			for (const [name, attribute] of attributes) {
-				parseConfigurationAttributeExpressions(source, name, attribute, diagnostics);
+				parseConfigurationAttributeExpressions(source, name, attribute);
 			}
 
 			expect(attribute.extracted).toBe(content);
@@ -286,7 +286,7 @@ describe('configuration expression parsing', () => {
 				copy('a;:+=\'name', "colors-\"quoted"); copy('', '')`;
 			const { attribute } = extract(kind, value);
 
-			parseConfigurationAttributeExpressions(source, 'configuration', attribute, diagnostics);
+			parseConfigurationAttributeExpressions(source, 'configuration', attribute);
 
 			const items = list(attribute).items;
 			expect(items).toHaveLength(4);
@@ -313,7 +313,7 @@ describe('configuration expression parsing', () => {
 					const { attribute } = extract(kind, expressionText);
 					const errorCount = errors.length;
 
-					parseConfigurationAttributeExpressions(source, 'configuration', attribute, diagnostics);
+					parseConfigurationAttributeExpressions(source, 'configuration', attribute);
 
 					expect(list(attribute).items).toEqual([]);
 					expect(errors).toHaveLength(errorCount + 1);
@@ -331,7 +331,7 @@ describe('configuration expression parsing', () => {
 			const separator = kind === 'contributions' ? '+=' : ':';
 			const { attribute } = extract(kind, `local ${separator} copy(flag ? 'a' : 'b', attribute + suffix)`);
 
-			parseConfigurationAttributeExpressions(source, 'configuration', attribute, diagnostics);
+			parseConfigurationAttributeExpressions(source, 'configuration', attribute);
 
 			expect(list(attribute).items).toMatchObject([{ kind: 'entry', expression: {
 				type: 'CallExpression', arguments: [{ type: 'ConditionalExpression' }, { type: 'BinaryExpression' }],
@@ -345,7 +345,7 @@ describe('configuration expression parsing', () => {
 			const { attribute } = extract(kind,
 				'copy(1); copy(1, 2, 3); copy(target, unknown(1)); copy(target, [1]); copy(1 +, "attribute")');
 
-			parseConfigurationAttributeExpressions(source, 'configuration', attribute, diagnostics);
+			parseConfigurationAttributeExpressions(source, 'configuration', attribute);
 
 			expect(list(attribute).items).toEqual([]);
 			expect(errors.map(error => error.reason)).toEqual([
@@ -369,7 +369,7 @@ describe('configuration expression parsing', () => {
 			source.setAttribute('rules', 'edited');
 			source.remove();
 
-			parseConfigurationAttributeExpressions(source, 'rules', attribute, diagnostics);
+			parseConfigurationAttributeExpressions(source, 'rules', attribute);
 
 			expect(attributes.get('rules')).toBe(attribute);
 			expect(attribute.extracted).toBe(content);
@@ -386,7 +386,7 @@ describe('configuration expression parsing', () => {
 			}]);
 			const trees = items.map(item => item.expression);
 
-			parseConfigurationAttributeExpressions(source, 'rules', attribute, diagnostics);
+			parseConfigurationAttributeExpressions(source, 'rules', attribute);
 
 			items.forEach((item, index) => expect(item.expression).toBe(trees[index]));
 			expect(errors).toHaveLength(1);
@@ -399,7 +399,7 @@ describe('configuration expression parsing', () => {
 		const items = list(attribute).items;
 		const records = [...items];
 
-		parseConfigurationAttributeExpressions(source, 'configuration', attribute, diagnostics);
+		parseConfigurationAttributeExpressions(source, 'configuration', attribute);
 
 		expect(items).toEqual([
 			{ kind: 'entry', labelText: 'hand', label: 'hand', expressionText: null },
@@ -415,7 +415,7 @@ describe('configuration expression parsing', () => {
 			},
 		]);
 		const trees = items.map(item => item.expression);
-		parseConfigurationAttributeExpressions(source, 'configuration', attribute, diagnostics);
+		parseConfigurationAttributeExpressions(source, 'configuration', attribute);
 		expect(list(attribute).items).toBe(items);
 		items.forEach((item, index) => {
 			expect(item).toBe(records[index]!);
@@ -436,7 +436,7 @@ describe('configuration expression parsing', () => {
 			source.remove();
 
 			for (const [name, attribute] of attributes) {
-				parseConfigurationAttributeExpressions(source, name, attribute, diagnostics);
+				parseConfigurationAttributeExpressions(source, name, attribute);
 			}
 
 			expect(list(attribute).items).toEqual([]);
@@ -489,7 +489,7 @@ describe('configuration expression parsing', () => {
 		source.remove();
 
 		for (const [name, attribute] of attributes) {
-			parseConfigurationAttributeExpressions(source, name, attribute, diagnostics);
+			parseConfigurationAttributeExpressions(source, name, attribute);
 		}
 
 		expect(scalar(attribute)).toEqual({ expressionText: 'trip__gold + [1]', expression: null });
@@ -501,11 +501,11 @@ describe('configuration expression parsing', () => {
 
 	test('preparation rejects malformed template defaults and preserves reusable parameters', () => {
 		let descendantVisited = false;
-		diagnostics.warn = () => {
+		warnSpy.mockImplementation(() => {
 			descendantVisited = true;
 			expect(errors).toHaveLength(1);
 			expect(errors[0]).toMatchObject({ attributeName: 'lock', offendingPart: '@ready + [1]' });
-		};
+		});
 		const prepare = preparation(`
 			<template id="my-choice" selectable="@ready" lock="@ready + [1]" selected="@gold += 2">
 				<section scope="ignored"></section>
@@ -593,13 +593,13 @@ describe('configuration expression parsing', () => {
 		`);
 		const choice = document.querySelector('my-choice')!;
 		const observed: { attributeName: string | undefined; id: string; href: string | null }[] = [];
-		diagnostics.error = diagnostic => {
+		errorSpy.mockImplementation(diagnostic => {
 			errors.push(diagnostic);
 			observed.push({
 				attributeName: diagnostic.attributeName, id: diagnostic.source.id,
 				href: choice.querySelector('a')!.getAttribute('href'),
 			});
-		};
+		});
 
 		const instance = prepare(document).instances.get(choice)!;
 

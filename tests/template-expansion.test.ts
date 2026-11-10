@@ -1,6 +1,6 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, spyOn, test, type Mock } from 'bun:test';
 import { Window } from 'happy-dom';
-import type { ConfigurationDiagnostic, Diagnostics } from '../src/diagnostics.ts';
+import { diagnostics, type ConfigurationDiagnostic } from '../src/diagnostics.ts';
 import { createIdAllocator } from '../src/id-allocator.ts';
 import { createPreparation, expandInstance } from '../src/template-expansion.ts';
 import { discoverTemplates } from '../src/template-discovery.ts';
@@ -9,7 +9,8 @@ import { createTemplateNestingGuard } from '../src/template-nesting.ts';
 describe('expandInstance', () => {
 	let window: Window;
 	let document: Document;
-	let diagnostics: Diagnostics;
+	let errorSpy: Mock<typeof diagnostics.error>;
+	let warnSpy: Mock<typeof diagnostics.warn>;
 	let allocateId: (element: Element) => string;
 
 	beforeEach(() => {
@@ -17,11 +18,14 @@ describe('expandInstance', () => {
 		window = new Window();
 		// Happy DOM's declarations differ from lib.dom; bridge only at the fixture boundary.
 		document = window.document as unknown as Document;
-		diagnostics = { error: () => {}, warn: () => {}, stateChange: () => {} };
+		errorSpy = spyOn(diagnostics, 'error').mockImplementation(() => {});
+		warnSpy = spyOn(diagnostics, 'warn').mockImplementation(() => {});
 		allocateId = createIdAllocator(document);
 	});
 
 	afterEach(async () => {
+		errorSpy.mockRestore();
+		warnSpy.mockRestore();
 		// Release the isolated DOM even when an assertion fails.
 		await window.happyDOM.close();
 	});
@@ -36,7 +40,7 @@ describe('expandInstance', () => {
 			<my-choice></my-choice>
 			<my-choice class="authored" title="" data-note="" selectable="" selected="(" hidden=""></my-choice>
 		`;
-		const saved = discoverTemplates(document, diagnostics).get('my-choice')!;
+		const saved = discoverTemplates(document).get('my-choice')!;
 		const [inherited, overridden] = Array.from(document.querySelectorAll('my-choice'));
 		expandInstance(inherited!, saved, allocateId);
 		expandInstance(overridden!, saved, allocateId);
@@ -66,7 +70,7 @@ describe('expandInstance', () => {
 			<my-choice id="authored"></my-choice>
 			<my-choice id=""></my-choice>
 		`;
-		const templates = discoverTemplates(document, diagnostics);
+		const templates = discoverTemplates(document);
 		const [automatic, authored, empty] = Array.from(document.querySelectorAll('my-choice'));
 		const day = document.querySelector('my-day')!;
 		expandInstance(automatic!, templates.get('my-choice')!, allocateId);
@@ -98,7 +102,7 @@ describe('expandInstance', () => {
 			<template id="my-choice" ${scenario.defaults}></template>
 			<my-choice ${scenario.attributes}></my-choice>
 		`;
-		const saved = discoverTemplates(document, diagnostics).get('my-choice')!;
+		const saved = discoverTemplates(document).get('my-choice')!;
 		const instance = document.querySelector('my-choice')!;
 		const record = expandInstance(instance, saved, allocateId);
 
@@ -133,7 +137,7 @@ describe('expandInstance', () => {
 				<replacement>Missing name</replacement>
 			</my-choice>
 		`;
-		const saved = discoverTemplates(document, diagnostics).get('my-choice')!;
+		const saved = discoverTemplates(document).get('my-choice')!;
 		const instance = document.querySelector('my-choice')!;
 		expandInstance(instance, saved, allocateId);
 
@@ -164,7 +168,7 @@ describe('expandInstance', () => {
 				</replacement>
 			</my-choice>
 		`;
-		const saved = discoverTemplates(document, diagnostics).get('my-choice')!;
+		const saved = discoverTemplates(document).get('my-choice')!;
 		const [defaults, supplied] = Array.from(document.querySelectorAll('my-choice'));
 		const source = supplied!.querySelector('replacement')!;
 		const sourceMarkup = source.innerHTML;
@@ -198,7 +202,7 @@ describe('expandInstance', () => {
 				<replacement>Missing source</replacement>
 			</my-choice>
 		`;
-		const saved = discoverTemplates(document, diagnostics).get('my-choice')!;
+		const saved = discoverTemplates(document).get('my-choice')!;
 		const instance = document.querySelector('my-choice')!;
 		expandInstance(instance, saved, allocateId);
 
@@ -229,7 +233,7 @@ describe('expandInstance', () => {
 				<replacement for="discard"><strong>Replacement</strong></replacement>
 			</my-choice>
 		`;
-		const saved = discoverTemplates(document, diagnostics).get('my-choice')!;
+		const saved = discoverTemplates(document).get('my-choice')!;
 		const instance = document.querySelector('my-choice')!;
 		expandInstance(instance, saved, allocateId);
 
@@ -259,7 +263,7 @@ describe('expandInstance', () => {
 				${scenario.extra}
 			</my-choice>
 		`;
-		const saved = discoverTemplates(document, diagnostics).get('my-choice')!;
+		const saved = discoverTemplates(document).get('my-choice')!;
 		const instance = document.querySelector('my-choice')!;
 		expandInstance(instance, saved, allocateId);
 		const placeholder = instance.querySelector('main > placeholder')!;
@@ -285,7 +289,7 @@ describe('expandInstance', () => {
 				<replacement for="first-title"><b>Tent</b></replacement>
 			</my-day>
 		`;
-		const templates = discoverTemplates(document, diagnostics);
+		const templates = discoverTemplates(document);
 		const instance = document.querySelector('my-day')!;
 		expandInstance(instance, templates.get('my-day')!, allocateId);
 		const nested = instance.querySelector('my-choice')!;
@@ -317,7 +321,7 @@ describe('expandInstance', () => {
 				</replacement>
 			</my-choice>
 		`;
-		const saved = discoverTemplates(document, diagnostics).get('my-choice')!;
+		const saved = discoverTemplates(document).get('my-choice')!;
 		const instance = document.querySelector('my-choice')!;
 		const sourceTemplate = instance.querySelector('template')!;
 		expandInstance(instance, saved, allocateId);
@@ -349,7 +353,7 @@ describe('expandInstance', () => {
 			</my-choice>
 			<my-choice></my-choice>
 		`;
-		const saved = discoverTemplates(document, diagnostics).get('my-choice')!;
+		const saved = discoverTemplates(document).get('my-choice')!;
 		const originalAttributes = Array.from(saved.attributes);
 		document.querySelector('template')!.remove();
 		const [first, second, defaults] = Array.from(document.querySelectorAll('my-choice'));
@@ -374,7 +378,8 @@ describe('nested template expansion', () => {
 	let window: Window;
 	let document: Document;
 	let errors: ConfigurationDiagnostic[];
-	let diagnostics: Diagnostics;
+	let errorSpy: Mock<typeof diagnostics.error>;
+	let warnSpy: Mock<typeof diagnostics.warn>;
 	let allocateId: (element: Element) => string;
 	let guard: ReturnType<typeof createTemplateNestingGuard>;
 
@@ -384,16 +389,15 @@ describe('nested template expansion', () => {
 		// Happy DOM's declarations differ from lib.dom; bridge only at the fixture boundary.
 		document = window.document as unknown as Document;
 		errors = [];
-		diagnostics = {
-			error: diagnostic => { errors.push(diagnostic); },
-			warn: () => {},
-			stateChange: () => {},
-		};
+		errorSpy = spyOn(diagnostics, 'error').mockImplementation(diagnostic => { errors.push(diagnostic); });
+		warnSpy = spyOn(diagnostics, 'warn').mockImplementation(() => {});
 		allocateId = createIdAllocator(document);
-		guard = createTemplateNestingGuard(diagnostics);
+		guard = createTemplateNestingGuard();
 	});
 
 	afterEach(async () => {
+		errorSpy.mockRestore();
+		warnSpy.mockRestore();
 		// Release the isolated DOM even when an assertion fails.
 		await window.happyDOM.close();
 	});
@@ -421,8 +425,8 @@ describe('nested template expansion', () => {
 				<replacement for="first-title"><b data-note="original">Tent</b></replacement>
 			</my-day>
 		`;
-		const templates = discoverTemplates(document, diagnostics);
-		const prepare = createPreparation(templates, allocateId, guard, diagnostics, false);
+		const templates = discoverTemplates(document);
+		const prepare = createPreparation(templates, allocateId, guard, false);
 		const source = document.querySelector('my-day > replacement b')!;
 		const records = prepare(document).instances;
 		const choices = Array.from(document.querySelectorAll('my-choice'));
@@ -467,8 +471,8 @@ describe('nested template expansion', () => {
 				</replacement>
 			</my-panel>
 		`;
-		const templates = discoverTemplates(document, diagnostics);
-		const prepare = createPreparation(templates, allocateId, guard, diagnostics, false);
+		const templates = discoverTemplates(document);
+		const prepare = createPreparation(templates, allocateId, guard, false);
 		const discarded = document.querySelector('my-panel > replacement[for="unused"] > discarded-choice')!;
 		const records = prepare(document).instances;
 
@@ -507,8 +511,8 @@ describe('nested template expansion', () => {
 				</replacement>
 			`;
 		}
-		const templates = discoverTemplates(document, diagnostics);
-		const prepare = createPreparation(templates, allocateId, guard, diagnostics, false);
+		const templates = discoverTemplates(document);
+		const prepare = createPreparation(templates, allocateId, guard, false);
 		const records = prepare(root).instances;
 
 		// Forwarded replacements terminate the recursive default after the expected finite nesting.

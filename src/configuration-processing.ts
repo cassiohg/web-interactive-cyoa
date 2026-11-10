@@ -7,7 +7,6 @@ import {
 	type ConfigurationKind,
 } from './configuration-data';
 import { createScopeFactory, EMPTY_SCOPE, substituteScopeValue, type ScopeContext } from './configuration-scopes';
-import type { Diagnostics } from './diagnostics';
 
 /**
  * Substitutes consecutive @ runs using already-resolved ancestor scope IDs without modifying the DOM.
@@ -17,7 +16,6 @@ import type { Diagnostics } from './diagnostics';
  * @param scopeIds Resolved ancestor scope IDs, nearest first, excluding the element itself.
  * @param element Source element retained in missing-scope diagnostics.
  * @param attributeName Attribute containing value, used only in diagnostics.
- * @param diagnostics Shared reporting service for references beyond the available scope depth.
  * @returns The resolved value, using __ for each run whose requested ancestor is missing.
  */
 export function substituteDynamicValue(
@@ -25,9 +23,8 @@ export function substituteDynamicValue(
 	scopeIds: readonly string[],
 	element: Element,
 	attributeName: string,
-	diagnostics: Diagnostics,
 ): string {
-	return substituteScopeValue(value, scopeContext(scopeIds), element, attributeName, diagnostics);
+	return substituteScopeValue(value, scopeContext(scopeIds), element, attributeName);
 }
 
 /** Adapts direct helper callers; production traversal already supplies a shared linked scope context. */
@@ -42,10 +39,9 @@ function scopeContext(scopes: ScopeContext | readonly string[]): ScopeContext {
 /**
  * Creates the configuration entry point shared by every visit in a reusable preparation operation.
  * Configuration definitions remain literal until the completed traversal supplies all copy targets.
- * @param diagnostics Existing reporting service for dynamic-substitution failures.
  * @returns Three attribute-processing paths for instances, provided elements and ordinary HTML.
  */
-export function createConfigurationProcessor(diagnostics: Diagnostics) {
+export function createConfigurationProcessor() {
 	/** Reads and processes one present attribute directly into the owner's permanent storage. */
 	function processConfigurationAttribute(
 		element: Element,
@@ -58,7 +54,7 @@ export function createConfigurationProcessor(diagnostics: Diagnostics) {
 		// Preserve the original before substitution so diagnostics and capture never need a temporary lookup or DOM reread.
 		const originalValue = source.value;
 		const resolvedValue = !kind && dynamic && originalValue.includes('@')
-			? substituteScopeValue(originalValue, scope, element, source.name, diagnostics)
+			? substituteScopeValue(originalValue, scope, element, source.name)
 			: originalValue;
 		if (resolvedValue !== originalValue) source.value = resolvedValue;
 		const inherited = attributes.get(source.name);
@@ -142,7 +138,7 @@ export function createConfigurationProcessor(diagnostics: Diagnostics) {
 			processedAttributes.add(attribute);
 
 			// Ordinary attributes need no saved configuration record or expression parser.
-			const resolvedValue = substituteScopeValue(originalValue, scope, element, attribute.name, diagnostics);
+			const resolvedValue = substituteScopeValue(originalValue, scope, element, attribute.name);
 			if (resolvedValue !== originalValue) attribute.value = resolvedValue;
 		}
 		return true;

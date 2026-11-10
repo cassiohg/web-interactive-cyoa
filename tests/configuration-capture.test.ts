@@ -1,6 +1,6 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, spyOn, test, type Mock } from 'bun:test';
 import { Window } from 'happy-dom';
-import type { ConfigurationDiagnostic, Diagnostics } from '../src/diagnostics.ts';
+import { diagnostics, type ConfigurationDiagnostic } from '../src/diagnostics.ts';
 import { createIdAllocator } from '../src/id-allocator.ts';
 import { createPreparation } from '../src/template-expansion.ts';
 import { discoverTemplates } from '../src/template-discovery.ts';
@@ -10,21 +10,21 @@ describe('configuration capture during preparation', () => {
 	let window: Window;
 	let document: Document;
 	let errors: ConfigurationDiagnostic[];
-	let diagnostics: Diagnostics;
+	let errorSpy: Mock<typeof diagnostics.error>;
+	let warnSpy: Mock<typeof diagnostics.warn>;
 
 	beforeEach(() => {
 		// Each fixture runs discovery, expansion, capture, and resolution against its own actual DOM elements.
 		window = new Window();
 		document = window.document as unknown as Document;
 		errors = [];
-		diagnostics = {
-			error: diagnostic => { errors.push(diagnostic); },
-			warn: () => {},
-			stateChange: () => {},
-		};
+		errorSpy = spyOn(diagnostics, 'error').mockImplementation(diagnostic => { errors.push(diagnostic); });
+		warnSpy = spyOn(diagnostics, 'warn').mockImplementation(() => {});
 	});
 
 	afterEach(async () => {
+		errorSpy.mockRestore();
+		warnSpy.mockRestore();
 		// Release the fixture's DOM even when an assertion fails.
 		await window.happyDOM.close();
 	});
@@ -32,10 +32,10 @@ describe('configuration capture during preparation', () => {
 	/** Prepares authored markup through the actual services; capture runs before each owner's children are visited. */
 	function prepareMarkup(markup: string, keepConfigurations = false) {
 		document.body.innerHTML = markup;
-		const templates = discoverTemplates(document, diagnostics);
+		const templates = discoverTemplates(document);
 		const allocateId = createIdAllocator(document);
-		const guard = createTemplateNestingGuard(diagnostics);
-		return createPreparation(templates, allocateId, guard, diagnostics, keepConfigurations)(document);
+		const guard = createTemplateNestingGuard();
+		return createPreparation(templates, allocateId, guard, keepConfigurations)(document);
 	}
 
 	test('stores every instance configuration by its actual element and attribute name after defaults', () => {
@@ -238,10 +238,10 @@ describe('configuration capture during preparation', () => {
 	});
 
 	test('finishes parent capture before visiting a descendant that changes the parent attributes', () => {
-		diagnostics.warn = () => {
+		warnSpy.mockImplementation(() => {
 			// The descendant's scope warning happens during its visit, after its parent's capture point.
 			document.querySelector('my-choice')!.setAttribute('selected', 'gold += 99');
-		};
+		});
 		const prepared = prepareMarkup(`
 			<template id="my-choice" selected="gold += 1">
 				<section scope="ignored"></section>

@@ -1,4 +1,4 @@
-import type { Diagnostics } from './diagnostics';
+import { diagnostics } from './diagnostics';
 import { HTML_NAMESPACE_URI } from './constants';
 import { INSTANCE_ATTRIBUTES, type CapturedAttributes } from './configuration-data';
 import { readConfigurationDefinition } from './configuration-definitions';
@@ -25,13 +25,11 @@ export interface SavedTemplate {
  * Call once before expansion and retain the result for later expansion and cloning.
  *
  * @param document Initial document whose template declarations are captured before expansion.
- * @param diagnostics Shared service for reserved declaration IDs and malformed source configurations.
  * @param keepConfigurations Whether saved declarations remain in the document for inspection.
  * @returns Saved definitions keyed by browser-normalized HTML tag names, excluding reserved WIC names.
  */
 export function discoverTemplates(
 	document: Document,
-	diagnostics: Diagnostics,
 	keepConfigurations = true,
 ): ReadonlyMap<string, SavedTemplate> {
 	// Capture only the initial document query; native template content stays outside discovery.
@@ -63,7 +61,7 @@ export function discoverTemplates(
 		for (const [name, kind] of INSTANCE_ATTRIBUTES) {
 			const originalValue = attributes.get(name);
 			if (!kind || originalValue === undefined) continue;
-			const definition = readConfigurationDefinition(declaration, name, kind, originalValue, diagnostics);
+			const definition = readConfigurationDefinition(declaration, name, kind, originalValue);
 			configurations.set(name, { kind, originalValue, resolvedValue: definition?.text ?? '', definition });
 			if (definition) {
 				attributes.set(name, definition.text);

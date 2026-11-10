@@ -1,7 +1,7 @@
 import type { CapturedAttribute, ConfigurationKind } from './configuration-data';
 import { extractConfigurationAttribute } from './configuration-extraction';
 import { validateConfigurationExpressionSyntax } from './configuration-parsing';
-import type { Diagnostics } from './diagnostics';
+import { diagnostics } from './diagnostics';
 import { QUOTED_STRING_PATTERN, readListLabel, readQuotedString } from './label-validation';
 
 /** One copy call with its decoded address and original spelling for diagnostics. */
@@ -100,7 +100,6 @@ function readExpressionParts(text: string): ExpressionParts {
  * @param name Attribute name, including the name used to recognize presence-only selectable.
  * @param kind Format that determines expression and list validation.
  * @param originalValue Complete attribute value before scope substitution.
- * @param diagnostics Reporting service for rejected expressions and list items.
  * @returns Accepted definition, including empty lists, or null for a rejected scalar.
  */
 export function readConfigurationDefinition(
@@ -108,10 +107,9 @@ export function readConfigurationDefinition(
 	name: string,
 	kind: ConfigurationKind,
 	originalValue: string,
-	diagnostics: Diagnostics,
 ): ConfigurationDefinition | null {
 	const attribute: Exclude<CapturedAttribute, { kind: undefined }> = { kind, originalValue, resolvedValue: originalValue };
-	extractConfigurationAttribute(element, name, attribute, diagnostics);
+	extractConfigurationAttribute(element, name, attribute);
 	const report = (offendingPart: string, error: unknown) => {
 		diagnostics.error({
 			source: element, attributeName: name, attributeValue: originalValue, offendingPart,

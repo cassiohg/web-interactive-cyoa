@@ -1,6 +1,6 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, spyOn, test, type Mock } from 'bun:test';
 import { Window } from 'happy-dom';
-import type { ConfigurationDiagnostic, Diagnostics } from '../src/diagnostics.ts';
+import { diagnostics, type ConfigurationDiagnostic } from '../src/diagnostics.ts';
 import { initializeDebugSettings } from '../src/debug-settings.ts';
 import { createIdAllocator } from '../src/id-allocator.ts';
 import { createTemplateNestingGuard } from '../src/template-nesting.ts';
@@ -11,7 +11,8 @@ describe('createPreparation', () => {
 	let window: Window;
 	let document: Document;
 	let errors: ConfigurationDiagnostic[];
-	let diagnostics: Diagnostics;
+	let errorSpy: Mock<typeof diagnostics.error>;
+	let warnSpy: Mock<typeof diagnostics.warn>;
 	let allocateId: (element: Element) => string;
 	let guard: ReturnType<typeof createTemplateNestingGuard>;
 
@@ -21,16 +22,15 @@ describe('createPreparation', () => {
 		// Happy DOM's declarations differ from lib.dom; bridge only at the fixture boundary.
 		document = window.document as unknown as Document;
 		errors = [];
-		diagnostics = {
-			error: diagnostic => { errors.push(diagnostic); },
-			warn: () => {},
-			stateChange: () => {},
-		};
+		errorSpy = spyOn(diagnostics, 'error').mockImplementation(diagnostic => { errors.push(diagnostic); });
+		warnSpy = spyOn(diagnostics, 'warn').mockImplementation(() => {});
 		allocateId = createIdAllocator(document);
-		guard = createTemplateNestingGuard(diagnostics);
+		guard = createTemplateNestingGuard();
 	});
 
 	afterEach(async () => {
+		errorSpy.mockRestore();
+		warnSpy.mockRestore();
 		// Release the isolated DOM even when an assertion fails.
 		await window.happyDOM.close();
 	});
@@ -41,8 +41,8 @@ describe('createPreparation', () => {
 			<template id="my-choice" selectable="true"><p>Saved content</p></template>
 			<my-choice></my-choice>
 		`;
-		const templates = discoverTemplates(document, diagnostics);
-		const prepare = createPreparation(templates, allocateId, guard, diagnostics, false);
+		const templates = discoverTemplates(document);
+		const prepare = createPreparation(templates, allocateId, guard, false);
 		const originalRecords = prepare(document).instances;
 		const original = Array.from(originalRecords.keys())[0]!;
 		original.querySelector('p')!.textContent = 'Player content';
@@ -107,8 +107,8 @@ describe('createPreparation', () => {
 				</section>
 			`;
 			const settings = initializeDebugSettings(document);
-			const templates = discoverTemplates(document, diagnostics);
-			const prepare = createPreparation(templates, allocateId, guard, diagnostics, settings.keepConfigurations);
+			const templates = discoverTemplates(document);
+			const prepare = createPreparation(templates, allocateId, guard, settings.keepConfigurations);
 			const section = document.querySelector('section')!;
 			const ordinary = Array.from(section.querySelectorAll('a, span'));
 			const directives = ordinary.map(element => element.getAttribute('wic-dynamic'));
@@ -188,8 +188,8 @@ describe('createPreparation', () => {
 				<a href="#@choice" wic-dynamic="href">Link</a>
 			</section>
 		`;
-		const templates = discoverTemplates(document, diagnostics);
-		const prepare = createPreparation(templates, allocateId, guard, diagnostics, false);
+		const templates = discoverTemplates(document);
+		const prepare = createPreparation(templates, allocateId, guard, false);
 		const initial = prepare(document);
 		const root = document.querySelector('section')!;
 		const choice = root.querySelector('my-choice')!;

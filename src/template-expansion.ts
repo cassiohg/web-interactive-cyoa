@@ -1,4 +1,4 @@
-import type { Diagnostics } from './diagnostics';
+import { diagnostics } from './diagnostics';
 import { HTML_NAMESPACE_URI } from './constants';
 import { PROVIDED_ATTRIBUTES, type CapturedAttributes } from './configuration-data';
 import { createConfigurationProcessor } from './configuration-processing';
@@ -101,7 +101,6 @@ export function expandInstance(
  * @param templates Previously discovered definitions keyed by browser-normalized HTML tag names.
  * @param allocateId Shared runtime allocator reused by expansion and scope preparation.
  * @param guard Shared nesting guard that counts occurrences through their complete nested expansion.
- * @param diagnostics Shared reporting service for scope, source syntax and copy-resolution errors.
  * @param keepConfigurations Saved flag controlling removal or accepted-value presentation of configurations.
  * @returns An operation accepting a document, fragment or element root and returning only its new preparation records.
  * Prepare the initial document before later subtree calls; external ancestor scopes use saved IDs and actual positions.
@@ -111,7 +110,6 @@ export function createPreparation(
 	templates: ReadonlyMap<string, SavedTemplate>,
 	allocateId: (element: Element) => string,
 	guard: ReturnType<typeof createTemplateNestingGuard>,
-	diagnostics: Diagnostics,
 	keepConfigurations: boolean,
 ): (root: Document | DocumentFragment | Element) => PreparationResult {
 	// Scope/traversal bookkeeping uses weak keys; the separate source registry retains eligible definitions.
@@ -130,7 +128,7 @@ export function createPreparation(
 	}
 
 	// Configuration capture receives shared ancestor context and leaves expression/list parameters reusable.
-	const configuration = createConfigurationProcessor(diagnostics);
+	const configuration = createConfigurationProcessor();
 
 	/** Keeps generated identities distinct from saved sources whose declaration or wrapper has left the DOM. */
 	function allocatePreparedId(element: Element): string {
@@ -254,13 +252,13 @@ export function createPreparation(
 			for (const [name, attribute] of owner.attributes) {
 				if (!attribute.kind || attribute.definition !== undefined) continue;
 				attribute.definition = readConfigurationDefinition(
-					owner.element, name, attribute.kind, attribute.originalValue, diagnostics,
+					owner.element, name, attribute.kind, attribute.originalValue,
 				);
 			}
 		}
 
 		// The batch resolves only new receivers; retained definitions can be reconsidered in their receiving scope.
-		const batch = createCopyResolutionBatch(sources, owners.filter(owner => owner.receiver), diagnostics);
+		const batch = createCopyResolutionBatch(sources, owners.filter(owner => owner.receiver));
 		for (const owner of owners) {
 			for (const [name, attribute] of owner.attributes) {
 				if (attribute.kind) {

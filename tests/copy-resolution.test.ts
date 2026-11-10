@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, spyOn, test, type Mock } from 'bun:test';
 import { Window } from 'happy-dom';
 import {
 	createCopyResolutionBatch, materializeConfiguration,
@@ -6,7 +6,7 @@ import {
 } from '../src/configuration-copying.ts';
 import { readConfigurationDefinition } from '../src/configuration-definitions.ts';
 import { createScopeFactory, EMPTY_SCOPE, type ScopeContext } from '../src/configuration-scopes.ts';
-import type { ConfigurationDiagnostic, Diagnostics } from '../src/diagnostics.ts';
+import { diagnostics, type ConfigurationDiagnostic } from '../src/diagnostics.ts';
 import { createIdAllocator } from '../src/id-allocator.ts';
 import { discoverTemplates } from '../src/template-discovery.ts';
 import { createPreparation, type PreparationResult } from '../src/template-expansion.ts';
@@ -16,28 +16,28 @@ describe('copy resolution during preparation', () => {
 	let window: Window;
 	let document: Document;
 	let errors: ConfigurationDiagnostic[];
-	let diagnostics: Diagnostics;
+	let errorSpy: Mock<typeof diagnostics.error>;
+	let warnSpy: Mock<typeof diagnostics.warn>;
 
 	beforeEach(() => {
 		window = new Window();
 		document = window.document as unknown as Document;
 		errors = [];
-		diagnostics = {
-			error: diagnostic => { errors.push(diagnostic); },
-			warn: () => {},
-			stateChange: () => {},
-		};
+		errorSpy = spyOn(diagnostics, 'error').mockImplementation(diagnostic => { errors.push(diagnostic); });
+		warnSpy = spyOn(diagnostics, 'warn').mockImplementation(() => {});
 	});
 
 	afterEach(async () => {
+		errorSpy.mockRestore();
+		warnSpy.mockRestore();
 		await window.happyDOM.close();
 	});
 
 	function prepareMarkup(markup: string, keepConfigurations = true) {
 		document.body.innerHTML = markup;
-		const templates = discoverTemplates(document, diagnostics, keepConfigurations);
+		const templates = discoverTemplates(document, keepConfigurations);
 		const prepare = createPreparation(
-			templates, createIdAllocator(document), createTemplateNestingGuard(diagnostics), diagnostics, keepConfigurations,
+			templates, createIdAllocator(document), createTemplateNestingGuard(), keepConfigurations,
 		);
 		return { prepare, result: prepare(document) };
 	}
@@ -395,7 +395,7 @@ describe('copy resolution during preparation', () => {
 		function owner(id: string, value: string, scope = EMPTY_SCOPE, receiver = false): ConfigurationOwner {
 			const element = document.createElement('my-choice');
 			element.id = id;
-			const definition = readConfigurationDefinition(element, 'hide', 'expression', value, diagnostics);
+			const definition = readConfigurationDefinition(element, 'hide', 'expression', value);
 			if (!definition) throw new Error(`Expected a reusable definition for ${id}.hide.`);
 			return {
 				element, id, scope, receiver, copyable: true,
@@ -410,7 +410,7 @@ describe('copy resolution during preparation', () => {
 		const leaf = owner('leaf', '2');
 		const registry = new Map([first, second, b, c, d, leaf].map(source => [source.id!, source]));
 		const lookups = spyOn(registry, 'get');
-		const batch = createCopyResolutionBatch(registry, [first, second], diagnostics);
+		const batch = createCopyResolutionBatch(registry, [first, second]);
 
 		function expanded(source: ConfigurationOwner, scope: ScopeContext) {
 			const result = batch.get(source, 'hide', scope);

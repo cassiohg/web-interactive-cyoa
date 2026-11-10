@@ -3,7 +3,7 @@ import type {
 } from './configuration-data';
 import type { ConfigurationDefinition, CopyReference, ExpressionParts } from './configuration-definitions';
 import { substituteScopeValue, type ScopeContext } from './configuration-scopes';
-import type { Diagnostics } from './diagnostics';
+import { diagnostics } from './diagnostics';
 import { parseListLabel } from './label-validation';
 import { validateConfigurationExpressionSyntax } from './configuration-parsing';
 
@@ -127,13 +127,11 @@ function cyclePath(from: ResolutionNode, target: ResolutionNode): ResolutionNode
  * The registry may retain earlier definitions; links, cyclic edges and completed results are fresh for every batch.
  * @param registry Saved owners indexed by final HTML ID, including ineligible owners for precise diagnostics.
  * @param receivers New owners whose local results are being initialized.
- * @param diagnostics Shared service for lookup, cycle, propagated-expression and receiver-label failures.
  * @returns A lookup of completed shared results by source attribute and receiving scope.
  */
 export function createCopyResolutionBatch(
 	registry: ReadonlyMap<string, ConfigurationOwner>,
 	receivers: readonly ConfigurationOwner[],
-	diagnostics: Diagnostics,
 ) {
 	const sources = new Map<CapturedAttribute, Source>();
 	const contexts = new Map<CapturedAttribute, Map<ScopeContext, ResolutionNode>>();
@@ -178,7 +176,7 @@ export function createCopyResolutionBatch(
 
 	function bind(text: string, node: ResolutionNode): string {
 		return substituteScopeValue(text, node.scope, node.source.owner.element, node.source.name,
-			diagnostics, node.source.attribute.originalValue);
+			node.source.attribute.originalValue);
 	}
 
 	function link(reference: CopyReference, node: ResolutionNode): LinkedTarget {
@@ -333,7 +331,7 @@ export function createCopyResolutionBatch(
 				label: undefined as string | undefined,
 			};
 			if (!parseListLabel(definition.kind, entry, node.source.owner.element, node.source.name,
-				node.source.attribute, diagnostics)) continue;
+				node.source.attribute)) continue;
 			const separator = definition.kind === 'contributions' ? ' += ' : ': ';
 			const value = item.expression
 				? expression(item.expression, node, `${item.labelText}${separator}${item.expressionText}`) : null;

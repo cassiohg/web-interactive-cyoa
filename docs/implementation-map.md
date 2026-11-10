@@ -2,7 +2,7 @@
 
 WIC enhances designer-authored HTML with reusable templates and saved configurations for CYOA interactivity. Production startup currently expands templates, prepares scopes and IDs, checks reusable configuration syntax, and resolves copies into each receiver's final expression text and winning list entries. A receiver is an instance or provided element that uses a configuration; a copy source supplies a reusable definition independently of its own local result. Runtime expression trees, evaluation and game-state behavior are not connected to this pipeline.
 
-**Snapshot: 2026-11-07.** This map describes implemented behavior, execution paths, records, consumers and verified coverage. It exists to locate a capability without reading the entire source tree. The [objectives](design/objectives.md) and [behavior definitions](design/behaviors.md) govern requirements; source establishes what currently runs.
+**Snapshot: 2026-11-10.** This map describes implemented behavior, execution paths, records, consumers and verified coverage. It exists to locate a capability without reading the entire source tree. The [objectives](design/objectives.md) and [behavior definitions](design/behaviors.md) govern requirements; source establishes what currently runs.
 
 For example, this page reuses one definition in two scopes:
 
@@ -75,13 +75,15 @@ Update the map whenever the code or its verification coverage changes. Describe 
 The entry is [src/index.ts](../src/index.ts). Vite builds `dist/wic.min.js` as a minified IIFE with Solid bundled, a Chrome 132 target and no public application export. The development exercise page loads the source entry through `/src`.
 
 1. Importing [runtime.ts](../src/runtime.ts) establishes `createReadiness(document, window)` and a shared `Promise<RuntimeContext>`.
-2. Native DOMContentLoaded readiness triggers initial debug processing and shared ID/diagnostic services. Independent window-load readiness remains available in the context.
+2. Native DOMContentLoaded readiness triggers initial debug processing and creation of the shared ID allocator. Runtime applies the saved state-change flag to the diagnostics singleton before exposing the context. Independent window-load readiness remains available in the context.
 3. `index.ts` creates a synchronous Solid root inside the runtime promise continuation.
-4. `discoverTemplates(document, diagnostics, keepConfigurations)` saves and validates initial definitions before removing declarations when appropriate. Startup creates the shared nesting guard and reusable preparation operation.
+4. `discoverTemplates(document, keepConfigurations)` saves and validates initial definitions before removing declarations when appropriate. Startup creates the shared nesting guard and reusable preparation operation.
 5. `prepare(document)` expands the document top down, saves configuration text and receiver scopes, then checks source definitions and resolves copies as one batch. It publishes accepted HTML or removes configuration and clipboard wrappers according to the saved debug flag.
 6. Preparation returns maps with final records. Startup currently does not retain that result or install downstream runtime parsing/evaluation consumers. Callers that retain `prepare` can initialize later subtrees with its saved definitions and services.
 
-[readiness.ts](../src/readiness.ts) recognizes already-started native events through navigation timing; otherwise it waits for trusted events and removes completed listeners. DOM readiness does not wait for window load, and no production consumer currently waits on the separate `loaded` promise. Diagnostics always emit supplied errors/warnings; current preparation makes no state-change calls.
+[readiness.ts](../src/readiness.ts) recognizes already-started native events through navigation timing; otherwise it waits for trusted events and removes completed listeners. DOM readiness does not wait for window load, and no production consumer currently waits on the separate `loaded` promise.
+
+Reporting modules import the shared object from [diagnostics.ts](../src/diagnostics.ts). It always emits supplied errors and warnings. State-change logging is disabled by default and uses the saved flag after startup. Current preparation makes no state-change calls.
 
 ## Preparation traversal and available data
 
@@ -121,7 +123,7 @@ Replacement lookup uses direct `replacement[for]` children; the last same-name s
 
 | Record | Producer and contents | Consumers and lifetime |
 | --- | --- | --- |
-| `Readiness` / `RuntimeContext` | Runtime supplies DOM/load promises, document, allocator, debug settings and diagnostics. | Startup supplies the services to discovery/preparation. Flags and the allocator sequence belong to the document runtime. |
+| `Readiness` / `RuntimeContext` | Runtime supplies DOM/load promises, document, allocator and debug settings. | Startup uses the saved flags for discovery and preparation and supplies the allocator to preparation. Flags and the allocator sequence belong to the document runtime. |
 | `SavedTemplate` | Discovery saves `id`, actual `element`, accepted/default `attributes`, original-context `configurations` and `cloneContent()`. | Expansion, nesting guard and copy registry use the saved definition independently of DOM edits/removal. Content clones are independent. |
 | `PreparedInstance` | Expansion creates `attributes`, saved `template`, `selectablePresent` and `selectedPresent`. | Stored directly under the actual element in `PreparationResult.instances`. Presence remains fixed even if receiver validation rejects an authored override. |
 | `PreparationResult` | Per-call `instances` and `providedElements` maps contain only new owners. | Caller-visible final text and metadata; no companion instance metadata map. Startup currently discards the result. |

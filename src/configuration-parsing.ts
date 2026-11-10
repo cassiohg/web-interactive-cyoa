@@ -1,6 +1,6 @@
 import { addBinaryOp, jsep, parse, type AnyExpression } from 'jse-eval';
 import { FUNCTION_ARITIES, type CapturedAttribute, type ExtractedList } from './configuration-data';
-import type { Diagnostics } from './diagnostics';
+import { diagnostics } from './diagnostics';
 import { IDENTIFIER_NAME, parseListLabel, QUOTED_STRING_PATTERN, readQuotedString } from './label-validation';
 
 // Configure the shared parser once at module initialization, removing overlapping operators before adding aliases.
@@ -157,7 +157,6 @@ function parseExpression(
 	element: Element,
 	attributeName: string,
 	attribute: CapturedAttribute,
-	diagnostics: Diagnostics,
 	item?: ExtractedList['items'][number],
 ): AnyExpression | null {
 	// Syntax and tree validation share expression-level rejection, while successful trees retain their original nodes.
@@ -205,14 +204,12 @@ function parseExpression(
  * @param element Actual source element retained for diagnostics, including after DOM edits or removal.
  * @param attributeName Name of the captured attribute, used for diagnostics and the empty selectable default.
  * @param attribute Captured attribute whose extracted record receives decoded labels, trees or scalar rejection.
- * @param diagnostics Existing reporting service supplied with saved original values and reconstructed whole items.
  * @returns Nothing; source strings, owner maps and surviving item identities remain intact.
  */
 export function parseConfigurationAttributeExpressions(
 	element: Element,
 	attributeName: string,
 	attribute: CapturedAttribute,
-	diagnostics: Diagnostics,
 ): void {
 	// Nonconfiguration values and records not yet extracted have no expression content to parse.
 	if (!attribute.kind || !attribute.extracted) return;
@@ -221,7 +218,7 @@ export function parseConfigurationAttributeExpressions(
 		if (content.expression === undefined) {
 			// An empty selectable requests its saved-presence default without defining an expression to copy.
 			content.expression = attributeName === 'selectable' && content.expressionText === ''
-				? null : parseExpression(content.expressionText, element, attributeName, attribute, diagnostics);
+				? null : parseExpression(content.expressionText, element, attributeName, attribute);
 		}
 		return;
 	}
@@ -230,11 +227,11 @@ export function parseConfigurationAttributeExpressions(
 	const { items } = attribute.extracted;
 	let retained = 0;
 	for (const item of items) {
-		if (item.kind === 'entry' && !parseListLabel(attribute.kind, item, element, attributeName, attribute, diagnostics)) {
+		if (item.kind === 'entry' && !parseListLabel(attribute.kind, item, element, attributeName, attribute)) {
 			continue;
 		}
 		if (item.expressionText !== null && item.expression === undefined) {
-			const expression = parseExpression(item.expressionText, element, attributeName, attribute, diagnostics, item);
+			const expression = parseExpression(item.expressionText, element, attributeName, attribute, item);
 			if (expression === null) continue;
 			item.expression = expression;
 		}

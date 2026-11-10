@@ -1,28 +1,32 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, spyOn, test, type Mock } from 'bun:test';
 import { Window } from 'happy-dom';
 import type { ConfigurationKind } from '../src/configuration-data.ts';
 import { readConfigurationDefinition } from '../src/configuration-definitions.ts';
-import type { ConfigurationDiagnostic, Diagnostics } from '../src/diagnostics.ts';
+import { diagnostics, type ConfigurationDiagnostic } from '../src/diagnostics.ts';
 
 describe('reusable configuration definitions', () => {
 	let window: Window;
 	let source: Element;
 	let errors: ConfigurationDiagnostic[];
-	let diagnostics: Diagnostics;
+	let errorSpy: Mock<typeof diagnostics.error>;
+	let warnSpy: Mock<typeof diagnostics.warn>;
 
 	beforeEach(() => {
 		window = new Window();
 		source = (window.document as unknown as Document).createElement('wic-clipboard');
 		errors = [];
-		diagnostics = { error: error => { errors.push(error); }, warn() {}, stateChange() {} };
+		errorSpy = spyOn(diagnostics, 'error').mockImplementation(diagnostic => { errors.push(diagnostic); });
+		warnSpy = spyOn(diagnostics, 'warn').mockImplementation(() => {});
 	});
 
 	afterEach(async () => {
+		errorSpy.mockRestore();
+		warnSpy.mockRestore();
 		await window.happyDOM.close();
 	});
 
 	function read(value: string, kind: ConfigurationKind = 'expression', name = 'configuration') {
-		return readConfigurationDefinition(source, name, kind, value, diagnostics);
+		return readConfigurationDefinition(source, name, kind, value);
 	}
 
 	test('keeps expression parts, nested calls and operator spacing without substituting parameters', () => {

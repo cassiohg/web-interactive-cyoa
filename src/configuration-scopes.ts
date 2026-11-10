@@ -1,4 +1,4 @@
-import type { Diagnostics } from './diagnostics';
+import { diagnostics } from './diagnostics';
 
 /** Shared ancestor chain with the normalized dynamic prefix prepared once when traversal establishes a scope. */
 export interface ScopeContext {
@@ -38,7 +38,6 @@ export function createScopeFactory(): (parent: ScopeContext, id: string) => Scop
  * @param scope Nearest enclosing scope, excluding the receiver itself.
  * @param element Actual configuration source for diagnostics.
  * @param attributeName Source attribute name.
- * @param diagnostics Shared reporting service.
  * @param originalValue Complete authored attribute value when value is only one expression part or label.
  * @returns Substituted text, using __ and reporting an error when the requested scope is missing.
  */
@@ -47,7 +46,6 @@ export function substituteScopeValue(
 	scope: ScopeContext,
 	element: Element,
 	attributeName: string,
-	diagnostics: Diagnostics,
 	originalValue = value,
 ): string {
 	return value.replace(/@+/g, run => {

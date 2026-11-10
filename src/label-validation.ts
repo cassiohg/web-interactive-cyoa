@@ -1,7 +1,7 @@
 import {
 	FUNCTION_ARITIES, type CapturedAttribute, type ConfigurationKind, type ExtractedListEntry,
 } from './configuration-data';
-import type { Diagnostics } from './diagnostics';
+import { diagnostics } from './diagnostics';
 
 /** Directly written Unicode identifier characters, before WIC reserved-name checks; escapes are unsupported. */
 export const IDENTIFIER_NAME = /^[$_\p{ID_Start}][$\u200c\u200d\p{ID_Continue}]*$/u;
@@ -109,7 +109,6 @@ export function readListLabel(
  * @param element Actual source element retained for diagnostics, including after edits or removal.
  * @param attributeName Captured attribute name supplied to label diagnostics.
  * @param attribute Captured attribute supplying its complete original value for diagnostics.
- * @param diagnostics Existing reporting service for rejected labels.
  * @returns True for an accepted or previously validated label; false after reporting a rejected label.
  */
 export function parseListLabel(
@@ -118,7 +117,6 @@ export function parseListLabel(
 	element: Element,
 	attributeName: string,
 	attribute: CapturedAttribute,
-	diagnostics: Diagnostics,
 ): boolean {
 	// A previously accepted label, including an empty quoted name, needs no repeat decoding.
 	if (item.label !== undefined) return true;

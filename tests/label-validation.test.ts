@@ -1,11 +1,11 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, spyOn, test, type Mock } from 'bun:test';
 import { Window } from 'happy-dom';
 import type {
 	CapturedAttribute, CapturedAttributes, ConfigurationKind, ExtractedList, ExtractedListEntry,
 } from '../src/configuration-data.ts';
 import { extractConfigurationAttribute } from '../src/configuration-extraction.ts';
 import { parseConfigurationAttributeExpressions } from '../src/configuration-parsing.ts';
-import type { ConfigurationDiagnostic, Diagnostics } from '../src/diagnostics.ts';
+import { diagnostics, type ConfigurationDiagnostic } from '../src/diagnostics.ts';
 import { createIdAllocator } from '../src/id-allocator.ts';
 import { parseListLabel } from '../src/label-validation.ts';
 import { createPreparation } from '../src/template-expansion.ts';
@@ -17,7 +17,8 @@ describe('local list label validation', () => {
 	let document: Document;
 	let source: Element;
 	let errors: ConfigurationDiagnostic[];
-	let diagnostics: Diagnostics;
+	let errorSpy: Mock<typeof diagnostics.error>;
+	let warnSpy: Mock<typeof diagnostics.warn>;
 
 	beforeEach(() => {
 		window = new Window();
@@ -25,14 +26,13 @@ describe('local list label validation', () => {
 		source = document.createElement('my-choice');
 		document.body.append(source);
 		errors = [];
-		diagnostics = {
-			error: diagnostic => { errors.push(diagnostic); },
-			warn: () => {},
-			stateChange: () => {},
-		};
+		errorSpy = spyOn(diagnostics, 'error').mockImplementation(diagnostic => { errors.push(diagnostic); });
+		warnSpy = spyOn(diagnostics, 'warn').mockImplementation(() => {});
 	});
 
 	afterEach(async () => {
+		errorSpy.mockRestore();
+		warnSpy.mockRestore();
 		await window.happyDOM.close();
 	});
 
@@ -49,8 +49,8 @@ describe('local list label validation', () => {
 		}));
 
 		for (const item of items) {
-			expect(parseListLabel(kind, item, source, 'configuration', attribute, diagnostics)).toBe(true);
-			expect(parseListLabel(kind, item, source, 'configuration', attribute, diagnostics)).toBe(true);
+			expect(parseListLabel(kind, item, source, 'configuration', attribute)).toBe(true);
+			expect(parseListLabel(kind, item, source, 'configuration', attribute)).toBe(true);
 		}
 
 		expect(items.map(item => item.label)).toEqual(spellings);
@@ -73,7 +73,7 @@ describe('local list label validation', () => {
 		}));
 
 		for (const item of items) {
-			expect(parseListLabel(kind, item, source, 'configuration', attribute, diagnostics)).toBe(false);
+			expect(parseListLabel(kind, item, source, 'configuration', attribute)).toBe(false);
 			expect(item).not.toHaveProperty('label');
 		}
 
@@ -99,10 +99,10 @@ describe('local list label validation', () => {
 				{ kind: 'entry', labelText: name, expressionText: 'true' },
 			];
 
-			expect(parseListLabel('contributions', counterItem, source, 'selected', counter, diagnostics)).toBe(false);
+			expect(parseListLabel('contributions', counterItem, source, 'selected', counter)).toBe(false);
 			expect(counterItem).not.toHaveProperty('label');
 			for (const item of groupItems) {
-				expect(parseListLabel('groups', item, source, 'exclusive', group, diagnostics)).toBe(true);
+				expect(parseListLabel('groups', item, source, 'exclusive', group)).toBe(true);
 				expect(item.label).toBe(name);
 				expect(item.labelText).toBe(name);
 			}
@@ -127,11 +127,11 @@ describe('local list label validation', () => {
 				const attribute: CapturedAttribute = { kind, originalValue: value, resolvedValue: value };
 				const item: ExtractedListEntry = { kind: 'entry', labelText, expressionText: 'true' };
 
-				expect(parseListLabel(kind, item, source, 'configuration', attribute, diagnostics)).toBe(true);
+				expect(parseListLabel(kind, item, source, 'configuration', attribute)).toBe(true);
 				expect(item).toEqual({ kind: 'entry', labelText, label, expressionText: 'true' });
 				expect(attribute.originalValue).toBe(value);
 				expect(attribute.resolvedValue).toBe(value);
-				expect(parseListLabel(kind, item, source, 'configuration', attribute, diagnostics)).toBe(true);
+				expect(parseListLabel(kind, item, source, 'configuration', attribute)).toBe(true);
 				expect(item).toEqual({ kind: 'entry', labelText, label, expressionText: 'true' });
 			}
 			expect(errors).toEqual([]);
@@ -143,7 +143,7 @@ describe('local list label validation', () => {
 			const value = `${labelText}: true`;
 			const attribute: CapturedAttribute = { kind: 'colors', originalValue: value, resolvedValue: value };
 			const item: ExtractedListEntry = { kind: 'entry', labelText, expressionText: 'true' };
-			expect(parseListLabel('colors', item, source, 'colors', attribute, diagnostics)).toBe(true);
+			expect(parseListLabel('colors', item, source, 'colors', attribute)).toBe(true);
 			expect(item.label).toBe(labelText);
 			expect(errors).toEqual([]);
 		},
@@ -155,7 +155,7 @@ describe('local list label validation', () => {
 			for (const labelText of [`"${name}"`, `'${name}'`]) {
 				const attribute: CapturedAttribute = { kind: 'groups', originalValue: labelText, resolvedValue: labelText };
 				const item: ExtractedListEntry = { kind: 'entry', labelText, expressionText: null };
-				expect(parseListLabel('groups', item, source, 'exclusive', attribute, diagnostics)).toBe(true);
+				expect(parseListLabel('groups', item, source, 'exclusive', attribute)).toBe(true);
 				expect(item).toEqual({ kind: 'entry', labelText, label: name, expressionText: null });
 			}
 			expect(errors).toEqual([]);
@@ -168,7 +168,7 @@ describe('local list label validation', () => {
 				const value = `${labelText}: unknown(1)`;
 				const attribute: CapturedAttribute = { kind: 'colors', originalValue: value, resolvedValue: value };
 				const item: ExtractedListEntry = { kind: 'entry', labelText, expressionText: 'unknown(1)' };
-				expect(parseListLabel('colors', item, source, 'colors', attribute, diagnostics)).toBe(false);
+				expect(parseListLabel('colors', item, source, 'colors', attribute)).toBe(false);
 				expect(item).not.toHaveProperty('label');
 				expect(item.labelText).toBe(labelText);
 				expect(errors.at(-1)).toEqual({
@@ -188,7 +188,7 @@ describe('local list label validation', () => {
 			const value = `${labelText}: unknown(1)`;
 			const attribute: CapturedAttribute = { kind, originalValue: value, resolvedValue: value };
 			const item: ExtractedListEntry = { kind: 'entry', labelText, expressionText: 'unknown(1)' };
-			expect(parseListLabel(kind, item, source, 'configuration', attribute, diagnostics)).toBe(false);
+			expect(parseListLabel(kind, item, source, 'configuration', attribute)).toBe(false);
 			expect(item).not.toHaveProperty('label');
 			expect(item.labelText).toBe(labelText);
 			expect(errors.at(-1)).toEqual({
@@ -204,7 +204,7 @@ describe('local list label validation', () => {
 		function extract(kind: ConfigurationKind, value: string, name = 'configuration', originalValue = value) {
 			const attribute: CapturedAttribute = { kind, originalValue, resolvedValue: value };
 			const attributes: CapturedAttributes = new Map([[name, attribute]]);
-			extractConfigurationAttribute(source, name, attribute, diagnostics);
+			extractConfigurationAttribute(source, name, attribute);
 			return { attribute, attributes };
 		}
 
@@ -220,15 +220,15 @@ describe('local list label validation', () => {
 		function preparation(markup: string, keepConfigurations = false) {
 			document.body.innerHTML = markup;
 			return createPreparation(
-				discoverTemplates(document, diagnostics), createIdAllocator(document),
-				createTemplateNestingGuard(diagnostics), diagnostics, keepConfigurations,
+				discoverTemplates(document), createIdAllocator(document),
+				createTemplateNestingGuard(), keepConfigurations,
 			);
 		}
 
 		test('rejects invalid conditional group labels before parsing their expressions', () => {
 			const { attribute } = extract('groups', 'broken-name: unknown(1); "with;colon:": false');
 
-			parseConfigurationAttributeExpressions(source, 'configuration', attribute, diagnostics);
+			parseConfigurationAttributeExpressions(source, 'configuration', attribute);
 
 			expect(list(attribute).items).toMatchObject([{
 				labelText: '"with;colon:"', label: 'with;colon:', expression: { type: 'Literal', value: false },
@@ -246,7 +246,7 @@ describe('local list label validation', () => {
 			source.setAttribute('selected', 'edited');
 			source.remove();
 
-			parseConfigurationAttributeExpressions(source, 'selected', attribute, diagnostics);
+			parseConfigurationAttributeExpressions(source, 'selected', attribute);
 
 			expect(list(attribute).items).toBe(items);
 			expect(items).toHaveLength(2);
@@ -274,7 +274,7 @@ describe('local list label validation', () => {
 				source.setAttribute('rules', 'edited');
 				source.remove();
 
-				parseConfigurationAttributeExpressions(source, 'rules', attribute, diagnostics);
+				parseConfigurationAttributeExpressions(source, 'rules', attribute);
 
 				expect(attributes.get('rules')).toBe(attribute);
 				expect(attribute.extracted).toBe(content);
@@ -291,7 +291,7 @@ describe('local list label validation', () => {
 						: 'Invalid WIC identifier label.',
 				}]);
 				const trees = items.map(item => item.expression);
-				parseConfigurationAttributeExpressions(source, 'rules', attribute, diagnostics);
+				parseConfigurationAttributeExpressions(source, 'rules', attribute);
 				items.forEach((item, index) => expect(item.expression).toBe(trees[index]));
 				expect(errors).toHaveLength(1);
 			},
@@ -299,7 +299,7 @@ describe('local list label validation', () => {
 
 		test('reports a rejected bare group using only its saved label spelling', () => {
 			const { attribute } = extract('groups', 'before; bad-name; after');
-			parseConfigurationAttributeExpressions(source, 'exclusive', attribute, diagnostics);
+			parseConfigurationAttributeExpressions(source, 'exclusive', attribute);
 			expect(list(attribute).items).toEqual([
 				{ kind: 'entry', labelText: 'before', label: 'before', expressionText: null },
 				{ kind: 'entry', labelText: 'after', label: 'after', expressionText: null },

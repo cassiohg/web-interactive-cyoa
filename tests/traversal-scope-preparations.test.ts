@@ -1,6 +1,6 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, spyOn, test, type Mock } from 'bun:test';
 import { Window } from 'happy-dom';
-import type { ConfigurationDiagnostic, Diagnostics } from '../src/diagnostics.ts';
+import { diagnostics, type ConfigurationDiagnostic } from '../src/diagnostics.ts';
 import { createIdAllocator } from '../src/id-allocator.ts';
 import { createTemplateNestingGuard } from '../src/template-nesting.ts';
 import { createPreparation } from '../src/template-expansion.ts';
@@ -13,7 +13,8 @@ describe('scope preparation during traversal', () => {
 	let prepare: ReturnType<typeof createPreparation>;
 	let warnings: ConfigurationDiagnostic[];
 	let errors: ConfigurationDiagnostic[];
-	let diagnostics: Diagnostics;
+	let errorSpy: Mock<typeof diagnostics.error>;
+	let warnSpy: Mock<typeof diagnostics.warn>;
 
 	beforeEach(() => {
 		// Isolate scope elements, shared allocation state and diagnostic output for each test.
@@ -23,17 +24,16 @@ describe('scope preparation during traversal', () => {
 		allocateId = createIdAllocator(document);
 		warnings = [];
 		errors = [];
-		diagnostics = {
-			error: diagnostic => { errors.push(diagnostic); },
-			warn: diagnostic => { warnings.push(diagnostic); },
-			stateChange: () => {},
-		};
+		errorSpy = spyOn(diagnostics, 'error').mockImplementation(diagnostic => { errors.push(diagnostic); });
+		warnSpy = spyOn(diagnostics, 'warn').mockImplementation(diagnostic => { warnings.push(diagnostic); });
 		prepare = createPreparation(
-			new Map(), allocateId, createTemplateNestingGuard(diagnostics), diagnostics, true,
+			new Map(), allocateId, createTemplateNestingGuard(), true,
 		);
 	});
 
 	afterEach(async () => {
+		errorSpy.mockRestore();
+		warnSpy.mockRestore();
 		// Release each isolated window even when an assertion fails.
 		await window.happyDOM.close();
 	});
@@ -111,7 +111,8 @@ describe('scope propagation across expansion and later preparation', () => {
 	let window: Window;
 	let document: Document;
 	let errors: ConfigurationDiagnostic[];
-	let diagnostics: Diagnostics;
+	let errorSpy: Mock<typeof diagnostics.error>;
+	let warnSpy: Mock<typeof diagnostics.warn>;
 	let allocateId: (element: Element) => string;
 	let guard: ReturnType<typeof createTemplateNestingGuard>;
 
@@ -121,16 +122,15 @@ describe('scope propagation across expansion and later preparation', () => {
 		// Happy DOM's declarations differ from lib.dom; bridge only at the fixture boundary.
 		document = window.document as unknown as Document;
 		errors = [];
-		diagnostics = {
-			error: diagnostic => { errors.push(diagnostic); },
-			warn: () => {},
-			stateChange: () => {},
-		};
+		errorSpy = spyOn(diagnostics, 'error').mockImplementation(diagnostic => { errors.push(diagnostic); });
+		warnSpy = spyOn(diagnostics, 'warn').mockImplementation(() => {});
 		allocateId = createIdAllocator(document);
-		guard = createTemplateNestingGuard(diagnostics);
+		guard = createTemplateNestingGuard();
 	});
 
 	afterEach(async () => {
+		errorSpy.mockRestore();
+		warnSpy.mockRestore();
 		// Release the isolated DOM even when an assertion fails.
 		await window.happyDOM.close();
 	});
@@ -146,8 +146,8 @@ describe('scope propagation across expansion and later preparation', () => {
 				<wic-counter expression="@tokens + @@missing"></wic-counter>
 			</aside>
 		`;
-		const templates = discoverTemplates(document, diagnostics);
-		const result = createPreparation(templates, allocateId, guard, diagnostics, false)(document);
+		const templates = discoverTemplates(document);
+		const result = createPreparation(templates, allocateId, guard, false)(document);
 		const section = document.querySelector('section')!;
 		const choice = document.querySelector('my-choice')!;
 		const emptyScope = document.querySelector('aside')!;
@@ -178,8 +178,8 @@ describe('scope propagation across expansion and later preparation', () => {
 			</section>
 			<aside id="second-year" scope></aside>
 		`;
-		const templates = discoverTemplates(document, diagnostics);
-		const prepare = createPreparation(templates, allocateId, guard, diagnostics, false);
+		const templates = discoverTemplates(document);
+		const prepare = createPreparation(templates, allocateId, guard, false);
 		const scopes = Array.from(document.querySelectorAll('[scope]'));
 		const initial = prepare(document);
 		const original = document.querySelector('my-choice')!;
