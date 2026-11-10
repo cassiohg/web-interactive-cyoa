@@ -6,6 +6,7 @@
 - Minimize object instantiation and prefer updating existing values when they need to pass through transformations and their previous versions will not be consumed.
 - File names should reflect the responsibility of the functions defined inside of it.
 - Sequentially executed steps should be invoked in the same scope in a file. The end of a step's execution scope should not be where the invocation of the next is made. This is to provide a view of code sequence while reading without having to read every function called. But given set sequential steps, it is ok slice them into functions that are called sequentially. This is to allow slicing the project into macro steps.
+- Things needing to exist during the whole WIC lifetime should not be saved inside closures. They should live in a global data structure that could be accessed in every function call through out WIC.
 - Design definitions govern requirements. The implementation map summarizes implementation, and actual source resolves stale or incomplete map entries. Historical plans, earlier code, and old test results do not establish current implementation.
 
 ## Before proposing or implementing a change
