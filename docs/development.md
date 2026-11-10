@@ -3,7 +3,9 @@
 ## Implementation principles
 
 - Prefer small, direct solutions. Avoid speculative abstractions.
-- Minimize object instantiation and prefer updating existing values when they pass through transformations.
+- Minimize object instantiation and prefer updating existing values when they need to pass through transformations and their previous versions will not be consumed.
+- File names should reflect the responsibility of the functions defined inside of it.
+- Sequentially executed steps should be invoked in the same scope in a file. The end of a step's execution scope should not be where the invocation of the next is made. This is to provide a view of code sequence while reading without having to read every function called. But given set sequential steps, it is ok slice them into functions that are called sequentially. This is to allow slicing the project into macro steps.
 - Design definitions govern requirements. The implementation map summarizes implementation, and actual source resolves stale or incomplete map entries. Historical plans, earlier code, and old test results do not establish current implementation.
 
 ## Before proposing or implementing a change
@@ -51,7 +53,7 @@ The agent coordinating the design chat owns that discussion and its agreed defin
    Use cross-chat messaging only with direct user authorization; otherwise give the user a concise message to bring back.
    The implementation agent must read the changed sections, reconcile its plan and recovery log with the decision, and follow the existing approval workflow before continuing dependent work.
 
-## Tooling and code conventions
+## Tooling and code formatting conventions
 
 - Use Bun for dependencies and scripts.
 - Do not edit generated `dist/wic.min.js` directly.
