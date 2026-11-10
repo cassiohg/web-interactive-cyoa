@@ -1,7 +1,9 @@
 import { diagnostics } from './diagnostics';
 import { HTML_NAMESPACE_URI } from './constants';
 import { PROVIDED_ATTRIBUTES, type CapturedAttributes } from './configuration-data';
-import { createConfigurationProcessor } from './configuration-processing';
+import {
+	processInstanceConfiguration, processOrdinaryAttributes, processProvidedConfiguration,
+} from './configuration-capturing';
 import type { createTemplateNestingGuard } from './template-nesting';
 import type { SavedTemplate } from './template-discovery';
 import { readConfigurationDefinition } from './configuration-definitions';
@@ -126,9 +128,6 @@ export function createPreparation(
 		if (!keepConfigurations) template.element.remove();
 	}
 
-	// Configuration capture receives shared ancestor context and leaves expression/list parameters reusable.
-	const configuration = createConfigurationProcessor();
-
 	/** Ensures a present scope has an ID and reports whether traversal must save and propagate its final identity. */
 	function prepareScope(element: Element): boolean {
 		// Attribute presence establishes a scope; unrelated elements need no ID or diagnostics.
@@ -194,11 +193,11 @@ export function createPreparation(
 			const scopePresent = prepareScope(element);
 			let ordinaryDirective = false;
 			if (instance) {
-				configuration.processInstanceConfiguration(element, scope, instance.attributes);
+				processInstanceConfiguration(element, scope, instance.attributes);
 			} else if (element.namespaceURI === HTML_NAMESPACE_URI && PROVIDED_ATTRIBUTES[element.localName]) {
-				configuration.processProvidedConfiguration(element, scope, result.providedElements);
+				processProvidedConfiguration(element, scope, result.providedElements);
 			} else if (element.namespaceURI === HTML_NAMESPACE_URI && !element.localName.startsWith('wic-')) {
-				ordinaryDirective = configuration.processOrdinaryAttributes(element, scope);
+				ordinaryDirective = processOrdinaryAttributes(element, scope);
 			}
 			const attributes = instance?.attributes ?? result.providedElements.get(element);
 			if (attributes) {

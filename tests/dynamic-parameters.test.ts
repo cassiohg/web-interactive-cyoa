@@ -2,16 +2,12 @@ import { afterEach, beforeEach, describe, expect, spyOn, test, type Mock } from 
 import { Window } from 'happy-dom';
 import { diagnostics, type ConfigurationDiagnostic } from '../src/diagnostics.ts';
 import type { CapturedAttributes } from '../src/configuration-data.ts';
-import { createConfigurationProcessor, substituteDynamicValue } from '../src/configuration-processing.ts';
+import {
+	processInstanceConfiguration, processOrdinaryAttributes, processProvidedConfiguration, substituteDynamicValue,
+} from '../src/configuration-capturing.ts';
 import { createPreparation } from '../src/template-expansion.ts';
 import { discoverTemplates } from '../src/template-discovery.ts';
 import { createTemplateNestingGuard } from '../src/template-nesting.ts';
-
-/** Exercise the ordinary path with the same services used by configuration owners. */
-function processOrdinaryAttributes(element: Element, scopeIds: readonly string[]): boolean {
-	const processor = createConfigurationProcessor();
-	return processor.processOrdinaryAttributes(element, scopeIds);
-}
 
 describe('substituteDynamicValue', () => {
 	let window: Window;
@@ -311,16 +307,14 @@ describe('configuration processor dynamic attributes', () => {
 	});
 
 	function processInstance(element: Element, scopeIds: readonly string[]): CapturedAttributes {
-		const processor = createConfigurationProcessor();
 		const attributes: CapturedAttributes = new Map();
-		processor.processInstanceConfiguration(element, scopeIds, attributes);
+		processInstanceConfiguration(element, scopeIds, attributes);
 		return attributes;
 	}
 
 	function processProvided(element: Element, scopeIds: readonly string[]): CapturedAttributes {
-		const processor = createConfigurationProcessor();
 		const providedElements = new Map<Element, CapturedAttributes>();
-		processor.processProvidedConfiguration(element, scopeIds, providedElements);
+		processProvidedConfiguration(element, scopeIds, providedElements);
 		return providedElements.get(element)!;
 	}
 

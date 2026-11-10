@@ -48,7 +48,7 @@ Update the map whenever the code or its verification coverage changes. Describe 
 | --- | --- | --- |
 | [Runtime](design/behaviors.md#runtime) | Native readiness, shared services, one-time debug handling and startup through copy resolution. The build bundles Solid in a classic script; no game-state computations run. | [index.ts](../src/index.ts), [runtime.ts](../src/runtime.ts), [vite.config.ts](../vite.config.ts) |
 | [Template expansion](design/behaviors.md#template-expansion) | Initial saved definitions, syntax-checked defaults, placeholders/replacements, nested expansion and a shared active nesting limit of 100. Saved templates remain direct copy sources without instances. | [template-discovery.ts](../src/template-discovery.ts), [template-expansion.ts](../src/template-expansion.ts), [template-nesting.ts](../src/template-nesting.ts) |
-| [Dynamic parameters](design/behaviors.md#dynamic-parameters) | Traversal binds IDs, permitted control values and ordinary opt-in attributes in their final position. Expression/list definitions retain parameters for receiver-scoped resolution. Saved scope identities support later preparation. | [configuration-processing.ts](../src/configuration-processing.ts), [configuration-scopes.ts](../src/configuration-scopes.ts), preparation and copying |
+| [Dynamic parameters](design/behaviors.md#dynamic-parameters) | Traversal binds IDs, permitted control values and ordinary opt-in attributes in their final position. Expression/list definitions retain parameters for receiver-scoped resolution. Saved scope identities support later preparation. | [configuration-capturing.ts](../src/configuration-capturing.ts), [configuration-scopes.ts](../src/configuration-scopes.ts), preparation and copying |
 | [Automatic ID](design/behaviors.md#automatic-id) | One increasing sequence shared across callers and tags. Allocation preserves authored IDs, including empty ones, and avoids DOM IDs. Preparation supplies its source registry so allocation can skip saved IDs after declaration or wrapper removal. | [id-allocator.ts](../src/id-allocator.ts), `allocateId(...)` |
 | [Errors](design/behaviors.md#errors) | Actual source elements and original attribute values accompany structural, label, syntax, scope, target, cycle and propagated-copy failures. Invalid list items are isolated. Runtime-game validation is absent. | [diagnostics.ts](../src/diagnostics.ts), extraction, definitions, label validation and copying |
 | [Expressions](design/behaviors.md#expressions) and [rounding](design/behaviors.md#rounding-divisions) | Source syntax is checked transiently; copies become grouped operands and final receiver text is saved. Supported operators/functions/arities and identifier spelling are checked. Runtime AST storage, evaluation and rounding argument/value behavior are absent. | [configuration-definitions.ts](../src/configuration-definitions.ts), [configuration-parsing.ts](../src/configuration-parsing.ts), [configuration-copying.ts](../src/configuration-copying.ts) |
@@ -89,7 +89,7 @@ Callers import `allocateId` from [id-allocator.ts](../src/id-allocator.ts). The 
 
 ## Preparation traversal and available data
 
-`createPreparation(...)` accepts a document, fragment or element and returns only newly prepared records. Its closure retains templates, services, the source registry, scope interning, a weak set of prepared elements and a weak map of saved scope IDs. External ancestor context is rebuilt once per call from actual ancestry and saved IDs; descendants extend linked contexts without copying ancestor arrays at each visit.
+`createPreparation(...)` accepts a document, fragment or element and returns only newly prepared records. Its closure retains templates, the nesting guard, the source registry, scope interning, a weak set of prepared elements and a weak map of saved scope IDs. External ancestor context is rebuilt once per call from actual ancestry and saved IDs; descendants extend linked contexts without copying ancestor arrays at each visit.
 
 | Phase | Work and available data |
 | --- | --- |
@@ -142,7 +142,7 @@ Replacement lookup uses direct `replacement[for]` children; the last same-name s
 
 ## Configuration capture
 
-[configuration-processing.ts](../src/configuration-processing.ts) has separate instance, provided-element and ordinary-HTML entry points. The first two share `processConfigurationAttribute(...)`, which reads present attribute nodes and saves complete values without later DOM rereads. Capture precedes descendant visits, so descendant side effects do not rewrite the parent's saved input. Source validation waits until traversal completes; template default validation has already happened during discovery.
+[configuration-capturing.ts](../src/configuration-capturing.ts) exports `processInstanceConfiguration(...)`, `processProvidedConfiguration(...)` and `processOrdinaryAttributes(...)` for traversal to call directly. The first two share `processConfigurationAttribute(...)`, which reads present attribute nodes and saves complete values without later DOM rereads. Capture precedes descendant visits, so descendant side effects do not rewrite the parent's saved input. Source validation waits until traversal completes; template default validation has already happened during discovery.
 
 | Captured owner | Supported attributes when present |
 | --- | --- |
