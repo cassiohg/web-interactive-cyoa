@@ -89,10 +89,22 @@ describe('captureInstanceConfiguration', () => {
 });
 
 describe('processProvidedConfiguration', () => {
-	test('registers an owner with no supported attributes', () => {
+	test('reports a missing required attribute and registers the owner with an empty map', () => {
 		const counter = elementFrom('<wic-counter title="@title"></wic-counter>');
 		expect(processProvided(counter).size).toBe(0);
 		expect(counter.hasAttribute('id')).toBe(false);
+		expect(errorSpy).toHaveBeenCalledTimes(1);
+		expect(errorSpy).toHaveBeenCalledWith({
+			source: counter, attributeName: 'expression', attributeValue: null,
+			reason: 'The wic-counter element requires the expression attribute.',
+		});
+		expect(errorSpy.mock.calls[0]?.[0].source).toBe(counter);
+	});
+
+	test('captures a bare required attribute as a present empty value', () => {
+		const counter = elementFrom('<wic-counter expression></wic-counter>');
+		expect(processProvided(counter).get('expression')).toEqual(capture('expression', ''));
+		expect(errorSpy).not.toHaveBeenCalled();
 	});
 
 	test('saves the clipboard’s full authored names and keeps its stored text after DOM changes', () => {

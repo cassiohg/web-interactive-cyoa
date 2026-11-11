@@ -236,14 +236,14 @@ function emptyConfigurationMarkup(keep) {
 ${emptyVariants.map(({ name, suffix }) => `
 	<empty-choice data-source="empty-instance-${name}" id="@${name}"
 		selectable${name === 'separators' ? '=" "' : suffix} selected${suffix} exclusive${suffix} colors${suffix}></empty-choice>
-	<wic-counter data-source="empty-counter-${name}" colors${suffix}></wic-counter>
+	<wic-counter data-source="empty-counter-${name}" expression="0" colors${suffix}></wic-counter>
 	<wic-clipboard data-source="empty-clipboard-${name}"
 		selected-test${suffix} exclusive-test${suffix} colors-test${suffix}></wic-clipboard>`).join('')}
 	<empty-choice data-source="empty-missing-instance"></empty-choice>
 	<wic-counter data-source="empty-missing-counter"></wic-counter>
 	<wic-clipboard data-source="empty-missing-clipboard"></wic-clipboard>
 	<empty-choice data-source="empty-malformed-instance" selected="broken" exclusive=":" colors="broken"></empty-choice>
-	<wic-counter data-source="empty-malformed-counter" colors="broken"></wic-counter>
+	<wic-counter data-source="empty-malformed-counter" expression="0" colors="broken"></wic-counter>
 	<wic-clipboard data-source="empty-malformed-clipboard"
 		selected-test="broken" exclusive-test=":" colors-test="broken"></wic-clipboard>
 </section>`;
@@ -766,7 +766,12 @@ function expectedDiagnostics(name) {
 		listError('section#first-area > sample-choice', 'selected', '', 'The selected list is empty.'),
 	];
 	if (name === 'empty-configurations-cleanup' || name === 'empty-configurations-keep') {
-		const expected = [];
+		const expected = [{
+			type: 'error', selector: '[data-source="empty-missing-counter"]', payload: {
+				attributeName: 'expression', attributeValue: null,
+				reason: 'The wic-counter element requires the expression attribute.',
+			},
+		}];
 		const owners = [
 			['instance', ['selected', 'exclusive', 'colors']],
 			['counter', ['colors']],

@@ -73,11 +73,12 @@ export type CapturedAttribute = CapturedValues & (
 /** Per-owner attribute storage; clipboard attribute names are designer supplied rather than a fixed key set. */
 export type CapturedAttributes = Map<string, CapturedAttribute>;
 
-/** One supported attribute's name, saved format, and permission to substitute dynamic parameters. */
+/** One supported attribute's name, saved format, dynamic substitution permission, and optional requirement. */
 export type ConfigurationAttributeDefinition = readonly [
 	name: string,
 	kind: ConfigurationKind | undefined,
 	dynamic: boolean,
+	required?: true,
 ];
 
 /** Shared WIC function names and arities for expression calls and counter-label reservations. */
@@ -106,7 +107,7 @@ export const INSTANCE_ATTRIBUTES: readonly ConfigurationAttributeDefinition[] = 
 export const PROVIDED_ATTRIBUTES = {
 	__proto__: null,
 	'wic-clipboard': [['id', undefined, true]],
-	'wic-counter': [['id', undefined, true], ['expression', 'expression', true], ['colors', 'colors', true]],
+	'wic-counter': [['id', undefined, true], ['expression', 'expression', true, true], ['colors', 'colors', true]],
 	'wic-cloner': [
 		['id', undefined, true], ['location', undefined, true], ['template', undefined, true],
 		['limit', undefined, false], ['mode', undefined, false], ['order', undefined, false],

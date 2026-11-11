@@ -394,7 +394,7 @@ describe('traverseElements', () => {
 		document.body.innerHTML = `
 			<section id="trip" scope>
 				<div id="@ordinary" wic-dynamic="id"></div>
-				<wic-counter id="@counter" title="@title" wic-dynamic="title"></wic-counter>
+				<wic-counter id="@counter" title="@title" wic-dynamic="title" expression="0"></wic-counter>
 				<wic-debug id="@debug" wic-dynamic="id"></wic-debug>
 				<wic-unknown id="@unknown" wic-dynamic="id"></wic-unknown>
 				<svg><wic-counter id="@foreign" wic-dynamic="id"></wic-counter></svg>

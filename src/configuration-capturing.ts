@@ -7,6 +7,7 @@ import {
 	type ConfigurationKind,
 } from './configuration-data';
 import { substituteScopeValue, type ScopeContext } from './configuration-scopes';
+import { diagnostics } from './diagnostics';
 
 /** Captures one present attribute in the owner's saved attribute map. */
 function captureConfigurationAttribute(
@@ -49,7 +50,7 @@ export function captureInstanceConfiguration(
 }
 
 /**
- * Registers and processes a recognized provided element using its supported formats and substitution permissions.
+ * Registers a recognized provided element, reports missing required attributes, and captures present supported values.
  * @param element Recognized provided HTML element selected by traversal.
  * @param scope Linked ancestor context excluding this element.
  * @param providedElements Current batch's provided-element collection, populated before attribute processing.
@@ -63,9 +64,19 @@ export function processProvidedConfiguration(
 	// Register the owner's storage before processing its fixed attributes, starting with the ID.
 	const attributes: CapturedAttributes = new Map();
 	providedElements.set(element, attributes);
-	for (const [name, kind, dynamic] of PROVIDED_ATTRIBUTES[element.localName]!) {
+	for (const [name, kind, dynamic, required] of PROVIDED_ATTRIBUTES[element.localName]!) {
 		const source = element.getAttributeNode(name);
-		if (!source) continue;
+		if (!source) {
+			if (required) {
+				diagnostics.error({
+					source: element,
+					attributeName: name,
+					attributeValue: null,
+					reason: `The ${element.localName} element requires the ${name} attribute.`,
+				});
+			}
+			continue;
+		}
 		captureConfigurationAttribute(element, source, kind, dynamic, scope, attributes);
 	}
 
