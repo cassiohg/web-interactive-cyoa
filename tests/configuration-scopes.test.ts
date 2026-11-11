@@ -8,7 +8,7 @@ test('extendScope interns each authored ID within its parent and cache', () => {
 	const parent = extendScope(children, EMPTY_SCOPE, 'outer');
 	const child = extendScope(children, parent, 'week-2');
 
-	expect(child).toEqual({ parent, prefix: 'week_2__', depth: 2 });
+	expect(child).toEqual({ parent, prefix: '_week_2_', depth: 2 });
 	expect(child.parent).toBe(parent);
 	expect(extendScope(children, parent, 'week-2')).toBe(child);
 	expect(extendScope(children, parent, 'week_2')).not.toBe(child);
@@ -46,7 +46,7 @@ describe('substituteScopeValue', () => {
 		const inner = extendScope(children, middle, 'kept-@scope');
 
 		expect(substituteScopeValue(' #@notes-for-day?outer=@@notes;\n"@@@choice" ', inner, element, 'expression'))
-			.toBe(' #kept_@scope__notes-for-day?outer=trip__a__notes;\n"year_2026__choice" ');
+			.toBe(' #_kept_@scope_notes-for-day?outer=_trip__a_notes;\n"_year_2026_choice" ');
 		expect(errorSpy).not.toHaveBeenCalled();
 	});
 
@@ -54,7 +54,7 @@ describe('substituteScopeValue', () => {
 		const outer = extendScope(children, EMPTY_SCOPE, 'trip-a');
 		const inner = extendScope(children, outer, '');
 
-		expect(substituteScopeValue('@gold + @@silver', inner, element, 'expression')).toBe('__gold + trip_a__silver');
+		expect(substituteScopeValue('@gold + @@silver', inner, element, 'expression')).toBe('__gold + _trip_a_silver');
 		expect(errorSpy).not.toHaveBeenCalled();
 	});
 
@@ -64,7 +64,7 @@ describe('substituteScopeValue', () => {
 		const originalValue = `shine: ${expression}; dim: false`;
 
 		expect(substituteScopeValue(expression, scope, element, 'colors', originalValue))
-			.toBe('trip_a__gold + __silver + __copper');
+			.toBe('_trip_a_gold + __silver + __copper');
 		expect(errorSpy.mock.calls).toEqual(['@@', '@@@'].map(run => [{
 			source: element,
 			attributeName: 'colors',

@@ -45,7 +45,7 @@ describe('initializeElements', () => {
 		const instance = result.instances.get(choice)!;
 		const source = result.providedElements.get(clipboard)!;
 		expect(instance.attributes.get('hide')).toMatchObject({
-			originalValue: "copy('rules', expression-cost)", resolvedValue: '(trip__cost + 2)',
+			originalValue: "copy('rules', expression-cost)", resolvedValue: '(_trip_cost + 2)',
 		});
 		expect(instance.attributes.get('lock')?.resolved).toBeNull();
 		expect(instance.attributes.get('selectable')?.resolved).toBeNull();
@@ -53,10 +53,10 @@ describe('initializeElements', () => {
 		expect(source.get('expression-cost')).toMatchObject({
 			originalValue: '@cost + 2', resolvedValue: '@cost + 2',
 		});
-		expect(result.providedElements.get(counter)?.get('expression')?.resolvedValue).toBe('trip__cost');
+		expect(result.providedElements.get(counter)?.get('expression')?.resolvedValue).toBe('_trip_cost');
 
 		// Publication distinguishes accepted receivers, reusable definitions, and rejected scalars.
-		expect(choice.getAttribute('hide')).toBe(keepConfigurations ? '(trip__cost + 2)' : null);
+		expect(choice.getAttribute('hide')).toBe(keepConfigurations ? '(_trip_cost + 2)' : null);
 		expect(choice.getAttribute('lock')).toBeNull();
 		expect(choice.getAttribute('selectable')).toBe(keepConfigurations ? '' : null);
 		expect(choice.getAttribute('selected')).toBe(keepConfigurations ? '' : null);
@@ -64,7 +64,7 @@ describe('initializeElements', () => {
 		expect(choice.id).toBe('choice');
 		expect(clipboard.getAttribute('expression-cost')).toBe(keepConfigurations ? '@cost + 2' : null);
 		expect(clipboard.hasAttribute('expression-bad')).toBe(false);
-		expect(counter.getAttribute('expression')).toBe(keepConfigurations ? 'trip__cost' : null);
+		expect(counter.getAttribute('expression')).toBe(keepConfigurations ? '_trip_cost' : null);
 		expect(errorSpy.mock.calls.map(([diagnostic]) => diagnostic.attributeName).sort()).toEqual([
 			'expression-bad', 'lock', 'selected',
 		]);
@@ -93,7 +93,7 @@ describe('initializeElements', () => {
 		});
 		const instance = initializeElements(document).instances.get(choice)!;
 
-		expect(observations).toEqual([['trip__choice', 'trip__link']]);
+		expect(observations).toEqual([['_trip_choice', '_trip_link']]);
 		expect(errorSpy).toHaveBeenCalledWith(expect.objectContaining({
 			source: choice, attributeName: 'selectable', attributeValue: '[1]',
 		}));

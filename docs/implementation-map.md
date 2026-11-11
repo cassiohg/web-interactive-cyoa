@@ -12,14 +12,14 @@ For example, this page reuses one definition in two scopes:
   <my-choice id="@choice" hide="copy('@gate', hide) && @wood < 1"></my-choice>
 </section>
 <section id="blue" scope>
-  <my-choice id="@choice" hide="copy('red__choice', hide)"></my-choice>
+  <my-choice id="@choice" hide="copy('_red_choice', hide)"></my-choice>
   <my-choice id="@gate" hide="@gold < 1"></my-choice>
 </section>
 ```
 
 1. Discovery saves the template. Traversal expands all instances and resolves their IDs before copy lookup.
-2. Structural extraction accepts red's literal copy address and preserves its `@` parameters. Red's local copy then fails because `red__gate` is missing, so its receiver result is rejected while its definition remains available.
-3. Blue copies that definition using blue's scope throughout the nested calls. WIC parses `((blue__gold < 1) && blue__wood < 1)` and saves the tree with blue's resolved configuration. Declaration order does not change that result.
+2. Structural extraction accepts red's literal copy address and preserves its `@` parameters. Red's local copy then fails because `_red_gate` is missing, so its receiver result is rejected while its definition remains available.
+3. Blue copies that definition using blue's scope throughout the nested calls. WIC parses `((_blue_gold < 1) && _blue_wood < 1)` and saves the tree with blue's resolved configuration. Declaration order does not change that result.
 4. With `keep-configurations`, receivers show their accepted final text and templates/clipboards show reusable definitions. Without it, configuration attributes and saved template/clipboard elements are removed. No expression is evaluated at this stage.
 
 ## How to use the map
@@ -108,7 +108,7 @@ Replacement lookup uses direct `replacement[for]` children; the last same-name s
 
 ### Dynamic substitution surfaces
 
-`substituteScopeValue(...)` replaces original `@` runs using pre-normalized nearest-first prefixes. It replaces hyphens in scope IDs with underscores and appends `__`; inserted text is not processed again. Missing depth logs an error and uses `__`. An existing empty scope ID is a valid level. A scope's own dynamic ID is resolved against its ancestors before becoming a child prefix.
+`extendScope(...)` prepares each prefix by replacing hyphens in the scope ID with underscores and adding an underscore to each end. `substituteScopeValue(...)` uses these prefixes in nearest-first order for the original `@` runs and processes each run once. Missing depth logs an error and uses `__`. An existing empty scope ID is a valid level. A scope's own dynamic ID is resolved against its ancestors before becoming a child prefix.
 
 | Owner | During traversal | During receiver resolution |
 | --- | --- | --- |
@@ -162,8 +162,8 @@ For `selected="@gold += 2"` in scope `blue`, the final saved record can be inspe
 const selected = prepared.instances.get(element)?.attributes.get('selected');
 // selected.originalValue === '@gold += 2'
 // selected.definition.text === '@gold += 2'
-// selected.resolvedValue === 'blue__gold += 2'
-// selected.resolved.items[0].label === 'blue__gold'
+// selected.resolvedValue === '_blue_gold += 2'
+// selected.resolved.items[0].label === '_blue_gold'
 // selected.resolved.items[0].expression.type === 'Literal'
 ```
 

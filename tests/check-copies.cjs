@@ -36,7 +36,7 @@ function fixture(keep, receiverFirst) {
 </section>`;
 	const blue = `
 <section id="blue" scope>
-	<my-choice id="@choice" hide="copy('red__choice', HIDE)">
+	<my-choice id="@choice" hide="copy('_red_choice', HIDE)">
 		<replacement for="body">
 			<section scope id="@panel" wic-dynamic="id"><a href="#@gate" wic-dynamic="href">Link</a></section>
 		</replacement>
@@ -88,7 +88,7 @@ async function checkCase(origin, name, keep) {
 			page.goto(`${origin}/${name}.html`, { waitUntil: 'load', timeout: 10000 }),
 		]);
 		await page.waitForFunction(() =>
-			document.querySelector('[data-completion]')?.getAttribute('data-ready') === 'completion_scope__done',
+			document.querySelector('[data-completion]')?.getAttribute('data-ready') === '_completion_scope_done',
 			undefined, { timeout: 10000 });
 		result.servedBundleHash = hash(await response.body());
 		result.observed = await page.evaluate(() => {
@@ -97,9 +97,9 @@ async function checkCase(origin, name, keep) {
 			return {
 				generatedId: document.querySelector('[data-generated]')?.id,
 				generatedHide: document.querySelector('[data-generated]')?.getAttribute('hide') ?? null,
-				redHide: attribute('red__choice', 'hide'), blueHide: attribute('blue__choice', 'hide'),
-				panelHref: document.querySelector('#blue__panel a')?.getAttribute('href'),
-				directive: attribute('blue__panel', 'wic-dynamic'),
+				redHide: attribute('_red_choice', 'hide'), blueHide: attribute('_blue_choice', 'hide'),
+				panelHref: document.querySelector('#_blue_panel a')?.getAttribute('href'),
+				directive: attribute('_blue_panel', 'wic-dynamic'),
 				kitHide: attribute('kit', 'hide'), kitLock: attribute('kit', 'lock'),
 				kitSelected: selected('kit'), templateSelected: selected('kit-choice'),
 				clipboardSelected: attribute('rules', 'selected-kit'),
@@ -120,10 +120,10 @@ async function checkCase(origin, name, keep) {
 
 		result.expected = {
 			generatedId: 'my-choice_2', generatedHide: keep ? '(7)' : null,
-			redHide: null, blueHide: keep ? '((blue__gold < 1) && blue__wood < 1)' : null,
-			panelHref: '#blue__panel__gate', directive: keep ? 'id' : null,
-			kitHide: keep ? '(kit_room__gold + 1)' : null, kitLock: null,
-			kitSelected: keep ? ['gold += 2', 'kit_room__gold += 3'] : null,
+			redHide: null, blueHide: keep ? '((_blue_gold < 1) && _blue_wood < 1)' : null,
+			panelHref: '#__blue_panel_gate', directive: keep ? 'id' : null,
+			kitHide: keep ? '(_kit_room_gold + 1)' : null, kitLock: null,
+			kitSelected: keep ? ['_kit_room_gold += 3', 'gold += 2'] : null,
 			templateSelected: keep ? ['@gold += 3', "copy('rules', SELECTED-KIT)", 'gold += 1'] : null,
 			clipboardSelected: keep ? 'gold += 2; @gold += 2' : null,
 			promotedParent: keep ? 'wic-clipboard' : 'body',
@@ -137,14 +137,14 @@ async function checkCase(origin, name, keep) {
 		result.checks = {
 			preparedDom: isDeepStrictEqual(result.observed, result.expected),
 			exactServedBundle: response.ok() && result.servedBundleHash === report.bundleHash,
-			redFailure: matchingDiagnostic('red__choice', 'hide', 'red__gate'),
-			noBlueFailure: result.diagnostics.every(item => item.id !== 'blue__choice'),
+			redFailure: matchingDiagnostic('_red_choice', 'hide', '_red_gate'),
+			noBlueFailure: result.diagnostics.every(item => item.id !== '_blue_choice'),
 			listCycle: result.diagnostics.some(item => item.attributeName === 'selected' && /cycl/i.test(item.reason)),
 			badTemplateDefaults: matchingDiagnostic('kit-choice', 'lock') && matchingDiagnostic('kit-choice', 'selected'),
 			noUnexpectedErrors: [result.pageErrors, result.failedRequests, result.externalRequests]
 				.every(items => items.length === 0)
 				&& result.diagnostics.every(item => item.prefix === '[WIC] Configuration error:'
-					&& ['red__choice', 'cycle-a', 'cycle-b', 'kit-choice'].includes(item.id)),
+					&& ['_red_choice', 'cycle-a', 'cycle-b', 'kit-choice'].includes(item.id)),
 		};
 	} catch (error) {
 		result.error = error.stack;

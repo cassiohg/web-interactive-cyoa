@@ -52,11 +52,11 @@ describe('processInstanceConfiguration', () => {
 		processInstanceConfiguration(instance, scope, attributes);
 
 		expect([...attributes]).toEqual([
-			['id', capture(undefined, '@choice', 'trip_a__choice')],
+			['id', capture(undefined, '@choice', '_trip_a_choice')],
 			['selectable', capture('expression', '')],
 			['selected', capture('contributions', ' @gold += 1 ')],
 		]);
-		expect(instance.id).toBe('trip_a__choice');
+		expect(instance.id).toBe('_trip_a_choice');
 		expect(instance.getAttribute('selected')).toBe(' @gold += 1 ');
 		expect(instance.getAttribute('title')).toBe('@title');
 		expect(instance.innerHTML).toBe(content);
@@ -104,7 +104,7 @@ describe('processProvidedConfiguration', () => {
 		const owners = new Map<Element, CapturedAttributes>();
 		processProvidedConfiguration(clipboard, scope, owners);
 
-		expect(clipboard.id).toBe('trip_a__rules');
+		expect(clipboard.id).toBe('_trip_a_rules');
 		expect(clipboard.getAttribute('expression-total')).toBe(' @gold + @@silver ');
 		expect(clipboard.getAttribute('expression')).toBe('@ordinary');
 		clipboard.removeAttribute('expression-total');
@@ -112,7 +112,7 @@ describe('processProvidedConfiguration', () => {
 
 		expect(owners.size).toBe(1);
 		expect([...owners.get(clipboard)!]).toEqual([
-			['id', capture(undefined, '@rules', 'trip_a__rules')],
+			['id', capture(undefined, '@rules', '_trip_a_rules')],
 			['expression-total', capture('expression', ' @gold + @@silver ')],
 			['selected-gear', capture('contributions', '')],
 			['expression-', capture('expression', '0')],
@@ -128,12 +128,12 @@ describe('processProvidedConfiguration', () => {
 
 		const attributes = processProvided(cloner, scope);
 
-		expect(idsAtDiagnostic).toEqual(['trip_a__cloner']);
+		expect(idsAtDiagnostic).toEqual(['_trip_a_cloner']);
 		expect(errorSpy).toHaveBeenCalledWith(expect.objectContaining({
 			source: cloner, attributeName: 'location', attributeValue: '#@@here',
 		}));
 		expect([...attributes]).toEqual([
-			['id', capture(undefined, '@cloner', 'trip_a__cloner')],
+			['id', capture(undefined, '@cloner', '_trip_a_cloner')],
 			['location', capture(undefined, '#@@here', '#__here')],
 			['mode', capture(undefined, '@fixed')],
 		]);
@@ -163,8 +163,8 @@ describe('processOrdinaryAttributes', () => {
 
 		expect(processOrdinaryAttributes(link, scope)).toBe(true);
 
-		expect(link.getAttribute('href')).toBe('#kept_@scope__notes');
-		expect(link.id).toBe('kept_@scope__link');
+		expect(link.getAttribute('href')).toBe('#_kept_@scope_notes');
+		expect(link.id).toBe('_kept_@scope_link');
 		expect(link.getAttribute('title')).toBe('@untouched');
 		expect(link.getAttribute('data-empty')).toBe('');
 		expect(link.hasAttribute('missing')).toBe(false);

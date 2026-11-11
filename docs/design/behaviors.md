@@ -213,12 +213,12 @@ For example, these instances use one definition in two scopes:
   <my-choice id="@choice" hide="copy('@gate', hide) && @wood < 1"></my-choice>
 </section>
 <section id="blue" scope>
-  <my-choice id="@choice" hide="copy('red__choice', hide)"></my-choice>
+  <my-choice id="@choice" hide="copy('_red_choice', hide)"></my-choice>
   <my-choice id="@gate" hide="@gold < 1"></my-choice>
 </section>
 ```
 
-When resolving `red__choice.hide` for red, WIC looks for `red__gate`. That target is missing, so WIC logs the failure and discards red's local `hide` expression. The authored definition remains a copy source because copy lookup and expression parsing apply independently in each receiving scope. When blue copies it, the nested call finds `blue__gate`, and blue's `hide` resolves to `(blue__gold < 1) && blue__wood < 1`.
+When resolving `_red_choice.hide` for red, WIC looks for `_red_gate`. That target is missing, so WIC logs the failure and discards red's local `hide` expression. The authored definition remains a copy source because copy lookup and expression parsing apply independently in each receiving scope. When blue copies it, the nested call finds `_blue_gate`, and blue's `hide` resolves to `(_blue_gold < 1) && _blue_wood < 1`.
 
 ## Source validation and receiver scope
 
@@ -254,7 +254,7 @@ Instance-state functions validate their target whenever they run. A target appea
 
 # Dynamic parameters
 
-WIC attribute values, and the `id` attribute, in wic elements and instances, may contain dynamic parameters that start with `@`. That symbol should be replaced by the ID of the closest parent element, not considering itself, that has an attribute called `scope`, replacing each `-` by a `_`, followed by the separator `__`. This is to try to make these parameters unique in the whole webpage, creating the appearance that they only existing in a local scope, when in reality they are being elongated to become more specific. Example:
+Attribute values that support dynamic parameters, including IDs on WIC elements and instances, can use `@` to refer to an enclosing scope. A single `@` uses the ID of the nearest ancestor with a `scope` attribute. WIC replaces each hyphen in that ID with an underscore, adds one underscore on each side, and substitutes the result for `@`. This lets reused markup refer to IDs and parameters local to each scope. In the following example, the week gets its ID from the month, and the days use the week's resolved ID.
 ```html
 <my-month id="month1" scope>
 	<my-week id="@week1" scope>
@@ -268,10 +268,10 @@ Should become:
 
 ```html
 <my-month id="month1" scope>
-	<my-week id="month1__week1" scope>
-		<my-day id="month1__week1__day1" selected="month1__week1__hours += 2"></my-day>
-		<my-day id="month1__week1__day2" selected="month1__week1__hours += 2"></my-day>
-		<my-day id="month1__week1__day3" selected="month1__week1__hours += 2"></my-day>
+	<my-week id="_month1_week1" scope>
+		<my-day id="__month1_week1_day1" selected="__month1_week1_hours += 2"></my-day>
+		<my-day id="__month1_week1_day2" selected="__month1_week1_hours += 2"></my-day>
+		<my-day id="__month1_week1_day3" selected="__month1_week1_hours += 2"></my-day>
 	</my-week>
 </my-month>
 ```
@@ -287,17 +287,17 @@ Scopes can be nested and for a dynamic parameter to be unique in the outer scope
 ```
 Should become:
 ```html
-<my-month id="month1"scope>
-	<my-week id="month1__week1" scope>
-		<my-day id="month1__day1" selected="month1__hours += 2"></my-day>
-		<my-day id="month1__day2" selected="month1__hours += 2"></my-day>
-		<my-day id="month1__day3" selected="month1__hours += 2"></my-day>
+<my-month id="month1" scope>
+	<my-week id="_month1_week1" scope>
+		<my-day id="_month1_day1" selected="_month1_hours += 2"></my-day>
+		<my-day id="_month1_day2" selected="_month1_hours += 2"></my-day>
+		<my-day id="_month1_day3" selected="_month1_hours += 2"></my-day>
 	</my-week>
 </my-month>
 ```
 WIC substitutes dynamic IDs during traversal. For expressions and list entries, it preserves the parameters in the reusable definition and substitutes them in the receiver's scope during [copy resolution](#source-validation-and-receiver-scope), before parsing the final expressions.
 If the `scope` attribute is being held by an element without an ID, an automatic ID is given to it.
-If the amount of `@` is too big that for the amount of found parents, the replacement should use an empty id and an error should be logged to console. `scope` attribute is WIC protected and it ignores its own value but it if any value is defined for it, a warning is logged.
+If a run of `@` symbols exceeds the number of enclosing scopes, WIC logs an error and substitutes `__`, the result of using an empty scope ID. WIC ignores the value of the `scope` attribute and logs a warning if it has a value.
 For non-WIC elements, an attribute called `wic-dynamic` can be provided as a list of attribute names separated by `;`.Within each listed attribute’s value, WIC replaces every sequence of one or more consecutive @ symbols according to the scope rules above.
 If the designer intentionally defined duplicate IDs in their webpage or if they define an id that, after replacement, becomes duplicate or if they define a configuration parameter that unintentionally is reproduced by dynamic replacements, these are problems they would have to solve themselves.
 
@@ -402,7 +402,7 @@ Attributes in this element turn a feature on or off. Trim leading and trailing w
 ### `keep-configurations`
 
 When active, WIC displays only accepted designer-supplied configuration in the HTML. Runtime changes to these attributes are ignored; WIC continues using its saved configuration. Internal defaults are not written into configuration attributes.
-On each receiver, WIC writes the final accepted expression or list to its attribute after expanding copies, substituting `@` parameters in the receiver's scope, parsing expressions, discarding invalid items, and applying list precedence. For example, a receiver in scope `blue` displays `blue__gold < 1` for the expression `@gold < 1`. On retained templates and clipboards, WIC shows the accepted reusable definitions with their `@` parameters and copy calls.
+On each receiver, WIC writes the final accepted expression or list to its attribute after expanding copies, substituting `@` parameters in the receiver's scope, parsing expressions, discarding invalid items, and applying list precedence. For example, a receiver in scope `blue` displays `_blue_gold < 1` for the expression `@gold < 1`. On retained templates and clipboards, WIC shows the accepted reusable definitions with their `@` parameters and copy calls.
 Discarding an expression that occupies an entire attribute removes that attribute. Discarding an expression within a list removes only its list item, preserving the remaining accepted items.
 
 ### `state-change`

@@ -37,7 +37,7 @@ describe('configuration extraction', () => {
 	test('trims scalar expressions while retaining their complete captured values and record identity', () => {
 		const attribute: CapturedAttribute = {
 			kind: 'expression', originalValue: '  @gold + (unknown ? 2 : 3)  ',
-			resolvedValue: '  trip__gold + (unknown ? 2 : 3)  ',
+			resolvedValue: '  _trip_gold + (unknown ? 2 : 3)  ',
 		};
 		const attributes: CapturedAttributes = new Map([['selectable', attribute]]);
 
@@ -48,8 +48,8 @@ describe('configuration extraction', () => {
 		expect(attributes.get('selectable')).toBe(attribute);
 		expect(attribute).toEqual({
 			kind: 'expression', originalValue: '  @gold + (unknown ? 2 : 3)  ',
-			resolvedValue: '  trip__gold + (unknown ? 2 : 3)  ',
-			extracted: { expressionText: 'trip__gold + (unknown ? 2 : 3)' },
+			resolvedValue: '  _trip_gold + (unknown ? 2 : 3)  ',
+			extracted: { expressionText: '_trip_gold + (unknown ? 2 : 3)' },
 		});
 		expect(errors).toEqual([]);
 	});
@@ -263,7 +263,7 @@ describe('configuration extraction', () => {
 	test('reads captured strings even after the owner is edited and detached', () => {
 		source.setAttribute('selected', 'gold += 99');
 		const attribute: CapturedAttribute = {
-			kind: 'contributions', originalValue: '@gold += 2', resolvedValue: 'trip__gold += 2',
+			kind: 'contributions', originalValue: '@gold += 2', resolvedValue: '_trip_gold += 2',
 		};
 		const attributes: CapturedAttributes = new Map([['selected', attribute]]);
 		source.removeAttribute('selected');
@@ -273,10 +273,10 @@ describe('configuration extraction', () => {
 			extractConfigurationAttribute(source, name, attribute);
 		}
 		expect(attribute.extracted).toEqual({ items: [
-			{ kind: 'entry', labelText: 'trip__gold', expressionText: '2' },
+			{ kind: 'entry', labelText: '_trip_gold', expressionText: '2' },
 		] });
 		expect(attribute.originalValue).toBe('@gold += 2');
-		expect(attribute.resolvedValue).toBe('trip__gold += 2');
+		expect(attribute.resolvedValue).toBe('_trip_gold += 2');
 		expect(source.isConnected).toBe(false);
 		expect(errors).toEqual([]);
 	});

@@ -407,9 +407,9 @@ describe('traverseElements', () => {
 		const { result } = traverseElements(section, createState());
 
 		expect(Array.from(result.providedElements.keys())).toEqual([counter!]);
-		expect(ordinary!.id).toBe('trip__ordinary');
+		expect(ordinary!.id).toBe('_trip_ordinary');
 		expect(ordinary!.hasAttribute('wic-dynamic')).toBe(false);
-		expect(counter!.id).toBe('trip__counter');
+		expect(counter!.id).toBe('_trip_counter');
 		expect(counter!.getAttribute('title')).toBe('@title');
 		expect(counter!.getAttribute('wic-dynamic')).toBe('title');
 		expect([debug!.id, unknown!.id, foreign.id]).toEqual(['@debug', '@unknown', '@foreign']);
@@ -490,10 +490,10 @@ describe('traverseElements', () => {
 		const counter = week.querySelector('wic-counter')!;
 		const link = week.querySelector('a')!;
 
-		expect(week.id).toBe('year_a__week');
+		expect(week.id).toBe('_year_a_week');
 		expect(state.preparedScopeIds.get(week)).toBe(week.id);
-		expect(counter.id).toBe('year_a__week__display');
-		expect(link.getAttribute('href')).toBe('#year_a__week__tokens-year_a__goal');
+		expect(counter.id).toBe('__year_a_week_display');
+		expect(link.getAttribute('href')).toBe('#__year_a_week_tokens-_year_a_goal');
 		expect([section, week].every(element => !element.hasAttribute('scope'))).toBe(true);
 		expect(link.hasAttribute('wic-dynamic')).toBe(false);
 		expect(result.instances.get(week)?.attributes.get('selected')?.resolvedValue).toBe('@tokens += 1');
@@ -563,9 +563,9 @@ describe('traverseElements', () => {
 
 		const { result } = traverseElements(inner, state);
 
-		expect(later.id).toBe('saved_week__later-second_year__year');
+		expect(later.id).toBe('_saved_week_later-_second_year_year');
 		expect(Array.from(result.instances.keys())).toEqual([later]);
-		expect(original.id).toBe('saved_week__original');
+		expect(original.id).toBe('_saved_week_original');
 		expect(original.firstElementChild).toBe(paragraph);
 		expect(errors).toEqual([]);
 	});

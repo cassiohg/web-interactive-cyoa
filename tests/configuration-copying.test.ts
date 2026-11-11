@@ -54,9 +54,9 @@ describe('createCopyResolutionBatch', () => {
 		const red = extendScope(scopes, EMPTY_SCOPE, 'red');
 		const blue = extendScope(scopes, EMPTY_SCOPE, 'blue');
 		const redValue = "copy('@gate', EXPRESSION-@RULE) + @wood";
-		const source = owner('red__choice', [['hide', 'expression', redValue]], { scope: red });
-		const receiver = owner('blue__choice', [['hide', 'expression', "copy('red__choice', HIDE) * 3"]], { scope: blue });
-		const gate = owner('blue__gate', [['expression-blue__rule', 'expression', '@gold + 1']], {
+		const source = owner('_red_choice', [['hide', 'expression', redValue]], { scope: red });
+		const receiver = owner('_blue_choice', [['hide', 'expression', "copy('_red_choice', HIDE) * 3"]], { scope: blue });
+		const gate = owner('_blue_gate', [['expression-_blue_rule', 'expression', '@gold + 1']], {
 			tag: 'wic-clipboard', receiver: false,
 		});
 		const receivers = receiverFirst ? [receiver, source] : [source, receiver];
@@ -65,16 +65,16 @@ describe('createCopyResolutionBatch', () => {
 		expect(batch.get(source, 'hide')).toBeNull();
 		expect(source.attributes.get('hide')?.definition?.text).toBe(redValue);
 		expect(materializeConfiguration(batch.get(receiver, 'hide'))).toMatchObject({
-			kind: 'expression', expressionText: '((blue__gold + 1) + blue__wood) * 3',
+			kind: 'expression', expressionText: '((_blue_gold + 1) + _blue_wood) * 3',
 			expression: {
 				type: 'BinaryExpression', operator: '*',
 				left: {
 					type: 'BinaryExpression', operator: '+',
 					left: {
 						type: 'BinaryExpression', operator: '+',
-						left: { type: 'Identifier', name: 'blue__gold' }, right: { type: 'Literal', value: 1 },
+						left: { type: 'Identifier', name: '_blue_gold' }, right: { type: 'Literal', value: 1 },
 					},
-					right: { type: 'Identifier', name: 'blue__wood' },
+					right: { type: 'Identifier', name: '_blue_wood' },
 				},
 				right: { type: 'Literal', value: 3 },
 			},
@@ -82,7 +82,7 @@ describe('createCopyResolutionBatch', () => {
 		expect(errors).toEqual([expect.objectContaining({
 			source: source.element, attributeName: 'hide', attributeValue: redValue,
 			reason: expect.stringContaining('Copy target is missing.'),
-			details: { id: 'red__gate', attribute: 'expression-red__rule', expected: 'expression' },
+			details: { id: '_red_gate', attribute: 'expression-_red_rule', expected: 'expression' },
 		})]);
 	});
 
@@ -120,7 +120,7 @@ describe('createCopyResolutionBatch', () => {
 
 		for (const failed of [source, bridge, receiver]) expect(batch.get(failed, 'hide')).toBeNull();
 		expect(materializeConfiguration(batch.get(other, 'hide'))).toMatchObject({
-			expressionText: `((inner__head + ("It's") + blue__tail) + 2)`,
+			expressionText: `((_inner_head + ("It's") + _blue_tail) + 2)`,
 		});
 		expect(materializeConfiguration(batch.get(receiver, 'selected'))).toMatchObject({
 			kind: 'contributions', items: [{ label: 'safe', expressionText: '1' }],
@@ -139,18 +139,18 @@ describe('createCopyResolutionBatch', () => {
 		const red = extendScope(scopes, EMPTY_SCOPE, 'red');
 		const blue = extendScope(scopes, EMPTY_SCOPE, 'blue');
 		const base = owner('base', [
-			['selected', 'contributions', '@gold += 1; red__gold += 2'],
+			['selected', 'contributions', '@gold += 1; _red_gold += 2'],
 			['exclusive', 'groups', '@kit; bonus: @gate'],
-			['colors', 'colors', '@warm: false; red__warm: true'],
+			['colors', 'colors', '@warm: false; _red_warm: true'],
 		], { scope: red });
 		const middle = owner('middle', [
 			['selected', 'contributions', "copy('base', selected)"],
 			['colors', 'colors', "copy('base', colors)"],
 		], { scope: red });
 		const receiver = owner('receiver', [
-			['selected', 'contributions', "red__gold += 0; copy('middle', selected); @gold += 3; @gold += 9 +"],
+			['selected', 'contributions', "_red_gold += 0; copy('middle', selected); @gold += 3; @gold += 9 +"],
 			['exclusive', 'groups', "copy('base', exclusive)"],
-			['colors', 'colors', "red__warm: false; copy('middle', colors)"],
+			['colors', 'colors', "_red_warm: false; copy('middle', colors)"],
 		], { scope: blue });
 		const batch = createCopyResolutionBatch(registry(base, middle, receiver), [middle, receiver]);
 
@@ -160,21 +160,21 @@ describe('createCopyResolutionBatch', () => {
 			return Object.fromEntries(result.items.map(item => [item.label, item]));
 		}
 
-		expect(items(middle, 'selected')).toEqual({ red__gold: expect.objectContaining({ expressionText: '2' }) });
-		expect(Object.keys(items(middle, 'colors'))).toEqual(['red__warm']);
+		expect(items(middle, 'selected')).toEqual({ _red_gold: expect.objectContaining({ expressionText: '2' }) });
+		expect(Object.keys(items(middle, 'colors'))).toEqual(['_red_warm']);
 		expect(items(receiver, 'selected')).toEqual({
-			blue__gold: expect.objectContaining({ expressionText: '3', expression: { type: 'Literal', value: 3, raw: '3' } }),
-			red__gold: expect.objectContaining({ expressionText: '2' }),
+			_blue_gold: expect.objectContaining({ expressionText: '3', expression: { type: 'Literal', value: 3, raw: '3' } }),
+			_red_gold: expect.objectContaining({ expressionText: '2' }),
 		});
 		expect(items(receiver, 'exclusive')).toEqual({
-			blue__kit: expect.objectContaining({ expressionText: null, expression: null }),
+			_blue_kit: expect.objectContaining({ expressionText: null, expression: null }),
 			bonus: expect.objectContaining({
-				expressionText: 'blue__gate', expression: { type: 'Identifier', name: 'blue__gate' },
+				expressionText: '_blue_gate', expression: { type: 'Identifier', name: '_blue_gate' },
 			}),
 		});
 		expect(items(receiver, 'colors')).toEqual({
-			blue__warm: expect.objectContaining({ expressionText: 'false' }),
-			red__warm: expect.objectContaining({ expressionText: 'true' }),
+			_blue_warm: expect.objectContaining({ expressionText: 'false' }),
+			_red_warm: expect.objectContaining({ expressionText: 'true' }),
 		});
 		expect(errors).toEqual([expect.objectContaining({
 			source: receiver.element, attributeName: 'selected', offendingPart: '@gold += 9 +',

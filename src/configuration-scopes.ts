@@ -25,7 +25,7 @@ export function extendScope(children: ScopeCache, parent: ScopeContext, id: stri
 	let scope = siblings.get(id);
 	if (!scope) {
 		scope = {
-			parent, prefix: `${id.replaceAll('-', '_')}__`, depth: parent.depth + 1,
+			parent, prefix: `_${id.replaceAll('-', '_')}_`, depth: parent.depth + 1,
 		};
 		siblings.set(id, scope);
 	}

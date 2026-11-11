@@ -33,7 +33,7 @@ const authoredContent = [
 const expandedContent = [
 	{ tag: 'h2', attributes: {}, children: [{ tag: 'strong', attributes: {}, children: ['Authored title'] }] },
 	{ tag: 'p', attributes: {}, children: ['Default detail'] },
-	{ tag: 'span', attributes: { id: 'runtime_instance__label', 'wic-dynamic': 'id' }, children: ['Scoped label'] },
+	{ tag: 'span', attributes: { id: '_runtime_instance_label', 'wic-dynamic': 'id' }, children: ['Scoped label'] },
 ];
 const editedContent = [
 	{ tag: 'h2', attributes: {}, children: ['Edited title'] },
@@ -230,7 +230,7 @@ async function checkCase(context, origin, name) {
 			const instance = document.getElementById('runtime-instance');
 			return elements.length === 1 && elements[0].getAttribute('keep-configurations') === 't'
 				&& elements[0].getAttribute('state-change') === '1'
-				&& instance.querySelector('span')?.id === 'runtime_instance__label'
+				&& instance.querySelector('span')?.id === '_runtime_instance_label'
 				&& instance.querySelector('h2 strong')?.textContent === 'Authored title'
 				&& instance.querySelector('p')?.textContent === 'Default detail';
 		});
