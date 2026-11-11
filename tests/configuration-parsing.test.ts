@@ -150,10 +150,26 @@ describe('configuration expression syntax', () => {
 		});
 	});
 
-	test('rejects a copy call that reaches strict expression parsing', () => {
-		expect(parseConfigurationExpression("copy('rules', hide)")).toMatchObject({
-			reason: 'Expected a direct copy call with a quoted ID and a literal attribute name.',
+test('accepts a two-string copy call during source checking and rejects it during final parsing', () => {
+	const text = "copy('rules', 'expression-cost')";
+	expect(parseConfigurationExpression(text, 1)).toMatchObject({
+		expression: {
+			type: 'CallExpression', callee: { name: 'copy' },
+			arguments: [{ type: 'Literal', value: 'rules' }, { type: 'Literal', value: 'expression-cost' }],
+		},
+	});
+	expect(parseConfigurationExpression(text)).toMatchObject({
+		reason: 'Expected a direct copy call with a quoted ID and a quoted attribute name.',
 			node: { type: 'CallExpression', callee: { name: 'copy' } },
 		});
 	});
+
+test.each(["copy('rules', 2)", "copy('rules')", "copy('rules', 'hide', 'extra')"])(
+	'requires two strings when validating a source copy call: %s',
+	text => {
+		expect(parseConfigurationExpression(text, 1)).toHaveProperty(
+			'reason', 'Expected a direct copy call with a quoted ID and a quoted attribute name.',
+		);
+	},
+);
 });

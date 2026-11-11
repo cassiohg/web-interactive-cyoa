@@ -1,7 +1,7 @@
 import type { AnyExpression } from 'jse-eval';
 import type { CapturedAttribute, ConfigurationKind } from './configuration-data';
 import { extractConfigurationAttribute } from './configuration-extraction';
-import { parseConfigurationExpression } from './configuration-parsing';
+import { INVALID_COPY_CALL, parseConfigurationExpression } from './configuration-parsing';
 import { diagnostics } from './diagnostics';
 import { QUOTED_STRING_PATTERN, readListLabel, readQuotedString } from './label-validation';
 
@@ -53,17 +53,16 @@ const TOKENS = new RegExp([
 	QUOTED_STRING_PATTERN,
 	String.raw`["'][\s\S]*$`, // Leave an unterminated string for syntax validation.
 	String.raw`${COPY_START}\s*(?<id>${QUOTED_STRING_PATTERN})\s*,\s*` +
-		String.raw`(?<attribute>${QUOTED_STRING_PATTERN}|[^\s"'(),;]+)\s*(?:,\s*)?\)`,
+		String.raw`(?<attribute>${QUOTED_STRING_PATTERN})\s*(?:,\s*)?\)`,
 	String.raw`(?<malformedCopy>${COPY_START})`,
 ].join('|'), 'gu');
 const INVALID_HTML_ATTRIBUTE_CHARACTER = /[ "'>/=\p{Cc}\p{Cs}\p{Noncharacter_Code_Point}]/u;
-const INVALID_COPY = 'Expected a direct copy call with a quoted ID and a literal attribute name.';
 
 /** Reads the literal address without resolving any receiver's scopes or targets. */
 function readCopy(id: string, attribute: string, text: string): CopyReference {
 	try {
 		id = readQuotedString(id);
-		if (attribute[0] === '"' || attribute[0] === "'") attribute = readQuotedString(attribute);
+		attribute = readQuotedString(attribute);
 	} catch {
 		throw new SyntaxError('Invalid quoted string in copy arguments.');
 	}
@@ -73,35 +72,35 @@ function readCopy(id: string, attribute: string, text: string): CopyReference {
 	return { id, attribute, text };
 }
 
-/** Reads literal copy calls and optionally checks source syntax using placeholder operands and identifiers. */
+/** Reads literal copy calls and optionally checks source syntax with placeholder identifiers for parameters. */
 function readExpressionParts(text: string, checkSyntax: boolean): ExpressionParts {
 	const segments: (string | CopyReference)[] = [];
-	let masked = '';
+	let checkedText = '';
 	let checkedThrough = 0;
 	let copiedThrough = 0;
+	let copyCount = 0;
 	for (const match of text.matchAll(TOKENS)) {
 		const { id, attribute, malformedCopy } = match.groups!;
-		if (malformedCopy) throw new SyntaxError(INVALID_COPY);
+		if (malformedCopy) throw new SyntaxError(INVALID_COPY_CALL);
 		if (checkSyntax) {
-			masked += text.slice(checkedThrough, match.index).replaceAll('@', '_');
+			checkedText += text.slice(checkedThrough, match.index).replaceAll('@', '_');
+			// Normalize copy spacing because jsep recognizes fewer whitespace characters than the copy scanner.
+			checkedText += id === undefined ? match[0] : `copy(${id}, ${attribute})`;
 			checkedThrough = match.index + match[0].length;
 		}
-		if (id === undefined) {
-			if (checkSyntax) masked += match[0]; // Quoted strings can contain copy-like text.
-			continue;
-		}
+		if (id === undefined) continue;
 		if (match.index > copiedThrough) segments.push(text.slice(copiedThrough, match.index));
 		segments.push(readCopy(id, attribute!, match[0]));
 		copiedThrough = match.index + match[0].length;
-		if (checkSyntax) masked += '(0)'; // An expression copy supplies exactly one grouped operand.
+		copyCount++;
 	}
 	if (copiedThrough < text.length) segments.push(text.slice(copiedThrough));
 	if (!checkSyntax) return { segments };
 
-	masked += text.slice(checkedThrough).replaceAll('@', '_');
-	const parsed = parseConfigurationExpression(masked);
+	checkedText += text.slice(checkedThrough).replaceAll('@', '_');
+	const parsed = parseConfigurationExpression(checkedText, copyCount);
 	if ('reason' in parsed) throw new SyntaxError(parsed.reason);
-	return masked === text ? { segments, checked: parsed.expression } : { segments };
+	return copyCount === 0 && checkedText === text ? { segments, checked: parsed.expression } : { segments };
 }
 
 /**
@@ -149,7 +148,7 @@ export function readConfigurationDefinition(
 			if (item.kind === 'copy') {
 				// Extraction already checked that any text around the call is grouping parentheses.
 				const reference = readExpressionParts(text, false).segments.find(part => typeof part !== 'string');
-				if (!reference) throw new SyntaxError(INVALID_COPY);
+				if (!reference) throw new SyntaxError(INVALID_COPY_CALL);
 				items.push({ kind: 'copy', reference });
 			} else {
 				const { labelText, expressionText } = item;

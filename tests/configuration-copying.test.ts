@@ -53,9 +53,9 @@ describe('createCopyResolutionBatch', () => {
 	test.each([false, true])('resolves a locally rejected source in the receiver scope (receiver first: %s)', receiverFirst => {
 		const red = extendScope(scopes, EMPTY_SCOPE, 'red');
 		const blue = extendScope(scopes, EMPTY_SCOPE, 'blue');
-		const redValue = "copy('@gate', EXPRESSION-@RULE) + @wood";
+		const redValue = "copy('@gate', 'EXPRESSION-@RULE') + @wood";
 		const source = owner('_red_choice', [['hide', 'expression', redValue]], { scope: red });
-		const receiver = owner('_blue_choice', [['hide', 'expression', "copy('_red_choice', HIDE) * 3"]], { scope: blue });
+		const receiver = owner('_blue_choice', [['hide', 'expression', "copy('_red_choice', 'HIDE') * 3"]], { scope: blue });
 		const gate = owner('_blue_gate', [['expression-_blue_rule', 'expression', '@gold + 1']], {
 			tag: 'wic-clipboard', receiver: false,
 		});
@@ -87,7 +87,7 @@ describe('createCopyResolutionBatch', () => {
 	});
 
 	test.each([false, true])('checks copy targets before parsing an expression (target exists: %s)', targetExists => {
-		const value = "copy('target', hide) +";
+		const value = "copy('target', 'hide') +";
 		const receiver = owner('receiver', [['hide', 'expression', value]]);
 		const sources = registry(receiver);
 		if (targetExists) sources.set('target', owner('target', [['hide', 'expression', '2']]));
@@ -107,14 +107,14 @@ describe('createCopyResolutionBatch', () => {
 			tag: 'wic-clipboard', receiver: false,
 		});
 		const source = owner('source', [
-			['hide', 'expression', "@head + copy('rules', expression-leaf) + @@tail"],
+			['hide', 'expression', "@head + copy('rules', 'expression-leaf') + @@tail"],
 		], { scope: invalid });
-		const bridge = owner('bridge', [['hide', 'expression', "copy('source', hide) + 2"]], { scope: invalid });
+		const bridge = owner('bridge', [['hide', 'expression', "copy('source', 'hide') + 2"]], { scope: invalid });
 		const receiver = owner('receiver', [
-			['hide', 'expression', "copy('bridge', hide)"],
-			['selected', 'contributions', "safe += 1; broken += copy('bridge', hide)"],
+			['hide', 'expression', "copy('bridge', 'hide')"],
+			['selected', 'contributions', "safe += 1; broken += copy('bridge', 'hide')"],
 		], { scope: invalid });
-		const other = owner('other', [['hide', 'expression', "copy('bridge', hide)"]], { scope: valid });
+		const other = owner('other', [['hide', 'expression', "copy('bridge', 'hide')"]], { scope: valid });
 		const receivers = [receiver, other, source, bridge];
 		const batch = createCopyResolutionBatch(registry(...receivers, rules), receivers);
 
@@ -144,13 +144,13 @@ describe('createCopyResolutionBatch', () => {
 			['colors', 'colors', '@warm: false; _red_warm: true'],
 		], { scope: red });
 		const middle = owner('middle', [
-			['selected', 'contributions', "copy('base', selected)"],
-			['colors', 'colors', "copy('base', colors)"],
+			['selected', 'contributions', "copy('base', 'selected')"],
+			['colors', 'colors', "copy('base', 'colors')"],
 		], { scope: red });
 		const receiver = owner('receiver', [
-			['selected', 'contributions', "_red_gold += 0; copy('middle', selected); @gold += 3; @gold += 9 +"],
-			['exclusive', 'groups', "copy('base', exclusive)"],
-			['colors', 'colors', "_red_warm: false; copy('middle', colors)"],
+			['selected', 'contributions', "_red_gold += 0; copy('middle', 'selected'); @gold += 3; @gold += 9 +"],
+			['exclusive', 'groups', "copy('base', 'exclusive')"],
+			['colors', 'colors', "_red_warm: false; copy('middle', 'colors')"],
 		], { scope: blue });
 		const batch = createCopyResolutionBatch(registry(base, middle, receiver), [middle, receiver]);
 
@@ -183,16 +183,16 @@ describe('createCopyResolutionBatch', () => {
 
 	test('invalidates every cyclic call and leaves independent list entries available to outside callers', () => {
 		const a = owner('a', [
-			['hide', 'expression', "copy('b', hide)"],
-			['selected', 'contributions', "alpha += 1; copy('b', selected); end += 2"],
+			['hide', 'expression', "copy('b', 'hide')"],
+			['selected', 'contributions', "alpha += 1; copy('b', 'selected'); end += 2"],
 		]);
 		const b = owner('b', [
-			['hide', 'expression', "copy('a', hide)"],
-			['selected', 'contributions', "beta += 3; copy('a', selected)"],
+			['hide', 'expression', "copy('a', 'hide')"],
+			['selected', 'contributions', "beta += 3; copy('a', 'selected')"],
 		]);
 		const outside = owner('outside', [
-			['hide', 'expression', "copy('a', hide)"],
-			['selected', 'contributions', "copy('a', selected); safe += 4; safe += copy('a', hide); next += 5"],
+			['hide', 'expression', "copy('a', 'hide')"],
+			['selected', 'contributions', "copy('a', 'selected'); safe += 4; safe += copy('a', 'hide'); next += 5"],
 		]);
 		const batch = createCopyResolutionBatch(registry(a, b, outside), [outside, a, b]);
 
@@ -219,14 +219,14 @@ describe('createCopyResolutionBatch', () => {
 		const presence = owner('presence', [['selectable', 'expression', '']]);
 		const counter = owner('counter', [['expression', 'expression', '2']], { tag: 'wic-counter', copyable: false });
 		const cases = [
-			["copy('rules', colors-base)", 'Copy target has incompatible format; expected contributions.'],
-			["missing += copy('rules', expression-missing)", 'Copy target attribute is missing.'],
-			["invalid += copy('rules', id)", 'Copy target definition is invalid or is not a configuration.'],
-			["ineligible += copy('counter', expression)", 'Copy target is not an eligible source.'],
-			["present += copy('presence', selectable)", 'A presence-only selectable setting supplies no expression to copy.'],
+			["copy('rules', 'colors-base')", 'Copy target has incompatible format; expected contributions.'],
+			["missing += copy('rules', 'expression-missing')", 'Copy target attribute is missing.'],
+			["invalid += copy('rules', 'id')", 'Copy target definition is invalid or is not a configuration.'],
+			["ineligible += copy('counter', 'expression')", 'Copy target is not an eligible source.'],
+			["present += copy('presence', 'selectable')", 'A presence-only selectable setting supplies no expression to copy.'],
 		] as const;
 		rules.attributes.set('id', { kind: undefined, originalValue: 'rules', resolvedValue: 'rules' });
-		const value = ["gold += 1; copy('rules', selected-base)", ...cases.map(([item]) => item)].join('; ');
+		const value = ["gold += 1; copy('rules', 'selected-base')", ...cases.map(([item]) => item)].join('; ');
 		const receiver = owner('receiver', [['selected', 'contributions', value]]);
 		const batch = createCopyResolutionBatch(registry(rules, presence, counter, receiver), [receiver]);
 
@@ -243,13 +243,13 @@ describe('createCopyResolutionBatch', () => {
 	});
 
 	test('links against the current registry in each batch without changing an earlier result', () => {
-		const bridge = owner('bridge', [['hide', 'expression', "copy('gate', hide) + 1"]]);
-		const first = owner('first', [['hide', 'expression', "copy('bridge', hide) * 2"]]);
+		const bridge = owner('bridge', [['hide', 'expression', "copy('gate', 'hide') + 1"]]);
+		const first = owner('first', [['hide', 'expression', "copy('bridge', 'hide') * 2"]]);
 		const sources = registry(bridge, first);
 		const earlier = createCopyResolutionBatch(sources, [first]);
 
 		const gate = owner('gate', [['hide', 'expression', '2']]);
-		const second = owner('second', [['hide', 'expression', "copy('bridge', hide) * 2"]]);
+		const second = owner('second', [['hide', 'expression', "copy('bridge', 'hide') * 2"]]);
 		sources.set('gate', gate);
 		sources.set('second', second);
 		const later = createCopyResolutionBatch(sources, [second]);
@@ -281,11 +281,11 @@ describe('createCopyResolutionBatch', () => {
 	test('shares a completed expression across both branches of a diamond in each receiver scope', () => {
 		const blue = extendScope(scopes, EMPTY_SCOPE, 'blue');
 		const green = extendScope(scopes, EMPTY_SCOPE, 'green');
-		const first = owner('blue-root', [['hide', 'expression', "copy('b', hide) + copy('c', hide)"]], { scope: blue });
-		const second = owner('green-root', [['hide', 'expression', "copy('b', hide) + copy('c', hide)"]], { scope: green });
-		const b = owner('b', [['hide', 'expression', "copy('d', hide) + 1"]]);
-		const c = owner('c', [['hide', 'expression', "copy('d', hide) * 2"]]);
-		const d = owner('d', [['hide', 'expression', "copy('leaf', hide) + @gain"]]);
+		const first = owner('blue-root', [['hide', 'expression', "copy('b', 'hide') + copy('c', 'hide')"]], { scope: blue });
+		const second = owner('green-root', [['hide', 'expression', "copy('b', 'hide') + copy('c', 'hide')"]], { scope: green });
+		const b = owner('b', [['hide', 'expression', "copy('d', 'hide') + 1"]]);
+		const c = owner('c', [['hide', 'expression', "copy('d', 'hide') * 2"]]);
+		const d = owner('d', [['hide', 'expression', "copy('leaf', 'hide') + @gain"]]);
 		const leaf = owner('leaf', [['hide', 'expression', '2']]);
 		const sources = registry(first, second, b, c, d, leaf);
 		const lookups = spyOn(sources, 'get');

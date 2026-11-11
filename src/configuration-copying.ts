@@ -296,7 +296,7 @@ export function createCopyResolutionBatch(
 			substituted ||= value !== part;
 			return value;
 		});
-		// The source tree can be reused when the checked text needed neither masking nor substitution.
+		// A saved tree already represents the final expression if binding left the text unchanged.
 		if (parts.checked && !substituted) return { kind: 'expression', parts: bound, expression: parts.checked };
 
 		const parsed = parseConfigurationExpression(flattenExpressionParts(bound));

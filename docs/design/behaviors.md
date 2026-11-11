@@ -203,17 +203,17 @@ Allow the initial instance states, counter contributions, colors, and correspond
 
 # Copying
 
-`copy(id, attribute)` brings another configuration's definition into the element that will use it, called the **receiver**. A copy inside an expression supplies one expression. A standalone copy in a list supplies entries of the same list type. Both forms take exactly two literal arguments. The ID is a single- or double-quoted string naming the target by its HTML ID. The attribute is an HTML attribute name, bare or quoted. For example, `copy('rules', expression-cost)` and `copy('rules', 'expression-cost')` address the same clipboard attribute. Quoting also allows names containing punctuation used as a delimiter.
+`copy(id, attribute)` brings another configuration's definition into the element that will use it, called the **receiver**. A copy inside an expression supplies one expression. A standalone copy in a list supplies entries of the same list type. Both forms require a direct call with exactly two string literals, each single- or double-quoted. For example, `copy('rules', 'expression-cost')` names the element with HTML ID `rules` and its `expression-cost` attribute.
 
 For example, these instances use one definition in two scopes:
 
 ```html
 <template id="my-choice"></template>
 <section id="red" scope>
-  <my-choice id="@choice" hide="copy('@gate', hide) && @wood < 1"></my-choice>
+  <my-choice id="@choice" hide="copy('@gate', 'hide') && @wood < 1"></my-choice>
 </section>
 <section id="blue" scope>
-  <my-choice id="@choice" hide="copy('_red_choice', hide)"></my-choice>
+  <my-choice id="@choice" hide="copy('_red_choice', 'hide')"></my-choice>
   <my-choice id="@gate" hide="@gold < 1"></my-choice>
 </section>
 ```
@@ -225,7 +225,7 @@ When resolving `_red_choice.hide` for red, WIC looks for `_red_gate`. That targe
 A copy can target a compatible definition on an instance, a saved template, or a [`wic-clipboard`](#wic-clipboard). An instance can supply an authored or inherited definition. A template can be targeted by its own ID even if it has no instances.
 
 1. WIC checks the syntax of saved template configurations before passing [template defaults](#template-expansion). During traversal it expands all instances being initialized, establishes their scopes, and resolves element IDs. After traversal WIC also checks the syntax of inert clipboard configurations.
-2. For these inert sources, WIC checks each copy call's literal arguments and temporarily replaces expression copies with grouped operands. The syntax check treats each `@` outside quoted strings as `_`. It leaves the saved definition's text and list order intact for later use. The check performs no source-scope substitution or copy lookup.
+2. For these inert sources, WIC checks each copy call's literal arguments. The syntax check treats each `@` outside quoted strings as `_`. It leaves the saved definition's text and list order intact for later use. The check performs no source-scope substitution or copy lookup.
 3. After traversal, WIC extracts the structure of configurations authored on receivers, including each copy call's literal address. WIC defers parsing their expressions until receiver resolution. Malformed structure or an invalid copy address discards the affected attribute or list item.
 4. WIC resolves each receiver's copies recursively against the saved definitions. It uses the original receiver's [scope chain](#dynamic-parameters) to resolve copy addresses before lookup and to substitute parameters in local and imported labels and expressions. Every nested copy uses that same scope chain. Once the dependencies of an expression resolve, WIC checks the complete expression under the [expression rules](#expressions) before accepting it. Other callers can still use a definition that failed in its source's scope, or a valid item that lost precedence there. Results are independent of the order in which instances are processed.
 
@@ -233,7 +233,7 @@ A missing target, a missing or incompatible attribute, or a cycle makes the affe
 
 ## Copying expressions
 
-An expression copy requires an expression attribute on an instance or template, or an `expression-*` clipboard attribute. A built-in state default or a presence-only `selectable` supplies no expression to copy. Before parsing the receiver's expression for evaluation, WIC replaces each call with the target expression grouped as one operand. If the target defines `gold + bonus`, then `2 * copy('rules', expression-cost)` resolves to `2 * (gold + bonus)`.
+An expression copy requires an expression attribute on an instance or template, or an `expression-*` clipboard attribute. A built-in state default or a presence-only `selectable` supplies no expression to copy. Before parsing the receiver's expression for evaluation, WIC replaces each call with the target expression grouped as one operand. If the target defines `gold + bonus`, then `2 * copy('rules', 'expression-cost')` resolves to `2 * (gold + bonus)`.
 
 If a copy fails, or its target expression is invalid when resolved for this receiver, the containing expression is invalid. This propagates through every expression that depends on that failed copy in the chain. WIC discards the affected expression attribute or, for an expression within a list, only its list item.
 
@@ -241,7 +241,7 @@ If a copy fails, or its target expression is invalid when resolved for this rece
 
 A standalone list copy inserts the target's entries at the call's position, preserving their order through nested copies. Contributions copy contributions, exclusive groups copy exclusive groups, and colors copy colors. For example, a `selected` list can copy another `selected` attribute or a clipboard's `selected-*` attribute. If a standalone copy fails, WIC skips that item and keeps the other valid entries.
 
-After substitution and validation in the receiver's scope, the last valid occurrence of each resolved label wins, whether written locally or brought in by a copy. If `kit.selected` defines `gold += 2`, then `gold += 1; copy('kit', selected)` gives gold a contribution of 2. Reversing the two items gives it a contribution of 1. Only the winning value per label is specified. The relative order of different winning labels is unspecified.
+After substitution and validation in the receiver's scope, the last valid occurrence of each resolved label wins, whether written locally or brought in by a copy. If `kit.selected` defines `gold += 2`, then `gold += 1; copy('kit', 'selected')` gives gold a contribution of 2. Reversing the two items gives it a contribution of 1. Only the winning value per label is specified. The relative order of different winning labels is unspecified.
 
 # Reactivity
 

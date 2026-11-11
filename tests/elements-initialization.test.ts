@@ -25,7 +25,7 @@ describe('initializeElements', () => {
 		document.body.innerHTML = `
 			<template id="my-choice"></template>
 			<section id="trip" scope>
-				<my-choice id="choice" hide="copy('rules', expression-cost)"
+				<my-choice id="choice" hide="copy('rules', 'expression-cost')"
 					lock="[1]" selectable="" selected="invalid += [1]"></my-choice>
 				<wic-clipboard id="rules" expression-cost="@cost + 2" expression-bad="[1]">
 					<p id="promoted">Rule notes</p>
@@ -45,7 +45,7 @@ describe('initializeElements', () => {
 		const instance = result.instances.get(choice)!;
 		const source = result.providedElements.get(clipboard)!;
 		expect(instance.attributes.get('hide')).toMatchObject({
-			originalValue: "copy('rules', expression-cost)", resolvedValue: '(_trip_cost + 2)',
+			originalValue: "copy('rules', 'expression-cost')", resolvedValue: '(_trip_cost + 2)',
 		});
 		expect(instance.attributes.get('lock')?.resolved).toBeNull();
 		expect(instance.attributes.get('selectable')?.resolved).toBeNull();
@@ -106,7 +106,7 @@ describe('initializeElements', () => {
 			<template id="my-choice"></template>
 			<template id="defaults-choice" lock="2"></template>
 			<wic-clipboard id="rules" expression-cost="3"></wic-clipboard>
-			<my-choice id="first" hide="copy('rules', expression-cost)"></my-choice>
+			<my-choice id="first" hide="copy('rules', 'expression-cost')"></my-choice>
 		`;
 		initializeWicState(discoverTemplates(document, false), false);
 		const first = document.getElementById('first')!;
@@ -123,8 +123,8 @@ describe('initializeElements', () => {
 		expect(repeated.providedElements.size).toBe(0);
 
 		const later = document.createElement('my-choice');
-		later.setAttribute('hide', "copy('rules', expression-cost)");
-		later.setAttribute('lock', "copy('defaults-choice', lock)");
+		later.setAttribute('hide', "copy('rules', 'expression-cost')");
+		later.setAttribute('lock', "copy('defaults-choice', 'lock')");
 		const fragment = document.createDocumentFragment();
 		fragment.append(later);
 		const result = initializeElements(fragment);

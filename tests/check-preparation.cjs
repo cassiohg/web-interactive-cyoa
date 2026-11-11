@@ -93,7 +93,7 @@ function parsingMarkup(keep) {
 <wic-debug keep-configurations="${keep}"></wic-debug>
 <template id="parsing-choice" data-source="parsing-template" selectable="true" lock="unknown(@bad)" freeze="1 +"
 	selected="before += 1; bad_points += unknown(@bad); after += round(2.5); copy('other')"
-	exclusive="club; gated: [1]; later: true; copy('other', exclusive-groups)"
+	exclusive="club; gated: [1]; later: true; copy('other', 'exclusive-groups')"
 	colors="warm: @points > 0; broken: @points.value; cool: false">
 	<wic-counter data-source="counter" expression="@points.value" colors="warm: true"></wic-counter>
 	<a data-parsing-link href="#@target" wic-dynamic="href">Prepared descendant</a>
@@ -105,7 +105,7 @@ function parsingMarkup(keep) {
 		exclusive-bad="club; gated: [1]" colors-bad="broken: @points.value"
 		selected-valid="points += copy('other', 'selected')" exclusive-valid="club; gated: true"
 		colors-valid="warm: selected('other') &amp; true"></wic-clipboard>
-	<wic-counter data-parsing-later expression="copy('other', expression-value) + ceil(2.5)"></wic-counter>
+	<wic-counter data-parsing-later expression="copy('other', 'expression-value') + ceil(2.5)"></wic-counter>
 	<wic-clipboard id="other" expression-value="@points" exclusive-groups="imported"></wic-clipboard>
 </section>`;
 }
@@ -116,7 +116,7 @@ function listCopyValue(attribute) {
 	const target = attribute.startsWith('selected') ? 'selected-list'
 		: attribute.startsWith('exclusive') ? 'exclusive-list' : 'colors-list';
 	return `before ${separator} 1; (copy(@target, selected)); copy('other', attribute + suffix); `
-		+ `copy(1, selected); copy('other', false ? a : b); (copy('@rules', ${target})); `
+		+ `copy(1, selected); copy('other', false ? a : b); (copy('@rules', '${target}')); `
 		+ `dynamic ${separator} copy(@target, @attribute); after ${separator} true`;
 }
 
@@ -140,7 +140,7 @@ function listCopyMarkup(keep) {
 	<copy-choice data-source="copy-instance" id="@choice"></copy-choice>
 	<wic-clipboard data-source="copy-clipboard" expression-test="copy(@target, @attribute)"
 		${attributes(listCopyOwners[2][1])} selected-errors="${listCopyGeneric}"></wic-clipboard>
-	<wic-counter data-copy-later expression="copy('@rules', expression-value)"></wic-counter>
+	<wic-counter data-copy-later expression="copy('@rules', 'expression-value')"></wic-counter>
 	<wic-clipboard id="@rules" expression-value="@points"
 		selected-list="before += 2; imported += 3" exclusive-list="before: false; imported"
 		colors-list="before: false; imported: true"></wic-clipboard>
@@ -589,9 +589,9 @@ async function observe(page, name) {
 			check('counterListCopyResolved', retained(counter, 'colors', 'before: false; imported: true; after: true', keep));
 			if (keep) {
 				check('clipboardListCopiesRemainReusable', attr(clipboard, 'selected-test') ===
-					"before += 1; (copy('@rules', selected-list)); after += true"
-					&& attr(clipboard, 'exclusive-test') === "before: 1; (copy('@rules', exclusive-list)); after: true"
-					&& attr(clipboard, 'colors-test') === "before: 1; (copy('@rules', colors-list)); after: true");
+					"before += 1; (copy('@rules', 'selected-list')); after += true"
+					&& attr(clipboard, 'exclusive-test') === "before: 1; (copy('@rules', 'exclusive-list')); after: true"
+					&& attr(clipboard, 'colors-test') === "before: 1; (copy('@rules', 'colors-list')); after: true");
 			}
 			check('descendantsAndLaterOwnersPreparedAfterCopyErrors', instance.id === '_copy_area_choice'
 				&& attr(link, 'href') === '#_copy_area_target' && link.hasAttribute('wic-dynamic') === keep
@@ -811,7 +811,7 @@ function expectedDiagnostics(name) {
 					labelAttributeValue(kind), item, reason);
 			})));
 	}
-	const invalidCopy = 'Expected a direct copy call with a quoted ID and a literal attribute name.';
+	const invalidCopy = 'Expected a direct copy call with a quoted ID and a quoted attribute name.';
 	if (name === 'list-copies-cleanup' || name === 'list-copies-keep') {
 		const invalidExpression = 'copy(@target, @attribute)';
 		const scalarAttributes = ['selectable', 'expression', 'expression-test'];
@@ -845,7 +845,7 @@ function expectedDiagnostics(name) {
 			syntaxError('parsing-template', 'selected',
 				"before += 1; bad_points += unknown(@bad); after += round(2.5); copy('other')",
 				"copy('other')", invalidCopy),
-			syntaxError('parsing-template', 'exclusive', "club; gated: [1]; later: true; copy('other', exclusive-groups)",
+			syntaxError('parsing-template', 'exclusive', "club; gated: [1]; later: true; copy('other', 'exclusive-groups')",
 				'gated: [1]', array),
 			syntaxError('parsing-template', 'colors', 'warm: @points > 0; broken: @points.value; cool: false',
 				'broken: @points.value', member),

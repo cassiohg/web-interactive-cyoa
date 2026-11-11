@@ -27,7 +27,7 @@ describe('reusable configuration definitions', () => {
 	}
 
 	test('keeps expression parts, nested calls and operator spacing without substituting parameters', () => {
-		const firstCopy = "copy ('@@gate', expression-@cost)";
+		const firstCopy = "copy\u00a0('@@gate', 'expression-@cost')";
 		const secondCopy = 'copy("rules", "expression-price")';
 		const text = `round(2 * ${firstCopy}, @precision)  ||  (enabled ? ${secondCopy} : @discount)`;
 		expect(read(`  ${text}   `)).toEqual({
@@ -48,7 +48,7 @@ describe('reusable configuration definitions', () => {
 		expect(errors).toEqual([]);
 	});
 
-	test('saves a source-check tree only when the parser receives the exact authored expression', () => {
+	test('saves a source-check tree only for unchanged, copy-free expressions', () => {
 		const text = "'@quoted'";
 		expect(read(text)).toMatchObject({
 			kind: 'expression', text,
@@ -69,8 +69,8 @@ describe('reusable configuration definitions', () => {
 		expect(errors).toEqual([]);
 	});
 
-	test('reads punctuation inside a bare HTML name as literal name characters', () => {
-		const text = "copy('rules', expression-cost.+:@gold)";
+	test('reads punctuation inside a quoted HTML name as literal name characters', () => {
+		const text = "copy('rules', 'expression-cost.+:@gold')";
 		expect(read(text)).toEqual({
 			kind: 'expression', text, parts: { segments: [{ id: 'rules', attribute: 'expression-cost.+:@gold', text }] },
 		});
@@ -78,7 +78,7 @@ describe('reusable configuration definitions', () => {
 	});
 
 	test('preserves a single trailing comma after the last argument of an expression call', () => {
-		const copy = "copy('rules', expression-price, )";
+		const copy = "copy('rules', 'expression-price', )";
 		const text = `round(${copy}, ) + floor(3, 1,) + ceil(1,)`;
 		expect(read(text)).toEqual({
 			kind: 'expression', text,
@@ -91,15 +91,24 @@ describe('reusable configuration definitions', () => {
 		expect(errors).toEqual([]);
 	});
 
+	test.each([true, false])('rejects a bare copy attribute with source syntax checking set to %s', checkSyntax => {
+		const text = "copy('rules', expression-cost)";
+		expect(readConfigurationDefinition(source, 'expression-test', 'expression', text, checkSyntax)).toBeNull();
+		expect(readConfigurationDefinition(source, 'selected', 'contributions', text, checkSyntax)).toMatchObject({
+			items: [],
+		});
+		expect(errors.map(error => error.offendingPart)).toEqual([text, text]);
+	});
+
 	test.each([
-		'copy(target, hide)',
-		'copy(@target, hide)',
-		"copy('a' + suffix, hide)",
+		"copy(target, 'hide')",
+		"copy(@target, 'hide')",
+		"copy('a' + suffix, 'hide')",
 		"copy('a', 'hide' + suffix)",
 		"copy('a', hide + suffix)",
 		"copy('a', floor(1))",
-		"copy('a', hide, extra)",
-		"copy('a', hide,,)",
+		"copy('a', 'hide', 'extra')",
+		"copy('a', 'hide',,)",
 		"copy('a', hide;extra)",
 		"copy('a', hide=extra)",
 		"copy('a', 'bad name')",
@@ -107,11 +116,11 @@ describe('reusable configuration definitions', () => {
 		String.raw`copy('a', 'bad\u0000attribute')`,
 		String.raw`copy('a', 'bad\uFFFFattribute')`,
 		String.raw`copy('a', 'bad\u{110000}')`,
-		String.raw`copy('\xZ1', hide)`,
+		String.raw`copy('\xZ1', 'hide')`,
 		"copy('a', '')",
 		"copy('a', )",
 		"copy('a',,)",
-		"copy('a', hide",
+		"copy('a', 'hide'",
 	])('rejects an invalid literal copy address: %s', text => {
 		const original = `  3 + ${text}  `;
 		expect(read(original)).toBeNull();
@@ -121,40 +130,41 @@ describe('reusable configuration definitions', () => {
 	});
 
 	test.each([
-		"copy('rules', hide) +",
-		"copy('rules', hide) [0]",
-		"copy('rules', hide)(2)",
-		"copy('rules', hide) copy('other', hide)",
-		"object.copy('rules', hide)",
+		"copy('rules', 'hide') +",
+		"copy('rules', 'hide') [0]",
+		"copy('rules', 'hide')(2)",
+		"copy('rules', 'hide') copy('other', 'hide')",
+		"object.copy('rules', 'hide')",
 		"copy?.('rules', 'hide')",
 		"(copy)('rules', 'hide')",
-		"@local ?? copy('rules', hide)",
-		"2 << copy('rules', hide)",
-		"1; copy('rules', hide)",
-		"(copy('rules', hide),)",
-		"copy('rules', hide),",
-		"round(copy('rules', hide), 2, 3)",
-		"unknown(copy('rules', hide))",
-		"@ready ? true : [copy('rules', hide)]",
-		String.raw`"bad\u00XX" == copy('rules', hide)`,
+		"copy('rules', 'hide') + (copy)('other', 'hide')",
+		"@local ?? copy('rules', 'hide')",
+		"2 << copy('rules', 'hide')",
+		"1; copy('rules', 'hide')",
+		"(copy('rules', 'hide'),)",
+		"copy('rules', 'hide'),",
+		"round(copy('rules', 'hide'), 2, 3)",
+		"unknown(copy('rules', 'hide'))",
+		"@ready ? true : [copy('rules', 'hide')]",
+		String.raw`"bad\u00XX" == copy('rules', 'hide')`,
 	])('checks expression syntax around copy operands: %s', text => {
 		expect(read(text)).toBeNull();
 		expect(errors).toHaveLength(1);
 	});
 
 	test('isolates malformed contributions and retains accepted duplicate labels in authored order', () => {
-		const listCopy = "copy('rules', selected-@list, )";
-		const value = `  @score += copy('rules', expression-value) * 2; (( ${listCopy} ));` +
-			" invalid-label += 3; copy(dynamic, selected); copy('rules', selected,,); @score += unsupported(1);" +
+		const listCopy = "copy('rules', 'selected-@list', )";
+		const value = `  @score += copy('rules', 'expression-value') * 2; (( ${listCopy} ));` +
+			" invalid-label += 3; copy(dynamic, 'selected'); copy('rules', 'selected',,); @score += unsupported(1);" +
 			" @score += @@base; other += 'unfinished ; lost += 1";
 		expect(read(value, 'contributions', 'selected')).toEqual({
 			kind: 'contributions',
-			text: `@score += copy('rules', expression-value) * 2; (( ${listCopy} )); @score += @@base`,
+			text: `@score += copy('rules', 'expression-value') * 2; (( ${listCopy} )); @score += @@base`,
 			items: [
 				{
-					kind: 'entry', labelText: '@score', expressionText: "copy('rules', expression-value) * 2",
+					kind: 'entry', labelText: '@score', expressionText: "copy('rules', 'expression-value') * 2",
 					expression: { segments: [
-						{ id: 'rules', attribute: 'expression-value', text: "copy('rules', expression-value)" }, ' * 2',
+						{ id: 'rules', attribute: 'expression-value', text: "copy('rules', 'expression-value')" }, ' * 2',
 					] },
 				},
 				{
@@ -166,7 +176,7 @@ describe('reusable configuration definitions', () => {
 		});
 		expect(errors).toHaveLength(5);
 		expect(new Set(errors.map(error => error.offendingPart))).toEqual(new Set([
-			'invalid-label += 3', 'copy(dynamic, selected)', "copy('rules', selected,,)", '@score += unsupported(1)',
+			'invalid-label += 3', "copy(dynamic, 'selected')", "copy('rules', 'selected',,)", '@score += unsupported(1)',
 			"other += 'unfinished ; lost += 1",
 		]));
 		expect(errors.every(error => error.source === source && error.attributeValue === value &&

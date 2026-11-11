@@ -9,10 +9,10 @@ For example, this page reuses one definition in two scopes:
 ```html
 <template id="my-choice"></template>
 <section id="red" scope>
-  <my-choice id="@choice" hide="copy('@gate', hide) && @wood < 1"></my-choice>
+  <my-choice id="@choice" hide="copy('@gate', 'hide') && @wood < 1"></my-choice>
 </section>
 <section id="blue" scope>
-  <my-choice id="@choice" hide="copy('_red_choice', hide)"></my-choice>
+  <my-choice id="@choice" hide="copy('_red_choice', 'hide')"></my-choice>
   <my-choice id="@gate" hide="@gold < 1"></my-choice>
 </section>
 ```
@@ -188,11 +188,11 @@ Empty segments are ignored. Present bare/empty/whitespace/semicolon-only lists p
 
 ## Source validation and configuration parsing
 
-Definition preparation in [configuration-definitions.ts](../src/configuration-definitions.ts) extracts scalars and list items and checks each copy call's literal address. It also checks expression syntax for templates and inert clipboards. For this check, it temporarily replaces each `@` outside quoted strings with `_` and masks validated copy calls as grouped operands. Saved text keeps the authored parameters and calls. Templates are checked before expansion and clipboards are checked after traversal, without scope substitution or copy lookup. Authored receiver expressions reach the strict parser only after their copies and substitutions resolve. A bare, empty or whitespace-only `selectable` supplies presence without a copyable expression.
+Definition preparation in [configuration-definitions.ts](../src/configuration-definitions.ts) extracts scalars and list items and checks each copy call's literal address. It also checks expression syntax for templates and inert clipboards. For this check, it temporarily replaces each `@` outside quoted strings with `_` and passes validated copy calls to the parser as calls. Saved text keeps the authored parameters and calls. Templates are checked before expansion and clipboards are checked after traversal, without scope substitution or copy lookup. Authored receiver expressions reach the strict parser only after their copies and substitutions resolve. A bare, empty or whitespace-only `selectable` supplies presence without a copyable expression.
 
-Both copy forms accept a quoted literal ID and a bare or quoted literal HTML attribute name. Address strings use JavaScript string escaping. Bare names exclude call/list delimiters and whitespace and can include operator characters as part of the name. Attribute lookup normalizes ASCII case. Address extraction rejects computed arguments and malformed strings. Strings containing copy-like text remain strings.
+Both copy forms require two quoted strings giving the literal ID and HTML attribute name. Address strings use JavaScript string escaping. Attribute lookup normalizes ASCII case. Address extraction rejects computed arguments and malformed strings. Strings containing copy-like text remain strings.
 
-[configuration-parsing.ts](../src/configuration-parsing.ts) exposes `parseConfigurationExpression(...)` for both reusable source checks and final receiver parsing. The strict jsep parser checks the complete expression and every tree branch for supported nodes, operators, functions and arities. It rejects permissive extra expressions and missing argument separators, and allows a single trailing comma in a function call. Identifiers use directly written `IdentifierName` characters. JavaScript keywords and `null`/`this` are identifiers, while `true`/`false` remain literals.
+[configuration-parsing.ts](../src/configuration-parsing.ts) exposes `parseConfigurationExpression(...)` for both reusable source checks and final receiver parsing. The strict jsep parser checks the complete expression and every tree branch for supported nodes, operators, functions and arities. Source checks accept the direct two-string copy calls found during extraction. Final receiver parsing rejects any remaining copy call. The parser rejects extra expressions and missing argument separators, and allows a single trailing comma in a function call. Identifiers use directly written `IdentifierName` characters. JavaScript keywords and `null`/`this` are identifiers, while `true`/`false` remain literals.
 
 [label-validation.ts](../src/label-validation.ts) owns identifier spelling, reserved names and string decoding. Counter labels exclude WIC function names. Unquoted groups accept WIC identifiers, including function names. Quoted groups accept decoded strings including empty names and whitespace. Colors accept their defined quoted and unquoted names and exclude reserved state classes. Receiver resolution validates substituted labels before accepting entries.
 
@@ -204,7 +204,7 @@ For `selected="gold += 2; wood += unknown(1)"` on an instance, extraction preser
 
 1. The resolver discovers only source-configuration/scope combinations reachable from new receivers. A nested copy changes its source while retaining the original receiver context. Fixed references use one batch link; scoped references use one link per context that reaches them. Missing/ineligible targets, missing or rejected definitions, presence-only selectable sources and incompatible formats are diagnosed.
 2. Iterative graph walks identify strongly connected components before any results are cached. Every edge participating in a cycle is invalidated, with concrete cycle paths in diagnostics. Independent list entries remain usable, including through callers outside the cycle.
-3. Dependencies resolve before their callers. If an expression dependency fails, the caller is rejected before its own parse. Successful copies supply grouped operand text. The resolver substitutes parameters and strictly parses the complete expression once for the source and receiving scope. It reuses the source-check tree when the source text needed neither masking nor substitution. List copies preserve entry sequences at their call position.
+3. Dependencies resolve before their callers. If an expression dependency fails, the caller is rejected before its own parse. Successful copies supply grouped operand text. The resolver substitutes parameters and strictly parses the complete expression once for the source and receiving scope. It reuses a saved tree when the expression contains no copies or masked parameters and binding leaves the text unchanged. List copies preserve entry sequences at their call position.
 4. List materialization scans from the end, keeps the first encountered valid value per label and skips previously visited shared lists. This implements last-valid-label precedence without constructing a map for every intermediate list or expanding repeated shared branches exponentially. Relative order between different winning labels is not a behavioral guarantee.
 
 Completed graph results are shared by source configuration and receiving scope, including a diamond's common dependency. Definitions remain independent of receiver failures and precedence; nothing replaces the original source with its local result. Each later call builds fresh link/result caches against the retained registry, so a source unavailable in an earlier batch may satisfy a new receiver. The source registry retains resolved trees and text for receivers with saved IDs. There is no reactive target reevaluation or clone-removal registry cleanup.

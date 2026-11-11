@@ -32,11 +32,11 @@ let context;
 function fixture(keep, receiverFirst) {
 	const red = `
 <section id="red" scope>
-	<my-choice id="@choice" hide="copy('@gate', hide) && @wood &lt; 1"></my-choice>
+	<my-choice id="@choice" hide="copy('@gate', 'hide') && @wood &lt; 1"></my-choice>
 </section>`;
 	const blue = `
 <section id="blue" scope>
-	<my-choice id="@choice" hide="copy('_red_choice', HIDE)">
+	<my-choice id="@choice" hide="copy('_red_choice', 'HIDE')">
 		<replacement for="body">
 			<section scope id="@panel" wic-dynamic="id"><a href="#@gate" wic-dynamic="href">Link</a></section>
 		</replacement>
@@ -51,17 +51,17 @@ function fixture(keep, receiverFirst) {
 <wic-debug keep-configurations="${keep}"></wic-debug>
 <template id="my-choice"><placeholder for="body"></placeholder></template>
 <template id="my-choice_1" hide="7"></template>
-<my-choice data-generated hide="copy('my-choice_1', hide)"></my-choice>
-<template id="kit-choice" lock="1 +" selected="gold += 1; bad += 1 +; copy('rules', SELECTED-KIT); @gold += 3">
+<my-choice data-generated hide="copy('my-choice_1', 'hide')"></my-choice>
+<template id="kit-choice" lock="1 +" selected="gold += 1; bad += 1 +; copy('rules', 'SELECTED-KIT'); @gold += 3">
 	<b data-kit>Kit</b>
 </template>
 <template id="unused-choice" hide="@gold + 1"></template>
 <wic-clipboard id="rules" selected-kit="gold += 2; @gold += 2"><span data-promoted>Rules</span></wic-clipboard>
 ${receiverFirst ? blue + red : red + blue}
-<section id="kit-room" scope><kit-choice id="kit" hide="copy('unused-choice', hide)"></kit-choice></section>
-<my-choice id="outside" selected="copy('cycle-a', selected); tail += 4"></my-choice>
-<my-choice id="cycle-a" selected="alpha += 1; copy('cycle-b', selected)"></my-choice>
-<my-choice id="cycle-b" selected="beta += 2; copy('cycle-a', selected)"></my-choice>
+<section id="kit-room" scope><kit-choice id="kit" hide="copy('unused-choice', 'hide')"></kit-choice></section>
+<my-choice id="outside" selected="copy('cycle-a', 'selected'); tail += 4"></my-choice>
+<my-choice id="cycle-a" selected="alpha += 1; copy('cycle-b', 'selected')"></my-choice>
+<my-choice id="cycle-b" selected="beta += 2; copy('cycle-a', 'selected')"></my-choice>
 <section id="completion-scope" scope><span data-completion data-ready="@done" wic-dynamic="data-ready"></span></section>
 </body></html>`;
 }
@@ -124,7 +124,7 @@ async function checkCase(origin, name, keep) {
 			panelHref: '#__blue_panel_gate', directive: keep ? 'id' : null,
 			kitHide: keep ? '(_kit_room_gold + 1)' : null, kitLock: null,
 			kitSelected: keep ? ['_kit_room_gold += 3', 'gold += 2'] : null,
-			templateSelected: keep ? ['@gold += 3', "copy('rules', SELECTED-KIT)", 'gold += 1'] : null,
+			templateSelected: keep ? ['@gold += 3', "copy('rules', 'SELECTED-KIT')", 'gold += 1'] : null,
 			clipboardSelected: keep ? 'gold += 2; @gold += 2' : null,
 			promotedParent: keep ? 'wic-clipboard' : 'body',
 			kitExpanded: true, templates: keep ? 4 : 0,
