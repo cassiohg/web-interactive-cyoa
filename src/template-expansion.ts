@@ -2,7 +2,7 @@ import { diagnostics } from './diagnostics';
 import { HTML_NAMESPACE_URI } from './constants';
 import { PROVIDED_ATTRIBUTES, type CapturedAttributes } from './configuration-data';
 import {
-	processInstanceConfiguration, processOrdinaryAttributes, processProvidedConfiguration,
+	captureInstanceConfiguration, processOrdinaryAttributes, processProvidedConfiguration,
 } from './configuration-capturing';
 import { createTemplateNestingGuard } from './template-nesting';
 import type { SavedTemplate } from './template-discovery';
@@ -178,7 +178,7 @@ export function traverseElements(root: Document | DocumentFragment | Element, st
 		const scopePresent = prepareScope(element);
 		let ordinaryDirective = false;
 		if (instance) {
-			processInstanceConfiguration(element, scope, instance.attributes);
+			captureInstanceConfiguration(element, scope, instance.attributes);
 		} else if (element.namespaceURI === HTML_NAMESPACE_URI && PROVIDED_ATTRIBUTES[element.localName]) {
 			processProvidedConfiguration(element, scope, result.providedElements);
 		} else if (element.namespaceURI === HTML_NAMESPACE_URI && !element.localName.startsWith('wic-')) {

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test, type Mock } from 'bun:test';
 import { Window } from 'happy-dom';
 import {
-	processInstanceConfiguration, processOrdinaryAttributes, processProvidedConfiguration,
+	captureInstanceConfiguration, processOrdinaryAttributes, processProvidedConfiguration,
 } from '../src/configuration-capturing.ts';
 import type { CapturedAttribute, CapturedAttributes, ConfigurationKind } from '../src/configuration-data.ts';
 import { EMPTY_SCOPE, extendScope, type ScopeCache } from '../src/configuration-scopes.ts';
@@ -39,7 +39,7 @@ function processProvided(element: Element, scope = EMPTY_SCOPE): CapturedAttribu
 	return owners.get(element)!;
 }
 
-describe('processInstanceConfiguration', () => {
+describe('captureInstanceConfiguration', () => {
 	test('captures supported values as authored except the bound ID', () => {
 		const instance = elementFrom(
 			'<gear-choice selectable="" selected=" @gold += 1 " title="@title" wic-dynamic="title" id="@choice">'
@@ -49,7 +49,7 @@ describe('processInstanceConfiguration', () => {
 		const scope = extendScope(children, EMPTY_SCOPE, 'trip-a');
 		const content = instance.innerHTML;
 
-		processInstanceConfiguration(instance, scope, attributes);
+		captureInstanceConfiguration(instance, scope, attributes);
 
 		expect([...attributes]).toEqual([
 			['id', capture(undefined, '@choice', '_trip_a_choice')],
@@ -77,7 +77,7 @@ describe('processInstanceConfiguration', () => {
 			['lock', inheritedLock], ['selectable', inheritedSelectable],
 		]);
 
-		processInstanceConfiguration(instance, EMPTY_SCOPE, attributes);
+		captureInstanceConfiguration(instance, EMPTY_SCOPE, attributes);
 		instance.setAttribute('lock', 'edited');
 		instance.removeAttribute('selectable');
 

@@ -145,7 +145,7 @@ Replacement lookup uses direct `replacement[for]` children; the last same-name s
 
 ## Configuration capture
 
-[configuration-capturing.ts](../src/configuration-capturing.ts) exports `processInstanceConfiguration(...)`, `processProvidedConfiguration(...)` and `processOrdinaryAttributes(...)` for traversal to call directly. Each receives the shared linked `ScopeContext` built during traversal. Dynamic substitution uses `substituteScopeValue(...)` directly. The first two share `processConfigurationAttribute(...)`, which reads present attribute nodes and saves complete values without later DOM rereads. Capture precedes descendant visits, so descendant side effects do not rewrite the parent's saved input. Receiver extraction and clipboard source checking follow traversal. Template default checking happens during discovery.
+[configuration-capturing.ts](../src/configuration-capturing.ts) exports `captureInstanceConfiguration(...)`, `processProvidedConfiguration(...)` and `processOrdinaryAttributes(...)` for traversal to call directly. Each receives the shared linked `ScopeContext` built during traversal. Dynamic substitution uses `substituteScopeValue(...)` directly. The first two share `captureConfigurationAttribute(...)`, which reads present attribute nodes and saves complete values without later DOM rereads. Capture precedes descendant visits, so descendant side effects do not rewrite the parent's saved input. Receiver extraction and clipboard source checking follow traversal. Template default checking happens during discovery.
 
 | Captured owner | Supported attributes when present |
 | --- | --- |

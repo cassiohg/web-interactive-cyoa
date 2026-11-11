@@ -8,8 +8,8 @@ import {
 } from './configuration-data';
 import { substituteScopeValue, type ScopeContext } from './configuration-scopes';
 
-/** Reads and processes one present attribute directly into the owner's permanent storage. */
-function processConfigurationAttribute(
+/** Captures one present attribute in the owner's saved attribute map. */
+function captureConfigurationAttribute(
 	element: Element,
 	source: Attr,
 	kind: ConfigurationKind | undefined,
@@ -30,13 +30,13 @@ function processConfigurationAttribute(
 }
 
 /**
- * Processes supported attributes after an instance's defaults and saved presence flags have been prepared.
+ * Captures supported attributes after an instance's defaults and saved presence flags have been prepared.
  * @param element Expanded instance whose defaults and saved presence flags are already prepared.
  * @param scope Linked ancestor context excluding this instance.
  * @param attributes Existing attribute map in the instance's preparation record.
- * @returns Nothing; processed attributes remain in the instance's registered attribute map.
+ * @returns The function stores captured attributes in the instance's registered attribute map and returns void.
  */
-export function processInstanceConfiguration(
+export function captureInstanceConfiguration(
 	element: Element,
 	scope: ScopeContext,
 	attributes: CapturedAttributes,
@@ -44,7 +44,7 @@ export function processInstanceConfiguration(
 	// Definitions put the ID first, independently of authored attribute order, and omit unsupported attributes.
 	for (const [name, kind, dynamic] of INSTANCE_ATTRIBUTES) {
 		const source = element.getAttributeNode(name);
-		if (source) processConfigurationAttribute(element, source, kind, dynamic, scope, attributes);
+		if (source) captureConfigurationAttribute(element, source, kind, dynamic, scope, attributes);
 	}
 }
 
@@ -66,14 +66,14 @@ export function processProvidedConfiguration(
 	for (const [name, kind, dynamic] of PROVIDED_ATTRIBUTES[element.localName]!) {
 		const source = element.getAttributeNode(name);
 		if (!source) continue;
-		processConfigurationAttribute(element, source, kind, dynamic, scope, attributes);
+		captureConfigurationAttribute(element, source, kind, dynamic, scope, attributes);
 	}
 
 	// Clipboard suffixes are authored names; process each recognized attribute in place after the fixed ID.
 	if (element.localName === 'wic-clipboard') {
 		for (const source of element.attributes) {
 			const kind = clipboardConfigurationKind(source.name);
-			if (kind) processConfigurationAttribute(element, source, kind, true, scope, attributes);
+			if (kind) captureConfigurationAttribute(element, source, kind, true, scope, attributes);
 		}
 	}
 }
