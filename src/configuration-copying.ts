@@ -18,42 +18,6 @@ export interface ConfigurationOwner {
 	readonly receiver: boolean;
 }
 
-/**
- * Resolves and validates configurations for the current receivers.
- * @param registry Saved owners indexed by final ID, including owners from earlier preparations.
- * @param owners Owners captured during the current traversal with reusable definitions already read.
- */
-export function resolveConfigurationCopies(
-	registry: ReadonlyMap<string, ConfigurationOwner>,
-	owners: readonly ConfigurationOwner[],
-): void {
-	const receivers = owners.filter(owner => owner.receiver);
-	const batch = createCopyResolutionBatch(registry, receivers);
-	for (const owner of receivers) {
-		for (const [name, attribute] of owner.attributes) {
-			if (attribute.kind) attribute.resolved = materializeConfiguration(batch.get(owner, name));
-		}
-	}
-}
-
-/** Applies the retention setting using the completed receiver records and accepted inert definitions. */
-export function publishConfigurations(owners: readonly ConfigurationOwner[], keepConfigurations: boolean): void {
-	for (const owner of owners) {
-		for (const [name, attribute] of owner.attributes) {
-			if (attribute.kind) {
-				attribute.resolvedValue = owner.receiver
-					? serializeConfiguration(attribute.resolved ?? null) : attribute.definition?.text ?? '';
-			}
-			if (name === 'id') continue;
-			const rejected = attribute.kind && (!attribute.definition ||
-				(owner.receiver && attribute.resolved === null && attribute.definition.kind === 'expression' &&
-					attribute.definition.parts !== null));
-			if (!keepConfigurations || rejected) owner.element.removeAttribute(name);
-			else owner.element.setAttribute(name, attribute.resolvedValue);
-		}
-	}
-}
-
 /** A validated operand shared by callers within the same scope. */
 export interface ExpandedExpression {
 	readonly kind: 'expression';

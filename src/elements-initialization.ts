@@ -1,6 +1,9 @@
 import { traverseElements, type PreparationResult } from './template-expansion';
-import { readConfigurationDefinitions } from './configuration-definitions';
-import { publishConfigurations, resolveConfigurationCopies, type ConfigurationOwner } from './configuration-copying';
+import type { CapturedAttributes } from './configuration-data';
+import { readConfigurationDefinition } from './configuration-definitions';
+import {
+	createCopyResolutionBatch, materializeConfiguration, serializeConfiguration, type ConfigurationOwner,
+} from './configuration-copying';
 import { getWicState } from './wic-state';
 
 /**
@@ -16,6 +19,60 @@ export function initializeElements(root: Document | DocumentFragment | Element):
 	publishConfigurations(owners, state.keepConfigurations);
 	if (!state.keepConfigurations) promoteClipboardChildren(owners);
 	return result;
+}
+
+/**
+ * Reads captured definitions after traversal. Inert sources get a syntax check without a receiving scope.
+ * @param owners Owners captured during the current traversal, in visitation order.
+ */
+function readConfigurationDefinitions(
+	owners: readonly { readonly element: Element; readonly attributes: CapturedAttributes; readonly receiver: boolean }[],
+): void {
+	// Reuse checked definitions, including inherited ones and null results for rejected syntax.
+	for (const owner of owners) {
+		for (const [name, attribute] of owner.attributes) {
+			if (!attribute.kind || attribute.definition !== undefined) continue;
+			attribute.definition = readConfigurationDefinition(
+				owner.element, name, attribute.kind, attribute.originalValue, !owner.receiver,
+			);
+		}
+	}
+}
+
+/**
+ * Resolves and validates configurations for the current receivers.
+ * @param registry Saved owners indexed by final ID, including owners from earlier preparations.
+ * @param owners Owners captured during the current traversal with reusable definitions already read.
+ */
+function resolveConfigurationCopies(
+	registry: ReadonlyMap<string, ConfigurationOwner>,
+	owners: readonly ConfigurationOwner[],
+): void {
+	const receivers = owners.filter(owner => owner.receiver);
+	const batch = createCopyResolutionBatch(registry, receivers);
+	for (const owner of receivers) {
+		for (const [name, attribute] of owner.attributes) {
+			if (attribute.kind) attribute.resolved = materializeConfiguration(batch.get(owner, name));
+		}
+	}
+}
+
+/** Applies the retention setting using the completed receiver records and accepted inert definitions. */
+function publishConfigurations(owners: readonly ConfigurationOwner[], keepConfigurations: boolean): void {
+	for (const owner of owners) {
+		for (const [name, attribute] of owner.attributes) {
+			if (attribute.kind) {
+				attribute.resolvedValue = owner.receiver
+					? serializeConfiguration(attribute.resolved ?? null) : attribute.definition?.text ?? '';
+			}
+			if (name === 'id') continue;
+			const rejected = attribute.kind && (!attribute.definition ||
+				(owner.receiver && attribute.resolved === null && attribute.definition.kind === 'expression' &&
+					attribute.definition.parts !== null));
+			if (!keepConfigurations || rejected) owner.element.removeAttribute(name);
+			else owner.element.setAttribute(name, attribute.resolvedValue);
+		}
+	}
 }
 
 /** Promotes clipboard children after resolution. The source registry retains their wrapper definitions. */
