@@ -1,26 +1,18 @@
-import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
-import type { Mock } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { Window } from 'happy-dom';
 import { initializeDebugSettings } from '../src/debug-settings.ts';
-import { diagnostics, setStateChangeLogging } from '../src/diagnostics.ts';
 
 describe('initializeDebugSettings', () => {
 	let window: Window;
 	let document: Document;
-	let logSpy: Mock<typeof console.log>;
 
 	beforeEach(() => {
-		// Give each initialization an isolated document and capture optional state logs.
 		window = new Window();
 		// Happy DOM's declarations differ from lib.dom; bridge only at the fixture boundary.
 		document = window.document as unknown as Document;
-		logSpy = spyOn(console, 'log').mockImplementation(() => {});
 	});
 
 	afterEach(async () => {
-		// Restore the owned spy and release pending DOM work.
-		logSpy.mockRestore();
-		setStateChangeLogging(false);
 		await window.happyDOM.close();
 	});
 
@@ -146,42 +138,5 @@ describe('initializeDebugSettings', () => {
 		expect(debugElements[0]?.getAttribute('state-change')).toBe(' t ');
 		expect(debugElements[1]?.getAttribute('keep-configurations')).toBe(' 1 ');
 		expect(debugElements[1]?.getAttribute('state-change')).toBe(' true ');
-	});
-
-	test.each([false, true])('keeps saved settings and logging after DOM changes with stateChange = %j', enabled => {
-		// Initialize once and give the real reporter the saved initial logging flag.
-		const debug = document.createElement('wic-debug');
-		debug.setAttribute('keep-configurations', '');
-		debug.setAttribute('state-change', String(enabled));
-		document.body.append(debug);
-		const settings = initializeDebugSettings(document);
-		setStateChangeLogging(settings.stateChange);
-		expect(debug.isConnected).toBe(true);
-		expect(settings).toEqual({ keepConfigurations: true, stateChange: enabled });
-		diagnostics.stateChange('choice-1', 'selected', true);
-		expect(logSpy).toHaveBeenCalledTimes(enabled ? 1 : 0);
-
-		// Opposite authored settings must not alter the saved flags or reporter behavior.
-		debug.setAttribute('keep-configurations', 'false');
-		debug.setAttribute('state-change', String(!enabled));
-		expect(settings).toEqual({ keepConfigurations: true, stateChange: enabled });
-		diagnostics.stateChange('choice-1', 'selected', false);
-		expect(logSpy).toHaveBeenCalledTimes(enabled ? 2 : 0);
-
-		// Removing the retained configuration also leaves both saved values unchanged.
-		debug.remove();
-		expect(debug.isConnected).toBe(false);
-		expect(settings).toEqual({ keepConfigurations: true, stateChange: enabled });
-		diagnostics.stateChange('choice-1', 'selected', true);
-		expect(logSpy).toHaveBeenCalledTimes(enabled ? 3 : 0);
-
-		// Enabled output keeps each instance ID, state name, and boolean value inspectable.
-		if (enabled) {
-			for (const [index, value] of [true, false, true].entries()) {
-				expect(logSpy.mock.calls[index]).toEqual(expect.arrayContaining([
-					expect.objectContaining({ instanceId: 'choice-1', state: 'selected', value }),
-				]));
-			}
-		}
 	});
 });

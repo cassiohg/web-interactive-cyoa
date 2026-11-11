@@ -1,18 +1,15 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test, type Mock } from 'bun:test';
 import { Window } from 'happy-dom';
 import { diagnostics, type ConfigurationDiagnostic } from '../src/diagnostics.ts';
-import { allocateId } from '../src/id-allocator.ts';
-import { initializeElements } from '../src/elements-initialization.ts';
-import { expandInstance } from '../src/template-expansion.ts';
+import { expandInstance, traverseElements } from '../src/template-expansion.ts';
 import { discoverTemplates } from '../src/template-discovery.ts';
-import { initializeWicState } from '../src/wic-state.ts';
+import { getWicState, initializeWicState } from '../src/wic-state.ts';
 import { nextIdNumber } from './fixtures/id-sequence.ts';
 
 describe('expandInstance', () => {
 	let window: Window;
 	let document: Document;
 	let errorSpy: Mock<typeof diagnostics.error>;
-	let warnSpy: Mock<typeof diagnostics.warn>;
 
 	beforeEach(() => {
 		// Keep definitions and replacement nodes isolated between tests.
@@ -20,12 +17,10 @@ describe('expandInstance', () => {
 		// Happy DOM's declarations differ from lib.dom; bridge only at the fixture boundary.
 		document = window.document as unknown as Document;
 		errorSpy = spyOn(diagnostics, 'error').mockImplementation(() => {});
-		warnSpy = spyOn(diagnostics, 'warn').mockImplementation(() => {});
 	});
 
 	afterEach(async () => {
 		errorSpy.mockRestore();
-		warnSpy.mockRestore();
 		// Release the isolated DOM even when an assertion fails.
 		await window.happyDOM.close();
 	});
@@ -42,8 +37,8 @@ describe('expandInstance', () => {
 		`;
 		const saved = discoverTemplates(document).get('my-choice')!;
 		const [inherited, overridden] = Array.from(document.querySelectorAll('my-choice'));
-		expandInstance(inherited!, saved);
-		expandInstance(overridden!, saved);
+		const inheritedRecord = expandInstance(inherited!, saved);
+		const overrideRecord = expandInstance(overridden!, saved);
 
 		// Missing attributes inherit verbatim; presence alone prevents replacement or class merging.
 		for (const [name, value] of saved.attributes) {
@@ -56,38 +51,28 @@ describe('expandInstance', () => {
 		expect(overridden!.getAttribute('selected')).toBe('(');
 		expect(overridden!.getAttribute('hidden')).toBe('');
 		expect(inherited!.textContent?.trim()).toBe('Saved content');
+		expect(inheritedRecord.attributes.get('selected')).toMatchObject({
+			kind: 'contributions', originalValue: 'gold += 2', resolvedValue: 'gold += 2',
+		});
+		expect(inheritedRecord.attributes.get('selected')).not.toBe(saved.configurations.get('selected'));
+		expect(inheritedRecord.attributes.get('selected')?.definition).toBe(saved.configurations.get('selected')?.definition);
+		expect(overrideRecord.attributes.size).toBe(0);
 	});
 
-	test('uses shared automatic IDs across consumers and preserves authored IDs including empty ones', () => {
+	test('allocates a missing instance ID without inheriting the declaration ID or using a reserved ID', () => {
 		const next = nextIdNumber(document);
-		// An occupied candidate and an ordinary element share the allocator with several instance types.
 		document.body.innerHTML = `
 			<template id="my-choice"></template>
-			<template id="my-day"></template>
-			<div id="my-choice_${next}"></div>
-			<section></section>
 			<my-choice></my-choice>
-			<my-day></my-day>
-			<my-choice id="authored"></my-choice>
 			<my-choice id=""></my-choice>
 		`;
-		const templates = discoverTemplates(document);
-		const [automatic, authored, empty] = Array.from(document.querySelectorAll('my-choice'));
-		const day = document.querySelector('my-day')!;
-		expandInstance(automatic!, templates.get('my-choice')!);
-		const sectionId = allocateId(document.querySelector('section')!);
-		expandInstance(authored!, templates.get('my-choice')!);
-		expandInstance(empty!, templates.get('my-choice')!);
-		expandInstance(day, templates.get('my-day')!);
+		const saved = discoverTemplates(document).get('my-choice')!;
+		const [automatic, authored] = Array.from(document.querySelectorAll('my-choice'));
+		expandInstance(automatic!, saved, new Set([`my-choice_${next}`]));
+		expandInstance(authored!, saved);
 
-		// Template declaration IDs never become instance IDs, and preserved values consume no new number.
 		expect(automatic!.id).toBe(`my-choice_${next + 1}`);
-		expect(sectionId).toBe(`section_${next + 2}`);
-		expect(day.id).toBe(`my-day_${next + 3}`);
-		expect(authored!.id).toBe('authored');
-		expect(empty!.hasAttribute('id')).toBe(true);
-		expect(empty!.id).toBe('');
-		expect(allocateId(automatic!)).toBe(`my-choice_${next + 1}`);
+		expect(authored!.getAttribute('id')).toBe('');
 	});
 
 	test.each([
@@ -96,7 +81,6 @@ describe('expandInstance', () => {
 		{ defaults: 'selectable', attributes: '', selectable: true, selected: false },
 		{ defaults: '', attributes: 'selected=""', selectable: false, selected: true },
 		{ defaults: 'selected="invalid expression"', attributes: 'selectable=""', selectable: true, selected: true },
-		{ defaults: 'selected="gold += 2; invalid expression"', attributes: 'selectable=""', selectable: true, selected: true },
 	])('retains post-default presence for selectable=$selectable and selected=$selected', scenario => {
 		// Discovery checks defaults before expansion records the resulting presence.
 		document.body.innerHTML = `
@@ -269,7 +253,7 @@ describe('expandInstance', () => {
 		expandInstance(instance, saved);
 		const placeholder = instance.querySelector('main > placeholder')!;
 
-		// Inserted placeholder survive even when a matching direct replacement could otherwise replace them.
+		// Inserted placeholders survive even when a matching direct replacement could otherwise replace them.
 		expect(placeholder.getAttribute('for')).toBe(scenario.name);
 		expect(placeholder.querySelector('b')?.textContent).toBe('Fallback title');
 		expect(instance.querySelectorAll('placeholder')).toHaveLength(1);
@@ -375,10 +359,11 @@ describe('expandInstance', () => {
 	});
 });
 
-describe('nested template expansion', () => {
+describe('traverseElements', () => {
 	let window: Window;
 	let document: Document;
 	let errors: ConfigurationDiagnostic[];
+	let warnings: ConfigurationDiagnostic[];
 	let errorSpy: Mock<typeof diagnostics.error>;
 	let warnSpy: Mock<typeof diagnostics.warn>;
 
@@ -388,8 +373,9 @@ describe('nested template expansion', () => {
 		// Happy DOM's declarations differ from lib.dom; bridge only at the fixture boundary.
 		document = window.document as unknown as Document;
 		errors = [];
+		warnings = [];
 		errorSpy = spyOn(diagnostics, 'error').mockImplementation(diagnostic => { errors.push(diagnostic); });
-		warnSpy = spyOn(diagnostics, 'warn').mockImplementation(() => {});
+		warnSpy = spyOn(diagnostics, 'warn').mockImplementation(diagnostic => { warnings.push(diagnostic); });
 	});
 
 	afterEach(async () => {
@@ -399,7 +385,207 @@ describe('nested template expansion', () => {
 		await window.happyDOM.close();
 	});
 
-	test('forwards content through multiple nested scopes with independent destination content', () => {
+	function createState(keepConfigurations = false, nestingLimit?: number) {
+		initializeWicState(discoverTemplates(document), keepConfigurations, nestingLimit);
+		return getWicState();
+	}
+
+	test('selects attribute processors by HTML namespace and element name', () => {
+		document.body.innerHTML = `
+			<section id="trip" scope>
+				<div id="@ordinary" wic-dynamic="id"></div>
+				<wic-counter id="@counter" title="@title" wic-dynamic="title"></wic-counter>
+				<wic-debug id="@debug" wic-dynamic="id"></wic-debug>
+				<wic-unknown id="@unknown" wic-dynamic="id"></wic-unknown>
+				<svg><wic-counter id="@foreign" wic-dynamic="id"></wic-counter></svg>
+			</section>
+		`;
+		const section = document.querySelector('section')!;
+		const [ordinary, counter, debug, unknown, svg] = Array.from(section.children);
+		const foreign = svg!.firstElementChild!;
+
+		const { result } = traverseElements(section, createState());
+
+		expect(Array.from(result.providedElements.keys())).toEqual([counter!]);
+		expect(ordinary!.id).toBe('trip__ordinary');
+		expect(ordinary!.hasAttribute('wic-dynamic')).toBe(false);
+		expect(counter!.id).toBe('trip__counter');
+		expect(counter!.getAttribute('title')).toBe('@title');
+		expect(counter!.getAttribute('wic-dynamic')).toBe('title');
+		expect([debug!.id, unknown!.id, foreign.id]).toEqual(['@debug', '@unknown', '@foreign']);
+		expect([debug, unknown, foreign].map(element => element!.getAttribute('wic-dynamic'))).toEqual(['id', 'id', 'id']);
+		expect(errors).toEqual([]);
+	});
+
+	test('allocates IDs for fragment scopes and warns about ignored values with actual sources', () => {
+		const next = nextIdNumber(document);
+		const fragment = document.createDocumentFragment();
+		const plain = document.createElement('p');
+		const bare = document.createElement('section');
+		bare.setAttribute('scope', '');
+		const authored = document.createElement('aside');
+		authored.id = '';
+		authored.setAttribute('scope', ' \t ');
+		const generated = document.createElement('aside');
+		generated.setAttribute('scope', 'false');
+		fragment.append(plain, bare, authored, generated);
+		const state = createState(true);
+
+		traverseElements(fragment, state);
+
+		expect(plain.hasAttribute('id')).toBe(false);
+		expect(state.preparedScopeIds.has(plain)).toBe(false);
+		expect(state.preparedScopeIds.get(bare)).toBe(`section_${next}`);
+		expect(state.preparedScopeIds.get(authored)).toBe('');
+		expect(state.preparedScopeIds.get(generated)).toBe(`aside_${next + 1}`);
+		expect([bare, authored, generated].map(element => element.id)).toEqual([`section_${next}`, '', `aside_${next + 1}`]);
+		expect([bare, authored, generated].map(element => element.getAttribute('scope'))).toEqual(['', ' \t ', 'false']);
+		expect(warnings).toEqual([{
+			source: authored, attributeName: 'scope', attributeValue: ' \t ',
+			reason: 'The scope attribute ignores its value.',
+		}, {
+			source: generated, attributeName: 'scope', attributeValue: 'false',
+			reason: 'The scope attribute ignores its value.',
+		}]);
+		expect(warnings[0]?.source).toBe(authored);
+		expect(warnings[1]?.source).toBe(generated);
+		expect(errors).toEqual([]);
+	});
+
+	test('reserves removed source IDs when allocating for scopes and instances', () => {
+		const next = nextIdNumber(document);
+		document.body.innerHTML = `
+			<template id="section_${next}"></template>
+			<template id="my-choice_${next + 2}"></template>
+			<template id="my-choice"></template>
+			<section scope><my-choice></my-choice></section>
+		`;
+		const state = createState();
+
+		traverseElements(document, state);
+
+		expect(document.querySelector('section')?.id).toBe(`section_${next + 1}`);
+		expect(document.querySelector('my-choice')?.id).toBe(`my-choice_${next + 3}`);
+		expect(document.querySelector('template')).toBeNull();
+	});
+
+	test('uses the expanded scope identity for supplied descendants and leaves expressions for later resolution', () => {
+		document.body.innerHTML = `
+			<template id="my-week" scope selected="@tokens += 1">
+				<wic-counter id="@display" expression="@tokens"></wic-counter>
+				<placeholder for="link"><a href="#@default">Default</a></placeholder>
+			</template>
+			<section id="year-a" scope>
+				<my-week id="@week">
+					<replacement for="link">
+						<a href="#@tokens-@@goal" wic-dynamic="href">Supplied</a>
+					</replacement>
+				</my-week>
+			</section>
+		`;
+		const state = createState();
+		const { result, owners } = traverseElements(document, state);
+		const section = document.querySelector('section')!;
+		const week = document.querySelector('my-week')!;
+		const counter = week.querySelector('wic-counter')!;
+		const link = week.querySelector('a')!;
+
+		expect(week.id).toBe('year_a__week');
+		expect(state.preparedScopeIds.get(week)).toBe(week.id);
+		expect(counter.id).toBe('year_a__week__display');
+		expect(link.getAttribute('href')).toBe('#year_a__week__tokens-year_a__goal');
+		expect([section, week].every(element => !element.hasAttribute('scope'))).toBe(true);
+		expect(link.hasAttribute('wic-dynamic')).toBe(false);
+		expect(result.instances.get(week)?.attributes.get('selected')?.resolvedValue).toBe('@tokens += 1');
+		expect(result.providedElements.get(counter)?.get('expression')?.resolvedValue).toBe('@tokens');
+		expect(owners.map(owner => owner.element)).toEqual([week, counter]);
+		expect(state.sources.get(week.id)).toBe(owners[0]!);
+		expect(state.sources.get(counter.id)).toBe(owners[1]!);
+		expect(errors).toEqual([]);
+	});
+
+	test('preserves the captured parent source when a descendant visit edits its DOM attributes', () => {
+		document.body.innerHTML = `
+			<template id="my-choice" selected="gold += 1">
+				<section scope="ignored"><wic-clipboard id="rules"></wic-clipboard><wic-reset></wic-reset></section>
+			</template>
+			<my-choice id="rope"></my-choice>
+		`;
+		const choice = document.querySelector('my-choice')!;
+		warnSpy.mockImplementation(() => {
+			choice.id = 'edited';
+			choice.setAttribute('selected', 'gold += 99');
+		});
+		const state = createState();
+		const { result, owners } = traverseElements(choice, state);
+		const clipboard = choice.querySelector('wic-clipboard')!;
+		const reset = choice.querySelector('wic-reset')!;
+		const instance = result.instances.get(choice)!;
+
+		expect(warnSpy).toHaveBeenCalledTimes(1);
+		expect(choice.id).toBe('edited');
+		expect(choice.getAttribute('selected')).toBe('gold += 99');
+		expect(instance.attributes.get('selected')?.originalValue).toBe('gold += 1');
+		expect(owners.map(owner => [owner.element, owner.id, owner.copyable, owner.receiver])).toEqual([
+			[choice, 'rope', true, true],
+			[clipboard, 'rules', true, false],
+			[reset, null, false, true],
+		]);
+		expect(owners[0]?.attributes).toBe(instance.attributes);
+		expect(owners[1]?.attributes).toBe(result.providedElements.get(clipboard)!);
+		expect(result.providedElements.get(reset)?.size).toBe(0);
+		expect(state.sources.get('rope')).toBe(owners[0]!);
+		expect(state.sources.get('rules')).toBe(owners[1]!);
+		expect(state.sources.has('edited')).toBe(false);
+		expect(errors).toEqual([]);
+	});
+
+	test('uses saved scope IDs along the actual ancestor chain on a later traversal', () => {
+		document.body.innerHTML = `
+			<template id="my-choice"><p>Saved</p></template>
+			<section id="first-year" scope>
+				<article id="saved-week" scope><my-choice id="@original"></my-choice></article>
+			</section>
+			<aside id="second-year" scope></aside>
+		`;
+		const state = createState();
+		traverseElements(document, state);
+		const original = document.querySelector('my-choice')!;
+		const paragraph = original.firstElementChild;
+		const inner = document.querySelector('article')!;
+		const destination = document.querySelector('aside')!;
+		inner.id = 'edited-week';
+		destination.id = 'edited-year';
+		destination.append(inner);
+		const later = document.createElement('my-choice');
+		later.id = '@later-@@year';
+		inner.append(later);
+
+		const { result } = traverseElements(inner, state);
+
+		expect(later.id).toBe('saved_week__later-second_year__year');
+		expect(Array.from(result.instances.keys())).toEqual([later]);
+		expect(original.id).toBe('saved_week__original');
+		expect(original.firstElementChild).toBe(paragraph);
+		expect(errors).toEqual([]);
+	});
+
+	test('counts an authored empty scope ID as a level when visiting descendants', () => {
+		document.body.innerHTML = `
+			<aside id="" scope><a href="#@tokens-@@missing" wic-dynamic="href">Link</a></aside>
+		`;
+		const state = createState();
+		traverseElements(document, state);
+		const link = document.querySelector('a')!;
+
+		expect(link.getAttribute('href')).toBe('#__tokens-__missing');
+		expect(errors).toHaveLength(1);
+		expect(errors[0]?.source).toBe(link);
+		expect(errors[0]?.offendingPart).toBe('@@');
+		expect(errors[0]?.details).toEqual({ requestedDepth: 2, availableDepth: 1 });
+	});
+
+	test('forwards content through multiple levels of template expansion', () => {
 		// Each level resolves its own original placeholder before its nested instances read their sources.
 		document.body.innerHTML = `
 			<template id="my-day">
@@ -419,13 +605,11 @@ describe('nested template expansion', () => {
 				<h2><placeholder for="title">Untitled</placeholder></h2>
 			</template>
 			<my-day>
-				<replacement for="first-title"><b data-note="original">Tent</b></replacement>
+				<replacement for="first-title"><b>Tent</b></replacement>
 			</my-day>
 		`;
-		const templates = discoverTemplates(document);
-		initializeWicState(templates, false);
-		const source = document.querySelector('my-day > replacement b')!;
-		const records = initializeElements(document).instances;
+		const state = createState();
+		const records = traverseElements(document, state).result.instances;
 		const choices = Array.from(document.querySelectorAll('my-choice'));
 
 		// Records follow the surviving parent-before-child hierarchy and preserve inherited configuration presence.
@@ -435,11 +619,6 @@ describe('nested template expansion', () => {
 		expect(Array.from(records.values()).slice(2).every(record => record.selectablePresent)).toBe(true);
 		expect(choices.map(choice => choice.querySelector('h2 b')?.textContent)).toEqual(['Tent', 'Tent']);
 		expect(document.querySelector('replacement, placeholder')).toBeNull();
-		choices[0]!.querySelector('b')!.textContent = 'Changed';
-		choices[0]!.querySelector('b')!.setAttribute('data-note', 'changed');
-		expect(choices[1]!.querySelector('b')?.textContent).toBe('Tent');
-		expect(choices[1]!.querySelector('b')?.getAttribute('data-note')).toBe('original');
-		expect(source.textContent).toBe('Tent');
 		expect(errors).toEqual([]);
 	});
 
@@ -468,10 +647,9 @@ describe('nested template expansion', () => {
 				</replacement>
 			</my-panel>
 		`;
-		const templates = discoverTemplates(document);
-		initializeWicState(templates, false);
+		const state = createState();
 		const discarded = document.querySelector('my-panel > replacement[for="unused"] > discarded-choice')!;
-		const records = initializeElements(document).instances;
+		const records = traverseElements(document, state).result.instances;
 
 		// Only content reached after parent resolution receives records or IDs.
 		expect(Array.from(records.keys(), element => element.localName)).toEqual(['my-panel', 'my-choice']);
@@ -482,6 +660,77 @@ describe('nested template expansion', () => {
 		expect(discarded.getAttribute('wic-dynamic')).toBe('title');
 		expect(discarded.getAttribute('title')).toBe('@untouched');
 		expect(errors).toEqual([]);
+	});
+
+	test('leaves native template content inert and skips provided elements in discarded defaults', () => {
+		document.body.innerHTML = `
+			<template id="my-panel">
+				<template id="late-choice" scope>
+					<wic-counter id="@inert" expression="@tokens" scope></wic-counter>
+					<my-panel></my-panel>
+				</template>
+				<late-choice>Authored content</late-choice>
+				<placeholder for="body">
+					<wic-counter id="@discarded" scope></wic-counter>
+				</placeholder>
+			</template>
+			<my-panel><replacement for="body"><wic-reset></wic-reset></replacement></my-panel>
+		`;
+		const state = createState();
+		const { result, owners } = traverseElements(document, state);
+		const panel = document.querySelector('my-panel')!;
+		const inert = panel.querySelector('template')!;
+		const counter = inert.content.querySelector('wic-counter')!;
+		const late = panel.querySelector('late-choice')!;
+		const reset = panel.querySelector('wic-reset')!;
+
+		expect(Array.from(result.instances.keys())).toEqual([panel]);
+		expect(Array.from(result.providedElements.keys())).toEqual([reset]);
+		expect(owners.map(owner => owner.element)).toEqual([panel, reset]);
+		expect(inert.getAttribute('scope')).toBe('');
+		expect(counter.id).toBe('@inert');
+		expect(counter.getAttribute('scope')).toBe('');
+		expect(inert.content.querySelector('my-panel')?.hasAttribute('id')).toBe(false);
+		expect(late.textContent).toBe('Authored content');
+		expect(late.hasAttribute('id')).toBe(false);
+		expect(panel.querySelector('wic-counter')).toBeNull();
+		expect(errors).toEqual([]);
+	});
+
+	test('refuses a replacement-introduced invocation before preparing any of its subtree', () => {
+		document.body.innerHTML = `
+			<template id="my-panel"><placeholder for="body"></placeholder></template>
+			<template id="Child-Choice" selectable="true"><p>Expanded</p></template>
+			<my-panel>
+				<replacement for="body">
+					<child-choice scope selected="@tokens += 1">
+						<wic-counter id="@display" expression="@tokens"></wic-counter>
+						<a href="#@tokens" wic-dynamic="href">Untouched</a>
+					</child-choice>
+				</replacement>
+			</my-panel>
+			<child-choice></child-choice>
+		`;
+		const state = createState(false, 1);
+		const { result } = traverseElements(document, state);
+		const panel = document.querySelector('my-panel')!;
+		const refused = panel.querySelector('child-choice')!;
+		const sibling = document.querySelector('body > child-choice')!;
+
+		expect(Array.from(result.instances.keys())).toEqual([panel, sibling]);
+		expect(result.providedElements.size).toBe(0);
+		expect(refused.hasAttribute('id')).toBe(false);
+		expect(refused.hasAttribute('selectable')).toBe(false);
+		expect(refused.getAttribute('scope')).toBe('');
+		expect(refused.querySelector('wic-counter')?.id).toBe('@display');
+		expect(refused.querySelector('a')?.getAttribute('wic-dynamic')).toBe('href');
+		expect(sibling.querySelector('p')?.textContent).toBe('Expanded');
+		expect(errors).toEqual([{
+			source: panel,
+			reason: 'Template nesting limit exceeded.',
+			details: { templateId: 'Child-Choice', limit: 1 },
+		}]);
+		expect(errors[0]?.source).toBe(panel);
 	});
 
 	test.each([false, true])('terminates same-template defaults with a forwarded replacement list = %j', supplied => {
@@ -508,9 +757,8 @@ describe('nested template expansion', () => {
 				</replacement>
 			`;
 		}
-		const templates = discoverTemplates(document);
-		initializeWicState(templates, false);
-		const records = initializeElements(root).instances;
+		const state = createState();
+		const records = traverseElements(root, state).result.instances;
 
 		// Forwarded replacements terminate the recursive default after the expected finite nesting.
 		expect(records.size).toBe(supplied ? 3 : 2);

@@ -2,15 +2,12 @@ import { afterEach, beforeEach, describe, expect, spyOn, test, type Mock } from 
 import { Window } from 'happy-dom';
 import { diagnostics, type ConfigurationDiagnostic } from '../src/diagnostics.ts';
 import { discoverTemplates } from '../src/template-discovery.ts';
-import { initializeElements } from '../src/elements-initialization.ts';
-import { initializeWicState } from '../src/wic-state.ts';
 
 describe('discoverTemplates', () => {
 	let window: Window;
 	let document: Document;
 	let errors: ConfigurationDiagnostic[];
 	let errorSpy: Mock<typeof diagnostics.error>;
-	let warnSpy: Mock<typeof diagnostics.warn>;
 
 	beforeEach(() => {
 		// Give each discovery an isolated document and capture detector-supplied diagnostic context.
@@ -19,12 +16,10 @@ describe('discoverTemplates', () => {
 		document = window.document as unknown as Document;
 		errors = [];
 		errorSpy = spyOn(diagnostics, 'error').mockImplementation(diagnostic => { errors.push(diagnostic); });
-		warnSpy = spyOn(diagnostics, 'warn').mockImplementation(() => {});
 	});
 
 	afterEach(async () => {
 		errorSpy.mockRestore();
-		warnSpy.mockRestore();
 		// Release the isolated DOM even when an assertion fails.
 		await window.happyDOM.close();
 	});
@@ -40,9 +35,9 @@ describe('discoverTemplates', () => {
 		expect(document.querySelector('my-choice')?.textContent).toBe('Authored content');
 	});
 
-	test.each([true, false])('finds document descendants with declarations before instances = %j', before => {
-		// Put definitions in ordinary containers and unused replacement markup, independent of invocation order.
-		const declarations = `
+	test('finds document descendants in ordinary and replacement markup', () => {
+		document.body.innerHTML = `
+			<outer-choice>Authored content</outer-choice>
 			<section hidden>
 				<template id="outer-choice"><inner-choice></inner-choice></template>
 			</section>
@@ -51,12 +46,8 @@ describe('discoverTemplates', () => {
 					<template id="inner-choice"><p>Inner definition</p></template>
 				</div>
 			</replacement>
-		`;
-		const instances = `
-			<outer-choice>Authored content</outer-choice>
 			<inner-choice></inner-choice>
 		`;
-		document.body.innerHTML = before ? declarations + instances : instances + declarations;
 		const originalMarkup = document.body.innerHTML;
 		const templates = discoverTemplates(document);
 
@@ -143,7 +134,7 @@ describe('discoverTemplates', () => {
 		expect(errors[0]?.reason).toContain('wic-');
 	});
 
-	test('preserves ID, raw attributes, and content after declaration mutation and removal', () => {
+	test('preserves saved attributes and content after declaration mutation and removal', () => {
 		// Save authored values, including empty attribute presence, dynamic parameters, and unexpanded markup.
 		document.body.innerHTML = `
 			<template id="gear-choice" selected="@gold += -2" selectable class="default" data-note="  authored  ">
@@ -167,6 +158,7 @@ describe('discoverTemplates', () => {
 		declaration.remove();
 
 		// Later consumers still receive the original values, independently of the removed declaration.
+		expect(saved.element).toBe(declaration);
 		expect(saved.id).toBe('gear-choice');
 		expect(saved.attributes.get('id')).toBe('gear-choice');
 		expect(saved.attributes.get('selected')).toBe('@gold += -2');
@@ -181,6 +173,34 @@ describe('discoverTemplates', () => {
 		expect(content.querySelector('inner-choice')).not.toBeNull();
 		expect(templates.has('changed-choice')).toBe(false);
 		expect(errors).toEqual([]);
+	});
+
+	test.each([true, false])('saves accepted defaults and source context with retention %j', keep => {
+		document.body.innerHTML = `
+			<template id="gear-choice" selectable="(" selected=" gold += 2; invalid expression "></template>
+		`;
+		const declaration = document.querySelector('template')!;
+		const saved = discoverTemplates(document, keep).get('gear-choice')!;
+
+		expect(saved.element).toBe(declaration);
+		expect(saved.attributes.has('selectable')).toBe(false);
+		expect(saved.attributes.get('selected')).toBe('gold += 2');
+		expect(saved.configurations.get('selectable')).toEqual({
+			kind: 'expression', originalValue: '(', resolvedValue: '', definition: null,
+		});
+		expect(saved.configurations.get('selected')).toMatchObject({
+			kind: 'contributions', originalValue: ' gold += 2; invalid expression ',
+			resolvedValue: 'gold += 2', definition: { text: 'gold += 2' },
+		});
+		expect(declaration.isConnected).toBe(keep);
+		if (keep) {
+			expect(declaration.hasAttribute('selectable')).toBe(false);
+			expect(declaration.getAttribute('selected')).toBe('gold += 2');
+		}
+		expect(errors.map(error => [error.attributeName, error.attributeValue])).toEqual([
+			['selectable', '('], ['selected', ' gold += 2; invalid expression '],
+		]);
+		for (const error of errors) expect(error.source).toBe(declaration);
 	});
 
 	test('returns independent deep content copies, including nested native template content', () => {
@@ -212,60 +232,6 @@ describe('discoverTemplates', () => {
 			expect(content.querySelector('placeholder[for="title"] b')?.textContent).toBe('Original');
 			expect(content.querySelector('template')?.content.querySelector('i')?.textContent).toBe('Nested original');
 			expect(content.querySelector('footer')).toBeNull();
-		}
-		expect(errors).toEqual([]);
-	});
-});
-
-describe('template discovery during expansion', () => {
-	let window: Window;
-	let document: Document;
-	let errors: ConfigurationDiagnostic[];
-	let errorSpy: Mock<typeof diagnostics.error>;
-	let warnSpy: Mock<typeof diagnostics.warn>;
-
-	beforeEach(() => {
-		// Use actual preparation services in an isolated document for each integration case.
-		window = new Window();
-		// Happy DOM's declarations differ from lib.dom; bridge only at the fixture boundary.
-		document = window.document as unknown as Document;
-		errors = [];
-		errorSpy = spyOn(diagnostics, 'error').mockImplementation(diagnostic => { errors.push(diagnostic); });
-		warnSpy = spyOn(diagnostics, 'warn').mockImplementation(() => {});
-	});
-
-	afterEach(async () => {
-		errorSpy.mockRestore();
-		warnSpy.mockRestore();
-		// Release the isolated DOM even when an assertion fails.
-		await window.happyDOM.close();
-	});
-
-	test('does not discover copied nested declarations during expansion', () => {
-		// The nested definition becomes visible only after expansion and must never join the saved lookup.
-		document.body.innerHTML = `
-			<template id="my-panel">
-				<template id="late-choice">
-					<p>Late definition</p>
-					<my-panel></my-panel>
-				</template>
-				<late-choice>Authored late content</late-choice>
-			</template>
-			<my-panel></my-panel>
-			<my-panel></my-panel>
-		`;
-		const templates = discoverTemplates(document);
-		initializeWicState(templates, false);
-		const records = initializeElements(document).instances;
-		const panels = Array.from(document.querySelectorAll('my-panel'));
-
-		// Copied declarations and recursion within their native fragments neither initialize nor report.
-		expect(Array.from(records.keys())).toEqual(panels);
-		expect(Array.from(templates.keys())).toEqual(['my-panel']);
-		for (const panel of panels) {
-			expect(panel.querySelector('late-choice')?.textContent).toBe('Authored late content');
-			expect(panel.querySelector('late-choice')?.hasAttribute('id')).toBe(false);
-			expect(panel.querySelector('template')!.content.querySelector('my-panel')?.hasAttribute('id')).toBe(false);
 		}
 		expect(errors).toEqual([]);
 	});

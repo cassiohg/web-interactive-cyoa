@@ -66,10 +66,9 @@ before checking the distribution whenever source or build configuration changes;
 the browser scripts do not rebuild it. The playground script serves current
 source through Vite.
 
-The root `*.test.ts` files are the Bun unit/component suites. The standalone
-`.cjs` browser scripts run separately. The current `test:syntax` and `test:e2e`
-package aliases reference runners/fixtures absent from this checkout; they do
-not replace the foundation commands above.
+Each root `*.test.ts` suite shares its basename with a `src/` module and exercises that module's exported functions. When a function calls another module, assert the caller's behavior and leave the dependency's detailed cases in its own suite. The standalone `check-*.cjs` browser scripts run separately and cover startup through the distributed script and the Vite playground.
+
+Use the foundation commands above. The current `test:syntax` and `test:e2e` package aliases reference runners and fixtures absent from this checkout.
 
 ## Run focused source checks
 
@@ -77,14 +76,10 @@ To check individual source components without building or launching Chrome:
 
 ```sh
 bun run typecheck
-bun test tests/readiness.test.ts tests/runtime.test.ts
+bun test tests/readiness.test.ts tests/elements-initialization.test.ts
 ```
 
-Change the file arguments to select other suites. Bun transpiles TypeScript
-when executing tests, so a passing test run does not replace typechecking.
-These suites use controlled DOM/event inputs and do not launch Chrome. The
-runtime component suite uses isolated Bun child processes so each case gets an
-independent page and module lifetime.
+Change the file arguments to select other suites. Run typechecking as well because Bun transpiles TypeScript when executing tests. The source suites use controlled DOM and event inputs. Use the browser checks for native event timing and startup.
 
 ## Choose browser checks
 

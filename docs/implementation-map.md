@@ -215,20 +215,17 @@ The following suites locate coverage; their existence alone does not establish a
 
 | Area | Focused source coverage |
 | --- | --- |
-| Readiness/runtime lifetime | [readiness.test.ts](../tests/readiness.test.ts), [runtime.test.ts](../tests/runtime.test.ts) and isolated runtime fixture |
-| Debug, IDs and diagnostics | [debug-settings.test.ts](../tests/debug-settings.test.ts), [id-allocator.test.ts](../tests/id-allocator.test.ts), [diagnostics.test.ts](../tests/diagnostics.test.ts) |
-| Saved template definitions | [template-discovery.test.ts](../tests/template-discovery.test.ts): detached snapshots, declaration matching and no discovery of copied/nested native declarations |
-| Expansion/presence | [template-expansion.test.ts](../tests/template-expansion.test.ts): defaults, overrides, replacements, independent content, saved presence and nested forwarding |
-| Repeated/later preparation | [element-preparation.test.ts](../tests/element-preparation.test.ts): document/fragment/element roots, saved services, per-call records and retention |
-| Nesting limit | [template-nesting.test.ts](../tests/template-nesting.test.ts): finite boundaries, growing/direct/alternating nesting, sibling allowance, early refusal and exception unwinding |
-| Scope propagation | [traversal-scope-preparations.test.ts](../tests/traversal-scope-preparations.test.ts): scope presence, shared allocation, empty IDs, warnings, saved identities and moved-scope ancestry |
-| Dynamic attributes | [dynamic-parameters.test.ts](../tests/dynamic-parameters.test.ts): direct substitution, raw configuration capture, three processing paths, ID-first diagnostics and expanded replacement content |
-| Startup | [startup.test.ts](../tests/startup.test.ts): actual `index.ts` import through an isolated fixture under both retention settings |
-| Capture/extraction | [configuration-capture.test.ts](../tests/configuration-capture.test.ts), [configuration-extraction.test.ts](../tests/configuration-extraction.test.ts): maps, source text, capture timing, inert/discarded content, list structure, quoted delimiters, empty lists and malformed-item isolation |
-| Labels/parser boundary | [label-validation.test.ts](../tests/label-validation.test.ts), [configuration-parsing.test.ts](../tests/configuration-parsing.test.ts): identifier rules, quoted decoding, presence defaults, diagnostic context and production configuration assertions |
-| Reusable source syntax | [configuration-definitions.test.ts](../tests/configuration-definitions.test.ts): literal/bare/quoted copy addresses, escaping, operator and argument boundaries, trailing commas, dynamic definitions, exact-text tree reuse, preserved order and invalid-item isolation |
-| Resolved expression trees | [resolved-expressions.test.ts](../tests/resolved-expressions.test.ts): parse ordering, receiver ASTs, winning list entries, ID-less results, rejected selectable presence and inert-source checking |
-| Copy resolution and sharing | [copy-resolution.test.ts](../tests/copy-resolution.test.ts): both-order red/blue, forward/nested copies, direct templates/default validation, scoped labels/precedence, cycles, missing/incompatible targets, retention, later batches, ordinary replacement scopes, saved-source ID protection, diamond identity and shared-list traversal |
+| Lifecycle signals | [readiness.test.ts](../tests/readiness.test.ts) checks trusted and already-fired DOM and load events. |
+| Debug settings and logging | [debug-settings.test.ts](../tests/debug-settings.test.ts) checks flag interpretation and debug element cleanup. [diagnostics.test.ts](../tests/diagnostics.test.ts) checks diagnostic context and state-change logging. |
+| Template discovery and state | [template-discovery.test.ts](../tests/template-discovery.test.ts) checks declaration matching, detached snapshots, and accepted defaults. [wic-state.test.ts](../tests/wic-state.test.ts) checks template source registration, retention, and lifetime reset. |
+| Expansion and traversal | [template-expansion.test.ts](../tests/template-expansion.test.ts) checks defaults, replacements, saved presence, traversal order, scope propagation, source registration, and refusal before expansion. |
+| Nesting and ID allocation | [template-nesting.test.ts](../tests/template-nesting.test.ts) checks the active invocation limit and unwinding. [id-allocator.test.ts](../tests/id-allocator.test.ts) checks authored IDs, generated IDs, and collision avoidance. |
+| Scope and attribute capture | [configuration-scopes.test.ts](../tests/configuration-scopes.test.ts) checks scope reuse and parameter substitution. [configuration-capturing.test.ts](../tests/configuration-capturing.test.ts) checks stored values, IDs, and processing paths. [configuration-data.test.ts](../tests/configuration-data.test.ts) checks clipboard attribute classification. |
+| Configuration extraction | [configuration-extraction.test.ts](../tests/configuration-extraction.test.ts) checks source text, list structure, quoted delimiters, empty lists, and malformed item isolation. |
+| Label and expression validation | [label-validation.test.ts](../tests/label-validation.test.ts) checks label rules, quoted string decoding, and label diagnostics. [configuration-parsing.test.ts](../tests/configuration-parsing.test.ts) checks strict expression syntax and returned trees. |
+| Reusable definitions | [configuration-definitions.test.ts](../tests/configuration-definitions.test.ts) checks copy addresses, saved expression parts, source checking, preserved item order, and invalid item isolation. |
+| Copy resolution and materialization | [configuration-copying.test.ts](../tests/configuration-copying.test.ts) checks receiver scopes, failed and cyclic calls, precedence, tree reuse, shared dependencies, and serialization. |
+| Element initialization | [elements-initialization.test.ts](../tests/elements-initialization.test.ts) checks validation after traversal, configuration publication, clipboard cleanup, and reuse of saved sources across preparation calls. |
 
 Browser harnesses use Chrome for Testing 132.0.6834.159:
 

@@ -44,19 +44,17 @@ describe('allocateId', () => {
 		expect(allocateId(generated)).toBe(`section_${next}`);
 	});
 
-	test('shares one sequence across tag names, callers, and documents', () => {
-		// Both consumers use the same allocator, including for an element from a second document.
-		const firstConsumer = allocateId;
-		const secondConsumer = allocateId;
+	test('shares one sequence across tag names and checks collisions in each owner document', () => {
 		const section = document.createElement('section');
 		const otherDocument = document.implementation.createHTMLDocument();
+		otherDocument.body.innerHTML = `<div id="my-choice_${next + 1}"></div>`;
+		document.body.innerHTML = `<div id="my-choice_${next + 2}"></div>`;
 		const choice = otherDocument.createElement('my-choice');
 		const aside = document.createElement('aside');
 
-		// Every consumer and tag type advances the same sequence.
-		expect(firstConsumer(section)).toBe(`section_${next}`);
-		expect(secondConsumer(choice)).toBe(`my-choice_${next + 1}`);
-		expect(firstConsumer(aside)).toBe(`aside_${next + 2}`);
+		expect(allocateId(section)).toBe(`section_${next}`);
+		expect(allocateId(choice)).toBe(`my-choice_${next + 2}`);
+		expect(allocateId(aside)).toBe(`aside_${next + 3}`);
 	});
 
 	test('skips occupied full IDs regardless of their elements and advances the shared sequence', () => {
@@ -74,16 +72,26 @@ describe('allocateId', () => {
 		expect(allocateId(article)).toBe(`article_${next + 3}`);
 	});
 
-	test('preserves a generated ID on repeated requests without advancing the sequence', () => {
-		// Allocate once, then request the same element through the retained allocator again.
+	test('skips reserved IDs that are absent from the document', () => {
+		const section = document.createElement('section');
+		const reserved = new Set([`section_${next + 1}`, `article_${next + 2}`]);
+		document.body.innerHTML = `<div id="section_${next}"></div>`;
+
+		expect(allocateId(section, reserved)).toBe(`section_${next + 2}`);
+		expect(allocateId(document.createElement('article'), reserved)).toBe(`article_${next + 3}`);
+	});
+
+	test('preserves a generated ID while allocating distinct IDs for detached elements', () => {
 		const section = document.createElement('section');
 		const nextSection = document.createElement('section');
 		expect(allocateId(section)).toBe(`section_${next}`);
 
-		// Reusing an assigned ID leaves the next number available to another element.
 		expect(allocateId(section)).toBe(`section_${next}`);
 		expect(section.id).toBe(`section_${next}`);
 		expect(allocateId(nextSection)).toBe(`section_${next + 1}`);
+		expect(nextSection.id).toBe(`section_${next + 1}`);
+		expect(section.isConnected).toBe(false);
+		expect(nextSection.isConnected).toBe(false);
 	});
 
 	test('does not reuse a generated number after its element is removed', () => {
@@ -97,19 +105,5 @@ describe('allocateId', () => {
 		// An absent old ID does not rewind the allocator's lifetime sequence.
 		expect(document.getElementById(`section_${next}`)).toBeNull();
 		expect(allocateId(replacement)).toBe(`section_${next + 1}`);
-	});
-
-	test('gives detached elements distinct IDs before either is inserted', () => {
-		// Keep both elements outside document lookup while allocating their IDs.
-		const first = document.createElement('section');
-		const second = document.createElement('section');
-
-		// The shared sequence guarantees uniqueness even without insertion.
-		expect(allocateId(first)).toBe(`section_${next}`);
-		expect(allocateId(second)).toBe(`section_${next + 1}`);
-		expect(first.id).toBe(`section_${next}`);
-		expect(second.id).toBe(`section_${next + 1}`);
-		expect(first.isConnected).toBe(false);
-		expect(second.isConnected).toBe(false);
 	});
 });

@@ -3,9 +3,6 @@ import { Window } from 'happy-dom';
 import type { CapturedAttribute, CapturedAttributes, ConfigurationKind } from '../src/configuration-data.ts';
 import { extractConfigurationAttribute } from '../src/configuration-extraction.ts';
 import { diagnostics, type ConfigurationDiagnostic } from '../src/diagnostics.ts';
-import { initializeElements } from '../src/elements-initialization.ts';
-import { discoverTemplates } from '../src/template-discovery.ts';
-import { initializeWicState } from '../src/wic-state.ts';
 
 describe('configuration extraction', () => {
 	let window: Window;
@@ -13,7 +10,6 @@ describe('configuration extraction', () => {
 	let source: Element;
 	let errors: ConfigurationDiagnostic[];
 	let errorSpy: Mock<typeof diagnostics.error>;
-	let warnSpy: Mock<typeof diagnostics.warn>;
 
 	beforeEach(() => {
 		// Each case owns its DOM and diagnostic collection, including direct stored-attribute fixtures.
@@ -23,12 +19,10 @@ describe('configuration extraction', () => {
 		document.body.append(source);
 		errors = [];
 		errorSpy = spyOn(diagnostics, 'error').mockImplementation(diagnostic => { errors.push(diagnostic); });
-		warnSpy = spyOn(diagnostics, 'warn').mockImplementation(() => {});
 	});
 
 	afterEach(async () => {
 		errorSpy.mockRestore();
-		warnSpy.mockRestore();
 		// Release the fixture's DOM even when an assertion fails.
 		await window.happyDOM.close();
 	});
@@ -38,14 +32,6 @@ describe('configuration extraction', () => {
 		const attribute: CapturedAttribute = { kind, originalValue, resolvedValue: value };
 		extractConfigurationAttribute(source, name, attribute);
 		return attribute;
-	}
-
-	/** Prepares markup with the production discovery, substitution, capture, and extraction services. */
-	function prepareMarkup(markup: string) {
-		document.body.innerHTML = markup;
-		const templates = discoverTemplates(document);
-		initializeWicState(templates, false);
-		return initializeElements(document);
 	}
 
 	test('trims scalar expressions while retaining their complete captured values and record identity', () => {
@@ -68,7 +54,7 @@ describe('configuration extraction', () => {
 		expect(errors).toEqual([]);
 	});
 
-	test('distinguishes absent configuration, empty values, and nonconfiguration controls', () => {
+	test('distinguishes empty values from nonconfiguration controls', () => {
 		const attributes: CapturedAttributes = new Map([
 			['id', { kind: undefined, originalValue: 'choice', resolvedValue: 'choice' }],
 			['limit', { kind: undefined, originalValue: '4', resolvedValue: '4' }],
@@ -85,7 +71,6 @@ describe('configuration extraction', () => {
 		for (const name of ['id', 'limit']) {
 			expect(attributes.get(name)).not.toHaveProperty('extracted');
 		}
-		for (const name of ['missing', 'missing-list']) expect(attributes.has(name)).toBe(false);
 		expect(attributes.get('empty-expression')?.extracted).toEqual({ expressionText: '' });
 		expect(attributes.get('expression')?.extracted).toEqual({ expressionText: '' });
 		expect(attributes.get('selected')?.extracted).toEqual({ items: [] });
@@ -294,63 +279,5 @@ describe('configuration extraction', () => {
 		expect(attribute.resolvedValue).toBe('trip__gold += 2');
 		expect(source.isConnected).toBe(false);
 		expect(errors).toEqual([]);
-	});
-
-	test('validates reusable defaults before traversal and resolves captured values afterward', () => {
-		let descendantVisited = false;
-		warnSpy.mockImplementation(() => {
-			descendantVisited = true;
-			// The template's malformed item has already been reported, while receiver validation is pending.
-			expect(errors).toHaveLength(1);
-			document.querySelector('my-choice')!.setAttribute('selected', 'gold += 99');
-		});
-		const prepared = prepareMarkup(`
-			<template id="my-choice" selected="@gold += 2; broken" selectable="@ready">
-				<section scope="ignored"></section>
-			</template>
-			<section id="trip-a" scope>
-				<my-choice id="@rope" colors="bright: @gold > 0; broken"></my-choice>
-				<wic-clipboard id="rules" exclusive-gear="@hand" colors-look="bright: @gold > 0"></wic-clipboard>
-				<wic-counter expression="@gold"></wic-counter>
-			</section>
-		`);
-		const choice = document.querySelector('my-choice')!;
-		const instance = prepared.instances.get(choice)!;
-		const clipboard = Array.from(prepared.providedElements.keys()).find(owner => owner.localName === 'wic-clipboard')!;
-		const counter = document.querySelector('wic-counter')!;
-
-		expect(descendantVisited).toBe(true);
-		expect(instance.attributes.get('selected')).toMatchObject({
-			kind: 'contributions', originalValue: '@gold += 2', resolvedValue: 'trip_a__gold += 2',
-			definition: { kind: 'contributions', items: [{ kind: 'entry', labelText: '@gold', expressionText: '2' }] },
-			resolved: { kind: 'contributions', items: [
-				{ kind: 'entry', labelText: 'trip_a__gold', label: 'trip_a__gold', expressionText: '2' },
-			] },
-		});
-		expect(instance.attributes.get('selectable')?.resolved).toMatchObject({
-			kind: 'expression', expressionText: 'trip_a__ready',
-		});
-		expect(instance.attributes.get('colors')).toMatchObject({
-			originalValue: 'bright: @gold > 0; broken',
-			resolvedValue: 'bright: trip_a__gold > 0',
-		});
-		expect(prepared.providedElements.get(clipboard)?.get('exclusive-gear')?.definition).toMatchObject({
-			kind: 'groups', items: [{ kind: 'entry', labelText: '@hand', expressionText: null }],
-		});
-		expect(prepared.providedElements.get(clipboard)?.get('colors-look')?.definition).toMatchObject({
-			kind: 'colors', items: [{ kind: 'entry', labelText: 'bright', expressionText: '@gold > 0' }],
-		});
-		expect(prepared.providedElements.get(counter)?.get('expression')?.resolved).toMatchObject({
-			kind: 'expression', expressionText: 'trip_a__gold',
-		});
-		expect(choice.hasAttribute('selected')).toBe(false);
-		expect(errors).toHaveLength(2);
-		expect(errors[0]).toMatchObject({
-			source: instance.template.element,
-			attributeName: 'selected', attributeValue: '@gold += 2; broken', offendingPart: 'broken',
-		});
-		expect(errors[1]).toMatchObject({
-			source: choice, attributeName: 'colors', attributeValue: 'bright: @gold > 0; broken', offendingPart: 'broken',
-		});
 	});
 });

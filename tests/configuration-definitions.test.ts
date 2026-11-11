@@ -9,19 +9,16 @@ describe('reusable configuration definitions', () => {
 	let source: Element;
 	let errors: ConfigurationDiagnostic[];
 	let errorSpy: Mock<typeof diagnostics.error>;
-	let warnSpy: Mock<typeof diagnostics.warn>;
 
 	beforeEach(() => {
 		window = new Window();
 		source = (window.document as unknown as Document).createElement('wic-clipboard');
 		errors = [];
 		errorSpy = spyOn(diagnostics, 'error').mockImplementation(diagnostic => { errors.push(diagnostic); });
-		warnSpy = spyOn(diagnostics, 'warn').mockImplementation(() => {});
 	});
 
 	afterEach(async () => {
 		errorSpy.mockRestore();
-		warnSpy.mockRestore();
 		await window.happyDOM.close();
 	});
 
@@ -63,12 +60,11 @@ describe('reusable configuration definitions', () => {
 		expect(errors).toEqual([]);
 	});
 
-	test('decodes full JavaScript string escapes in copy addresses while preserving authored text', () => {
-		const text = String.raw`copy('\x61\u0062\143\u{1f680}\'"\\\0\n` + '\\\r\n' +
-			String.raw`suffix', "expression-\u0040(\x2c\073)")`;
+	test('decodes quoted copy addresses while preserving authored text', () => {
+		const text = String.raw`copy('r\u0075les', "expression-\u0040(\x2c;)")`;
 		expect(read(text)).toEqual({
 			kind: 'expression', text,
-			parts: { segments: [{ id: 'abc🚀\'"\\\0\nsuffix', attribute: 'expression-@(,;)', text }] },
+			parts: { segments: [{ id: 'rules', attribute: 'expression-@(,;)', text }] },
 		});
 		expect(errors).toEqual([]);
 	});
@@ -135,12 +131,6 @@ describe('reusable configuration definitions', () => {
 		"@local ?? copy('rules', hide)",
 		"2 << copy('rules', hide)",
 		"1; copy('rules', hide)",
-		"round(1 2)",
-		"round(,1)",
-		"round(1,,2)",
-		"round(,)",
-		"(1,)",
-		"1,",
 		"(copy('rules', hide),)",
 		"copy('rules', hide),",
 		"round(copy('rules', hide), 2, 3)",
