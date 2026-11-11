@@ -1,4 +1,4 @@
-import type { ConfigurationOwner } from './configuration-copying';
+import type { ConfigurationOwner } from './expression-copying';
 import { EMPTY_SCOPE, type ScopeCache } from './configuration-scopes';
 import type { SavedTemplate } from './template-discovery';
 import { TEMPLATE_NESTING_LIMIT } from './template-nesting';

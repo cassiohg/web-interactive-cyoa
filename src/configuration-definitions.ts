@@ -1,7 +1,7 @@
 import type { AnyExpression } from 'jse-eval';
 import type { CapturedAttribute, ConfigurationKind } from './configuration-data';
 import { extractConfigurationAttribute } from './configuration-extraction';
-import { INVALID_COPY_CALL, parseConfigurationExpression } from './configuration-parsing';
+import { INVALID_COPY_CALL, parseConfigurationExpression } from './expression-parsing';
 import { diagnostics } from './diagnostics';
 import { QUOTED_STRING_PATTERN, readListLabel, readQuotedString } from './label-validation';
 

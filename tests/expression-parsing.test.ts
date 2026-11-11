@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { parseConfigurationExpression } from '../src/configuration-parsing.ts';
+import { parseConfigurationExpression } from '../src/expression-parsing.ts';
 
 describe('configuration expression syntax', () => {
 	test.each(['**', '^'])('parses %s with right associativity above multiplication', operator => {

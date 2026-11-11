@@ -3,7 +3,7 @@ import type { CapturedAttributes } from './configuration-data';
 import { readConfigurationDefinition } from './configuration-definitions';
 import {
 	createCopyResolutionBatch, materializeConfiguration, serializeConfiguration, type ConfigurationOwner,
-} from './configuration-copying';
+} from './expression-copying';
 import { getWicState } from './wic-state';
 
 /**

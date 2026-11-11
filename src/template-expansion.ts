@@ -6,7 +6,7 @@ import {
 } from './configuration-capturing';
 import { createTemplateNestingGuard } from './template-nesting';
 import type { SavedTemplate } from './template-discovery';
-import type { ConfigurationOwner } from './configuration-copying';
+import type { ConfigurationOwner } from './expression-copying';
 import { extendScope, EMPTY_SCOPE, type ScopeContext } from './configuration-scopes';
 import { allocateId, type ReservedIds } from './id-allocator';
 import type { WicState } from './wic-state';

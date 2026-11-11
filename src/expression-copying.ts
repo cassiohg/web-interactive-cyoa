@@ -6,7 +6,7 @@ import type { ConfigurationDefinition, CopyReference, ExpressionParts } from './
 import { substituteScopeValue, type ScopeContext } from './configuration-scopes';
 import { diagnostics } from './diagnostics';
 import { parseListLabel } from './label-validation';
-import { parseConfigurationExpression } from './configuration-parsing';
+import { parseConfigurationExpression } from './expression-parsing';
 
 /** Saved owner identity and configuration; only instances, templates and clipboards are eligible sources. */
 export interface ConfigurationOwner {
