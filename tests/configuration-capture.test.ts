@@ -106,10 +106,10 @@ describe('configuration capture during preparation', () => {
 		expect(prepared.instances.get(missing)?.attributes.has('selectable')).toBe(false);
 		expect(prepared.instances.get(missing)?.attributes.has('selected')).toBe(false);
 		expect(prepared.instances.get(malformed)?.attributes.get('selectable')).toMatchObject({
-			originalValue: '(', resolvedValue: '', definition: null, resolved: null,
+			originalValue: '(', resolvedValue: '', definition: { kind: 'expression', text: '(' }, resolved: null,
 		});
 		expect(prepared.instances.get(malformed)?.attributes.get('selected')).toMatchObject({
-			originalValue: 'gold += (', resolvedValue: '', definition: { kind: 'contributions', items: [] },
+			originalValue: 'gold += (', resolvedValue: '', resolved: { kind: 'contributions', items: [] },
 		});
 		expect(malformed.hasAttribute('selectable')).toBe(false);
 		expect(malformed.hasAttribute('selected')).toBe(false);
@@ -117,7 +117,7 @@ describe('configuration capture during preparation', () => {
 			expect(record.selectablePresent).toBe(element !== missing);
 			expect(record.selectedPresent).toBe(element !== missing);
 		}
-		// Capture preserves rejected text and presence while source validation reports each unusable expression.
+		// Capture preserves rejected text and presence while receiver validation reports each unusable expression.
 		expect(errors.map(error => [error.source.id, error.attributeName, error.attributeValue])).toEqual([
 			['empty', 'selected', ''],
 			['malformed', 'selectable', '('],
@@ -190,7 +190,7 @@ describe('configuration capture during preparation', () => {
 		expect(errors).toHaveLength(2);
 		for (const error of errors) expect(error.source).toBe(empty!);
 		expect(errors.map(error => [error.attributeName, error.attributeValue])).toEqual([
-			['expression', ''], ['colors', ''],
+			['colors', ''], ['expression', ''],
 		]);
 	});
 
@@ -281,10 +281,10 @@ describe('configuration capture during preparation', () => {
 		expect(choice.isConnected).toBe(false);
 		expect(attributes.get('id')).toEqual({ kind: undefined, originalValue: 'rope', resolvedValue: 'rope' });
 		expect(attributes.get('selectable')).toMatchObject({
-			kind: 'expression', originalValue: '(', resolvedValue: '', definition: null, resolved: null,
+			kind: 'expression', originalValue: '(', resolvedValue: '', definition: { kind: 'expression', text: '(' }, resolved: null,
 		});
 		expect(attributes.get('selected')).toMatchObject({
-			kind: 'contributions', originalValue: 'gold += (', resolvedValue: '', definition: { kind: 'contributions', items: [] },
+			kind: 'contributions', originalValue: 'gold += (', resolvedValue: '', resolved: { kind: 'contributions', items: [] },
 		});
 		expect(record.selectablePresent).toBe(true);
 		expect(record.selectedPresent).toBe(true);

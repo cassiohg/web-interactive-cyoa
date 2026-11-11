@@ -4,11 +4,9 @@ import type { ConfigurationDefinition } from './configuration-definitions';
 /** Supported reusable-definition and resolved-receiver formats. */
 export type ConfigurationKind = 'expression' | 'contributions' | 'groups' | 'colors';
 
-/** One scalar's source text and optional parsing result, retained independently of live attributes. */
+/** One scalar's source text, retained independently of live attributes. */
 export interface ExtractedExpression {
 	readonly expressionText: string;
-	/** Undefined before parsing, a validated tree, or null for an empty selectable or a rejected scalar. */
-	expression?: AnyExpression | null;
 }
 
 /** One locally defined list entry; its containing attribute supplies the contribution/group/color format. */
@@ -16,28 +14,24 @@ export interface ExtractedListEntry {
 	readonly kind: 'entry';
 	/** Source spelling of the label, including quotes and escapes, preserved after parsing for diagnostics. */
 	readonly labelText: string;
-	/** Undefined before parsing; the decoded, validated label remains independent of its source spelling. */
+	/** The decoded label when validated in place. */
 	label?: string;
 	/** Null means an exclusive group omitted its optional condition; empty explicit expressions are rejected. */
 	readonly expressionText: string | null;
-	/** A validated tree for an explicit condition/value; bare groups have no expression to parse. */
-	expression?: AnyExpression;
 }
 
-/** A structurally standalone copy call; parsing checks syntax and arguments before later target resolution. */
+/** A structurally standalone copy call whose literal address is checked during definition preparation. */
 export interface ExtractedListCopy {
 	readonly kind: 'copy';
 	readonly expressionText: string;
-	/** A validated call tree with string-literal arguments; target compatibility and resolution remain later checks. */
-	expression?: AnyExpression;
 }
 
-/** Ordered entries and copies; parsing removes rejected labels and expressions before copy expansion and precedence. */
+/** Entries and copies in authored order, before label validation and precedence. */
 export interface ExtractedList {
 	readonly items: (ExtractedListEntry | ExtractedListCopy)[];
 }
 
-/** Structured source content whose records receive accepted labels and expression trees before target validation. */
+/** Structured source content used to read reusable definitions. */
 export type ExtractedConfiguration = ExtractedExpression | ExtractedList;
 
 /** Complete saved strings shared by all present supported attributes. */
@@ -46,9 +40,9 @@ interface CapturedValues {
 	readonly originalValue: string;
 	/** Accepted final text on receivers, reusable text on inert sources, or the substituted nonconfiguration value. */
 	resolvedValue: string;
-	/** Syntax-checked reusable source; null records a rejected scalar independently of its receiver result. */
+	/** Reusable source; null records a rejected definition independently of its receiver result. */
 	definition?: ConfigurationDefinition | null;
-	/** Final receiver text and winning entries; runtime expression parsing is a subsequent stage. */
+	/** Final receiver text and validated trees for the scalar or winning list entries. */
 	resolved?: ResolvedConfiguration | null;
 }
 
@@ -58,16 +52,16 @@ export interface ResolvedListEntry {
 	readonly label: string;
 	readonly labelText: string;
 	readonly expressionText: string | null;
+	readonly expression: AnyExpression | null;
 }
 
-/** Copy resolution's public output, without runtime expression trees or reactive dependencies. */
+/** Receiver configuration after resolving copies, binding scopes and validating expressions. */
 export type ResolvedConfiguration =
-	| { readonly kind: 'expression'; readonly expressionText: string }
+	| { readonly kind: 'expression'; readonly expressionText: string; readonly expression: AnyExpression }
 	| { readonly kind: Exclude<ConfigurationKind, 'expression'>; readonly items: readonly ResolvedListEntry[] };
 
 /**
- * Production adds independent definition and resolved records after capture. The extracted field belongs to
- * structural extraction and the standalone parsing helper; production source checking uses it only temporarily.
+ * Definition preparation uses extracted content temporarily. Validated receiver trees belong to resolved records.
  * Containing maps retain source elements and names without duplicating them in each record.
  */
 export type CapturedAttribute = CapturedValues & (

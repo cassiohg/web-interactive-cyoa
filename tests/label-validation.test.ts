@@ -1,10 +1,6 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test, type Mock } from 'bun:test';
 import { Window } from 'happy-dom';
-import type {
-	CapturedAttribute, CapturedAttributes, ConfigurationKind, ExtractedList, ExtractedListEntry,
-} from '../src/configuration-data.ts';
-import { extractConfigurationAttribute } from '../src/configuration-extraction.ts';
-import { parseConfigurationAttributeExpressions } from '../src/configuration-parsing.ts';
+import type { CapturedAttribute, ExtractedListEntry } from '../src/configuration-data.ts';
 import { diagnostics, type ConfigurationDiagnostic } from '../src/diagnostics.ts';
 import { parseListLabel } from '../src/label-validation.ts';
 import { initializeElements } from '../src/elements-initialization.ts';
@@ -199,111 +195,51 @@ describe('local list label validation', () => {
 	});
 
 	describe('configuration parsing and preparation integration', () => {
-		/** Creates saved extraction records so parsing is tested independently of live attributes. */
-		function extract(kind: ConfigurationKind, value: string, name = 'configuration', originalValue = value) {
-			const attribute: CapturedAttribute = { kind, originalValue, resolvedValue: value };
-			const attributes: CapturedAttributes = new Map([[name, attribute]]);
-			extractConfigurationAttribute(source, name, attribute);
-			return { attribute, attributes };
-		}
-
-		/** Narrows the public discriminated record for list assertions. */
-		function list(attribute: CapturedAttribute): ExtractedList {
-			if (!attribute.kind || attribute.kind === 'expression' || !attribute.extracted) {
-				throw new Error('Expected extracted list.');
-			}
-			return attribute.extracted;
-		}
-
 		/** Loads the markup and initializes WIC state for the test. */
 		function setupMarkup(markup: string, keepConfigurations = false) {
 			document.body.innerHTML = markup;
 			initializeWicState(discoverTemplates(document), keepConfigurations);
 		}
 
-		test('rejects invalid conditional group labels before parsing their expressions', () => {
-			const { attribute } = extract('groups', 'broken-name: unknown(1); "with;colon:": false');
+		test('rejects invalid labels before parsing their expressions and keeps valid neighbors', () => {
+			const selected = String.raw`@gold += 1; \u0063opy += unknown(1); @wood += 2`;
+			const exclusive = 'before; bad-name; broken-name: unknown(1); "with;colon:": false; after';
+			setupMarkup(`
+				<template id="my-choice"></template>
+				<section id="trip-a" scope>
+					<my-choice selected="${selected}" exclusive='${exclusive}'></my-choice>
+				</section>
+			`);
+			const choice = document.querySelector('my-choice')!;
+			const instance = initializeElements(document).instances.get(choice)!;
 
-			parseConfigurationAttributeExpressions(source, 'configuration', attribute);
-
-			expect(list(attribute).items).toMatchObject([{
-				labelText: '"with;colon:"', label: 'with;colon:', expression: { type: 'Literal', value: false },
-			}]);
-			expect(errors.map(error => error.reason)).toEqual(['Invalid WIC identifier label.']);
-			expect(errors.every(error => !Object.hasOwn(error, 'details'))).toBe(true);
-		});
-
-		test('rejects an unsupported escaped counter name using saved context while preserving neighbors', () => {
-			const value = String.raw`gold += 1; \u0063opy += unknown(1); wood += 2`;
-			const original = String.raw`@gold += 1; \u0063opy += unknown(1); @wood += 2`;
-			const { attribute } = extract('contributions', value, 'selected', original);
-			const items = list(attribute).items;
-			const survivors = [items[0], items[2]];
-			source.setAttribute('selected', 'edited');
-			source.remove();
-
-			parseConfigurationAttributeExpressions(source, 'selected', attribute);
-
-			expect(list(attribute).items).toBe(items);
-			expect(items).toHaveLength(2);
-			items.forEach((item, index) => expect(item).toBe(survivors[index]!));
-			expect(items).toMatchObject([{ label: 'gold' }, { label: 'wood' }]);
-			expect(attribute.originalValue).toBe(original);
-			expect(attribute.resolvedValue).toBe(value);
-			expect(errors).toEqual([{
-				source, attributeName: 'selected', attributeValue: original,
-				offendingPart: String.raw`\u0063opy += unknown(1)`, reason: 'Invalid WIC identifier label.',
-			}]);
-		});
-
-		test.each(['contributions', 'groups', 'colors'] as const)(
-			'isolates %s label failures with saved context and stable surviving records', kind => {
-				const separator = kind === 'contributions' ? '+=' : ':';
-				const invalid = kind === 'colors' ? 'selected' : 'bad-name';
-				const value = `same ${separator} 1; ${invalid} ${separator} unknown(1); same ${separator} 2`;
-				const original = `authored @${kind}`;
-				const { attribute, attributes } = extract(kind, value, 'rules', original);
-				const content = list(attribute);
-				const items = content.items;
-				const rejected = items[1]!;
-				const survivors = [items[0], items[2]];
-				source.setAttribute('rules', 'edited');
-				source.remove();
-
-				parseConfigurationAttributeExpressions(source, 'rules', attribute);
-
-				expect(attributes.get('rules')).toBe(attribute);
-				expect(attribute.extracted).toBe(content);
-				expect(content.items).toBe(items);
-				expect(items).toHaveLength(2);
-				items.forEach((item, index) => expect(item).toBe(survivors[index]!));
-				expect(rejected).not.toHaveProperty('expression');
-				expect(attribute.originalValue).toBe(original);
-				expect(attribute.resolvedValue).toBe(value);
-				expect(errors).toEqual([{
-					source, attributeName: 'rules', attributeValue: original,
-					offendingPart: `${invalid} ${separator} unknown(1)`,
-					reason: kind === 'colors' ? 'Color label "selected" is reserved for an instance state.'
-						: 'Invalid WIC identifier label.',
-				}]);
-				const trees = items.map(item => item.expression);
-				parseConfigurationAttributeExpressions(source, 'rules', attribute);
-				items.forEach((item, index) => expect(item.expression).toBe(trees[index]));
-				expect(errors).toHaveLength(1);
-			},
-		);
-
-		test('reports a rejected bare group using only its saved label spelling', () => {
-			const { attribute } = extract('groups', 'before; bad-name; after');
-			parseConfigurationAttributeExpressions(source, 'exclusive', attribute);
-			expect(list(attribute).items).toEqual([
-				{ kind: 'entry', labelText: 'before', label: 'before', expressionText: null },
-				{ kind: 'entry', labelText: 'after', label: 'after', expressionText: null },
+			expect(instance.attributes.get('selected')?.resolved).toMatchObject({
+				kind: 'contributions', items: [
+					{ label: 'trip_a__gold', expression: { type: 'Literal', value: 1 } },
+					{ label: 'trip_a__wood', expression: { type: 'Literal', value: 2 } },
+				],
+			});
+			expect(instance.attributes.get('exclusive')?.resolved).toMatchObject({
+				kind: 'groups', items: [
+					{ label: 'before', expression: null },
+					{ label: 'with;colon:', expression: { type: 'Literal', value: false } },
+					{ label: 'after', expression: null },
+				],
+			});
+			expect(errors).toEqual([
+				{
+					source: choice, attributeName: 'selected', attributeValue: selected,
+					offendingPart: String.raw`\u0063opy += unknown(1)`, reason: 'Invalid WIC identifier label.',
+				},
+				{
+					source: choice, attributeName: 'exclusive', attributeValue: exclusive,
+					offendingPart: 'bad-name', reason: 'Invalid WIC identifier label.',
+				},
+				{
+					source: choice, attributeName: 'exclusive', attributeValue: exclusive,
+					offendingPart: 'broken-name : unknown(1)', reason: 'Invalid WIC identifier label.',
+				},
 			]);
-			expect(errors).toEqual([{
-				source, attributeName: 'exclusive', attributeValue: 'before; bad-name; after', offendingPart: 'bad-name',
-				reason: 'Invalid WIC identifier label.',
-			}]);
 		});
 
 		test.each([false, true])('preparation validates labels on every owner with retention %s', keepConfigurations => {
@@ -329,7 +265,7 @@ describe('local list label validation', () => {
 			const instance = prepared.instances.get(choice)!;
 			const clipboardAttributes = prepared.providedElements.get(clipboard)!;
 			const counterAttributes = prepared.providedElements.get(counter)!;
-			expect(instance.attributes.get('selected')?.resolved).toEqual({
+			expect(instance.attributes.get('selected')?.resolved).toMatchObject({
 				kind: 'contributions', items: [
 					{ kind: 'entry', labelText: 'trip_a__gold', label: 'trip_a__gold', expressionText: '2' },
 				],
@@ -340,20 +276,23 @@ describe('local list label validation', () => {
 			const groups = instance.attributes.get('exclusive')?.resolved;
 			if (groups?.kind !== 'groups') throw new Error('Expected resolved groups.');
 			expect(new Set(groups.items)).toEqual(new Set([
-				{ kind: 'entry', labelText: 'trip_a__hand', label: 'trip_a__hand', expressionText: null },
-				{ kind: 'entry', labelText: 'selected', label: 'selected', expressionText: null },
+				{ kind: 'entry', labelText: 'trip_a__hand', label: 'trip_a__hand', expressionText: null, expression: null },
+				{ kind: 'entry', labelText: 'selected', label: 'selected', expressionText: null, expression: null },
 			]));
 			const colors = instance.attributes.get('colors')?.resolved;
 			if (colors?.kind !== 'colors') throw new Error('Expected resolved colors.');
 			expect(new Set(colors.items.map(item => item.label))).toEqual(new Set(['warm', 'cool']));
 			for (const attribute of [
 				clipboardAttributes.get('selected-points'), clipboardAttributes.get('exclusive-groups'),
-				clipboardAttributes.get('colors-classes'), counterAttributes.get('colors'),
+				clipboardAttributes.get('colors-classes'),
 			]) {
 				expect(attribute?.definition).toMatchObject({
 					items: [{ kind: 'entry', labelText: 'before' }, { kind: 'entry', labelText: 'after' }],
 				});
 			}
+			expect(counterAttributes.get('colors')?.resolved).toMatchObject({
+				items: [{ label: 'before' }, { label: 'after' }],
+			});
 			expect(instance.selectedPresent).toBe(true);
 			expect(instance.selectablePresent).toBe(false);
 			expect(errors.map(error => error.attributeName)).toEqual([

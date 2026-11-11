@@ -1,6 +1,7 @@
+import type { AnyExpression } from 'jse-eval';
 import type { CapturedAttribute, CapturedAttributes, ConfigurationKind } from './configuration-data';
 import { extractConfigurationAttribute } from './configuration-extraction';
-import { validateConfigurationExpressionSyntax } from './configuration-parsing';
+import { parseConfigurationExpression } from './configuration-parsing';
 import { diagnostics } from './diagnostics';
 import { QUOTED_STRING_PATTERN, readListLabel, readQuotedString } from './label-validation';
 
@@ -12,7 +13,11 @@ export interface CopyReference {
 }
 
 /** Authored text interleaved with copy calls that will supply grouped operands. */
-export type ExpressionParts = readonly (string | CopyReference)[];
+export interface ExpressionParts {
+	readonly segments: readonly (string | CopyReference)[];
+	/** Source-check tree when the parser received the unchanged, copy-free source text. */
+	readonly checked?: AnyExpression;
+}
 
 /** One list entry with its authored label and its optional expression. */
 export interface DefinitionEntry {
@@ -29,7 +34,7 @@ export interface DefinitionCopy {
 	readonly reference: CopyReference;
 }
 
-/** Syntax-checked source with its accepted display text and parameters available for each receiver. */
+/** Reusable source text and structured copy addresses available for each receiver. */
 export type ConfigurationDefinition =
 	| {
 		readonly kind: 'expression';
@@ -43,9 +48,10 @@ export type ConfigurationDefinition =
 		readonly text: string;
 	};
 
-const COPY_START = String.raw`(?<![$\u200c\u200d\p{ID_Continue}@])copy\s*\(`;
+const COPY_START = String.raw`(?<![$\u200c\u200d\p{ID_Continue}@])(?<!\.\s*)copy\s*\(`;
 const TOKENS = new RegExp([
 	QUOTED_STRING_PATTERN,
+	String.raw`["'][\s\S]*$`, // Leave an unterminated string for syntax validation.
 	String.raw`${COPY_START}\s*(?<id>${QUOTED_STRING_PATTERN})\s*,\s*` +
 		String.raw`(?<attribute>${QUOTED_STRING_PATTERN}|[^\s"'(),;]+)\s*(?:,\s*)?\)`,
 	String.raw`(?<malformedCopy>${COPY_START})`,
@@ -67,39 +73,44 @@ function readCopy(id: string, attribute: string, text: string): CopyReference {
 	return { id, attribute, text };
 }
 
-/** Checks a single expression while preserving its authored text and literal copy references. */
-function readExpressionParts(text: string): ExpressionParts {
-	const parts: (string | CopyReference)[] = [];
+/** Reads literal copy calls and optionally checks source syntax using placeholder operands and identifiers. */
+function readExpressionParts(text: string, checkSyntax: boolean): ExpressionParts {
+	const segments: (string | CopyReference)[] = [];
 	let masked = '';
 	let checkedThrough = 0;
 	let copiedThrough = 0;
 	for (const match of text.matchAll(TOKENS)) {
 		const { id, attribute, malformedCopy } = match.groups!;
 		if (malformedCopy) throw new SyntaxError(INVALID_COPY);
-		masked += text.slice(checkedThrough, match.index).replace(/@+/g, '__wic_scope__');
-		checkedThrough = match.index + match[0].length;
+		if (checkSyntax) {
+			masked += text.slice(checkedThrough, match.index).replaceAll('@', '_');
+			checkedThrough = match.index + match[0].length;
+		}
 		if (id === undefined) {
-			masked += match[0]; // Quoted strings can contain copy-like text.
+			if (checkSyntax) masked += match[0]; // Quoted strings can contain copy-like text.
 			continue;
 		}
-		if (match.index > copiedThrough) parts.push(text.slice(copiedThrough, match.index));
-		parts.push(readCopy(id, attribute!, match[0]));
-		copiedThrough = checkedThrough;
-		masked += '(0)'; // An expression copy supplies exactly one grouped operand.
+		if (match.index > copiedThrough) segments.push(text.slice(copiedThrough, match.index));
+		segments.push(readCopy(id, attribute!, match[0]));
+		copiedThrough = match.index + match[0].length;
+		if (checkSyntax) masked += '(0)'; // An expression copy supplies exactly one grouped operand.
 	}
-	masked += text.slice(checkedThrough).replace(/@+/g, '__wic_scope__');
-	const reason = validateConfigurationExpressionSyntax(masked);
-	if (reason !== undefined) throw new SyntaxError(reason);
-	if (copiedThrough < text.length) parts.push(text.slice(copiedThrough));
-	return parts;
+	if (copiedThrough < text.length) segments.push(text.slice(copiedThrough));
+	if (!checkSyntax) return { segments };
+
+	masked += text.slice(checkedThrough).replaceAll('@', '_');
+	const parsed = parseConfigurationExpression(masked);
+	if ('reason' in parsed) throw new SyntaxError(parsed.reason);
+	return masked === text ? { segments, checked: parsed.expression } : { segments };
 }
 
 /**
- * Saves source syntax that can be reused by templates and copy receivers.
+ * Reads a reusable definition while preserving its authored parameters and copy addresses.
  * @param element Actual configuration owner retained for diagnostics.
  * @param name Attribute name, including the name used to recognize presence-only selectable.
  * @param kind Format that determines expression and list validation.
  * @param originalValue Complete attribute value before scope substitution.
+ * @param checkSyntax Whether to validate the reusable source before any receiver uses it.
  * @returns Accepted definition, including empty lists, or null for a rejected scalar.
  */
 export function readConfigurationDefinition(
@@ -107,6 +118,7 @@ export function readConfigurationDefinition(
 	name: string,
 	kind: ConfigurationKind,
 	originalValue: string,
+	checkSyntax = true,
 ): ConfigurationDefinition | null {
 	const attribute: Exclude<CapturedAttribute, { kind: undefined }> = { kind, originalValue, resolvedValue: originalValue };
 	extractConfigurationAttribute(element, name, attribute);
@@ -120,7 +132,7 @@ export function readConfigurationDefinition(
 		const text = attribute.extracted!.expressionText;
 		if (name === 'selectable' && text === '') return { kind: 'expression', text, parts: null };
 		try {
-			return { kind: 'expression', text, parts: readExpressionParts(text) };
+			return { kind: 'expression', text, parts: readExpressionParts(text, checkSyntax) };
 		} catch (error) {
 			report(text, error);
 			return null;
@@ -136,15 +148,17 @@ export function readConfigurationDefinition(
 		try {
 			if (item.kind === 'copy') {
 				// Extraction already checked that any text around the call is grouping parentheses.
-				const reference = readExpressionParts(text).find(part => typeof part !== 'string');
+				const reference = readExpressionParts(text, false).segments.find(part => typeof part !== 'string');
 				if (!reference) throw new SyntaxError(INVALID_COPY);
 				items.push({ kind: 'copy', reference });
 			} else {
 				const { labelText, expressionText } = item;
-				const quoted = labelText[0] === '"' || labelText[0] === "'";
-				const label = readListLabel(attribute.kind, quoted ? labelText : labelText.replace(/@+/g, '__wic_scope__'));
-				if ('reason' in label) throw new SyntaxError(label.reason);
-				const expression = expressionText === null ? null : readExpressionParts(expressionText);
+				if (checkSyntax) {
+					const quoted = labelText[0] === '"' || labelText[0] === "'";
+					const label = readListLabel(attribute.kind, quoted ? labelText : labelText.replaceAll('@', '_'));
+					if ('reason' in label) throw new SyntaxError(label.reason);
+				}
+				const expression = expressionText === null ? null : readExpressionParts(expressionText, checkSyntax);
 				items.push({ kind: 'entry', labelText, expressionText, expression });
 			}
 			acceptedText.push(text);
@@ -156,18 +170,18 @@ export function readConfigurationDefinition(
 }
 
 /**
- * Checks captured source syntax after traversal and saves definitions for copy resolution.
+ * Reads captured definitions after traversal. Inert sources get a syntax check without a receiving scope.
  * @param owners Owners captured during the current traversal, in visitation order.
  */
-export function validateConfigurationDefinitions(
-	owners: readonly { readonly element: Element; readonly attributes: CapturedAttributes }[],
+export function readConfigurationDefinitions(
+	owners: readonly { readonly element: Element; readonly attributes: CapturedAttributes; readonly receiver: boolean }[],
 ): void {
 	// Reuse checked definitions, including inherited ones and null results for rejected syntax.
 	for (const owner of owners) {
 		for (const [name, attribute] of owner.attributes) {
 			if (!attribute.kind || attribute.definition !== undefined) continue;
 			attribute.definition = readConfigurationDefinition(
-				owner.element, name, attribute.kind, attribute.originalValue,
+				owner.element, name, attribute.kind, attribute.originalValue, !owner.receiver,
 			);
 		}
 	}

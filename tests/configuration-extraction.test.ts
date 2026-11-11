@@ -327,7 +327,7 @@ describe('configuration extraction', () => {
 				{ kind: 'entry', labelText: 'trip_a__gold', label: 'trip_a__gold', expressionText: '2' },
 			] },
 		});
-		expect(instance.attributes.get('selectable')?.resolved).toEqual({
+		expect(instance.attributes.get('selectable')?.resolved).toMatchObject({
 			kind: 'expression', expressionText: 'trip_a__ready',
 		});
 		expect(instance.attributes.get('colors')).toMatchObject({
@@ -340,7 +340,7 @@ describe('configuration extraction', () => {
 		expect(prepared.providedElements.get(clipboard)?.get('colors-look')?.definition).toMatchObject({
 			kind: 'colors', items: [{ kind: 'entry', labelText: 'bright', expressionText: '@gold > 0' }],
 		});
-		expect(prepared.providedElements.get(counter)?.get('expression')?.resolved).toEqual({
+		expect(prepared.providedElements.get(counter)?.get('expression')?.resolved).toMatchObject({
 			kind: 'expression', expressionText: 'trip_a__gold',
 		});
 		expect(choice.hasAttribute('selected')).toBe(false);

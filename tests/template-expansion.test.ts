@@ -92,7 +92,7 @@ describe('expandInstance', () => {
 
 	test.each([
 		{ defaults: '', attributes: '', selectable: false, selected: false },
-		{ defaults: 'selectable="("', attributes: '', selectable: false, selected: false },
+		{ defaults: 'selectable="("', attributes: '', selectable: true, selected: false },
 		{ defaults: 'selectable', attributes: '', selectable: true, selected: false },
 		{ defaults: '', attributes: 'selected=""', selectable: false, selected: true },
 		{ defaults: 'selected="invalid expression"', attributes: 'selectable=""', selectable: true, selected: true },

@@ -5,11 +5,9 @@ export interface ScopeContext {
 	readonly parent: ScopeContext | null;
 	readonly prefix: string;
 	readonly depth: number;
-	/** Quotes or escapes in any ancestor prefix can change an expression's token boundaries. */
-	readonly syntaxSensitive: boolean;
 }
 
-export const EMPTY_SCOPE: ScopeContext = { parent: null, prefix: '', depth: 0, syntaxSensitive: false };
+export const EMPTY_SCOPE: ScopeContext = { parent: null, prefix: '', depth: 0 };
 
 /** Child contexts indexed by their parent and resolved scope ID. */
 export type ScopeCache = WeakMap<ScopeContext, Map<string, ScopeContext>>;
@@ -28,20 +26,10 @@ export function extendScope(children: ScopeCache, parent: ScopeContext, id: stri
 	if (!scope) {
 		scope = {
 			parent, prefix: `${id.replaceAll('-', '_')}__`, depth: parent.depth + 1,
-			syntaxSensitive: parent.syntaxSensitive || /['"\\]/.test(id),
 		};
 		siblings.set(id, scope);
 	}
 	return scope;
-}
-
-/**
- * Creates a private scope cache for a caller that builds its own scope chains.
- * @returns A function extending an existing ancestor chain with one resolved scope ID.
- */
-export function createScopeFactory(): (parent: ScopeContext, id: string) => ScopeContext {
-	const children: ScopeCache = new WeakMap();
-	return (parent, id) => extendScope(children, parent, id);
 }
 
 /**
