@@ -1,5 +1,5 @@
 import type { AnyExpression } from 'jse-eval';
-import type { ConfigurationDefinition } from './configuration-definitions';
+import type { ConfigurationDefinition } from './configuration-reading';
 
 /** Supported reusable-definition and resolved-receiver formats. */
 export type ConfigurationKind = 'expression' | 'contributions' | 'groups' | 'colors';

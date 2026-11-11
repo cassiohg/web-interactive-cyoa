@@ -1,7 +1,7 @@
 import { diagnostics } from './diagnostics';
 import { HTML_NAMESPACE_URI } from './constants';
 import { INSTANCE_ATTRIBUTES, type CapturedAttributes } from './configuration-data';
-import { readConfigurationDefinition } from './configuration-definitions';
+import { readConfigurationDefinition } from './configuration-reading';
 
 /** One initial template definition retained independently of its authored declaration. */
 export interface SavedTemplate {

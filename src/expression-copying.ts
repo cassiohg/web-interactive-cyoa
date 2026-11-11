@@ -2,7 +2,7 @@ import type { AnyExpression } from 'jse-eval';
 import type {
 	CapturedAttribute, CapturedAttributes, ConfigurationKind, ResolvedConfiguration, ResolvedListEntry,
 } from './configuration-data';
-import type { ConfigurationDefinition, CopyReference, ExpressionParts } from './configuration-definitions';
+import type { ConfigurationDefinition, CopyReference, ExpressionParts } from './configuration-reading';
 import { substituteScopeValue, type ScopeContext } from './configuration-scopes';
 import { diagnostics } from './diagnostics';
 import { parseListLabel } from './label-validation';

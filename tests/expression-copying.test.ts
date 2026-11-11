@@ -5,7 +5,7 @@ import {
 	type ConfigurationOwner, type ExpandedExpression, type ExpandedList,
 } from '../src/expression-copying.ts';
 import type { CapturedAttributes, ConfigurationKind, ResolvedListEntry } from '../src/configuration-data.ts';
-import { readConfigurationDefinition } from '../src/configuration-definitions.ts';
+import { readConfigurationDefinition } from '../src/configuration-reading.ts';
 import { EMPTY_SCOPE, extendScope, type ScopeCache, type ScopeContext } from '../src/configuration-scopes.ts';
 import { diagnostics, type ConfigurationDiagnostic } from '../src/diagnostics.ts';
 

@@ -1,6 +1,6 @@
 import { traverseElements, type PreparationResult } from './template-expansion';
 import type { CapturedAttributes } from './configuration-data';
-import { readConfigurationDefinition } from './configuration-definitions';
+import { readConfigurationDefinition } from './configuration-reading';
 import {
 	createCopyResolutionBatch, materializeConfiguration, serializeConfiguration, type ConfigurationOwner,
 } from './expression-copying';

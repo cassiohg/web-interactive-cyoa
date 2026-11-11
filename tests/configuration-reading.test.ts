@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test, type Mock } from 'bun:test';
 import { Window } from 'happy-dom';
 import type { ConfigurationKind } from '../src/configuration-data.ts';
-import { readConfigurationDefinition } from '../src/configuration-definitions.ts';
+import { readConfigurationDefinition } from '../src/configuration-reading.ts';
 import { diagnostics, type ConfigurationDiagnostic } from '../src/diagnostics.ts';
 
 describe('reusable configuration definitions', () => {
