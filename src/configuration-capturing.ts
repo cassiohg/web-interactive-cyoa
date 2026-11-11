@@ -6,35 +6,7 @@ import {
 	type CapturedAttributes,
 	type ConfigurationKind,
 } from './configuration-data';
-import { createScopeFactory, EMPTY_SCOPE, substituteScopeValue, type ScopeContext } from './configuration-scopes';
-
-/**
- * Substitutes consecutive @ runs using already-resolved ancestor scope IDs without modifying the DOM.
- * Each run selects one ancestor by depth; inserted prefixes are not processed again.
- *
- * @param value Original attribute value whose other characters remain unchanged.
- * @param scopeIds Resolved ancestor scope IDs, nearest first, excluding the element itself.
- * @param element Source element retained in missing-scope diagnostics.
- * @param attributeName Attribute containing value, used only in diagnostics.
- * @returns The resolved value, using __ for each run whose requested ancestor is missing.
- */
-export function substituteDynamicValue(
-	value: string,
-	scopeIds: readonly string[],
-	element: Element,
-	attributeName: string,
-): string {
-	return substituteScopeValue(value, scopeContext(scopeIds), element, attributeName);
-}
-
-/** Adapts direct helper callers; production traversal already supplies a shared linked scope context. */
-function scopeContext(scopes: ScopeContext | readonly string[]): ScopeContext {
-	if ('depth' in scopes) return scopes;
-	const extend = createScopeFactory();
-	let scope = EMPTY_SCOPE;
-	for (let index = scopes.length - 1; index >= 0; index--) scope = extend(scope, scopes[index]!);
-	return scope;
-}
+import { substituteScopeValue, type ScopeContext } from './configuration-scopes';
 
 /** Reads and processes one present attribute directly into the owner's permanent storage. */
 function processConfigurationAttribute(
@@ -60,17 +32,16 @@ function processConfigurationAttribute(
 /**
  * Processes supported attributes after an instance's defaults and saved presence flags have been prepared.
  * @param element Expanded instance whose defaults and saved presence flags are already prepared.
- * @param scopeIds Resolved ancestor scopes, nearest first and excluding this instance.
+ * @param scope Linked ancestor context excluding this instance.
  * @param attributes Existing attribute map in the instance's preparation record.
  * @returns Nothing; processed attributes remain in the instance's registered attribute map.
  */
 export function processInstanceConfiguration(
 	element: Element,
-	scopeIds: ScopeContext | readonly string[],
+	scope: ScopeContext,
 	attributes: CapturedAttributes,
 ): void {
 	// Definitions put the ID first, independently of authored attribute order, and omit unsupported attributes.
-	const scope = scopeContext(scopeIds);
 	for (const [name, kind, dynamic] of INSTANCE_ATTRIBUTES) {
 		const source = element.getAttributeNode(name);
 		if (source) processConfigurationAttribute(element, source, kind, dynamic, scope, attributes);
@@ -80,19 +51,18 @@ export function processInstanceConfiguration(
 /**
  * Registers and processes a recognized provided element using its supported formats and substitution permissions.
  * @param element Recognized provided HTML element selected by traversal.
- * @param scopeIds Resolved ancestor scopes, nearest first and excluding this element.
+ * @param scope Linked ancestor context excluding this element.
  * @param providedElements Current batch's provided-element collection, populated before attribute processing.
  * @returns Nothing; the attribute map remains in providedElements, even when no supported attributes exist.
  */
 export function processProvidedConfiguration(
 	element: Element,
-	scopeIds: ScopeContext | readonly string[],
+	scope: ScopeContext,
 	providedElements: Map<Element, CapturedAttributes>,
 ): void {
 	// Register the owner's storage before processing its fixed attributes, starting with the ID.
 	const attributes: CapturedAttributes = new Map();
 	providedElements.set(element, attributes);
-	const scope = scopeContext(scopeIds);
 	for (const [name, kind, dynamic] of PROVIDED_ATTRIBUTES[element.localName]!) {
 		const source = element.getAttributeNode(name);
 		if (!source) continue;
@@ -111,15 +81,14 @@ export function processProvidedConfiguration(
 /**
  * Substitutes existing attributes opted in by an ordinary HTML element's wic-dynamic list.
  * @param element Ordinary HTML element selected by traversal, excluding instances and WIC-provided elements.
- * @param scopeIds Resolved ancestor scopes, nearest first and excluding this element.
+ * @param scope Linked ancestor context excluding this element.
  * @returns Whether wic-dynamic is present, identifying a directive for later cleanup in this visit.
  */
-export function processOrdinaryAttributes(element: Element, scopeIds: ScopeContext | readonly string[]): boolean {
+export function processOrdinaryAttributes(element: Element, scope: ScopeContext): boolean {
 	// Snapshot the directive so substituting a listed attribute cannot alter this loop's selected names.
 	const configuredNames = element.getAttribute('wic-dynamic');
 	if (configuredNames === null) return false;
 	const processedAttributes = new Set<Attr>();
-	const scope = scopeContext(scopeIds);
 
 	// Browser lookup resolves aliases; deduplication prevents inserted literal @ characters from being substituted again.
 	for (const entry of configuredNames.split(';')) {

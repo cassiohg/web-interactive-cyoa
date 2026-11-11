@@ -5,7 +5,7 @@ import {
 	type ConfigurationOwner, type ExpandedExpression, type ExpandedList,
 } from '../src/configuration-copying.ts';
 import { readConfigurationDefinition } from '../src/configuration-definitions.ts';
-import { createScopeFactory, EMPTY_SCOPE, type ScopeContext } from '../src/configuration-scopes.ts';
+import { extendScope, EMPTY_SCOPE, type ScopeContext, type ScopeCache } from '../src/configuration-scopes.ts';
 import { diagnostics, type ConfigurationDiagnostic } from '../src/diagnostics.ts';
 import { discoverTemplates } from '../src/template-discovery.ts';
 import { initializeElements } from '../src/elements-initialization.ts';
@@ -408,9 +408,9 @@ describe('copy resolution during preparation', () => {
 	});
 
 	test('shares a completed expression across both branches of a diamond in each receiver scope', () => {
-		const createScope = createScopeFactory();
-		const blue = createScope(EMPTY_SCOPE, 'blue');
-		const green = createScope(EMPTY_SCOPE, 'green');
+		const cache: ScopeCache = new WeakMap();
+		const blue = extendScope(cache, EMPTY_SCOPE, 'blue');
+		const green = extendScope(cache, EMPTY_SCOPE, 'green');
 		function owner(id: string, value: string, scope = EMPTY_SCOPE, receiver = false): ConfigurationOwner {
 			const element = document.createElement('my-choice');
 			element.id = id;

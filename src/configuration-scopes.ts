@@ -33,15 +33,6 @@ export function extendScope(children: ScopeCache, parent: ScopeContext, id: stri
 }
 
 /**
- * Creates a private scope cache for a caller that builds its own scope chains.
- * @returns A function extending an existing ancestor chain with one resolved scope ID.
- */
-export function createScopeFactory(): (parent: ScopeContext, id: string) => ScopeContext {
-	const children: ScopeCache = new WeakMap();
-	return (parent, id) => extendScope(children, parent, id);
-}
-
-/**
  * Replaces original @ runs using saved ancestor prefixes; inserted text is never substituted again.
  * @param value Text to bind in the receiver's enclosing scopes.
  * @param scope Nearest enclosing scope, excluding the receiver itself.

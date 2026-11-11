@@ -3,13 +3,20 @@ import { Window } from 'happy-dom';
 import { diagnostics, type ConfigurationDiagnostic } from '../src/diagnostics.ts';
 import type { CapturedAttributes } from '../src/configuration-data.ts';
 import {
-	processInstanceConfiguration, processOrdinaryAttributes, processProvidedConfiguration, substituteDynamicValue,
+	processInstanceConfiguration, processOrdinaryAttributes, processProvidedConfiguration,
 } from '../src/configuration-capturing.ts';
+import { EMPTY_SCOPE, extendScope, substituteScopeValue, type ScopeCache, type ScopeContext } from '../src/configuration-scopes.ts';
 import { initializeElements } from '../src/elements-initialization.ts';
 import { discoverTemplates } from '../src/template-discovery.ts';
 import { initializeWicState } from '../src/wic-state.ts';
 
-describe('substituteDynamicValue', () => {
+const scopeCache: ScopeCache = new WeakMap();
+
+function scope(id: string, parent = EMPTY_SCOPE): ScopeContext {
+	return extendScope(scopeCache, parent, id);
+}
+
+describe('substituteScopeValue', () => {
 	let window: Window;
 	let document: Document;
 	let element: Element;
@@ -38,7 +45,7 @@ describe('substituteDynamicValue', () => {
 
 	test.each(['', '\tgold += -2;\nselected("choice-a") '])('preserves values without runs: %j', value => {
 		// A value without a scope reference needs no ancestors, even when it is empty.
-		expect(substituteDynamicValue(value, [], element, 'selected')).toBe(value);
+		expect(substituteScopeValue(value, EMPTY_SCOPE, element, 'selected')).toBe(value);
 		expect(errors).toEqual([]);
 	});
 
@@ -49,7 +56,7 @@ describe('substituteDynamicValue', () => {
 			localName: { configurable: true, get(): string { throw new Error('Unexpected diagnostic tag read.'); } },
 		});
 		try {
-			expect(substituteDynamicValue('@gold', ['trip-a'], element, 'selected')).toBe('trip_a__gold');
+			expect(substituteScopeValue('@gold', scope('trip-a'), element, 'selected')).toBe('trip_a__gold');
 			expect(errors).toEqual([]);
 		} finally {
 			// Restore normal DOM properties before closing the fixture.
@@ -64,8 +71,8 @@ describe('substituteDynamicValue', () => {
 		['@@@gold', 'year_2026__gold'],
 	] as const)('resolves %s as one reference to its requested ancestor', (value, expected) => {
 		// Each extra @ selects one farther ancestor rather than adding another copy of the nearest prefix.
-		const scopes = Object.freeze(['trip_a__week-2', 'trip-a', 'year-2026']);
-		expect(substituteDynamicValue(value, scopes, element, 'selected')).toBe(expected);
+		const scopes = scope('trip_a__week-2', scope('trip-a', scope('year-2026')));
+		expect(substituteScopeValue(value, scopes, element, 'selected')).toBe(expected);
 		expect(errors).toEqual([]);
 	});
 
@@ -74,7 +81,7 @@ describe('substituteDynamicValue', () => {
 		const value = ' \t#@notes?outer=@@notes&label=a-b;\nselected("@choice") && @@gold >= 1 \r\n';
 		const expected = ' \t#week_2__notes?outer=trip_a__notes&label=a-b;\nselected("week_2__choice")'
 			+ ' && trip_a__gold >= 1 \r\n';
-		expect(substituteDynamicValue(value, ['week-2', 'trip-a'], element, 'selected')).toBe(expected);
+		expect(substituteScopeValue(value, scope('week-2', scope('trip-a')), element, 'selected')).toBe(expected);
 		expect(errors).toEqual([]);
 	});
 
@@ -82,38 +89,38 @@ describe('substituteDynamicValue', () => {
 		// An ordinary link can retain hyphens in its target ID while its scope prefix is normalized.
 		const link = document.createElement('a');
 		link.id = 'notes-link';
-		expect(substituteDynamicValue('#@notes-for-day', ['trip--a-b'], link, 'href'))
+		expect(substituteScopeValue('#@notes-for-day', scope('trip--a-b'), link, 'href'))
 			.toBe('#trip__a_b__notes-for-day');
 		expect(errors).toEqual([]);
 	});
 
 	test('does not reinterpret @ characters inside an inserted scope prefix', () => {
 		// Resolve original runs once; a supplied scope ID remains literal apart from hyphen normalization.
-		expect(substituteDynamicValue('@first + @second', ['kept-@scope'], element, 'selected'))
+		expect(substituteScopeValue('@first + @second', scope('kept-@scope'), element, 'selected'))
 			.toBe('kept_@scope__first + kept_@scope__second');
 		expect(errors).toEqual([]);
 	});
 
 	test('accepts an existing empty scope ID without reporting missing depth', () => {
 		// An empty nearest ID still occupies a scope level, leaving the next run to select its outer ancestor.
-		expect(substituteDynamicValue('@gold + @@gold', ['', 'trip-a'], element, 'selected'))
+		expect(substituteScopeValue('@gold + @@gold', scope('', scope('trip-a')), element, 'selected'))
 			.toBe('__gold + trip_a__gold');
 		expect(errors).toEqual([]);
 	});
 
 	test.each([
-		{ value: '@gold', scopes: [], run: '@', depth: 1 },
-		{ value: '@@gold', scopes: ['trip-a'], run: '@@', depth: 2 },
+		{ value: '@gold', scopes: EMPTY_SCOPE, run: '@', depth: 1 },
+		{ value: '@@gold', scopes: scope('trip-a'), run: '@@', depth: 2 },
 	])('reports insufficient depth and retains the empty-ID separator: %j', ({ value, scopes, run, depth }) => {
 		// Even with no matching ancestor, retain the parameter suffix and provide full attribute-origin context.
-		expect(substituteDynamicValue(value, scopes, element, 'selected')).toBe('__gold');
+		expect(substituteScopeValue(value, scopes, element, 'selected')).toBe('__gold');
 		expect(errors).toEqual([{
 			source: element,
 			attributeName: 'selected',
 			attributeValue: value,
 			reason: expect.stringContaining('ancestor scopes'),
 			offendingPart: run,
-			details: { requestedDepth: depth, availableDepth: scopes.length },
+			details: { requestedDepth: depth, availableDepth: scopes.depth },
 		}]);
 		expect(errors[0]?.source).toBe(element);
 	});
@@ -123,7 +130,7 @@ describe('substituteDynamicValue', () => {
 		const value = '@gold + @@@silver + @@bronze + @@@copper';
 		const counter = document.createElement('wic-counter');
 		counter.id = '';
-		expect(substituteDynamicValue(value, ['trip-a', 'year'], counter, 'expression'))
+		expect(substituteScopeValue(value, scope('trip-a', scope('year')), counter, 'expression'))
 			.toBe('trip_a__gold + __silver + year__bronze + __copper');
 		const expectedDiagnostic = {
 			source: counter,
@@ -171,7 +178,7 @@ describe('processOrdinaryAttributes', () => {
 		if (list !== undefined) element.setAttribute('wic-dynamic', list);
 		const original = element.outerHTML;
 		const expected = list !== undefined;
-		expect(processOrdinaryAttributes(element, ['trip-a'])).toBe(expected);
+		expect(processOrdinaryAttributes(element, scope('trip-a'))).toBe(expected);
 		expect(element.outerHTML).toBe(original);
 		expect(errors).toEqual([]);
 	});
@@ -183,7 +190,7 @@ describe('processOrdinaryAttributes', () => {
 		element.setAttribute('title', '@title / @@heading');
 		const list = ' ; href ; \t title;;';
 		element.setAttribute('wic-dynamic', list);
-		const optedIn = processOrdinaryAttributes(element, ['week-2', 'trip-a']);
+		const optedIn = processOrdinaryAttributes(element, scope('week-2', scope('trip-a')));
 		expect(element.getAttribute('href')).toBe('#week_2__notes');
 		expect(element.getAttribute('title')).toBe('week_2__title / trip_a__heading');
 		expect(element.getAttribute('wic-dynamic')).toBe(list);
@@ -196,7 +203,7 @@ describe('processOrdinaryAttributes', () => {
 		const element = document.createElement('p');
 		element.setAttribute('wic-dynamic', 'missing; data-label');
 		element.setAttribute('data-label', '@caption');
-		expect(processOrdinaryAttributes(element, ['trip-a'])).toBe(true);
+		expect(processOrdinaryAttributes(element, scope('trip-a'))).toBe(true);
 		expect(element.hasAttribute('missing')).toBe(false);
 		expect(element.getAttribute('data-label')).toBe('trip_a__caption');
 		expect(errors).toEqual([]);
@@ -207,7 +214,7 @@ describe('processOrdinaryAttributes', () => {
 		const element = document.createElement('a');
 		element.setAttribute('href', '#@notes');
 		element.setAttribute('wic-dynamic', list);
-		expect(processOrdinaryAttributes(element, ['kept-@scope'])).toBe(true);
+		expect(processOrdinaryAttributes(element, scope('kept-@scope'))).toBe(true);
 		expect(element.getAttribute('href')).toBe('#kept_@scope__notes');
 		expect(errors).toEqual([]);
 	});
@@ -221,7 +228,7 @@ describe('processOrdinaryAttributes', () => {
 		`;
 		const element = document.body.firstElementChild!;
 		const originalContent = element.innerHTML;
-		const optedIn = processOrdinaryAttributes(element, ['trip-a']);
+		const optedIn = processOrdinaryAttributes(element, scope('trip-a'));
 		expect(element.getAttribute('href')).toBe('#trip_a__notes');
 		expect(element.id).toBe('@link');
 		expect(element.getAttribute('title')).toBe('@title');
@@ -235,7 +242,7 @@ describe('processOrdinaryAttributes', () => {
 		element.id = '@notes';
 		element.setAttribute('data-label', '@caption');
 		element.setAttribute('wic-dynamic', 'id;data-label');
-		expect(processOrdinaryAttributes(element, ['trip-a'])).toBe(true);
+		expect(processOrdinaryAttributes(element, scope('trip-a'))).toBe(true);
 		expect(element.id).toBe('trip_a__notes');
 		expect(element.getAttribute('data-label')).toBe('trip_a__caption');
 	});
@@ -247,7 +254,7 @@ describe('processOrdinaryAttributes', () => {
 		element.setAttribute('title', 'Plain-text');
 		element.setAttribute('wic-dynamic', 'data-empty;title');
 		const original = element.outerHTML;
-		expect(processOrdinaryAttributes(element, [])).toBe(true);
+		expect(processOrdinaryAttributes(element, EMPTY_SCOPE)).toBe(true);
 		expect(element.outerHTML).toBe(original);
 		expect(errors).toEqual([]);
 	});
@@ -259,7 +266,7 @@ describe('processOrdinaryAttributes', () => {
 		element.setAttribute('href', '#@notes?outer=@@title');
 		element.setAttribute('data-extra', '@@@extra');
 		element.setAttribute('wic-dynamic', 'href;data-extra');
-		const optedIn = processOrdinaryAttributes(element, ['trip-a']);
+		const optedIn = processOrdinaryAttributes(element, scope('trip-a'));
 		expect(element.getAttribute('href')).toBe('#trip_a__notes?outer=__title');
 		expect(element.getAttribute('data-extra')).toBe('__extra');
 		expect(optedIn).toBe(true);
@@ -306,15 +313,15 @@ describe('configuration processor dynamic attributes', () => {
 		await window.happyDOM.close();
 	});
 
-	function processInstance(element: Element, scopeIds: readonly string[]): CapturedAttributes {
+	function processInstance(element: Element, scope: ScopeContext): CapturedAttributes {
 		const attributes: CapturedAttributes = new Map();
-		processInstanceConfiguration(element, scopeIds, attributes);
+		processInstanceConfiguration(element, scope, attributes);
 		return attributes;
 	}
 
-	function processProvided(element: Element, scopeIds: readonly string[]): CapturedAttributes {
+	function processProvided(element: Element, scope: ScopeContext): CapturedAttributes {
 		const providedElements = new Map<Element, CapturedAttributes>();
-		processProvidedConfiguration(element, scopeIds, providedElements);
+		processProvidedConfiguration(element, scope, providedElements);
 		return providedElements.get(element)!;
 	}
 
@@ -336,7 +343,7 @@ describe('configuration processor dynamic attributes', () => {
 		const element = document.createElement('gear-choice');
 		element.id = 'authored-choice';
 		element.setAttribute(name, rawValue);
-		const attributes = processInstance(element, ['trip-a', 'season']);
+		const attributes = processInstance(element, scope('trip-a', scope('season')));
 		expectSaved(attributes, name, rawValue, traversalValue);
 		expect(element.getAttribute(name)).toBe(traversalValue);
 		expect(errors).toEqual([]);
@@ -352,7 +359,7 @@ describe('configuration processor dynamic attributes', () => {
 			element.setAttribute('lock', 'false');
 		}
 		const original = element.outerHTML;
-		const attributes = processInstance(element, []);
+		const attributes = processInstance(element, EMPTY_SCOPE);
 		expectSaved(attributes, 'id', 'gear-choice_1', 'gear-choice_1');
 		expect(attributes.has('class')).toBe(false);
 		for (const [name, value] of [['selected', 'gold += -2'], ['selectable', ''], ['lock', 'false']] as const) {
@@ -372,7 +379,7 @@ describe('configuration processor dynamic attributes', () => {
 		element.setAttribute('wic-dynamic', 'title;class');
 		element.innerHTML = '<span selected="@child += 1">@body</span>';
 		const originalContent = element.innerHTML;
-		const attributes = processInstance(element, ['trip-a']);
+		const attributes = processInstance(element, scope('trip-a'));
 		expectSaved(attributes, 'selected', '@gold += 1', '@gold += 1');
 		for (const name of excluded) {
 			expect(element.getAttribute(name)).toBe('@untouched');
@@ -404,7 +411,7 @@ describe('configuration processor dynamic attributes', () => {
 		const element = document.createElement(tag);
 		element.id = 'authored-control';
 		element.setAttribute(name, rawValue);
-		const attributes = processProvided(element, ['trip-a', 'season']);
+		const attributes = processProvided(element, scope('trip-a', scope('season')));
 		expectSaved(attributes, name, rawValue, resolvedValue);
 		expect(element.getAttribute(name)).toBe(resolvedValue);
 		expect(element.hasAttribute('wic-dynamic')).toBe(false);
@@ -420,13 +427,13 @@ describe('configuration processor dynamic attributes', () => {
 		['wic-reset', []],
 	] as const)('saves absent, empty and plain eligible values on %s without substitution', (tag, names) => {
 		const element = document.createElement(tag);
-		const absent = processProvided(element, []);
+		const absent = processProvided(element, EMPTY_SCOPE);
 		for (const name of names) expect(absent.has(name)).toBe(false);
 		for (const value of ['', 'plainValue']) {
 			element.id = value;
 			for (const name of names) element.setAttribute(name, value);
 			const original = element.outerHTML;
-			const attributes = processProvided(element, []);
+			const attributes = processProvided(element, EMPTY_SCOPE);
 			expectSaved(attributes, 'id', value, value);
 			for (const name of names) expectSaved(attributes, name, value, value);
 			expect(element.outerHTML).toBe(original);
@@ -443,7 +450,7 @@ describe('configuration processor dynamic attributes', () => {
 		const element = document.createElement(tag);
 		for (const name of names) element.setAttribute(name, '@untouched');
 		const original = element.outerHTML;
-		const attributes = processProvided(element, []);
+		const attributes = processProvided(element, EMPTY_SCOPE);
 		for (const name of names) {
 			if (tag === 'wic-clipboard') expect(attributes.has(name)).toBe(false);
 			else expectSaved(attributes, name, '@untouched', '@untouched');
@@ -488,7 +495,7 @@ describe('configuration processor dynamic attributes', () => {
 		element.setAttribute('wic-dynamic', 'title;class;href;data-label');
 		element.innerHTML = '<wic-counter id="@child" expression="@silver">@body</wic-counter>';
 		const originalContent = element.innerHTML;
-		const attributes = processProvided(element, ['trip-a']);
+		const attributes = processProvided(element, scope('trip-a'));
 		expectSaved(attributes, 'expression', '@gold', '@gold');
 		for (const name of ['title', 'class', 'href', 'data-label']) {
 			expect(element.getAttribute(name)).toBe('@untouched');
@@ -593,7 +600,7 @@ describe('configuration processor dynamic attributes', () => {
 		const element = document.createElement(tag);
 		element.id = 'authored-choice';
 		element.setAttribute(name, '@gold += 1');
-		const attributes = tag === 'gear-choice' ? processInstance(element, ['trip-a']) : processProvided(element, ['trip-a']);
+		const attributes = tag === 'gear-choice' ? processInstance(element, scope('trip-a')) : processProvided(element, scope('trip-a'));
 		expect(element.getAttribute(name)).toBe('@gold += 1');
 		element.setAttribute(name, 'edited');
 		expectSaved(attributes, name, '@gold += 1', '@gold += 1');
