@@ -1,5 +1,6 @@
 import type { ConfigurationOwner } from './expression-copying';
 import { EMPTY_SCOPE, type ScopeCache } from './configuration-scopes';
+import type { PreparedControl } from './provided-elements-references-validation';
 import type { SavedTemplate } from './template-discovery';
 import { TEMPLATE_NESTING_LIMIT } from './template-nesting';
 
@@ -9,7 +10,8 @@ export interface WicState {
 	readonly keepConfigurations: boolean;
 	readonly templateNestingLimit: number;
 	readonly sources: Map<string, ConfigurationOwner>;
-	readonly preparedElements: WeakSet<Element>;
+	/** Tracks visited elements, distinguishes instances, and saves controls even when they have no ID. */
+	readonly preparedElements: WeakMap<Element, 'instance' | 'other' | PreparedControl>;
 	readonly preparedScopeIds: WeakMap<Element, string>;
 	readonly scopeCache: ScopeCache;
 }
@@ -40,7 +42,7 @@ export function initializeWicState(
 	// Start with empty traversal bookkeeping for this lifetime.
 	state = {
 		templates, keepConfigurations, templateNestingLimit, sources,
-		preparedElements: new WeakSet(), preparedScopeIds: new WeakMap(), scopeCache: new WeakMap(),
+		preparedElements: new WeakMap(), preparedScopeIds: new WeakMap(), scopeCache: new WeakMap(),
 	};
 }
 

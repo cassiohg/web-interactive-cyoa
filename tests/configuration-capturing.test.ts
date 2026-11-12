@@ -6,6 +6,7 @@ import {
 import type { CapturedAttribute, CapturedAttributes, ConfigurationKind } from '../src/configuration-data.ts';
 import { EMPTY_SCOPE, extendScope, type ScopeCache } from '../src/configuration-scopes.ts';
 import { diagnostics } from '../src/diagnostics.ts';
+import { discoverTemplates } from '../src/template-discovery.ts';
 
 let window: Window;
 let document: Document;
@@ -33,10 +34,10 @@ function capture(kind: ConfigurationKind | undefined, originalValue: string, res
 	return { kind, originalValue, resolvedValue };
 }
 
-function processProvided(element: Element, scope = EMPTY_SCOPE): CapturedAttributes {
+function processProvided(element: Element, scope = EMPTY_SCOPE, templates = discoverTemplates(document)) {
 	const owners = new Map<Element, CapturedAttributes>();
-	processProvidedConfiguration(element, scope, owners);
-	return owners.get(element)!;
+	const control = processProvidedConfiguration(element, scope, owners, templates);
+	return { attributes: owners.get(element)!, control };
 }
 
 describe('captureInstanceConfiguration', () => {
@@ -91,7 +92,7 @@ describe('captureInstanceConfiguration', () => {
 describe('processProvidedConfiguration', () => {
 	test('reports a missing required attribute and registers the owner with an empty map', () => {
 		const counter = elementFrom('<wic-counter title="@title"></wic-counter>');
-		expect(processProvided(counter).size).toBe(0);
+		expect(processProvided(counter).attributes.size).toBe(0);
 		expect(counter.hasAttribute('id')).toBe(false);
 		expect(errorSpy).toHaveBeenCalledTimes(1);
 		expect(errorSpy).toHaveBeenCalledWith({
@@ -103,7 +104,7 @@ describe('processProvidedConfiguration', () => {
 
 	test('captures a bare required attribute as a present empty value', () => {
 		const counter = elementFrom('<wic-counter expression></wic-counter>');
-		expect(processProvided(counter).get('expression')).toEqual(capture('expression', ''));
+		expect(processProvided(counter).attributes.get('expression')).toEqual(capture('expression', ''));
 		expect(errorSpy).not.toHaveBeenCalled();
 	});
 
@@ -114,7 +115,7 @@ describe('processProvidedConfiguration', () => {
 		);
 		const scope = extendScope(children, EMPTY_SCOPE, 'trip-a');
 		const owners = new Map<Element, CapturedAttributes>();
-		processProvidedConfiguration(clipboard, scope, owners);
+		processProvidedConfiguration(clipboard, scope, owners, discoverTemplates(document));
 
 		expect(clipboard.id).toBe('_trip_a_rules');
 		expect(clipboard.getAttribute('expression-total')).toBe(' @gold + @@silver ');
@@ -133,24 +134,47 @@ describe('processProvidedConfiguration', () => {
 	});
 
 	test('resolves dynamic control settings after the ID and saves fixed settings literally', () => {
-		const cloner = elementFrom('<wic-cloner location="#@@here" mode="@fixed" id="@cloner"></wic-cloner>');
+		const cloner = elementFrom(
+			'<wic-cloner location="#@@here" template="@Gear" mode="@fixed" id="@cloner"></wic-cloner>'
+			+ '<template id="_trip_a_Gear"></template>',
+		);
+		const templates = discoverTemplates(document, false);
 		const scope = extendScope(children, EMPTY_SCOPE, 'trip-a');
 		const idsAtDiagnostic: string[] = [];
 		errorSpy.mockImplementation(diagnostic => { idsAtDiagnostic.push(diagnostic.source.id); });
 
-		const attributes = processProvided(cloner, scope);
+		const { attributes, control } = processProvided(cloner, scope, templates);
 
-		expect(idsAtDiagnostic).toEqual(['_trip_a_cloner']);
+		expect(idsAtDiagnostic).toEqual(['_trip_a_cloner', '_trip_a_cloner']);
 		expect(errorSpy).toHaveBeenCalledWith(expect.objectContaining({
 			source: cloner, attributeName: 'location', attributeValue: '#@@here',
+		}));
+		expect(errorSpy).toHaveBeenCalledWith(expect.objectContaining({
+			source: cloner, attributeName: 'mode', attributeValue: '@fixed', offendingPart: '@fixed',
 		}));
 		expect([...attributes]).toEqual([
 			['id', capture(undefined, '@cloner', '_trip_a_cloner')],
 			['location', capture(undefined, '#@@here', '#__here')],
-			['mode', capture(undefined, '@fixed')],
+			['template', capture(undefined, '@Gear', '_trip_a_Gear')],
+			['mode', { ...capture(undefined, '@fixed'), rejected: true }],
 		]);
+		expect(control?.kind === 'cloner' && control.template).toBe(templates.get('_trip_a_gear')!);
+		expect(document.querySelector('template')).toBeNull();
 		expect(cloner.getAttribute('location')).toBe('#__here');
 		expect(cloner.getAttribute('mode')).toBe('@fixed');
+	});
+
+	test('reports a missing summary selector during capture and leaves a bare selector for the document query', () => {
+		const summary = elementFrom('<wic-summary></wic-summary>');
+		expect(processProvided(summary).attributes.has('selector')).toBe(false);
+		expect(errorSpy).toHaveBeenCalledWith({
+			source: summary, attributeName: 'selector', attributeValue: null,
+			reason: 'The wic-summary element requires the selector attribute.',
+		});
+
+		summary.setAttribute('selector', '');
+		expect(processProvided(summary).attributes.get('selector')).toEqual(capture(undefined, ''));
+		expect(errorSpy).toHaveBeenCalledTimes(1);
 	});
 });
 

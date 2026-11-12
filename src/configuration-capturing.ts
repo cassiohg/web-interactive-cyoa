@@ -8,6 +8,8 @@ import {
 } from './configuration-data';
 import { substituteScopeValue, type ScopeContext } from './configuration-scopes';
 import { diagnostics } from './diagnostics';
+import { validateControlSettings, type PreparedControl } from './provided-elements-references-validation';
+import type { SavedTemplate } from './template-discovery';
 
 /** Captures one present attribute in the owner's saved attribute map. */
 function captureConfigurationAttribute(
@@ -50,17 +52,19 @@ export function captureInstanceConfiguration(
 }
 
 /**
- * Registers a recognized provided element, reports missing required attributes, and captures present supported values.
+ * Registers a provided element, captures its supported values, and validates settings that need no document lookup.
  * @param element Recognized provided HTML element selected by traversal.
  * @param scope Linked ancestor context excluding this element.
  * @param providedElements Current batch's provided-element collection, populated before attribute processing.
- * @returns Nothing; the attribute map remains in providedElements, even when no supported attributes exist.
+ * @param templates Saved definitions from initial template discovery.
+ * @returns Effective settings for a cloner, remover or summary. Every provided element keeps its captured attribute map.
  */
 export function processProvidedConfiguration(
 	element: Element,
 	scope: ScopeContext,
 	providedElements: Map<Element, CapturedAttributes>,
-): void {
+	templates: ReadonlyMap<string, SavedTemplate>,
+): PreparedControl | undefined {
 	// Register the owner's storage before processing its fixed attributes, starting with the ID.
 	const attributes: CapturedAttributes = new Map();
 	providedElements.set(element, attributes);
@@ -87,6 +91,7 @@ export function processProvidedConfiguration(
 			if (kind) captureConfigurationAttribute(element, source, kind, true, scope, attributes);
 		}
 	}
+	return validateControlSettings(element, attributes, templates);
 }
 
 /**

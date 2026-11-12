@@ -312,6 +312,8 @@ Automatic ID are in the format `<tag name>_<incrementalNumber>`, where increment
 
 All WIC defined attributes, plus the id, of each element are saved and any time WIC needs to access them they are read from their saved values. After saving, WIC configuration attributes are removed from the final HTML. The id attribute and other non-configuration attributes remain in the DOM. Modifications to the HTML during runtime don't change saved values. 
 
+At initialization, WIC resolves saved `location`, `for`, and `selector` references after expansion, scope substitution, configuration publication, and any clipboard child promotion. All new controls resolve their references before WIC removes rejected references from retained HTML, applies their lock state, or moves summary content into shadow roots.
+
 ## wic-clipboard
 
 This elements can store as many configurations as a designer wants, one per attribute, so they can be targeted by copy calls. This element is inert, producing no behavior.
@@ -344,6 +346,7 @@ A clone is the root instance created by one successful cloner action. Nested ins
 While initializing a clone, the cloner ignores additional clicks. It resumes accepting clicks after initialization is complete.
 Evaluation of the new instances’ freeze expressions is delayed until the game state settles. After those expressions are enabled, their resulting state changes and DOM effects must also settle before initialization is complete.
 Keep the target chosen by the first evaluation of `location` while it remains in the document. When the cloner is clicked and its current target is missing or is no longer in the document, evaluate the saved selector again. While `location` is invalid, every click reevaluates it.
+WIC logs malformed `location` selector syntax as a configuration error. A well-formed selector remains accepted configuration for retention and reevaluation while it has no match.
 Invalid `location` or `template` creates no clones and class `.locked` is added to this element. If `location` becomes valid and `template` is valid, `.locked` is removed and cloner is ready to work. Invalid `template` logs an error.
 If limit is present, convert its value using Number(). Accept the result if Number.isInteger() returns true; otherwise, log an error and discard the limit. Without a limit, the cloner can create infinite clones.
 While the amount of existing created clones is equal, or greater than, the set limit, the class `.locked` should be applied to this element.

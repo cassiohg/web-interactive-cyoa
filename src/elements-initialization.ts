@@ -4,20 +4,25 @@ import { readConfigurationDefinition } from './configuration-reading';
 import {
 	createCopyResolutionBatch, materializeConfiguration, serializeConfiguration, type ConfigurationOwner,
 } from './expression-copying';
+import { resolveProvidedElementsReferences, type PreparedControl } from './provided-elements-references-validation';
 import { getWicState } from './wic-state';
 
 /**
  * Traverses a root, then validates and publishes its newly captured configurations.
- * @param root Initial document or later subtree to prepare.
+ * @param root Initial document or later subtree to prepare. Document selectors see the connected document.
  * @returns Records for the elements newly initialized by this call.
  */
 export function initializeElements(root: Document | DocumentFragment | Element): PreparationResult {
 	const state = getWicState();
 	const { result, owners } = traverseElements(root, state);
+	
 	readConfigurationDefinitions(owners);
 	resolveConfigurationCopies(state.sources, owners);
 	publishConfigurations(owners, state.keepConfigurations);
 	if (!state.keepConfigurations) promoteClipboardChildren(owners);
+
+	resolveProvidedElementsReferences(result.controls, state);
+	applyProvidedElementsLocks(result.controls);
 	return result;
 }
 
@@ -66,9 +71,9 @@ function publishConfigurations(owners: readonly ConfigurationOwner[], keepConfig
 					? serializeConfiguration(attribute.resolved ?? null) : attribute.definition?.text ?? '';
 			}
 			if (name === 'id') continue;
-			const rejected = attribute.kind && (!attribute.definition ||
+			const rejected = attribute.rejected || (attribute.kind && (!attribute.definition ||
 				(owner.receiver && attribute.resolved === null && attribute.definition.kind === 'expression' &&
-					attribute.definition.parts !== null));
+					attribute.definition.parts !== null)));
 			if (!keepConfigurations || rejected) owner.element.removeAttribute(name);
 			else owner.element.setAttribute(name, attribute.resolvedValue);
 		}
@@ -80,6 +85,21 @@ function promoteClipboardChildren(owners: readonly ConfigurationOwner[]): void {
 	for (const { element } of owners) {
 		if (element.localName === 'wic-clipboard') {
 			element.replaceWith(...Array.from(element.childNodes));
+		}
+	}
+}
+
+/**
+ * Applies initial locks to cloners and cloner-removers after reference resolution.
+ * @param controls Newly prepared elements with their saved settings and resolved references.
+ */
+function applyProvidedElementsLocks(controls: ReadonlyMap<Element, PreparedControl>): void {
+	for (const [element, control] of controls) {
+		if (control.kind === 'cloner') {
+			const limitReached = control.limit !== null && control.limit <= 0;
+			element.classList.toggle('locked', !control.template || !control.locationTarget || limitReached);
+		} else if (control.kind === 'cloner-remover' && !control.cloner) {
+			element.classList.add('locked');
 		}
 	}
 }

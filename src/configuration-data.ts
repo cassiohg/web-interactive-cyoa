@@ -44,6 +44,8 @@ interface CapturedValues {
 	definition?: ConfigurationDefinition | null;
 	/** Final receiver text and validated trees for the scalar or winning list entries. */
 	resolved?: ResolvedConfiguration | null;
+	/** An authored control value rejected during capture or reference resolution. */
+	rejected?: true;
 }
 
 /** One winning list value after copying, receiver substitution and label validation. */
@@ -109,11 +111,11 @@ export const PROVIDED_ATTRIBUTES = {
 	'wic-clipboard': [['id', undefined, true]],
 	'wic-counter': [['id', undefined, true], ['expression', 'expression', true, true], ['colors', 'colors', true]],
 	'wic-cloner': [
-		['id', undefined, true], ['location', undefined, true], ['template', undefined, true],
+		['id', undefined, true], ['location', undefined, true], ['template', undefined, true, true],
 		['limit', undefined, false], ['mode', undefined, false], ['order', undefined, false],
 	],
 	'wic-cloner-remover': [['id', undefined, true], ['for', undefined, true], ['order', undefined, false]],
-	'wic-summary': [['id', undefined, true], ['selector', undefined, true]],
+	'wic-summary': [['id', undefined, true], ['selector', undefined, true, true]],
 	'wic-reset': [['id', undefined, true]],
 } satisfies Record<string, readonly ConfigurationAttributeDefinition[] | null> as unknown as
 	Readonly<Record<string, readonly ConfigurationAttributeDefinition[] | undefined>>;

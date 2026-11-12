@@ -56,7 +56,7 @@ describe('WIC state', () => {
 		first.sources.set('choice', {
 			element, id: 'choice', attributes: new Map(), scope: EMPTY_SCOPE, copyable: true, receiver: true,
 		});
-		first.preparedElements.add(element);
+		first.preparedElements.set(element, 'other');
 		first.preparedScopeIds.set(element, 'choice');
 		first.scopeCache.set(EMPTY_SCOPE, new Map());
 
