@@ -46,6 +46,8 @@ function suppliedChain(tag, count, prefix, terminal = '<b data-terminal>Finite e
 function expansionMarkup(keep) {
 	return `
 <wic-debug data-initial-debug keep-configurations="${keep ? ' t ' : 'false'}"></wic-debug>
+<template id="__first_area_choice_template"></template>
+<template id="__second_area_choice_template"></template>
 <template id="sample-choice" class="default" title="Default" data-default="saved" scope
 	selected="@points += 2" exclusive="@club" colors="warm: @points > 0" selectable="@ready"
 	lock="@lock" force-select="@force" freeze="@freeze" hide="@hide">
@@ -60,10 +62,11 @@ function expansionMarkup(keep) {
 		<a href="#@target/@@target/@@@target" title="@literal" wic-dynamic=" href ; HREF ; missing ; ">Link @text</a>
 	</article>
 	<wic-counter id="@counter" expression="@points" colors="warm: @points > 0" rounding="@rounding"></wic-counter>
-	<wic-cloner id="@cloner" location="#@target" template="@template" limit="@limit" mode="@mode"></wic-cloner>
-	<wic-cloner-remover id="@remover" for="@cloner" order="@order"></wic-cloner-remover>
+	<wic-cloner id="@cloner" location="#@target" template="@template" limit="2" mode="sibling" order="before"></wic-cloner>
+	<wic-cloner-remover id="@remover" for="@cloner" order="first"></wic-cloner-remover>
 	<wic-summary id="@summary" selector="#@target" mode="@mode"></wic-summary>
 	<wic-reset id="@reset" mode="@mode"></wic-reset>
+	<div id="@target" wic-dynamic="id"></div>
 	<wic-clipboard id="@clipboard" expression-test="@points" selected-test="@points += 1"
 		exclusive-test="@club" colors-test="warm: @points > 0" mode="@mode"><b data-clipboard-child>Clipboard child</b></wic-clipboard>
 	<wic-debug data-copied-debug id="@debug" keep-configurations="${keep ? 'false' : 'true'}"
@@ -85,6 +88,36 @@ function expansionMarkup(keep) {
 <section id="second-area" scope>
 	<sample-choice id="@choice" data-literal="@unchanged"></sample-choice>
 </section>`;
+}
+
+function controlMarkup(keep) {
+	return `
+<wic-debug keep-configurations="${keep}"></wic-debug>
+<section id="controls" scope>
+	<wic-cloner-remover data-source="paired-remover" for="@forward" order="first"></wic-cloner-remover>
+	<wic-cloner data-source="forward-cloner" id="@forward" location="#@target" template="@Clone-Choice"
+		limit=" 0x10 " mode="sibling" order="before"></wic-cloner>
+	<wic-summary data-source="forward-summary" selector="#@target"></wic-summary>
+	<wic-cloner data-source="promoted-target-cloner" location="#controls > #@target" template="@Clone-Choice"></wic-cloner>
+	<wic-cloner data-source="unmatched-cloner" location="#@no-match" template="@Clone-Choice"></wic-cloner>
+	<wic-cloner data-source="missing-location" template="@Clone-Choice"></wic-cloner>
+	<wic-cloner data-source="malformed-cloner" id="@malformed" location="#@target[" template="@Clone-Choice"></wic-cloner>
+	<wic-cloner data-source="lock-dependent-cloner" location="#@malformed.locked" template="@Clone-Choice"></wic-cloner>
+	<wic-cloner data-source="rejected-cloner" location="#@target" template="@clone-choice"
+		limit="@limit" mode="@mode" order="@order"></wic-cloner>
+	<wic-cloner data-source="missing-template" location="#@target"></wic-cloner>
+	<wic-cloner-remover data-source="wrong-target-remover" for="@target" order="@order"></wic-cloner-remover>
+	<wic-cloner-remover data-source="missing-target-remover" for="@no-match"></wic-cloner-remover>
+	<wic-cloner-remover data-source="unconfigured-remover"></wic-cloner-remover>
+	<wic-summary data-source="unmatched-summary" selector="#@no-match"></wic-summary>
+	<wic-summary data-source="ordinary-match-summary" selector="#@ordinary"></wic-summary>
+	<wic-summary data-source="malformed-summary" selector="["></wic-summary>
+	<wic-summary data-source="unconfigured-summary"></wic-summary>
+	<wic-clipboard><target-choice id="@target"></target-choice></wic-clipboard>
+	<div id="@ordinary" wic-dynamic="id"></div>
+</section>
+<template id="_controls_Clone-Choice"></template>
+<template id="target-choice"><b>Expanded target</b></template>`;
 }
 
 /** Both debug modes exercise source validation and receiver resolution through the distributed script. */
@@ -236,14 +269,14 @@ function emptyConfigurationMarkup(keep) {
 ${emptyVariants.map(({ name, suffix }) => `
 	<empty-choice data-source="empty-instance-${name}" id="@${name}"
 		selectable${name === 'separators' ? '=" "' : suffix} selected${suffix} exclusive${suffix} colors${suffix}></empty-choice>
-	<wic-counter data-source="empty-counter-${name}" colors${suffix}></wic-counter>
+	<wic-counter data-source="empty-counter-${name}" expression="0" colors${suffix}></wic-counter>
 	<wic-clipboard data-source="empty-clipboard-${name}"
 		selected-test${suffix} exclusive-test${suffix} colors-test${suffix}></wic-clipboard>`).join('')}
 	<empty-choice data-source="empty-missing-instance"></empty-choice>
 	<wic-counter data-source="empty-missing-counter"></wic-counter>
 	<wic-clipboard data-source="empty-missing-clipboard"></wic-clipboard>
 	<empty-choice data-source="empty-malformed-instance" selected="broken" exclusive=":" colors="broken"></empty-choice>
-	<wic-counter data-source="empty-malformed-counter" colors="broken"></wic-counter>
+	<wic-counter data-source="empty-malformed-counter" expression="0" colors="broken"></wic-counter>
 	<wic-clipboard data-source="empty-malformed-clipboard"
 		selected-test="broken" exclusive-test=":" colors-test="broken"></wic-clipboard>
 </section>`;
@@ -260,6 +293,8 @@ const fixtures = [
 	{ name: 'parsing-keep', markup: parsingMarkup(true) },
 	{ name: 'expansion-cleanup', markup: expansionMarkup(false) },
 	{ name: 'expansion-keep', markup: expansionMarkup(true) },
+	{ name: 'controls-cleanup', markup: controlMarkup(false) },
+	{ name: 'controls-keep', markup: controlMarkup(true) },
 	{
 		name: 'forwarded-placeholders',
 		markup: `
@@ -498,9 +533,10 @@ async function observe(page, name) {
 					&& attr(clipboard, 'mode') === '@mode'
 					&& clipboard.querySelector('[data-clipboard-child]')?.textContent === 'Clipboard child'
 					: !clipboard && instance.querySelector(':scope > [data-clipboard-child]')?.textContent === 'Clipboard child');
-				check(`${outer}:excludedValues`, retained(cloner, 'limit', '@limit', keep)
-					&& retained(cloner, 'mode', '@mode', keep) && retained(remover, 'order', '@order', keep)
-					&& attr(counter, 'rounding') === '@rounding'
+				check(`${outer}:providedFixedSettings`, retained(cloner, 'limit', '2', keep)
+					&& retained(cloner, 'mode', 'sibling', keep) && retained(cloner, 'order', 'before', keep)
+					&& retained(remover, 'order', 'first', keep));
+				check(`${outer}:excludedValues`, attr(counter, 'rounding') === '@rounding'
 					&& [summary, reset].every(element => attr(element, 'mode') === '@mode'));
 				check(`${outer}:processedDirectivePolicy`,
 					[instance, article].every(element => element.hasAttribute('scope') === keep)
@@ -532,6 +568,45 @@ async function observe(page, name) {
 				&& declaration.content.querySelector('article').id === '@inner'
 				&& attr(declaration.content.querySelector('article a'), 'href') === '#@target/@@target/@@@target'
 				: declaration === null);
+		} else if (name === 'controls-cleanup' || name === 'controls-keep') {
+			const keep = name === 'controls-keep';
+			const source = marker => document.querySelector(`[data-source="${marker}"]`);
+			const isLocked = marker => source(marker).classList.contains('locked');
+			const forward = source('forward-cloner');
+			const target = document.getElementById('_controls_target');
+			check('forwardReferencesUseFinalIdsAndSavedDeclaration', forward.id === '_controls_forward'
+				&& target?.querySelector('b')?.textContent === 'Expanded target'
+				&& Boolean(document.getElementById('_controls_Clone-Choice')) === keep
+				&& !isLocked('forward-cloner')
+				&& retained(source('paired-remover'), 'for', '_controls_forward', keep)
+				&& retained(source('forward-summary'), 'selector', '#_controls_target', keep));
+			check('referencesUseFinalClipboardPlacement', isLocked('promoted-target-cloner') === keep
+				&& target?.parentElement.localName === (keep ? 'wic-clipboard' : 'section'));
+			check('referencesResolveBeforeLockClassesAreApplied', isLocked('malformed-cloner')
+				&& isLocked('lock-dependent-cloner')
+				&& retained(source('lock-dependent-cloner'), 'location', '#_controls_malformed.locked', keep));
+			check('acceptedSettingsFollowRetention', Object.entries({
+				location: '#_controls_target', template: '_controls_Clone-Choice', limit: ' 0x10 ',
+				mode: 'sibling', order: 'before',
+			}).every(([attribute, value]) => retained(forward, attribute, value, keep))
+				&& retained(source('paired-remover'), 'order', 'first', keep));
+			check('wellFormedSelectorsWithoutEligibleMatchesAreRetained', isLocked('unmatched-cloner')
+				&& retained(source('unmatched-cloner'), 'location', '#_controls_no-match', keep)
+				&& retained(source('unmatched-summary'), 'selector', '#_controls_no-match', keep)
+				&& retained(source('ordinary-match-summary'), 'selector', '#_controls_ordinary', keep));
+			check('missingLocationAndTemplateLeaveClonersLocked', isLocked('missing-location')
+				&& !source('missing-location').hasAttribute('location')
+				&& isLocked('missing-template') && !source('missing-template').hasAttribute('template'));
+			check('malformedSelectorsAreRemoved', !source('malformed-cloner').hasAttribute('location')
+				&& !source('malformed-summary').hasAttribute('selector')
+				&& !source('unconfigured-summary').hasAttribute('selector'));
+			check('rejectedClonerSettingsAreRemoved', isLocked('rejected-cloner')
+				&& retained(source('rejected-cloner'), 'location', '#_controls_target', keep)
+				&& ['template', 'limit', 'mode', 'order'].every(attribute => !source('rejected-cloner').hasAttribute(attribute)));
+			check('unpairedRemoversAreLocked', ['wrong-target-remover', 'missing-target-remover', 'unconfigured-remover']
+				.every(marker => isLocked(marker) && !source(marker).hasAttribute('for') && !source(marker).hasAttribute('order')));
+			check('internalDefaultsAreNotPublished', ['limit', 'mode', 'order']
+				.every(attribute => !source('promoted-target-cloner').hasAttribute(attribute)));
 		} else if (name === 'empty-configurations-cleanup' || name === 'empty-configurations-keep') {
 			const keep = name === 'empty-configurations-keep';
 			for (const variant of ['bare', 'empty', 'whitespace', 'separators']) {
@@ -765,8 +840,39 @@ function expectedDiagnostics(name) {
 	if (name === 'expansion-cleanup' || name === 'expansion-keep') return [
 		listError('section#first-area > sample-choice', 'selected', '', 'The selected list is empty.'),
 	];
+	if (name === 'controls-cleanup' || name === 'controls-keep') {
+		const controlError = (marker, attributeName, attributeValue, reason, resolvedValue) => ({
+			type: 'error', selector: `[data-source="${marker}"]`, payload: {
+				attributeName, attributeValue, reason,
+				...(attributeValue === null ? {} : { offendingPart: attributeValue }),
+				...(resolvedValue === undefined ? {} : { details: { resolvedValue } }),
+			},
+		});
+		return [
+			controlError('rejected-cloner', 'template', '@clone-choice',
+				'The wic-cloner template attribute must name a saved template.', '_controls_clone-choice'),
+			controlError('rejected-cloner', 'limit', '@limit', 'The wic-cloner limit attribute must be an integer.'),
+			controlError('rejected-cloner', 'mode', '@mode', 'The wic-cloner mode attribute must be "child" or "sibling".'),
+			controlError('rejected-cloner', 'order', '@order', 'The wic-cloner order attribute must be "after" or "before".'),
+			controlError('missing-template', 'template', null, 'The wic-cloner element requires the template attribute.'),
+			controlError('wrong-target-remover', 'order', '@order', 'The wic-cloner-remover order attribute must be "last" or "first".'),
+			controlError('unconfigured-summary', 'selector', null, 'The wic-summary element requires the selector attribute.'),
+			controlError('malformed-cloner', 'location', '#@target[',
+				'The wic-cloner location attribute must be a valid CSS selector.', '#_controls_target['),
+			controlError('wrong-target-remover', 'for', '@target',
+				'The wic-cloner-remover for attribute must name a live wic-cloner.', '_controls_target'),
+			controlError('missing-target-remover', 'for', '@no-match',
+				'The wic-cloner-remover for attribute must name a live wic-cloner.', '_controls_no-match'),
+			controlError('malformed-summary', 'selector', '[', 'The wic-summary selector attribute must be a valid CSS selector.'),
+		];
+	}
 	if (name === 'empty-configurations-cleanup' || name === 'empty-configurations-keep') {
-		const expected = [];
+		const expected = [{
+			type: 'error', selector: '[data-source="empty-missing-counter"]', payload: {
+				attributeName: 'expression', attributeValue: null,
+				reason: 'The wic-counter element requires the expression attribute.',
+			},
+		}];
 		const owners = [
 			['instance', ['selected', 'exclusive', 'colors']],
 			['counter', ['colors']],

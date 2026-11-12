@@ -1,0 +1,168 @@
+import type { CapturedAttribute, CapturedAttributes } from './configuration-data';
+import { HTML_NAMESPACE_URI } from './constants';
+import { diagnostics } from './diagnostics';
+import { findSavedTemplate, type SavedTemplate } from './template-discovery';
+import type { WicState } from './wic-state';
+
+/** Effective control settings and references, alongside the saved authored attributes. */
+export type PreparedControl = { readonly attributes: CapturedAttributes } & (
+	| {
+		readonly kind: 'cloner';
+		readonly template: SavedTemplate | null;
+		readonly limit: number | null;
+		readonly mode: 'child' | 'sibling';
+		readonly order: 'before' | 'after';
+		locationTarget: Element | null;
+	}
+	| {
+		readonly kind: 'cloner-remover';
+		readonly order: 'first' | 'last';
+		cloner: Element | null;
+	}
+	| { readonly kind: 'summary'; sources: readonly Element[] }
+);
+
+const referenceAttributes = { cloner: 'location', 'cloner-remover': 'for', summary: 'selector' } as const;
+
+/** Records a rejected authored value while keeping its text available for diagnostics. */
+function rejectControlAttribute(element: Element, name: string, attribute: CapturedAttribute, reason: string): void {
+	attribute.rejected = true;
+	diagnostics.error({
+		source: element,
+		attributeName: name,
+		attributeValue: attribute.originalValue,
+		offendingPart: attribute.originalValue,
+		reason,
+		...(attribute.resolvedValue === attribute.originalValue ? {} : { details: { resolvedValue: attribute.resolvedValue } }),
+	});
+}
+
+/** Reads one fixed choice and supplies the internal default when the attribute is missing or invalid. */
+function readControlChoice<T extends string>(
+	element: Element, attributes: CapturedAttributes, name: string, fallback: T, alternative: T,
+): T {
+	const attribute = attributes.get(name);
+	if (!attribute || attribute.resolvedValue === fallback) return fallback;
+	if (attribute.resolvedValue === alternative) return alternative;
+	rejectControlAttribute(element, name, attribute,
+		`The ${element.localName} ${name} attribute must be "${fallback}" or "${alternative}".`);
+	return fallback;
+}
+
+/** Reads the cloner's optional integer limit using the specified Number conversion. */
+function readClonerLimit(element: Element, attributes: CapturedAttributes): number | null {
+	const attribute = attributes.get('limit');
+	if (!attribute) return null;
+	const limit = Number(attribute.resolvedValue);
+	if (Number.isInteger(limit)) return limit;
+	rejectControlAttribute(element, 'limit', attribute, 'The wic-cloner limit attribute must be an integer.');
+	return null;
+}
+
+/**
+ * Checks settings that need no document lookup.
+ * @param element Actual control element used for diagnostics.
+ * @param attributes Authored and scope-substituted values captured during the element's visit.
+ * @param templates Definitions saved before traversal, keyed by normalized tag name.
+ * @returns Effective settings for a control, or undefined for another provided element.
+ */
+export function validateControlSettings(
+	element: Element, attributes: CapturedAttributes, templates: ReadonlyMap<string, SavedTemplate>,
+): PreparedControl | undefined {
+	switch (element.localName) {
+		case 'wic-cloner': {
+			// Use the bound declaration ID and save its definition for later clone creation.
+			const attribute = attributes.get('template');
+			const template = attribute && findSavedTemplate(templates, attribute.resolvedValue);
+			if (attribute && !template) {
+				rejectControlAttribute(element, 'template', attribute,
+					'The wic-cloner template attribute must name a saved template.');
+			}
+			return {
+				kind: 'cloner', attributes, template: template ?? null,
+				limit: readClonerLimit(element, attributes),
+				mode: readControlChoice(element, attributes, 'mode', 'child', 'sibling'),
+				order: readControlChoice(element, attributes, 'order', 'after', 'before'),
+				locationTarget: null,
+			};
+		}
+		case 'wic-cloner-remover':
+			return {
+				kind: 'cloner-remover', attributes,
+				order: readControlChoice(element, attributes, 'order', 'last', 'first'),
+				cloner: null,
+			};
+		case 'wic-summary':
+			return { kind: 'summary', attributes, sources: [] };
+	}
+}
+
+/** Selects outermost eligible instances in query order, including instances from earlier batches. */
+function collectSummarySources(matches: NodeListOf<Element>, preparedElements: WicState['preparedElements']): Element[] {
+	const sources = new Set<Element>();
+	matches.forEach(match => {
+		if (preparedElements.get(match) !== 'instance') return;
+
+		// The document query returns ancestors before descendants. An included ancestor already covers this match.
+		for (let ancestor = match.parentElement; ancestor; ancestor = ancestor.parentElement) {
+			if (sources.has(ancestor)) return;
+			if (ancestor.namespaceURI === HTML_NAMESPACE_URI &&
+				(ancestor.localName === 'template' || ancestor.localName === 'wic-summary')) return;
+		}
+		sources.add(match);
+	});
+	return Array.from(sources);
+}
+
+/** Lets the browser check syntax while querying. The catch covers only the native query. */
+function queryControlSelector<T>(
+	element: Element, name: string, attribute: CapturedAttribute, query: (selector: string) => T,
+): T | null {
+	try {
+		return query(attribute.resolvedValue);
+	} catch {
+		rejectControlAttribute(element, name, attribute,
+			`The ${element.localName} ${name} attribute must be a valid CSS selector.`);
+		return null;
+	}
+}
+
+/**
+ * Resolves saved references for newly prepared elements and removes rejected attributes from retained HTML.
+ * @param controls Cloners, cloner-removers, and summaries from the current traversal, in visitation order.
+ * @param state Saved IDs, visited instances, and the configuration retention setting.
+ */
+export function resolveProvidedElementsReferences(
+	controls: ReadonlyMap<Element, PreparedControl>, state: WicState,
+): void {
+	const rejectedReferences: [element: Element, name: string][] = [];
+	for (const [element, control] of controls) {
+		const name = referenceAttributes[control.kind];
+		const attribute = control.attributes.get(name);
+		if (!attribute) continue;
+		const value = attribute.resolvedValue;
+		const document = element.ownerDocument;
+
+		// A remover uses the saved ID registry. Only prepared cloners still in this document can be paired.
+		if (control.kind === 'cloner-remover') {
+			const target = state.sources.get(value)?.element;
+			if (target?.localName === 'wic-cloner' && target.isConnected && target.ownerDocument === document) {
+				control.cloner = target;
+			} else {
+				rejectControlAttribute(element, name, attribute, 'The wic-cloner-remover for attribute must name a live wic-cloner.');
+			}
+		} else if (control.kind === 'cloner') {
+			// A well-formed location remains saved even when it has no current target.
+			control.locationTarget = queryControlSelector(element, name, attribute, selector => document.querySelector(selector));
+		} else {
+			const matches = queryControlSelector(element, name, attribute, selector => document.querySelectorAll(selector));
+			if (matches) control.sources = collectSummarySources(matches, state.preparedElements);
+		}
+		if (attribute.rejected) rejectedReferences.push([element, name]);
+	}
+
+	// Remove rejected attributes after every selector has queried the same document.
+	if (state.keepConfigurations) {
+		for (const [element, name] of rejectedReferences) element.removeAttribute(name);
+	}
+}

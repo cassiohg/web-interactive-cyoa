@@ -20,6 +20,21 @@ export interface SavedTemplate {
 	cloneContent(): DocumentFragment;
 }
 
+function normalizeTemplateTag(id: string): string {
+	return id.replace(/[A-Z]/g, character => character.toLowerCase());
+}
+
+/**
+ * Finds a template by its authored ID.
+ * @param templates Definitions indexed by normalized tag name.
+ * @param id Exact saved declaration ID to look up.
+ * @returns The matching saved definition when present.
+ */
+export function findSavedTemplate(templates: ReadonlyMap<string, SavedTemplate>, id: string): SavedTemplate | undefined {
+	const template = templates.get(normalizeTemplateTag(id));
+	return template?.id === id ? template : undefined;
+}
+
 /**
  * Saves all initial HTML template definitions in one document-level lookup.
  * Call once before expansion and retain the result for later expansion and cloning.
@@ -40,7 +55,7 @@ export function discoverTemplates(
 		const id = declaration.id;
 
 		// Normalize only ASCII case to match HTML tag names, preserving the authored ID for diagnostics.
-		const tagName = id.replace(/[A-Z]/g, character => character.toLowerCase());
+		const tagName = normalizeTemplateTag(id);
 
 		// Keep WIC-provided element names unavailable to designer template expansion.
 		if (tagName.startsWith('wic-')) {

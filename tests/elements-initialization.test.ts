@@ -3,7 +3,7 @@ import { Window } from 'happy-dom';
 import { diagnostics } from '../src/diagnostics.ts';
 import { initializeElements } from '../src/elements-initialization.ts';
 import { discoverTemplates } from '../src/template-discovery.ts';
-import { initializeWicState } from '../src/wic-state.ts';
+import { getWicState, initializeWicState } from '../src/wic-state.ts';
 
 describe('initializeElements', () => {
 	let window: Window;
@@ -99,6 +99,91 @@ describe('initializeElements', () => {
 		}));
 		expect(instance.selectablePresent).toBe(true);
 		expect(instance.attributes.get('selectable')?.resolved).toBeNull();
+	});
+
+	test.each([false, true])('resolves forward controls with keepConfigurations=%j', keepConfigurations => {
+		document.body.innerHTML = `
+			<template id="Choice-Card">
+				<span class="slot" data-place="expanded"></span>
+			</template>
+			<section id="trip" scope>
+				<wic-cloner-remover for="@cloner"></wic-cloner-remover>
+				<wic-cloner id="@cloner" template="Choice-Card" location=".slot"></wic-cloner>
+				<wic-summary selector="choice-card"></wic-summary>
+				<choice-card id="@card"></choice-card>
+			</section>`;
+		const templates = discoverTemplates(document, keepConfigurations);
+		initializeWicState(templates, keepConfigurations);
+		const remover = document.querySelector('wic-cloner-remover')!;
+		const cloner = document.querySelector('wic-cloner')!;
+		const summary = document.querySelector('wic-summary')!;
+
+		const result = initializeElements(document);
+
+		const clonerControl = result.controls.get(cloner);
+		const removerControl = result.controls.get(remover);
+		const summaryControl = result.controls.get(summary);
+		expect(clonerControl?.kind === 'cloner' && clonerControl.locationTarget)
+			.toBe(document.querySelector('[data-place="expanded"]')!);
+		expect(removerControl?.kind === 'cloner-remover' && removerControl.cloner).toBe(cloner);
+		const summarySources = summaryControl?.kind === 'summary' ? summaryControl.sources : [];
+		expect(summarySources.map(source => source.id)).toEqual(['_trip_card']);
+		expect(getWicState().preparedElements.get(summary)).toBe(summaryControl);
+		expect(cloner.classList.contains('locked')).toBe(false);
+		expect(cloner.getAttribute('template')).toBe(keepConfigurations ? 'Choice-Card' : null);
+		expect(remover.getAttribute('for')).toBe(keepConfigurations ? '_trip_cloner' : null);
+		expect(errorSpy).not.toHaveBeenCalled();
+	});
+
+	test('uses saved cloner IDs and registered instances in later connected batches', () => {
+		document.body.innerHTML = `
+			<template id="my-choice"></template>
+			<wic-cloner id="creator" template="my-choice" location=".target"></wic-cloner>
+			<my-choice id="choice" class="target"></my-choice>`;
+		initializeWicState(discoverTemplates(document, false), false);
+		initializeElements(document);
+		const creator = document.getElementById('creator')!;
+		const choice = document.getElementById('choice')!;
+		creator.id = 'edited';
+		choice.id = 'edited-choice';
+		const later = document.createElement('section');
+		later.innerHTML = '<wic-cloner-remover for="creator"></wic-cloner-remover><wic-summary selector=".target"></wic-summary>';
+		document.body.append(later);
+
+		const result = initializeElements(later);
+
+		const remover = result.controls.get(later.querySelector('wic-cloner-remover')!);
+		const summary = result.controls.get(later.querySelector('wic-summary')!);
+		expect(remover?.kind === 'cloner-remover' && remover.cloner).toBe(creator);
+		expect(summary?.kind === 'summary' && summary.sources).toEqual([choice]);
+		expect(errorSpy).not.toHaveBeenCalled();
+
+		creator.remove();
+		const unpaired = document.createElement('wic-cloner-remover');
+		unpaired.setAttribute('for', 'creator');
+		document.body.append(unpaired);
+		expect(initializeElements(unpaired).controls.get(unpaired)).toMatchObject({ kind: 'cloner-remover', cloner: null });
+		expect(unpaired.classList.contains('locked')).toBe(true);
+		expect(errorSpy).toHaveBeenCalledWith(expect.objectContaining({
+			source: unpaired, attributeName: 'for', attributeValue: 'creator',
+		}));
+	});
+
+	test('locks valid zero and negative limits at the initial clone count', () => {
+		document.body.innerHTML = `
+			<template id="my-choice"></template>
+			<div id="slot"></div>
+			<wic-cloner id="zero" template="my-choice" location="#slot" limit></wic-cloner>
+			<wic-cloner id="negative" template="my-choice" location="#slot" limit="-1"></wic-cloner>
+			<wic-cloner id="unlimited" template="my-choice" location="#slot"></wic-cloner>`;
+		initializeWicState(discoverTemplates(document, true), true);
+		initializeElements(document);
+
+		expect(document.getElementById('zero')?.getAttribute('limit')).toBe('');
+		expect(document.getElementById('negative')?.getAttribute('limit')).toBe('-1');
+		expect(document.querySelectorAll('wic-cloner.locked')).toHaveLength(2);
+		expect(document.getElementById('unlimited')?.classList.contains('locked')).toBe(false);
+		expect(errorSpy).not.toHaveBeenCalled();
 	});
 
 	test('keeps removed copy sources available to later roots and preserves earlier results', () => {

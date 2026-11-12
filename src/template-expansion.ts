@@ -7,6 +7,7 @@ import {
 import { createTemplateNestingGuard } from './template-nesting';
 import type { SavedTemplate } from './template-discovery';
 import type { ConfigurationOwner } from './expression-copying';
+import type { PreparedControl } from './provided-elements-references-validation';
 import { extendScope, EMPTY_SCOPE, type ScopeContext } from './configuration-scopes';
 import { allocateId, type ReservedIds } from './id-allocator';
 import type { WicState } from './wic-state';
@@ -26,6 +27,8 @@ export interface PreparationResult {
 	readonly instances: Map<Element, PreparedInstance>;
 	/** Recognized provided elements, including those with no dynamic attributes; excludes the already handled wic-debug. */
 	readonly providedElements: Map<Element, CapturedAttributes>;
+	/** Effective settings and reference results for the cloners, removers and summaries prepared in this batch. */
+	readonly controls: Map<Element, PreparedControl>;
 }
 
 /** Captured records and owners for one traversal. */
@@ -137,7 +140,7 @@ export function traverseElements(root: Document | DocumentFragment | Element, st
 	}
 
 	// Keep records for this preparation separate from all earlier instances and provided elements.
-	const result: PreparationResult = { instances: new Map(), providedElements: new Map() };
+	const result: PreparationResult = { instances: new Map(), providedElements: new Map(), controls: new Map() };
 	const owners: ConfigurationOwner[] = [];
 
 	// Follow actual external ancestry using saved scopes, even after their attributes have been removed or edited.
@@ -177,10 +180,12 @@ export function traverseElements(root: Document | DocumentFragment | Element, st
 		// Prepare shared scope context before dispatching the work specific to this element's kind.
 		const scopePresent = prepareScope(element);
 		let ordinaryDirective = false;
+		let control: PreparedControl | undefined;
 		if (instance) {
 			captureInstanceConfiguration(element, scope, instance.attributes);
 		} else if (element.namespaceURI === HTML_NAMESPACE_URI && PROVIDED_ATTRIBUTES[element.localName]) {
-			processProvidedConfiguration(element, scope, result.providedElements);
+			control = processProvidedConfiguration(element, scope, result.providedElements, templates);
+			if (control) result.controls.set(element, control);
 		} else if (element.namespaceURI === HTML_NAMESPACE_URI && !element.localName.startsWith('wic-')) {
 			ordinaryDirective = processOrdinaryAttributes(element, scope);
 		}
@@ -206,7 +211,7 @@ export function traverseElements(root: Document | DocumentFragment | Element, st
 		}
 
 		// Preparation records this element before visiting its children so later calls cannot process it again.
-		preparedElements.add(element);
+		preparedElements.set(element, instance ? 'instance' : control ?? 'other');
 		visitChildren(element, scopePresent ? extendScope(scopeCache, scope, element.id) : scope);
 	}
 
