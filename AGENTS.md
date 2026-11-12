@@ -34,5 +34,6 @@ Write for both humans and agents encountering the project for the first time. Pr
 - Use plain, concrete language. Explain what an action accomplishes rather than relying on abstract shorthand or unexplained jargon.
 - Keep detailed rules easy to locate through descriptive headings, focused tables, and cross-references. Avoid repeating complete definitions in multiple places.
 - When rewriting documentation, preserve its meaning and requirements. Do not silently invent behavior or resolve ambiguities.
+- When a new terminology is needed, in the documentation or in the code, to refer to something not yet named in the project, it should be asked, through a prompt, giving the reason for the new terminology and what it is refers to, using already existing terminology.
 
 Before finishing, check whether a new reader can explain the system’s purpose, main parts, and basic operation from the opening sections without reading the entire document. Scale the introduction and examples to the document’s scope.
