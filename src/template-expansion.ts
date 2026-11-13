@@ -4,6 +4,7 @@ import { PROVIDED_ATTRIBUTES, type CapturedAttributes } from './configuration-da
 import {
 	captureInstanceConfiguration, processOrdinaryAttributes, processProvidedConfiguration,
 } from './configuration-capturing';
+import { readConfigurationDefinition } from './configuration-reading';
 import { createTemplateNestingGuard } from './template-nesting';
 import type { SavedTemplate } from './template-discovery';
 import type { ConfigurationOwner } from './expression-copying';
@@ -104,12 +105,12 @@ export function expandInstance(
 }
 
 /**
- * Expands templates and captures configuration for an initial document or later subtree.
+ * Expands templates and prepares configuration definitions for an initial document or later subtree.
  * Each instance expands before its own substitution; its resolved scope ID is available before visiting descendants.
  *
  * @param root Document, fragment or element to visit.
  * @param state Saved templates, sources and scope IDs shared across traversals.
- * @returns Newly captured records and owners for validation and copy resolution.
+ * @returns Newly prepared records and owners with definitions ready for copy resolution.
  */
 export function traverseElements(root: Document | DocumentFragment | Element, state: WicState): PreparationBatch {
 	const {
@@ -190,14 +191,22 @@ export function traverseElements(root: Document | DocumentFragment | Element, st
 			ordinaryDirective = processOrdinaryAttributes(element, scope);
 		}
 		const attributes = instance?.attributes ?? result.providedElements.get(element);
+		const clipboard = attributes !== undefined && element.localName === 'wic-clipboard';
 		if (attributes) {
-			const clipboard = element.localName === 'wic-clipboard';
 			const owner: ConfigurationOwner = {
 				element, attributes, id: attributes.get('id')?.resolvedValue ?? null, scope,
 				copyable: !!instance || clipboard, receiver: !clipboard,
 			};
 			owners.push(owner);
 			if (owner.id !== null) sources.set(owner.id, owner);
+
+			// Reuse inherited definitions and check clipboard syntax without binding it to a receiver.
+			for (const [name, attribute] of attributes) {
+				if (!attribute.kind || attribute.definition !== undefined) continue;
+				attribute.definition = readConfigurationDefinition(
+					element, name, attribute.kind, attribute.originalValue, clipboard,
+				);
+			}
 		}
 
 		// Preparation saves this element's final scope ID after its attributes resolve against ancestor scopes.
@@ -213,6 +222,9 @@ export function traverseElements(root: Document | DocumentFragment | Element, st
 		// Preparation records this element before visiting its children so later calls cannot process it again.
 		preparedElements.set(element, instance ? 'instance' : control ?? 'other');
 		visitChildren(element, scopePresent ? extendScope(scopeCache, scope, element.id) : scope);
+
+		// Children have used the clipboard's scope. The source registry keeps the saved definition after removal.
+		if (clipboard && !keepConfigurations) element.replaceWith(...Array.from(element.childNodes));
 	}
 
 	// Read children only after their parent's expansion has produced the content that will survive.

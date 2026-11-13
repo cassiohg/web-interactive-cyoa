@@ -518,7 +518,7 @@ describe('traverseElements', () => {
 		});
 		const state = createState();
 		const { result, owners } = traverseElements(choice, state);
-		const clipboard = choice.querySelector('wic-clipboard')!;
+		const clipboard = owners.find(owner => owner.id === 'rules')!.element;
 		const reset = choice.querySelector('wic-reset')!;
 		const instance = result.instances.get(choice)!;
 
@@ -533,6 +533,7 @@ describe('traverseElements', () => {
 		]);
 		expect(owners[0]?.attributes).toBe(instance.attributes);
 		expect(owners[1]?.attributes).toBe(result.providedElements.get(clipboard)!);
+		expect(clipboard.isConnected).toBe(false);
 		expect(result.providedElements.get(reset)?.size).toBe(0);
 		expect(state.sources.get('rope')).toBe(owners[0]!);
 		expect(state.sources.get('rules')).toBe(owners[1]!);

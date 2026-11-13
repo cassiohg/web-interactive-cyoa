@@ -867,12 +867,7 @@ function expectedDiagnostics(name) {
 		];
 	}
 	if (name === 'empty-configurations-cleanup' || name === 'empty-configurations-keep') {
-		const expected = [{
-			type: 'error', selector: '[data-source="empty-missing-counter"]', payload: {
-				attributeName: 'expression', attributeValue: null,
-				reason: 'The wic-counter element requires the expression attribute.',
-			},
-		}];
+		const expected = [];
 		const owners = [
 			['instance', ['selected', 'exclusive', 'colors']],
 			['counter', ['colors']],
@@ -888,6 +883,12 @@ function expectedDiagnostics(name) {
 				}
 			}
 		}
+		expected.push({
+			type: 'error', selector: '[data-source="empty-missing-counter"]', payload: {
+				attributeName: 'expression', attributeValue: null,
+				reason: 'The wic-counter element requires the expression attribute.',
+			},
+		});
 		for (const [owner, attributes] of owners) {
 			for (const attribute of attributes) {
 				const group = attribute.startsWith('exclusive');

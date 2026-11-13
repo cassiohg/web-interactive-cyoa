@@ -27,8 +27,8 @@ describe('initializeElements', () => {
 			<section id="trip" scope>
 				<my-choice id="choice" hide="copy('rules', 'expression-cost')"
 					lock="[1]" selectable="" selected="invalid += [1]"></my-choice>
-				<wic-clipboard id="rules" expression-cost="@cost + 2" expression-bad="[1]">
-					<p id="promoted">Rule notes</p>
+				<wic-clipboard id="rules" scope expression-cost="@cost + 2" expression-bad="[1]">
+					<p id="@promoted" wic-dynamic="id">Rule notes</p>
 				</wic-clipboard>
 				<wic-counter expression="@cost"></wic-counter>
 			</section>
@@ -37,7 +37,7 @@ describe('initializeElements', () => {
 		const section = document.querySelector('section')!;
 		const choice = document.getElementById('choice')!;
 		const clipboard = document.querySelector<HTMLElement>('wic-clipboard')!;
-		const child = document.getElementById('promoted')!;
+		const child = document.getElementById('@promoted')!;
 		const counter = document.querySelector('wic-counter')!;
 
 		const result = initializeElements(document);
@@ -69,17 +69,18 @@ describe('initializeElements', () => {
 			'expression-bad', 'lock', 'selected',
 		]);
 
-		// Clipboard cleanup preserves the existing child in its original position.
+		// Clipboard cleanup preserves the child's scope substitution, identity and position.
+		expect(child.id).toBe('_rules_promoted');
 		expect(clipboard.isConnected).toBe(keepConfigurations);
 		expect(child.parentElement).toBe(keepConfigurations ? clipboard : section);
 		expect(Array.from(section.children)).toEqual([choice, keepConfigurations ? clipboard : child, counter]);
 	});
 
-	test('validates captured configuration after completing traversal', () => {
+	test('checks copy addresses during traversal and parses receiver expressions afterward', () => {
 		document.body.innerHTML = `
 			<template id="my-choice" selectable="true"></template>
 			<section id="trip" scope>
-				<my-choice id="@choice" selectable="[1]"></my-choice>
+				<my-choice id="@choice" hide="copy('later')" selectable="[1]"></my-choice>
 				<a id="@link" wic-dynamic="id">Later sibling</a>
 			</section>
 		`;
@@ -88,12 +89,15 @@ describe('initializeElements', () => {
 		initializeWicState(discoverTemplates(document), false);
 
 		const observations: string[][] = [];
-		errorSpy.mockImplementation(() => {
-			observations.push([choice.id, link.id]);
+		errorSpy.mockImplementation(({ attributeName }) => {
+			observations.push([attributeName!, choice.id, link.id]);
 		});
 		const instance = initializeElements(document).instances.get(choice)!;
 
-		expect(observations).toEqual([['_trip_choice', '_trip_link']]);
+		expect(observations).toEqual([
+			['hide', '_trip_choice', '@link'],
+			['selectable', '_trip_choice', '_trip_link'],
+		]);
 		expect(errorSpy).toHaveBeenCalledWith(expect.objectContaining({
 			source: choice, attributeName: 'selectable', attributeValue: '[1]',
 		}));
