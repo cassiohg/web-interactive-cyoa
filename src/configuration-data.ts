@@ -1,5 +1,6 @@
 import type { AnyExpression } from 'jse-eval';
 import type { ConfigurationDefinition } from './configuration-reading';
+import type { ScopeContext } from './configuration-scopes';
 
 /** Supported reusable-definition and resolved-receiver formats. */
 export type ConfigurationKind = 'expression' | 'contributions' | 'groups' | 'colors';
@@ -72,8 +73,18 @@ export type CapturedAttribute = CapturedValues & (
 	| { readonly kind: undefined; extracted?: never }
 );
 
-/** Per-owner attribute storage; clipboard attribute names are designer supplied rather than a fixed key set. */
+/** Captured attributes for one element, including designer-supplied clipboard attribute names. */
 export type CapturedAttributes = Map<string, CapturedAttribute>;
+
+/** Saved element configuration shared by preparation and copy resolution. */
+export interface WicElementConfiguration {
+	readonly element: Element;
+	readonly id: string | null;
+	readonly attributes: CapturedAttributes;
+	readonly scope: ScopeContext;
+	readonly copyable: boolean;
+	readonly receiver: boolean;
+}
 
 /** One supported attribute's name, saved format, dynamic substitution permission, and optional requirement. */
 export type ConfigurationAttributeDefinition = readonly [

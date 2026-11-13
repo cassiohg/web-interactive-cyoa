@@ -40,10 +40,11 @@ describe('initializeElements', () => {
 		const child = document.getElementById('@promoted')!;
 		const counter = document.querySelector('wic-counter')!;
 
-		const result = initializeElements(document);
+		const { wicElementsConfigurations, wicElementsWithTargets } = initializeElements(document);
 
-		const instance = result.instances.get(choice)!;
-		const source = result.providedElements.get(clipboard)!;
+		const instance = wicElementsConfigurations.get(choice)!;
+		const source = wicElementsConfigurations.get(clipboard)!.attributes;
+		expect(wicElementsWithTargets.size).toBe(0);
 		expect(instance.attributes.get('hide')).toMatchObject({
 			originalValue: "copy('rules', 'expression-cost')", resolvedValue: '(_trip_cost + 2)',
 		});
@@ -53,7 +54,7 @@ describe('initializeElements', () => {
 		expect(source.get('expression-cost')).toMatchObject({
 			originalValue: '@cost + 2', resolvedValue: '@cost + 2',
 		});
-		expect(result.providedElements.get(counter)?.get('expression')?.resolvedValue).toBe('_trip_cost');
+		expect(wicElementsConfigurations.get(counter)?.attributes.get('expression')?.resolvedValue).toBe('_trip_cost');
 
 		// Publication distinguishes accepted receivers, reusable definitions, and rejected scalars.
 		expect(choice.getAttribute('hide')).toBe(keepConfigurations ? '(_trip_cost + 2)' : null);
@@ -92,7 +93,7 @@ describe('initializeElements', () => {
 		errorSpy.mockImplementation(({ attributeName }) => {
 			observations.push([attributeName!, choice.id, link.id]);
 		});
-		const instance = initializeElements(document).instances.get(choice)!;
+		const instance = initializeElements(document).wicElementsConfigurations.get(choice)!;
 
 		expect(observations).toEqual([
 			['hide', '_trip_choice', '@link'],
@@ -101,7 +102,7 @@ describe('initializeElements', () => {
 		expect(errorSpy).toHaveBeenCalledWith(expect.objectContaining({
 			source: choice, attributeName: 'selectable', attributeValue: '[1]',
 		}));
-		expect(instance.selectablePresent).toBe(true);
+		expect(instance).toMatchObject({ kind: 'instance', selectablePresent: true });
 		expect(instance.attributes.get('selectable')?.resolved).toBeNull();
 	});
 
@@ -122,11 +123,15 @@ describe('initializeElements', () => {
 		const cloner = document.querySelector('wic-cloner')!;
 		const summary = document.querySelector('wic-summary')!;
 
-		const result = initializeElements(document);
+		const { wicElementsConfigurations, wicElementsWithTargets } = initializeElements(document);
 
-		const clonerControl = result.controls.get(cloner);
-		const removerControl = result.controls.get(remover);
-		const summaryControl = result.controls.get(summary);
+		const clonerControl = wicElementsWithTargets.get(cloner);
+		const removerControl = wicElementsWithTargets.get(remover);
+		const summaryControl = wicElementsWithTargets.get(summary);
+		expect(Array.from(wicElementsWithTargets.keys())).toEqual([remover, cloner, summary]);
+		for (const [element, configuration] of wicElementsWithTargets) {
+			expect(wicElementsConfigurations.get(element)).toBe(configuration);
+		}
 		expect(clonerControl?.kind === 'cloner' && clonerControl.locationTarget)
 			.toBe(document.querySelector('[data-place="expanded"]')!);
 		expect(removerControl?.kind === 'cloner-remover' && removerControl.cloner).toBe(cloner);
@@ -154,10 +159,10 @@ describe('initializeElements', () => {
 		later.innerHTML = '<wic-cloner-remover for="creator"></wic-cloner-remover><wic-summary selector=".target"></wic-summary>';
 		document.body.append(later);
 
-		const result = initializeElements(later);
+		const { wicElementsWithTargets } = initializeElements(later);
 
-		const remover = result.controls.get(later.querySelector('wic-cloner-remover')!);
-		const summary = result.controls.get(later.querySelector('wic-summary')!);
+		const remover = wicElementsWithTargets.get(later.querySelector('wic-cloner-remover')!);
+		const summary = wicElementsWithTargets.get(later.querySelector('wic-summary')!);
 		expect(remover?.kind === 'cloner-remover' && remover.cloner).toBe(creator);
 		expect(summary?.kind === 'summary' && summary.sources).toEqual([choice]);
 		expect(errorSpy).not.toHaveBeenCalled();
@@ -166,7 +171,8 @@ describe('initializeElements', () => {
 		const unpaired = document.createElement('wic-cloner-remover');
 		unpaired.setAttribute('for', 'creator');
 		document.body.append(unpaired);
-		expect(initializeElements(unpaired).controls.get(unpaired)).toMatchObject({ kind: 'cloner-remover', cloner: null });
+		expect(initializeElements(unpaired).wicElementsWithTargets.get(unpaired))
+			.toMatchObject({ kind: 'cloner-remover', cloner: null });
 		expect(unpaired.classList.contains('locked')).toBe(true);
 		expect(errorSpy).toHaveBeenCalledWith(expect.objectContaining({
 			source: unpaired, attributeName: 'for', attributeValue: 'creator',
@@ -199,7 +205,7 @@ describe('initializeElements', () => {
 		`;
 		initializeWicState(discoverTemplates(document, false), false);
 		const first = document.getElementById('first')!;
-		const initial = initializeElements(document).instances.get(first)!;
+		const initial = initializeElements(document).wicElementsConfigurations.get(first)!;
 		const hide = initial.attributes.get('hide')!;
 		const resolved = hide.resolved;
 		expect(hide.resolvedValue).toBe('(3)');
@@ -208,19 +214,19 @@ describe('initializeElements', () => {
 		// Repeated preparation must ignore later edits to already published attributes.
 		first.setAttribute('hide', 'edited');
 		const repeated = initializeElements(first);
-		expect(repeated.instances.size).toBe(0);
-		expect(repeated.providedElements.size).toBe(0);
+		expect(repeated.wicElementsConfigurations.size).toBe(0);
+		expect(repeated.wicElementsWithTargets.size).toBe(0);
 
 		const later = document.createElement('my-choice');
 		later.setAttribute('hide', "copy('rules', 'expression-cost')");
 		later.setAttribute('lock', "copy('defaults-choice', 'lock')");
 		const fragment = document.createDocumentFragment();
 		fragment.append(later);
-		const result = initializeElements(fragment);
+		const { wicElementsConfigurations } = initializeElements(fragment);
 
-		expect(Array.from(result.instances.keys())).toEqual([later]);
-		expect(result.instances.get(later)?.attributes.get('hide')?.resolvedValue).toBe('(3)');
-		expect(result.instances.get(later)?.attributes.get('lock')?.resolvedValue).toBe('(2)');
+		expect(Array.from(wicElementsConfigurations.keys())).toEqual([later]);
+		expect(wicElementsConfigurations.get(later)?.attributes.get('hide')?.resolvedValue).toBe('(3)');
+		expect(wicElementsConfigurations.get(later)?.attributes.get('lock')?.resolvedValue).toBe('(2)');
 		expect(initial.attributes.get('hide')).toBe(hide);
 		expect(hide.resolved).toBe(resolved);
 		expect(first.getAttribute('hide')).toBe('edited');

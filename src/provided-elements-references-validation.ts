@@ -1,11 +1,11 @@
-import type { CapturedAttribute, CapturedAttributes } from './configuration-data';
+import type { CapturedAttribute, CapturedAttributes, WicElementConfiguration } from './configuration-data';
 import { HTML_NAMESPACE_URI } from './constants';
 import { diagnostics } from './diagnostics';
 import { findSavedTemplate, type SavedTemplate } from './template-discovery';
 import type { WicState } from './wic-state';
 
-/** Effective control settings and references, alongside the saved authored attributes. */
-export type PreparedControl = { readonly attributes: CapturedAttributes } & (
+/** Validated settings and target references for the provided elements that use them. */
+type ProvidedElementSettings =
 	| {
 		readonly kind: 'cloner';
 		readonly template: SavedTemplate | null;
@@ -19,8 +19,10 @@ export type PreparedControl = { readonly attributes: CapturedAttributes } & (
 		readonly order: 'first' | 'last';
 		cloner: Element | null;
 	}
-	| { readonly kind: 'summary'; sources: readonly Element[] }
-);
+	| { readonly kind: 'summary'; sources: readonly Element[] };
+
+/** Complete configuration for a cloner, cloner-remover, or summary. */
+export type WicElementWithTargets = WicElementConfiguration & ProvidedElementSettings;
 
 const referenceAttributes = { cloner: 'location', 'cloner-remover': 'for', summary: 'selector' } as const;
 
@@ -68,7 +70,7 @@ function readClonerLimit(element: Element, attributes: CapturedAttributes): numb
  */
 export function validateControlSettings(
 	element: Element, attributes: CapturedAttributes, templates: ReadonlyMap<string, SavedTemplate>,
-): PreparedControl | undefined {
+): ProvidedElementSettings | undefined {
 	switch (element.localName) {
 		case 'wic-cloner': {
 			// Use the bound declaration ID and save its definition for later clone creation.
@@ -79,7 +81,7 @@ export function validateControlSettings(
 					'The wic-cloner template attribute must name a saved template.');
 			}
 			return {
-				kind: 'cloner', attributes, template: template ?? null,
+				kind: 'cloner', template: template ?? null,
 				limit: readClonerLimit(element, attributes),
 				mode: readControlChoice(element, attributes, 'mode', 'child', 'sibling'),
 				order: readControlChoice(element, attributes, 'order', 'after', 'before'),
@@ -88,12 +90,12 @@ export function validateControlSettings(
 		}
 		case 'wic-cloner-remover':
 			return {
-				kind: 'cloner-remover', attributes,
+				kind: 'cloner-remover',
 				order: readControlChoice(element, attributes, 'order', 'last', 'first'),
 				cloner: null,
 			};
 		case 'wic-summary':
-			return { kind: 'summary', attributes, sources: [] };
+			return { kind: 'summary', sources: [] };
 	}
 }
 
@@ -101,7 +103,8 @@ export function validateControlSettings(
 function collectSummarySources(matches: NodeListOf<Element>, preparedElements: WicState['preparedElements']): Element[] {
 	const sources = new Set<Element>();
 	matches.forEach(match => {
-		if (preparedElements.get(match) !== 'instance') return;
+		const configuration = preparedElements.get(match);
+		if (typeof configuration !== 'object' || configuration.kind !== 'instance') return;
 
 		// The document query returns ancestors before descendants. An included ancestor already covers this match.
 		for (let ancestor = match.parentElement; ancestor; ancestor = ancestor.parentElement) {
@@ -129,34 +132,37 @@ function queryControlSelector<T>(
 
 /**
  * Resolves saved references for newly prepared elements and removes rejected attributes from retained HTML.
- * @param controls Cloners, cloner-removers, and summaries from the current traversal, in visitation order.
+ * @param wicElementsWithTargets Cloner, cloner-remover and summary configurations from the current traversal.
  * @param state Saved IDs, visited instances, and the configuration retention setting.
  */
 export function resolveProvidedElementsReferences(
-	controls: ReadonlyMap<Element, PreparedControl>, state: WicState,
+	wicElementsWithTargets: ReadonlyMap<Element, WicElementWithTargets>, state: WicState,
 ): void {
 	const rejectedReferences: [element: Element, name: string][] = [];
-	for (const [element, control] of controls) {
-		const name = referenceAttributes[control.kind];
-		const attribute = control.attributes.get(name);
+	for (const configuration of wicElementsWithTargets.values()) {
+		const { element, kind, attributes } = configuration;
+		const name = referenceAttributes[kind];
+		const attribute = attributes.get(name);
 		if (!attribute) continue;
 		const value = attribute.resolvedValue;
 		const document = element.ownerDocument;
 
 		// A remover uses the saved ID registry. Only prepared cloners still in this document can be paired.
-		if (control.kind === 'cloner-remover') {
+		if (kind === 'cloner-remover') {
 			const target = state.sources.get(value)?.element;
 			if (target?.localName === 'wic-cloner' && target.isConnected && target.ownerDocument === document) {
-				control.cloner = target;
+				configuration.cloner = target;
 			} else {
 				rejectControlAttribute(element, name, attribute, 'The wic-cloner-remover for attribute must name a live wic-cloner.');
 			}
-		} else if (control.kind === 'cloner') {
+		} else if (kind === 'cloner') {
 			// A well-formed location remains saved even when it has no current target.
-			control.locationTarget = queryControlSelector(element, name, attribute, selector => document.querySelector(selector));
+			configuration.locationTarget = queryControlSelector(
+				element, name, attribute, selector => document.querySelector(selector),
+			);
 		} else {
 			const matches = queryControlSelector(element, name, attribute, selector => document.querySelectorAll(selector));
-			if (matches) control.sources = collectSummarySources(matches, state.preparedElements);
+			if (matches) configuration.sources = collectSummarySources(matches, state.preparedElements);
 		}
 		if (attribute.rejected) rejectedReferences.push([element, name]);
 	}

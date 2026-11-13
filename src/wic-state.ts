@@ -1,7 +1,7 @@
-import type { ConfigurationOwner } from './expression-copying';
+import type { WicElementConfiguration } from './configuration-data';
 import { EMPTY_SCOPE, type ScopeCache } from './configuration-scopes';
-import type { PreparedControl } from './provided-elements-references-validation';
 import type { SavedTemplate } from './template-discovery';
+import type { PreparedElementConfiguration } from './template-expansion';
 import { TEMPLATE_NESTING_LIMIT } from './template-nesting';
 
 /** State shared by the initial document and later subtree initialization. */
@@ -9,9 +9,9 @@ export interface WicState {
 	readonly templates: ReadonlyMap<string, SavedTemplate>;
 	readonly keepConfigurations: boolean;
 	readonly templateNestingLimit: number;
-	readonly sources: Map<string, ConfigurationOwner>;
-	/** Tracks visited elements, distinguishes instances, and saves controls even when they have no ID. */
-	readonly preparedElements: WeakMap<Element, 'instance' | 'other' | PreparedControl>;
+	readonly sources: Map<string, WicElementConfiguration>;
+	/** Tracks visited elements and keeps their configurations even when they have no ID. */
+	readonly preparedElements: WeakMap<Element, PreparedElementConfiguration | 'other'>;
 	readonly preparedScopeIds: WeakMap<Element, string>;
 	readonly scopeCache: ScopeCache;
 }
@@ -30,7 +30,7 @@ export function initializeWicState(
 	templateNestingLimit = TEMPLATE_NESTING_LIMIT,
 ): void {
 	// Register saved definitions so copies can find them even after their declarations are removed.
-	const sources = new Map<string, ConfigurationOwner>();
+	const sources = new Map<string, WicElementConfiguration>();
 	for (const template of templates.values()) {
 		sources.set(template.id, {
 			element: template.element, id: template.id, attributes: template.configurations, scope: EMPTY_SCOPE,

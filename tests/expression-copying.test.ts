@@ -2,15 +2,17 @@ import { afterEach, beforeEach, describe, expect, spyOn, test, type Mock } from 
 import { Window } from 'happy-dom';
 import {
 	createCopyResolutionBatch, materializeConfiguration, serializeConfiguration,
-	type ConfigurationOwner, type ExpandedExpression, type ExpandedList,
+	type ExpandedExpression, type ExpandedList,
 } from '../src/expression-copying.ts';
-import type { CapturedAttributes, ConfigurationKind, ResolvedListEntry } from '../src/configuration-data.ts';
+import type {
+	CapturedAttributes, ConfigurationKind, ResolvedListEntry, WicElementConfiguration,
+} from '../src/configuration-data.ts';
 import { readConfigurationDefinition } from '../src/configuration-reading.ts';
 import { EMPTY_SCOPE, extendScope, type ScopeCache, type ScopeContext } from '../src/configuration-scopes.ts';
 import { diagnostics, type ConfigurationDiagnostic } from '../src/diagnostics.ts';
 
-function registry(...owners: ConfigurationOwner[]) {
-	return new Map(owners.map(owner => [owner.id!, owner]));
+function registry(...configurations: WicElementConfiguration[]) {
+	return new Map(configurations.map(configuration => [configuration.id!, configuration]));
 }
 
 describe('createCopyResolutionBatch', () => {
@@ -37,8 +39,8 @@ describe('createCopyResolutionBatch', () => {
 		id: string,
 		configurations: readonly (readonly [name: string, kind: ConfigurationKind, value: string])[],
 		{ scope = EMPTY_SCOPE, receiver = true, copyable = true, tag = 'my-choice' }:
-			Partial<Pick<ConfigurationOwner, 'scope' | 'receiver' | 'copyable'>> & { tag?: string } = {},
-	): ConfigurationOwner {
+			Partial<Pick<WicElementConfiguration, 'scope' | 'receiver' | 'copyable'>> & { tag?: string } = {},
+	): WicElementConfiguration {
 		const element = document.createElement(tag);
 		element.id = id;
 		const attributes: CapturedAttributes = new Map(configurations.map(([name, kind, value]) => [
@@ -154,7 +156,7 @@ describe('createCopyResolutionBatch', () => {
 		], { scope: blue });
 		const batch = createCopyResolutionBatch(registry(base, middle, receiver), [middle, receiver]);
 
-		function items(source: ConfigurationOwner, name: string) {
+		function items(source: WicElementConfiguration, name: string) {
 			const result = materializeConfiguration(batch.get(source, name));
 			if (!result || result.kind === 'expression') throw new Error(`Expected a resolved list for ${source.id}.${name}.`);
 			return Object.fromEntries(result.items.map(item => [item.label, item]));
@@ -291,7 +293,7 @@ describe('createCopyResolutionBatch', () => {
 		const lookups = spyOn(sources, 'get');
 		const batch = createCopyResolutionBatch(sources, [first, second]);
 
-		function expanded(source: ConfigurationOwner, scope: ScopeContext) {
+		function expanded(source: WicElementConfiguration, scope: ScopeContext) {
 			const result = batch.get(source, 'hide', scope);
 			if (result?.kind !== 'expression') throw new Error(`Expected a completed operand for ${source.id}.hide.`);
 			return result;

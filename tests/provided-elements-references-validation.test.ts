@@ -96,9 +96,9 @@ describe('validateControlSettings', () => {
 function resolveReferences() {
 	initializeWicState(discoverTemplates(document), true);
 	const state = getWicState();
-	const { result } = traverseElements(document, state);
-	resolveProvidedElementsReferences(result.controls, state);
-	return result.controls;
+	const { wicElementsWithTargets } = traverseElements(document, state);
+	resolveProvidedElementsReferences(wicElementsWithTargets, state);
+	return wicElementsWithTargets;
 }
 
 describe('resolveProvidedElementsReferences', () => {

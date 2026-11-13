@@ -35,9 +35,7 @@ function capture(kind: ConfigurationKind | undefined, originalValue: string, res
 }
 
 function processProvided(element: Element, scope = EMPTY_SCOPE, templates = discoverTemplates(document)) {
-	const owners = new Map<Element, CapturedAttributes>();
-	const control = processProvidedConfiguration(element, scope, owners, templates);
-	return { attributes: owners.get(element)!, control };
+	return processProvidedConfiguration(element, scope, templates);
 }
 
 describe('captureInstanceConfiguration', () => {
@@ -90,7 +88,7 @@ describe('captureInstanceConfiguration', () => {
 });
 
 describe('processProvidedConfiguration', () => {
-	test('reports a missing required attribute and registers the owner with an empty map', () => {
+	test('reports a missing required attribute and returns an empty attribute map', () => {
 		const counter = elementFrom('<wic-counter title="@title"></wic-counter>');
 		expect(processProvided(counter).attributes.size).toBe(0);
 		expect(counter.hasAttribute('id')).toBe(false);
@@ -114,8 +112,7 @@ describe('processProvidedConfiguration', () => {
 			+ ' expression="@ordinary" title="@title"></wic-clipboard>',
 		);
 		const scope = extendScope(children, EMPTY_SCOPE, 'trip-a');
-		const owners = new Map<Element, CapturedAttributes>();
-		processProvidedConfiguration(clipboard, scope, owners, discoverTemplates(document));
+		const configuration = processProvided(clipboard, scope);
 
 		expect(clipboard.id).toBe('_trip_a_rules');
 		expect(clipboard.getAttribute('expression-total')).toBe(' @gold + @@silver ');
@@ -123,8 +120,8 @@ describe('processProvidedConfiguration', () => {
 		clipboard.removeAttribute('expression-total');
 		clipboard.remove();
 
-		expect(owners.size).toBe(1);
-		expect([...owners.get(clipboard)!]).toEqual([
+		expect(configuration.element).toBe(clipboard);
+		expect([...configuration.attributes]).toEqual([
 			['id', capture(undefined, '@rules', '_trip_a_rules')],
 			['expression-total', capture('expression', ' @gold + @@silver ')],
 			['selected-gear', capture('contributions', '')],
@@ -143,7 +140,8 @@ describe('processProvidedConfiguration', () => {
 		const idsAtDiagnostic: string[] = [];
 		errorSpy.mockImplementation(diagnostic => { idsAtDiagnostic.push(diagnostic.source.id); });
 
-		const { attributes, control } = processProvided(cloner, scope, templates);
+		const configuration = processProvided(cloner, scope, templates);
+		const { attributes } = configuration;
 
 		expect(idsAtDiagnostic).toEqual(['_trip_a_cloner', '_trip_a_cloner']);
 		expect(errorSpy).toHaveBeenCalledWith(expect.objectContaining({
@@ -158,7 +156,7 @@ describe('processProvidedConfiguration', () => {
 			['template', capture(undefined, '@Gear', '_trip_a_Gear')],
 			['mode', { ...capture(undefined, '@fixed'), rejected: true }],
 		]);
-		expect(control?.kind === 'cloner' && control.template).toBe(templates.get('_trip_a_gear')!);
+		expect(configuration.kind === 'cloner' && configuration.template).toBe(templates.get('_trip_a_gear')!);
 		expect(document.querySelector('template')).toBeNull();
 		expect(cloner.getAttribute('location')).toBe('#__here');
 		expect(cloner.getAttribute('mode')).toBe('@fixed');
