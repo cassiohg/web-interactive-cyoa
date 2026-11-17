@@ -250,6 +250,7 @@ Counter and state reads in a copied expression execute in the receiver's trackin
 Dependencies follow the reads actually performed during evaluation, including conditional branches.
 Ordinary saved-configuration storage and DOM operations do not automatically become reactive.
 Solid’s batching and settling govern when resulting state changes and DOM effects become observable.
+One shared evaluation control enables or disables expression evaluation for all instances and provided elements together.
 Instance-state functions validate their target whenever they run. A target appearing or being removed does not itself schedule reevaluation, and a failed state call does not schedule a retry. Changes to tracked counters or instance states caused by those operations can still trigger reevaluation.
 
 # Dynamic parameters
@@ -341,7 +342,7 @@ This creates instances from a template during page runtime. This element will ha
 - `mode` expects either `"child"` or `"sibling"`, default is `"child"` for absent or invalid attribute, to define whether clones will be placed as child of, or sibling of, the element defined by `location`.
 - `order` expects either `before` or `after`, default is `after` for absent or invalid attribute, to define whether clones will be placed as first or last child of the element defined by `location` when `mode` is `child` or immediately before or after the element defined by `location` when `mode` is `sibling`.
 
-A user click triggers one instance creation at the defined `location`. The new instance and its nested instances undergo normal initialization, including [template expansion](#template-expansion) and [copy resolution](#source-validation-and-receiver-scope), while existing instances continue normal reactivity.
+A user click triggers one instance creation at the defined `location`. WIC disables expression evaluation for the whole game and calls Solid's `flush()` before initializing the new instance and its nested instances, including [template expansion](#template-expansion) and [copy resolution](#source-validation-and-receiver-scope). Once their reactive behavior has been set up, WIC reenables expression evaluation for all existing and new instances and provided elements together and calls `flush()` to let the game state and DOM effects settle.
 A clone is the root instance created by one successful cloner action. Nested instances belong to that clone and do not count separately toward the cloner’s limit. Removing a clone also removes its nested instances.
 While initializing a clone, the cloner ignores additional clicks. It resumes accepting clicks after initialization is complete.
 Evaluation of the new instances’ freeze expressions is delayed until the game state settles. After those expressions are enabled, their resulting state changes and DOM effects must also settle before initialization is complete.
