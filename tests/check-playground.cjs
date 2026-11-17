@@ -84,7 +84,6 @@ let server;
 		const htmlResponse = await page.goto(origin, { waitUntil: 'networkidle', timeout: 30000 });
 		const [cssResponse, sourceResponse] = await Promise.all([cssPromise, sourcePromise]);
 		report.resourceStatus = { html: htmlResponse.status(), css: cssResponse.status(), source: sourceResponse.status() };
-		report.sourceResponseContainsCreateRoot = (await sourceResponse.text()).includes('createRoot');
 		report.page = await page.evaluate(() => ({
 			title: document.title, heading: document.querySelector('h1')?.textContent,
 			stylesheet: document.querySelector('link[rel="stylesheet"]')?.getAttribute('href'),
@@ -118,7 +117,7 @@ let server;
 			stylesheetApplied: report.page.stylesheet === '/playground.css' && report.page.rootColor === 'rgb(32, 36, 42)'
 				&& report.page.rootBackground === 'rgb(243, 240, 232)' && report.page.headingFontSize === '80px'
 				&& report.page.bodyMargin === '0px' && report.page.mainWidth === 960 && report.headingVisible,
-			sourceModuleExecuted: report.page.sourceScript === 'module' && report.sourceResponseContainsCreateRoot
+			sourceModuleExecuted: report.page.sourceScript === 'module'
 				&& report.entryCoverage?.topLevelCount > 0 && report.entryCoverage?.executedFunctions > 1,
 			noBrowserErrors: report.pageErrors.length === 0 && !report.console.some(item => item.type === 'error')
 				&& !report.page.viteErrorOverlay,

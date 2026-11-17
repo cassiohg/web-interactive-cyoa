@@ -404,9 +404,9 @@ describe('traverseElements', () => {
 		const [ordinary, counter, debug, unknown, svg] = Array.from(section.children);
 		const foreign = svg!.firstElementChild!;
 
-		const { result } = traverseElements(section, createState());
+		const { wicElementsConfigurations } = traverseElements(section, createState());
 
-		expect(Array.from(result.providedElements.keys())).toEqual([counter!]);
+		expect(Array.from(wicElementsConfigurations.keys())).toEqual([counter!]);
 		expect(ordinary!.id).toBe('_trip_ordinary');
 		expect(ordinary!.hasAttribute('wic-dynamic')).toBe(false);
 		expect(counter!.id).toBe('_trip_counter');
@@ -484,7 +484,7 @@ describe('traverseElements', () => {
 			</section>
 		`;
 		const state = createState();
-		const { result, owners } = traverseElements(document, state);
+		const { wicElementsConfigurations } = traverseElements(document, state);
 		const section = document.querySelector('section')!;
 		const week = document.querySelector('my-week')!;
 		const counter = week.querySelector('wic-counter')!;
@@ -496,11 +496,11 @@ describe('traverseElements', () => {
 		expect(link.getAttribute('href')).toBe('#__year_a_week_tokens-_year_a_goal');
 		expect([section, week].every(element => !element.hasAttribute('scope'))).toBe(true);
 		expect(link.hasAttribute('wic-dynamic')).toBe(false);
-		expect(result.instances.get(week)?.attributes.get('selected')?.resolvedValue).toBe('@tokens += 1');
-		expect(result.providedElements.get(counter)?.get('expression')?.resolvedValue).toBe('@tokens');
-		expect(owners.map(owner => owner.element)).toEqual([week, counter]);
-		expect(state.sources.get(week.id)).toBe(owners[0]!);
-		expect(state.sources.get(counter.id)).toBe(owners[1]!);
+		expect(wicElementsConfigurations.get(week)?.attributes.get('selected')?.resolvedValue).toBe('@tokens += 1');
+		expect(wicElementsConfigurations.get(counter)?.attributes.get('expression')?.resolvedValue).toBe('@tokens');
+		expect(Array.from(wicElementsConfigurations.keys())).toEqual([week, counter]);
+		expect(state.sources.get(week.id)).toBe(wicElementsConfigurations.get(week));
+		expect(state.sources.get(counter.id)).toBe(wicElementsConfigurations.get(counter));
 		expect(errors).toEqual([]);
 	});
 
@@ -517,25 +517,25 @@ describe('traverseElements', () => {
 			choice.setAttribute('selected', 'gold += 99');
 		});
 		const state = createState();
-		const { result, owners } = traverseElements(choice, state);
-		const clipboard = choice.querySelector('wic-clipboard')!;
+		const { wicElementsConfigurations } = traverseElements(choice, state);
+		const clipboard = state.sources.get('rules')!.element;
 		const reset = choice.querySelector('wic-reset')!;
-		const instance = result.instances.get(choice)!;
+		const instance = wicElementsConfigurations.get(choice)!;
 
 		expect(warnSpy).toHaveBeenCalledTimes(1);
 		expect(choice.id).toBe('edited');
 		expect(choice.getAttribute('selected')).toBe('gold += 99');
 		expect(instance.attributes.get('selected')?.originalValue).toBe('gold += 1');
-		expect(owners.map(owner => [owner.element, owner.id, owner.copyable, owner.receiver])).toEqual([
+		expect(Array.from(wicElementsConfigurations.values(), ({ element, id, copyable, receiver }) =>
+			[element, id, copyable, receiver])).toEqual([
 			[choice, 'rope', true, true],
 			[clipboard, 'rules', true, false],
 			[reset, null, false, true],
 		]);
-		expect(owners[0]?.attributes).toBe(instance.attributes);
-		expect(owners[1]?.attributes).toBe(result.providedElements.get(clipboard)!);
-		expect(result.providedElements.get(reset)?.size).toBe(0);
-		expect(state.sources.get('rope')).toBe(owners[0]!);
-		expect(state.sources.get('rules')).toBe(owners[1]!);
+		expect(clipboard.isConnected).toBe(false);
+		expect(wicElementsConfigurations.get(reset)?.attributes.size).toBe(0);
+		expect(state.sources.get('rope')).toBe(instance);
+		expect(state.sources.get('rules')).toBe(wicElementsConfigurations.get(clipboard));
 		expect(state.sources.has('edited')).toBe(false);
 		expect(errors).toEqual([]);
 	});
@@ -561,10 +561,10 @@ describe('traverseElements', () => {
 		later.id = '@later-@@year';
 		inner.append(later);
 
-		const { result } = traverseElements(inner, state);
+		const { wicElementsConfigurations } = traverseElements(inner, state);
 
 		expect(later.id).toBe('_saved_week_later-_second_year_year');
-		expect(Array.from(result.instances.keys())).toEqual([later]);
+		expect(Array.from(wicElementsConfigurations.keys())).toEqual([later]);
 		expect(original.id).toBe('_saved_week_original');
 		expect(original.firstElementChild).toBe(paragraph);
 		expect(errors).toEqual([]);
@@ -609,14 +609,16 @@ describe('traverseElements', () => {
 			</my-day>
 		`;
 		const state = createState();
-		const records = traverseElements(document, state).result.instances;
+		const records = traverseElements(document, state).wicElementsConfigurations;
 		const choices = Array.from(document.querySelectorAll('my-choice'));
 
 		// Records follow the surviving parent-before-child hierarchy and preserve inherited configuration presence.
 		expect(Array.from(records.keys(), element => element.localName)).toEqual([
 			'my-day', 'my-group', 'my-choice', 'my-choice',
 		]);
-		expect(Array.from(records.values()).slice(2).every(record => record.selectablePresent)).toBe(true);
+		expect(choices.map(choice => records.get(choice))).toMatchObject([
+			{ kind: 'instance', selectablePresent: true }, { kind: 'instance', selectablePresent: true },
+		]);
 		expect(choices.map(choice => choice.querySelector('h2 b')?.textContent)).toEqual(['Tent', 'Tent']);
 		expect(document.querySelector('replacement, placeholder')).toBeNull();
 		expect(errors).toEqual([]);
@@ -649,7 +651,7 @@ describe('traverseElements', () => {
 		`;
 		const state = createState();
 		const discarded = document.querySelector('my-panel > replacement[for="unused"] > discarded-choice')!;
-		const records = traverseElements(document, state).result.instances;
+		const records = traverseElements(document, state).wicElementsConfigurations;
 
 		// Only content reached after parent resolution receives records or IDs.
 		expect(Array.from(records.keys(), element => element.localName)).toEqual(['my-panel', 'my-choice']);
@@ -677,16 +679,16 @@ describe('traverseElements', () => {
 			<my-panel><replacement for="body"><wic-reset></wic-reset></replacement></my-panel>
 		`;
 		const state = createState();
-		const { result, owners } = traverseElements(document, state);
+		const { wicElementsConfigurations } = traverseElements(document, state);
 		const panel = document.querySelector('my-panel')!;
 		const inert = panel.querySelector('template')!;
 		const counter = inert.content.querySelector('wic-counter')!;
 		const late = panel.querySelector('late-choice')!;
 		const reset = panel.querySelector('wic-reset')!;
 
-		expect(Array.from(result.instances.keys())).toEqual([panel]);
-		expect(Array.from(result.providedElements.keys())).toEqual([reset]);
-		expect(owners.map(owner => owner.element)).toEqual([panel, reset]);
+		expect(Array.from(wicElementsConfigurations.keys())).toEqual([panel, reset]);
+		expect(wicElementsConfigurations.get(panel)?.kind).toBe('instance');
+		expect(wicElementsConfigurations.get(reset)?.kind).toBe('provided');
 		expect(inert.getAttribute('scope')).toBe('');
 		expect(counter.id).toBe('@inert');
 		expect(counter.getAttribute('scope')).toBe('');
@@ -712,13 +714,12 @@ describe('traverseElements', () => {
 			<child-choice></child-choice>
 		`;
 		const state = createState(false, 1);
-		const { result } = traverseElements(document, state);
+		const { wicElementsConfigurations } = traverseElements(document, state);
 		const panel = document.querySelector('my-panel')!;
 		const refused = panel.querySelector('child-choice')!;
 		const sibling = document.querySelector('body > child-choice')!;
 
-		expect(Array.from(result.instances.keys())).toEqual([panel, sibling]);
-		expect(result.providedElements.size).toBe(0);
+		expect(Array.from(wicElementsConfigurations.keys())).toEqual([panel, sibling]);
 		expect(refused.hasAttribute('id')).toBe(false);
 		expect(refused.hasAttribute('selectable')).toBe(false);
 		expect(refused.getAttribute('scope')).toBe('');
@@ -758,7 +759,7 @@ describe('traverseElements', () => {
 			`;
 		}
 		const state = createState();
-		const records = traverseElements(root, state).result.instances;
+		const records = traverseElements(root, state).wicElementsConfigurations;
 
 		// Forwarded replacements terminate the recursive default after the expected finite nesting.
 		expect(records.size).toBe(supplied ? 3 : 2);

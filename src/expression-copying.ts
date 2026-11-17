@@ -1,22 +1,12 @@
 import type { AnyExpression } from 'jse-eval';
 import type {
-	CapturedAttribute, CapturedAttributes, ConfigurationKind, ResolvedConfiguration, ResolvedListEntry,
+	CapturedAttribute, ConfigurationKind, ResolvedConfiguration, ResolvedListEntry, WicElementConfiguration,
 } from './configuration-data';
 import type { ConfigurationDefinition, CopyReference, ExpressionParts } from './configuration-reading';
 import { substituteScopeValue, type ScopeContext } from './configuration-scopes';
 import { diagnostics } from './diagnostics';
 import { parseListLabel } from './label-validation';
 import { parseConfigurationExpression } from './expression-parsing';
-
-/** Saved owner identity and configuration; only instances, templates and clipboards are eligible sources. */
-export interface ConfigurationOwner {
-	readonly element: Element;
-	readonly id: string | null;
-	readonly attributes: CapturedAttributes;
-	readonly scope: ScopeContext;
-	readonly copyable: boolean;
-	readonly receiver: boolean;
-}
 
 /** A validated operand shared by callers within the same scope. */
 export interface ExpandedExpression {
@@ -42,7 +32,7 @@ export interface ExpandedList {
 
 type ExpandedConfiguration = ExpandedExpression | ExpandedList;
 interface Source {
-	readonly owner: ConfigurationOwner;
+	readonly configuration: WicElementConfiguration;
 	readonly name: string;
 	readonly attribute: CapturedAttribute;
 	readonly definition: ConfigurationDefinition;
@@ -127,13 +117,13 @@ function cyclePath(from: ResolutionNode, target: ResolutionNode): ResolutionNode
 /**
  * Links and resolves all configurations requested by this initialization batch.
  * The registry may retain earlier definitions; links, cyclic edges and completed results are fresh for every batch.
- * @param registry Saved owners indexed by final HTML ID, including ineligible owners for precise diagnostics.
- * @param receivers New owners whose local results are being initialized.
+ * @param registry Saved configurations indexed by final HTML ID, including ineligible copy targets.
+ * @param receivers Configurations whose local results are being initialized.
  * @returns A lookup of completed shared results by source attribute and receiving scope.
  */
 export function createCopyResolutionBatch(
-	registry: ReadonlyMap<string, ConfigurationOwner>,
-	receivers: readonly ConfigurationOwner[],
+	registry: ReadonlyMap<string, WicElementConfiguration>,
+	receivers: readonly WicElementConfiguration[],
 ) {
 	const sources = new Map<CapturedAttribute, Source>();
 	const contexts = new Map<CapturedAttribute, Map<ScopeContext, ResolutionNode>>();
@@ -141,12 +131,12 @@ export function createCopyResolutionBatch(
 	const fixedLinks = new Map<CopyReference, LinkedTarget>();
 	const scopedLinks = new Map<CopyReference, Map<ScopeContext, LinkedTarget>>();
 
-	function sourceFor(owner: ConfigurationOwner, name: string): Source | undefined {
-		const attribute = owner.attributes.get(name);
+	function sourceFor(configuration: WicElementConfiguration, name: string): Source | undefined {
+		const attribute = configuration.attributes.get(name);
 		if (!attribute?.definition) return;
 		let source = sources.get(attribute);
 		if (!source) {
-			source = { owner, name, attribute, definition: attribute.definition };
+			source = { configuration, name, attribute, definition: attribute.definition };
 			sources.set(attribute, source);
 		}
 		return source;
@@ -165,19 +155,19 @@ export function createCopyResolutionBatch(
 	}
 
 	function label(node: ResolutionNode): string {
-		return `${node.source.owner.id ?? node.source.owner.element.localName}.${node.source.name}`;
+		return `${node.source.configuration.id ?? node.source.configuration.element.localName}.${node.source.name}`;
 	}
 
 	function report(node: ResolutionNode, reason: string, reference?: CopyReference, details?: unknown): void {
 		diagnostics.error({
-			source: node.source.owner.element, attributeName: node.source.name,
+			source: node.source.configuration.element, attributeName: node.source.name,
 			attributeValue: node.source.attribute.originalValue, offendingPart: reference?.text,
 			reason, details,
 		});
 	}
 
 	function bind(text: string, node: ResolutionNode): string {
-		return substituteScopeValue(text, node.scope, node.source.owner.element, node.source.name,
+		return substituteScopeValue(text, node.scope, node.source.configuration.element, node.source.name,
 			node.source.attribute.originalValue);
 	}
 
@@ -196,10 +186,11 @@ export function createCopyResolutionBatch(
 		const id = dynamic ? bind(reference.id, node) : reference.id;
 		const name = (dynamic ? bind(reference.attribute, node) : reference.attribute)
 			.replace(/[A-Z]/g, character => character.toLowerCase());
-		const owner = registry.get(id);
-		const source = owner?.copyable ? sourceFor(owner, name) : undefined;
-		const reason = !owner ? 'Copy target is missing.' : !owner.copyable ? 'Copy target is not an eligible source.' :
-			!owner.attributes.has(name) ? 'Copy target attribute is missing.' :
+		const configuration = registry.get(id);
+		const source = configuration?.copyable ? sourceFor(configuration, name) : undefined;
+		const reason = !configuration ? 'Copy target is missing.' :
+			!configuration.copyable ? 'Copy target is not an eligible source.' :
+			!configuration.attributes.has(name) ? 'Copy target attribute is missing.' :
 			!source ? 'Copy target definition is invalid or is not a configuration.' :
 			source.definition.kind === 'expression' && !source.definition.parts
 				? 'A presence-only selectable setting supplies no expression to copy.' : undefined;
@@ -210,10 +201,10 @@ export function createCopyResolutionBatch(
 	}
 
 	// Discover only source/context combinations reachable from this batch's receivers, allowing forward references.
-	for (const owner of receivers) {
-		for (const name of owner.attributes.keys()) {
-			const source = sourceFor(owner, name);
-			if (source) nodeFor(source, owner.scope);
+	for (const configuration of receivers) {
+		for (const name of configuration.attributes.keys()) {
+			const source = sourceFor(configuration, name);
+			if (source) nodeFor(source, configuration.scope);
 		}
 	}
 	for (let index = 0; index < nodes.length; index++) {
@@ -303,7 +294,7 @@ export function createCopyResolutionBatch(
 		if ('expression' in parsed) return { kind: 'expression', parts: bound, expression: parsed.expression };
 		node.failure = `${label(node)}: ${parsed.reason}`;
 		diagnostics.error({
-			source: node.source.owner.element, attributeName: node.source.name,
+			source: node.source.configuration.element, attributeName: node.source.name,
 			attributeValue: node.source.attribute.originalValue, offendingPart,
 			reason: parsed.reason,
 			...(parsed.node && { details: { node: parsed.node } }),
@@ -329,7 +320,7 @@ export function createCopyResolutionBatch(
 				kind: 'entry' as const, labelText: bind(item.labelText, node), expressionText: item.expressionText,
 				label: undefined as string | undefined,
 			};
-			if (!parseListLabel(definition.kind, entry, node.source.owner.element, node.source.name,
+			if (!parseListLabel(definition.kind, entry, node.source.configuration.element, node.source.name,
 				node.source.attribute)) continue;
 			const separator = definition.kind === 'contributions' ? ' += ' : ': ';
 			const value = item.expression
@@ -343,13 +334,13 @@ export function createCopyResolutionBatch(
 	return {
 		/**
 		 * Returns the same completed value to callers of this source in the same receiving scope.
-		 * @param owner Saved source owner reached during this batch's graph discovery.
+		 * @param configuration Saved configuration reached during this batch's graph discovery.
 		 * @param name Source configuration attribute name.
-		 * @param scope Receiving scope, defaulting to the owner's local context.
+		 * @param scope Receiving scope, defaulting to the configuration's local context.
 		 * @returns Shared completed result, or null for unavailable or rejected configurations.
 		 */
-		get(owner: ConfigurationOwner, name: string, scope = owner.scope): ExpandedConfiguration | null {
-			const attribute = owner.attributes.get(name);
+		get(configuration: WicElementConfiguration, name: string, scope = configuration.scope): ExpandedConfiguration | null {
+			const attribute = configuration.attributes.get(name);
 			return attribute ? contexts.get(attribute)?.get(scope)?.result ?? null : null;
 		},
 	};

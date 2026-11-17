@@ -1,19 +1,37 @@
-import type { ConfigurationOwner } from './expression-copying';
+import { createStore, type StoreSetter } from '@solidjs/signals';
+import type { WicElementConfiguration } from './configuration-data';
 import { EMPTY_SCOPE, type ScopeCache } from './configuration-scopes';
-import type { PreparedControl } from './provided-elements-references-validation';
+import { diagnostics } from './diagnostics';
+import { createExpressionContext, type InstanceStateName } from './expression-evaluation';
 import type { SavedTemplate } from './template-discovery';
+import type { PreparedElementConfiguration } from './template-expansion';
 import { TEMPLATE_NESTING_LIMIT } from './template-nesting';
+
+type CounterTotals = Partial<Record<string, number>>;
+
+/** Values retained at initial settling so reset can restore them even when the instance is frozen. */
+export interface InstanceResetState {
+	readonly state: Readonly<Record<InstanceStateName, boolean>>;
+	readonly unselectable: boolean;
+	readonly colors: ReadonlyMap<string, boolean>;
+}
 
 /** State shared by the initial document and later subtree initialization. */
 export interface WicState {
 	readonly templates: ReadonlyMap<string, SavedTemplate>;
 	readonly keepConfigurations: boolean;
 	readonly templateNestingLimit: number;
-	readonly sources: Map<string, ConfigurationOwner>;
-	/** Tracks visited elements, distinguishes instances, and saves controls even when they have no ID. */
-	readonly preparedElements: WeakMap<Element, 'instance' | 'other' | PreparedControl>;
+	readonly sources: Map<string, WicElementConfiguration>;
+	/** Tracks visited elements and keeps their configurations even when they have no ID. */
+	readonly preparedElements: WeakMap<Element, PreparedElementConfiguration | 'other'>;
 	readonly preparedScopeIds: WeakMap<Element, string>;
 	readonly scopeCache: ScopeCache;
+	readonly setCounters: StoreSetter<CounterTotals>;
+	readonly contributions: Map<string, Map<Element, number>>;
+	readonly expressionContext: Record<string, unknown>;
+	readonly lookupInstance: Parameters<typeof createExpressionContext>[1];
+	readonly readCounterTotal: (label: string) => number;
+	resetBaseline?: ReadonlyMap<Element, InstanceResetState>;
 }
 
 let state: WicState | undefined;
@@ -30,7 +48,7 @@ export function initializeWicState(
 	templateNestingLimit = TEMPLATE_NESTING_LIMIT,
 ): void {
 	// Register saved definitions so copies can find them even after their declarations are removed.
-	const sources = new Map<string, ConfigurationOwner>();
+	const sources = new Map<string, WicElementConfiguration>();
 	for (const template of templates.values()) {
 		sources.set(template.id, {
 			element: template.element, id: template.id, attributes: template.configurations, scope: EMPTY_SCOPE,
@@ -39,11 +57,61 @@ export function initializeWicState(
 		if (!keepConfigurations) template.element.remove();
 	}
 
-	// Start with empty traversal bookkeeping for this lifetime.
+	// Keep the counter totals and expression context for the initial document and later subtrees.
+	const preparedElements = new WeakMap<Element, PreparedElementConfiguration | 'other'>();
+	const lookupInstance: WicState['lookupInstance'] = id => {
+		const source = sources.get(id);
+		const configuration = source && preparedElements.get(source.element);
+		if (configuration === source && configuration?.kind === 'instance') return configuration.state;
+	};
+	const [counters, setCounters] = createStore<CounterTotals>({});
+	const readCounterTotal = (label: string) => counters[counterKey(label)] ?? 0;
 	state = {
 		templates, keepConfigurations, templateNestingLimit, sources,
-		preparedElements: new WeakMap(), preparedScopeIds: new WeakMap(), scopeCache: new WeakMap(),
+		preparedElements, preparedScopeIds: new WeakMap(), scopeCache: new WeakMap(),
+		setCounters, contributions: new Map(),
+		expressionContext: createExpressionContext(readCounterTotal, lookupInstance), lookupInstance, readCounterTotal,
 	};
+}
+
+/**
+ * Replaces one instance's contribution and stages the affected counter total.
+ * @param wic Shared counters and active contributions for this WIC lifetime.
+ * @param configuration The instance whose saved configuration supplies diagnostic context.
+ * @param label Resolved label of the counter receiving the contribution.
+ * @param amount Current contribution. Omit to withdraw it.
+ */
+export function updateCounterContribution(
+	wic: WicState, configuration: WicElementConfiguration, label: string, amount?: number,
+): void {
+	const { element } = configuration;
+	let entries = wic.contributions.get(label);
+	const previous = entries?.get(element);
+	if (amount === previous) return;
+	if (!entries) wic.contributions.set(label, entries = new Map());
+	if (amount === undefined) entries.delete(element);
+	else entries.set(element, amount);
+	if (!entries.size) wic.contributions.delete(label);
+
+	// Apply only this contribution's change to the latest total, including earlier writes in the same batch.
+	const difference = (amount ?? 0) - (previous ?? 0);
+	const key = counterKey(label);
+	wic.setCounters(draft => {
+		const total = (draft[key] ?? 0) + difference;
+		if (!Number.isFinite(total) && draft[key] !== total) {
+			diagnostics.error({
+				source: element, attributeName: 'selected',
+				attributeValue: configuration.attributes.get('selected')?.originalValue ?? null,
+				reason: `Counter "${label}" overflowed.`, details: { label, total },
+			});
+		}
+		draft[key] = total;
+	});
+}
+
+/** Keeps designer labels such as __proto__ away from special store property names. */
+function counterKey(label: string): string {
+	return `:${label}`;
 }
 
 /** Returns the state initialized for the current WIC lifetime. */

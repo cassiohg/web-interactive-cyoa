@@ -484,9 +484,9 @@ async function observe(page, name) {
 			const first = document.querySelector('section#first-area > sample-choice');
 			const second = document.querySelector('section#second-area > sample-choice');
 			check('resolvedInstanceIds', first.id === '_first_area_choice' && second.id === '_second_area_choice');
-			check('defaultsAndEmptyOverrides', attr(first, 'class') === 'authored' && attr(first, 'title') === ''
+			check('defaultsAndEmptyOverrides', attr(first, 'class') === 'authored unselectable' && attr(first, 'title') === ''
 				&& retained(first, 'selected', '', keep) && attr(first, 'data-default') === 'saved'
-				&& attr(second, 'class') === 'default' && attr(second, 'title') === 'Default'
+				&& attr(second, 'class') === 'default unselectable' && attr(second, 'title') === 'Default'
 				&& retained(second, 'selected', '_second_area_points += 2', keep));
 			check('directLastReplacementWins', first.querySelector('header b')?.textContent === 'Supplied'
 				&& first.querySelector('footer b')?.textContent === 'Supplied');
@@ -867,12 +867,7 @@ function expectedDiagnostics(name) {
 		];
 	}
 	if (name === 'empty-configurations-cleanup' || name === 'empty-configurations-keep') {
-		const expected = [{
-			type: 'error', selector: '[data-source="empty-missing-counter"]', payload: {
-				attributeName: 'expression', attributeValue: null,
-				reason: 'The wic-counter element requires the expression attribute.',
-			},
-		}];
+		const expected = [];
 		const owners = [
 			['instance', ['selected', 'exclusive', 'colors']],
 			['counter', ['colors']],
@@ -888,6 +883,12 @@ function expectedDiagnostics(name) {
 				}
 			}
 		}
+		expected.push({
+			type: 'error', selector: '[data-source="empty-missing-counter"]', payload: {
+				attributeName: 'expression', attributeValue: null,
+				reason: 'The wic-counter element requires the expression attribute.',
+			},
+		});
 		for (const [owner, attributes] of owners) {
 			for (const attribute of attributes) {
 				const group = attribute.startsWith('exclusive');

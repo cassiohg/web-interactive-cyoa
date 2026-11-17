@@ -1,16 +1,17 @@
 import { diagnostics } from './diagnostics';
 import { HTML_NAMESPACE_URI } from './constants';
-import { PROVIDED_ATTRIBUTES, type CapturedAttributes } from './configuration-data';
+import { PROVIDED_ATTRIBUTES, type CapturedAttributes, type WicElementConfiguration } from './configuration-data';
 import {
 	captureInstanceConfiguration, processOrdinaryAttributes, processProvidedConfiguration,
 } from './configuration-capturing';
+import { readConfigurationDefinition } from './configuration-reading';
 import { createTemplateNestingGuard } from './template-nesting';
 import type { SavedTemplate } from './template-discovery';
-import type { ConfigurationOwner } from './expression-copying';
-import type { PreparedControl } from './provided-elements-references-validation';
+import type { WicElementWithTargets } from './provided-elements-references-validation';
 import { extendScope, EMPTY_SCOPE, type ScopeContext } from './configuration-scopes';
 import { allocateId, type ReservedIds } from './id-allocator';
 import type { WicState } from './wic-state';
+import type { InstanceStateName } from './expression-evaluation';
 
 /** One instance's captured attributes and expansion metadata, keyed by its actual element in preparation. */
 export interface PreparedInstance {
@@ -22,19 +23,27 @@ export interface PreparedInstance {
 	readonly selectedPresent: boolean;
 }
 
-/** New elements keyed to their records populated directly during preparation. */
-export interface PreparationResult {
-	readonly instances: Map<Element, PreparedInstance>;
-	/** Recognized provided elements, including those with no dynamic attributes; excludes the already handled wic-debug. */
-	readonly providedElements: Map<Element, CapturedAttributes>;
-	/** Effective settings and reference results for the cloners, removers and summaries prepared in this batch. */
-	readonly controls: Map<Element, PreparedControl>;
-}
+/** Prepared instance with the state and click operation installed during reactivity setup. */
+export type PreparedInstanceConfiguration = WicElementConfiguration & PreparedInstance & {
+	readonly kind: 'instance';
+	state?: Readonly<Record<InstanceStateName, boolean>>;
+	toggleSelection?: () => void;
+};
 
-/** Captured records and owners for one traversal. */
-interface PreparationBatch {
-	readonly result: PreparationResult;
-	readonly owners: readonly ConfigurationOwner[];
+/** Complete configuration for an element prepared by traversal. */
+export type PreparedElementConfiguration = (WicElementWithTargets
+	| (WicElementConfiguration & { readonly kind: 'provided' })
+	| PreparedInstanceConfiguration) & { disposeReactivity?: () => void };
+
+/** Configurations for one traversal, with target-bearing configurations indexed in both maps. */
+export interface PreparationBatch {
+	readonly wicElementsConfigurations: ReadonlyMap<Element, PreparedElementConfiguration>;
+	readonly wicElementsWithTargets: ReadonlyMap<Element, WicElementWithTargets>; /* A subset of wicElementsConfigurations
+	* containing only elements that have reference to other elements
+	* because they can be iterated by specific validation function that needs to happens after elements traversal, 
+	* unlike most validation that happens during traversal. This subset produces a smaller iteration than
+	* wicElementsConfigurations which holds all WIC elements.
+	*/
 }
 
 /**
@@ -104,12 +113,12 @@ export function expandInstance(
 }
 
 /**
- * Expands templates and captures configuration for an initial document or later subtree.
+ * Expands templates and prepares configuration definitions for an initial document or later subtree.
  * Each instance expands before its own substitution; its resolved scope ID is available before visiting descendants.
  *
  * @param root Document, fragment or element to visit.
  * @param state Saved templates, sources and scope IDs shared across traversals.
- * @returns Newly captured records and owners for validation and copy resolution.
+ * @returns Newly prepared configurations and the subset whose target references need resolution.
  */
 export function traverseElements(root: Document | DocumentFragment | Element, state: WicState): PreparationBatch {
 	const {
@@ -140,8 +149,8 @@ export function traverseElements(root: Document | DocumentFragment | Element, st
 	}
 
 	// Keep records for this preparation separate from all earlier instances and provided elements.
-	const result: PreparationResult = { instances: new Map(), providedElements: new Map(), controls: new Map() };
-	const owners: ConfigurationOwner[] = [];
+	const wicElementsConfigurations = new Map<Element, PreparedElementConfiguration>();
+	const wicElementsWithTargets = new Map<Element, WicElementWithTargets>();
 
 	// Follow actual external ancestry using saved scopes, even after their attributes have been removed or edited.
 	const ancestorScopeIds: string[] = [];
@@ -171,7 +180,6 @@ export function traverseElements(root: Document | DocumentFragment | Element, st
 		// Refuse excess invocations before any preparation; accepted parents remain active through their descendants.
 		guard(template, element, () => {
 			const instance = expandInstance(element, template, sources);
-			result.instances.set(element, instance);
 			visitUnpreparedElement(element, scope, instance);
 		});
 	}
@@ -180,24 +188,31 @@ export function traverseElements(root: Document | DocumentFragment | Element, st
 		// Prepare shared scope context before dispatching the work specific to this element's kind.
 		const scopePresent = prepareScope(element);
 		let ordinaryDirective = false;
-		let control: PreparedControl | undefined;
+		let configuration: PreparedElementConfiguration | undefined;
 		if (instance) {
 			captureInstanceConfiguration(element, scope, instance.attributes);
+			configuration = {
+				...instance, kind: 'instance', element, id: instance.attributes.get('id')?.resolvedValue ?? null,
+				scope, copyable: true, receiver: true,
+			};
 		} else if (element.namespaceURI === HTML_NAMESPACE_URI && PROVIDED_ATTRIBUTES[element.localName]) {
-			control = processProvidedConfiguration(element, scope, result.providedElements, templates);
-			if (control) result.controls.set(element, control);
+			configuration = processProvidedConfiguration(element, scope, templates);
+			if (configuration.kind !== 'provided') wicElementsWithTargets.set(element, configuration);
 		} else if (element.namespaceURI === HTML_NAMESPACE_URI && !element.localName.startsWith('wic-')) {
 			ordinaryDirective = processOrdinaryAttributes(element, scope);
 		}
-		const attributes = instance?.attributes ?? result.providedElements.get(element);
-		if (attributes) {
-			const clipboard = element.localName === 'wic-clipboard';
-			const owner: ConfigurationOwner = {
-				element, attributes, id: attributes.get('id')?.resolvedValue ?? null, scope,
-				copyable: !!instance || clipboard, receiver: !clipboard,
-			};
-			owners.push(owner);
-			if (owner.id !== null) sources.set(owner.id, owner);
+		const clipboard = configuration?.receiver === false;
+		if (configuration) {
+			wicElementsConfigurations.set(element, configuration);
+			if (configuration.id !== null) sources.set(configuration.id, configuration);
+
+			// Reuse inherited definitions and check clipboard syntax without binding it to a receiver.
+			for (const [name, attribute] of configuration.attributes) {
+				if (!attribute.kind || attribute.definition !== undefined) continue;
+				attribute.definition = readConfigurationDefinition(
+					element, name, attribute.kind, attribute.originalValue, clipboard,
+				);
+			}
 		}
 
 		// Preparation saves this element's final scope ID after its attributes resolve against ancestor scopes.
@@ -211,8 +226,11 @@ export function traverseElements(root: Document | DocumentFragment | Element, st
 		}
 
 		// Preparation records this element before visiting its children so later calls cannot process it again.
-		preparedElements.set(element, instance ? 'instance' : control ?? 'other');
+		preparedElements.set(element, configuration ?? 'other');
 		visitChildren(element, scopePresent ? extendScope(scopeCache, scope, element.id) : scope);
+
+		// Children have used the clipboard's scope. The source registry keeps the saved definition after removal.
+		if (clipboard && !keepConfigurations) element.replaceWith(...Array.from(element.childNodes));
 	}
 
 	// Read children only after their parent's expansion has produced the content that will survive.
@@ -224,5 +242,5 @@ export function traverseElements(root: Document | DocumentFragment | Element, st
 	if ('localName' in root) visit(root, ancestorScope);
 	else visitChildren(root, ancestorScope);
 
-	return { result, owners };
+	return { wicElementsConfigurations, wicElementsWithTargets };
 }

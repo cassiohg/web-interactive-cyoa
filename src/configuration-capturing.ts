@@ -5,13 +5,14 @@ import {
 	type CapturedAttribute,
 	type CapturedAttributes,
 	type ConfigurationKind,
+	type WicElementConfiguration,
 } from './configuration-data';
 import { substituteScopeValue, type ScopeContext } from './configuration-scopes';
 import { diagnostics } from './diagnostics';
-import { validateControlSettings, type PreparedControl } from './provided-elements-references-validation';
+import { validateControlSettings, type WicElementWithTargets } from './provided-elements-references-validation';
 import type { SavedTemplate } from './template-discovery';
 
-/** Captures one present attribute in the owner's saved attribute map. */
+/** Captures one present attribute in the element's saved attribute map. */
 function captureConfigurationAttribute(
 	element: Element,
 	source: Attr,
@@ -52,22 +53,19 @@ export function captureInstanceConfiguration(
 }
 
 /**
- * Registers a provided element, captures its supported values, and validates settings that need no document lookup.
+ * Captures a provided element's supported values and validates settings that need no document lookup.
  * @param element Recognized provided HTML element selected by traversal.
  * @param scope Linked ancestor context excluding this element.
- * @param providedElements Current batch's provided-element collection, populated before attribute processing.
  * @param templates Saved definitions from initial template discovery.
- * @returns Effective settings for a cloner, remover or summary. Every provided element keeps its captured attribute map.
+ * @returns The captured configuration and any validated settings and target fields for this element.
  */
 export function processProvidedConfiguration(
 	element: Element,
 	scope: ScopeContext,
-	providedElements: Map<Element, CapturedAttributes>,
 	templates: ReadonlyMap<string, SavedTemplate>,
-): PreparedControl | undefined {
-	// Register the owner's storage before processing its fixed attributes, starting with the ID.
+): WicElementWithTargets | (WicElementConfiguration & { readonly kind: 'provided' }) {
+	// Process fixed attributes in definition order, starting with the ID.
 	const attributes: CapturedAttributes = new Map();
-	providedElements.set(element, attributes);
 	for (const [name, kind, dynamic, required] of PROVIDED_ATTRIBUTES[element.localName]!) {
 		const source = element.getAttributeNode(name);
 		if (!source) {
@@ -85,13 +83,18 @@ export function processProvidedConfiguration(
 	}
 
 	// Clipboard suffixes are authored names; process each recognized attribute in place after the fixed ID.
-	if (element.localName === 'wic-clipboard') {
+	const clipboard = element.localName === 'wic-clipboard';
+	if (clipboard) {
 		for (const source of element.attributes) {
 			const kind = clipboardConfigurationKind(source.name);
 			if (kind) captureConfigurationAttribute(element, source, kind, true, scope, attributes);
 		}
 	}
-	return validateControlSettings(element, attributes, templates);
+	const settings = validateControlSettings(element, attributes, templates);
+	return {
+		element, id: attributes.get('id')?.resolvedValue ?? null, attributes, scope,
+		copyable: clipboard, receiver: !clipboard, ...(settings ?? { kind: 'provided' as const }),
+	};
 }
 
 /**

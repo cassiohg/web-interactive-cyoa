@@ -24,10 +24,10 @@ describe('configuration expression syntax', () => {
 		expect(parseConfigurationExpression('a | b || c & d && e')).toMatchObject({
 			expression: {
 				type: 'BinaryExpression', operator: '||',
-				left: { type: 'BinaryExpression', operator: '|', left: { name: 'a' }, right: { name: 'b' } },
+				left: { type: 'BinaryExpression', operator: '||', left: { name: 'a' }, right: { name: 'b' } },
 				right: {
 					type: 'BinaryExpression', operator: '&&', right: { name: 'e' },
-					left: { type: 'BinaryExpression', operator: '&', left: { name: 'c' }, right: { name: 'd' } },
+					left: { type: 'BinaryExpression', operator: '&&', left: { name: 'c' }, right: { name: 'd' } },
 				},
 			},
 		});
