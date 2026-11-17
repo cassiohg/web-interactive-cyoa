@@ -384,14 +384,16 @@ Recursive mirroring is not allowed. If a summary cycle is found, an error is log
 
 ## wic-reset
 
-After initial setup and all resulting state changes and DOM effects have settled, including those caused by freeze expressions, record the original settled WIC state as the reset baseline. Record it only once. Clone initialization, runtime changes and subsequent resets do not replace the baseline.
-When clicked, this element restores the original settled WIC state of the remaining instances and provided elements, including values retained by freezing, subject to the reset rules below.
+When clicked, this element resets the remaining instances and provided elements by restoring default state and reevaluating their saved configurations. Reset uses the same settling sequence as [instance initialization](#instance-states).
 
-Reset proceeds in this order:
-1. Remove all instances created by cloners, including their nested instances, following the normal removal cleanup rules. Remove their registered behaviors, associated data, saved configurations and IDs, and withdraw their active counter contributions. Summaries remove the corresponding mirrors. Each remaining cloner's clone count returns to zero.
-2. Restore the recorded original settled WIC state of the remaining instances and provided elements, including values retained by freezing.
-3. Allow the resulting game-state changes and DOM effects to settle. Summaries remove the corresponding mirrors, while their remaining mirrors automatically reflect any DOM changes caused by resetting instance state.
-4. Reevaluate each remaining cloner's saved `location` selector against the resulting document. Replace its previously retained target, even if that target remains in the document. Apply the normal location validation and locking rules. Reset is complete after the resulting DOM effects and mirror updates have settled.
+Reset proceeds in the following order.
+
+1. Disable WIC click handling, expression evaluation and freeze evaluation. Call Solid's `flush()` so the reactive computations observe the disabled phase before continuing.
+2. Remove all instances created by cloners, including their nested instances, following the normal removal cleanup rules. Remove their registered behaviors, associated data, saved configurations and IDs, and withdraw their active counter contributions. Summaries remove the corresponding mirrors. Each remaining cloner's clone count returns to zero.
+3. Set every counter total to zero, clear the stored previous contribution amounts, and restore every remaining instance state to its [default value](#instance-states), including states previously retained by freezing.
+4. Reenable expression evaluation while freeze evaluation remains disabled, then call `flush()` to let instance states, counter contributions, colors, counter displays and corresponding DOM effects settle.
+5. Reenable freeze evaluation and call `flush()` again to let its resulting state changes and DOM effects settle. Remaining summary mirrors automatically reflect the DOM changes caused by resetting instance state. Allow those mirror updates to settle.
+6. Reenable WIC click handling. Reset is complete.
 
 The automatic ID counter is not reset; future automatic IDs continue from its current value.
 Reset does not clear exclusions recorded by summary-cycle detection. Summary elements previously excluded from mirrored HTML remain excluded.
@@ -416,7 +418,7 @@ When active, when a instance state changes, logs instance id, the state that cha
 
 WIC determines a template instance’s click eligibility from saved `selectable` or `selected` presence after template defaults are applied. The instance remains eligible when a saved presence flag comes from a rejected value. This eligibility is saved for the instance’s lifetime. The same saved attribute presence determines the selectable default described in [Instance states](#instance-states). The instance’s current behavior states determine whether a click can change its selection.
 Starting with the clicked element and proceeding through its ancestors, WIC chooses the first element eligible to receive clicks as the click’s only WIC target. That element remains the target even if it currently cannot perform its action; WIC does not try an ancestor instead.
-Enable user click capture after the reset baseline has been established.
+Enable user click capture after the initial state changes and DOM effects, including those caused by freeze expressions, have settled.
 
 # Errors
 
