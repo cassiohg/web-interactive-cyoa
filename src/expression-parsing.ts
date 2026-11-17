@@ -19,8 +19,8 @@ const Jsep = (jsep as typeof jsep & {
 Jsep.this_str = '';
 addBinaryOp('**', 11, true, (left, right) => left ** right);
 addBinaryOp('^', 11, true, (left, right) => left ** right);
-addBinaryOp('|', 1, (left, right) => left || right);
-addBinaryOp('&', 2, (left, right) => left && right);
+jsep.addBinaryOp('|', 1);
+jsep.addBinaryOp('&', 2);
 
 const BINARY_OPERATORS = new Set([
 	'||', '|', '&&', '&', '==', '!=', '===', '!==', '<', '>', '<=', '>=', '+', '-', '*', '/', '%', '**', '^',
@@ -90,6 +90,9 @@ function validateExpression(expression: AnyExpression, remainingCopies: number):
 				if (!BINARY_OPERATORS.has(binary.operator)) {
 					return { reason: `Unsupported binary operator "${binary.operator}".`, node };
 				}
+				// The evaluator short-circuits only the ordinary logical operator spellings.
+				if (binary.operator === '|') binary.operator = '||';
+				if (binary.operator === '&') binary.operator = '&&';
 				pending.push(binary.right, binary.left);
 				break;
 			}

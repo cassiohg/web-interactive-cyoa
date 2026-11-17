@@ -11,6 +11,7 @@ import type { WicElementWithTargets } from './provided-elements-references-valid
 import { extendScope, EMPTY_SCOPE, type ScopeContext } from './configuration-scopes';
 import { allocateId, type ReservedIds } from './id-allocator';
 import type { WicState } from './wic-state';
+import type { InstanceStateName } from './expression-evaluation';
 
 /** One instance's captured attributes and expansion metadata, keyed by its actual element in preparation. */
 export interface PreparedInstance {
@@ -22,10 +23,17 @@ export interface PreparedInstance {
 	readonly selectedPresent: boolean;
 }
 
+/** Prepared instance with the state and click operation installed during reactivity setup. */
+export type PreparedInstanceConfiguration = WicElementConfiguration & PreparedInstance & {
+	readonly kind: 'instance';
+	state?: Readonly<Record<InstanceStateName, boolean>>;
+	toggleSelection?: () => void;
+};
+
 /** Complete configuration for an element prepared by traversal. */
-export type PreparedElementConfiguration = WicElementWithTargets
+export type PreparedElementConfiguration = (WicElementWithTargets
 	| (WicElementConfiguration & { readonly kind: 'provided' })
-	| (WicElementConfiguration & PreparedInstance & { readonly kind: 'instance' });
+	| PreparedInstanceConfiguration) & { disposeReactivity?: () => void };
 
 /** Configurations for one traversal, with target-bearing configurations indexed in both maps. */
 export interface PreparationBatch {

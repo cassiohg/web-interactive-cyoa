@@ -484,9 +484,9 @@ async function observe(page, name) {
 			const first = document.querySelector('section#first-area > sample-choice');
 			const second = document.querySelector('section#second-area > sample-choice');
 			check('resolvedInstanceIds', first.id === '_first_area_choice' && second.id === '_second_area_choice');
-			check('defaultsAndEmptyOverrides', attr(first, 'class') === 'authored' && attr(first, 'title') === ''
+			check('defaultsAndEmptyOverrides', attr(first, 'class') === 'authored unselectable' && attr(first, 'title') === ''
 				&& retained(first, 'selected', '', keep) && attr(first, 'data-default') === 'saved'
-				&& attr(second, 'class') === 'default' && attr(second, 'title') === 'Default'
+				&& attr(second, 'class') === 'default unselectable' && attr(second, 'title') === 'Default'
 				&& retained(second, 'selected', '_second_area_points += 2', keep));
 			check('directLastReplacementWins', first.querySelector('header b')?.textContent === 'Supplied'
 				&& first.querySelector('footer b')?.textContent === 'Supplied');

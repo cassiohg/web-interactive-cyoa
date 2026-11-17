@@ -1,11 +1,13 @@
+import { createSignal, flush, runWithOwner } from '@solidjs/signals';
 import { traverseElements, type PreparationBatch } from './template-expansion';
 import type { WicElementConfiguration } from './configuration-data';
 import { createCopyResolutionBatch, materializeConfiguration, serializeConfiguration } from './expression-copying';
 import { resolveProvidedElementsReferences, type WicElementWithTargets } from './provided-elements-references-validation';
-import { getWicState } from './wic-state';
+import { setupReactivity } from './reactivity';
+import { getWicState, type InstanceResetState } from './wic-state';
 
 /**
- * Traverses a root, then resolves copies and publishes its newly prepared configurations.
+ * Prepares the new elements in a root and settles their reactive behavior.
  * @param root Initial document or later subtree to prepare. Document selectors see the connected document.
  * @returns Records for the elements newly initialized by this call.
  */
@@ -17,14 +19,53 @@ export function initializeElements(root: Document | DocumentFragment | Element):
 	// Build the batch after traversal so copies can refer to elements visited later.
 	const receivers = Array.from(wicElementsConfigurations.values()).filter(configuration => configuration.receiver);
 	const batch = createCopyResolutionBatch(state.sources, receivers);
+	const [evaluationEnabled, enableEvaluation] = createSignal(false);
+	const [freezeEnabled, enableFreeze] = createSignal(false);
 	for (const configuration of wicElementsConfigurations.values()) {
 		resolveConfigurationCopies(configuration, batch);
 		publishConfigurations(configuration, state.keepConfigurations);
+		setupReactivity(configuration, state, evaluationEnabled, freezeEnabled);
 	}
 
 	resolveProvidedElementsReferences(wicElementsWithTargets, state);
 	applyProvidedElementsLocks(wicElementsWithTargets);
+
+	// State functions can now read every instance in the batch. Let all contributions and DOM effects land before freeze.
+	runWithOwner(null, () => {
+		enableEvaluation(true);
+		flush();
+		enableFreeze(true);
+		flush();
+	});
 	return preparation;
+}
+
+/** Saves the initial settled instance states once, then enables delegated choice clicks. */
+export function initializeClicks(document: Document, preparation: PreparationBatch): void {
+	const wic = getWicState();
+	if (wic.resetBaseline) return;
+	const baseline = new Map<Element, InstanceResetState>();
+	for (const configuration of preparation.wicElementsConfigurations.values()) {
+		if (configuration.kind !== 'instance' || !configuration.state) continue;
+		const { element, state } = configuration;
+		const colors = new Map<string, boolean>();
+		const resolved = configuration.attributes.get('colors')?.resolved;
+		if (resolved?.kind === 'colors') {
+			for (const { label } of resolved.items) colors.set(label, element.classList.contains(label));
+		}
+		baseline.set(element, { state: { ...state }, unselectable: element.classList.contains('unselectable'), colors });
+	}
+	wic.resetBaseline = baseline;
+
+	// The first eligible instance receives the click even when its current state prevents a selection change.
+	document.addEventListener('click', event => {
+		for (const target of event.composedPath()) {
+			const configuration = wic.preparedElements.get(target as Element);
+			if (typeof configuration !== 'object' || configuration.kind !== 'instance' || !configuration.toggleSelection) continue;
+			configuration.toggleSelection();
+			break;
+		}
+	}, true);
 }
 
 /**
