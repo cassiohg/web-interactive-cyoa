@@ -86,17 +86,18 @@ export function updateCounterContribution(
 ): void {
 	const { element } = configuration;
 	let entries = wic.contributions.get(label);
-	if (amount === entries?.get(element)) return;
+	const previous = entries?.get(element);
+	if (amount === previous) return;
 	if (!entries) wic.contributions.set(label, entries = new Map());
 	if (amount === undefined) entries.delete(element);
 	else entries.set(element, amount);
 	if (!entries.size) wic.contributions.delete(label);
 
-	// Sum the remaining contributions so withdrawing a value can restore a finite total after overflow.
-	let total = 0;
-	for (const value of entries.values()) total += value;
+	// Apply only this contribution's change to the latest total, including earlier writes in the same batch.
+	const difference = (amount ?? 0) - (previous ?? 0);
 	const key = counterKey(label);
 	wic.setCounters(draft => {
+		const total = (draft[key] ?? 0) + difference;
 		if (!Number.isFinite(total) && draft[key] !== total) {
 			diagnostics.error({
 				source: element, attributeName: 'selected',
