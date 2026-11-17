@@ -1,9 +1,8 @@
-import { createSignal, flush, runWithOwner } from '@solidjs/signals';
 import { traverseElements, type PreparationBatch } from './template-expansion';
 import type { WicElementConfiguration } from './configuration-data';
 import { createCopyResolutionBatch, materializeConfiguration, serializeConfiguration } from './expression-copying';
 import { resolveProvidedElementsReferences, type WicElementWithTargets } from './provided-elements-references-validation';
-import { setupReactivity } from './reactivity';
+import { activateReactivity, pauseReactivity, setupReactivity } from './reactivity';
 import { getWicState, type InstanceResetState } from './wic-state';
 
 /**
@@ -13,30 +12,25 @@ import { getWicState, type InstanceResetState } from './wic-state';
  */
 export function initializeElements(root: Document | DocumentFragment | Element): PreparationBatch {
 	const state = getWicState();
+	pauseReactivity();
 	const preparation = traverseElements(root, state);
 	const { wicElementsConfigurations, wicElementsWithTargets } = preparation;
 
 	// Build the batch after traversal so copies can refer to elements visited later.
 	const receivers = Array.from(wicElementsConfigurations.values()).filter(configuration => configuration.receiver);
 	const batch = createCopyResolutionBatch(state.sources, receivers);
-	const [evaluationEnabled, enableEvaluation] = createSignal(false);
-	const [freezeEnabled, enableFreeze] = createSignal(false);
 	for (const configuration of wicElementsConfigurations.values()) {
 		resolveConfigurationCopies(configuration, batch);
 		publishConfigurations(configuration, state.keepConfigurations);
-		setupReactivity(configuration, state, evaluationEnabled, freezeEnabled);
+		setupReactivity(configuration, state);
 	}
 
 	resolveProvidedElementsReferences(wicElementsWithTargets, state);
 	applyProvidedElementsLocks(wicElementsWithTargets);
 
-	// State functions can now read every instance in the batch. Let all contributions and DOM effects land before freeze.
-	runWithOwner(null, () => {
-		enableEvaluation(true);
-		flush();
-		enableFreeze(true);
-		flush();
-	});
+	// Existing and new instances resume together after all new configurations and controls have been prepared.
+	activateReactivity();
+
 	return preparation;
 }
 

@@ -5,7 +5,8 @@ import { diagnostics } from '../src/diagnostics.ts';
 import { initializeClicks, initializeElements } from '../src/elements-initialization.ts';
 import { discoverTemplates } from '../src/template-discovery.ts';
 import type { PreparationBatch } from '../src/template-expansion.ts';
-import { getWicState, initializeWicState } from '../src/wic-state.ts';
+import { activateReactivity, pauseReactivity } from '../src/reactivity.ts';
+import { getWicState, initializeWicState, updateCounterContribution } from '../src/wic-state.ts';
 
 let window: Window;
 let document: Document;
@@ -225,4 +226,174 @@ test('a later batch shares counter totals and disposal withdraws contributions',
 	} finally {
 		errors.mockRestore();
 	}
+});
+
+test('pausing preserves selected contributions, stored states and DOM until activation', () => {
+	start(`
+		<template id="my-choice"></template>
+		<my-choice id="selected" selected="gold += bonus + 5"></my-choice>
+		<my-choice id="held" freeze="true" colors="warm: bonus == 0"></my-choice>
+		<wic-counter id="total" expression="gold" colors="warm: bonus == 0"></wic-counter>
+	`);
+	click('selected');
+	const wic = getWicState();
+	const selected = batches[0]!.wicElementsConfigurations.get(element('selected'))!;
+	const held = batches[0]!.wicElementsConfigurations.get(element('held'))!;
+	if (selected.kind !== 'instance' || held.kind !== 'instance') throw new Error('Expected instances.');
+	const selectedState = { ...selected.state! };
+	const heldState = { ...held.state! };
+	const selectedClasses = element('selected').className;
+	const heldClasses = element('held').className;
+
+	pauseReactivity();
+	updateCounterContribution(wic, held, 'bonus', 2);
+	flush();
+	click('selected');
+	expect(selected.state).toEqual(selectedState);
+	expect(held.state).toEqual(heldState);
+	expect(element('selected').className).toBe(selectedClasses);
+	expect(element('held').className).toBe(heldClasses);
+	expect(wic.contributions.get('gold')?.get(selected.element)).toBe(5);
+	expect(element('total').textContent).toBe('5');
+	expect(element('total').classList.contains('warm')).toBe(true);
+
+	activateReactivity();
+	expect(wic.contributions.get('gold')?.get(selected.element)).toBe(7);
+	expect(element('total').textContent).toBe('7');
+	expect(element('total').classList.contains('warm')).toBe(false);
+	expect(element('held').className).toBe(heldClasses);
+});
+
+test('paused choice clicks neither select nor evaluate a contribution', () => {
+	const errors = spyOn(diagnostics, 'error').mockImplementation(() => {});
+	try {
+		start(`
+			<template id="my-choice"></template>
+			<my-choice id="choice" selected="gold += bonus == 0 ? 5 : round(1, -1)"></my-choice>
+			<wic-counter id="total" expression="gold"></wic-counter>
+		`);
+		const wic = getWicState();
+		const choice = batches[0]!.wicElementsConfigurations.get(element('choice'))!;
+		if (choice.kind !== 'instance') throw new Error('Expected an instance.');
+		pauseReactivity();
+		updateCounterContribution(wic, choice, 'bonus', 1);
+		flush();
+		click('choice');
+		expect(choice.state?.selected).toBe(false);
+		expect(element('choice').classList.contains('selected')).toBe(false);
+		expect(wic.contributions.has('gold')).toBe(false);
+		expect(element('total').textContent).toBe('0');
+		expect(errors.mock.calls).toHaveLength(0);
+
+		activateReactivity();
+		click('choice');
+		expect(choice.state?.selected).toBe(true);
+		expect(errors.mock.calls.length).toBeGreaterThan(0);
+	} finally {
+		errors.mockRestore();
+	}
+});
+
+test('one pause and activation controls both earlier and later initialization batches', () => {
+	start(`
+		<template id="my-choice"></template>
+		<my-choice id="source" selected="bonus += 1"></my-choice>
+		<wic-counter id="first" expression="gold"></wic-counter>
+	`);
+	const later = document.createElement('wic-counter');
+	later.id = 'later';
+	later.setAttribute('expression', 'gold * 2');
+	document.body.append(later);
+	batches.push(initializeElements(later));
+	const wic = getWicState();
+	const source = batches[0]!.wicElementsConfigurations.get(element('source'))!;
+
+	pauseReactivity();
+	updateCounterContribution(wic, source, 'gold', 3);
+	flush();
+	expect(element('first').textContent).toBe('0');
+	expect(later.textContent).toBe('0');
+	activateReactivity();
+	expect(element('first').textContent).toBe('3');
+	expect(later.textContent).toBe('6');
+
+	pauseReactivity();
+	updateCounterContribution(wic, source, 'gold', 4);
+	flush();
+	expect(element('first').textContent).toBe('3');
+	expect(later.textContent).toBe('6');
+	activateReactivity();
+	expect(element('first').textContent).toBe('4');
+	expect(later.textContent).toBe('8');
+});
+
+test('resuming unchanged instance states produces no state-change messages', () => {
+	start(`
+		<template id="my-choice"></template>
+		<my-choice id="held" force-select="true" hide="true" freeze="true"></my-choice>
+	`);
+	const changes = spyOn(diagnostics, 'stateChange');
+	try {
+		pauseReactivity();
+		activateReactivity();
+		expect(changes).not.toHaveBeenCalled();
+	} finally {
+		changes.mockRestore();
+	}
+});
+
+test('a fresh WIC lifetime has independent reactivity controls', () => {
+	start(`
+		<template id="my-choice"></template>
+		<my-choice id="old-source" selected="bonus += 1"></my-choice>
+		<wic-counter id="old-total" expression="gold"></wic-counter>
+	`);
+	const oldWic = getWicState();
+	const oldSource = batches[0]!.wicElementsConfigurations.get(element('old-source'))!;
+	const oldTotal = element('old-total');
+	start(`
+		<template id="my-choice"></template>
+		<my-choice id="new-source" selected="bonus += 1"></my-choice>
+		<wic-counter id="new-total" expression="gold"></wic-counter>
+	`);
+	const newWic = getWicState();
+	const newSource = batches[1]!.wicElementsConfigurations.get(element('new-source'))!;
+	pauseReactivity();
+	updateCounterContribution(oldWic, oldSource, 'gold', 2);
+	updateCounterContribution(newWic, newSource, 'gold', 3);
+	flush();
+	expect(oldTotal.textContent).toBe('2');
+	expect(element('new-total').textContent).toBe('0');
+	activateReactivity();
+	expect(oldTotal.textContent).toBe('2');
+	expect(element('new-total').textContent).toBe('3');
+});
+
+test('later initialization preserves existing frozen values and colors while new instances settle before freezing', () => {
+	start(`
+		<template id="my-choice"></template>
+		<my-choice id="held" force-select="bonus == 0" lock="bonus > 0" freeze="true"
+			hide="bonus > 0" selected="gold += bonus + 1" colors="warm: bonus == 0"></my-choice>
+		<wic-counter id="total" expression="gold"></wic-counter>
+	`);
+	const later = document.createElement('section');
+	later.innerHTML = `
+		<my-choice id="new-source" force-select="true" selected="bonus += 1" freeze="true" colors="warm: bonus > 0"></my-choice>
+	`;
+	document.body.append(later);
+	batches.push(initializeElements(later));
+	const held = batches[0]!.wicElementsConfigurations.get(element('held'))!;
+	const source = batches[1]!.wicElementsConfigurations.get(element('new-source'))!;
+	if (held.kind !== 'instance' || source.kind !== 'instance') throw new Error('Expected instances.');
+
+	expect(held.state).toMatchObject({ selected: true, forceSelected: true, locked: false, frozen: true, hidden: true });
+	expect(element('held').classList.contains('selected')).toBe(true);
+	expect(element('held').classList.contains('forceSelected')).toBe(true);
+	expect(element('held').classList.contains('locked')).toBe(false);
+	expect(element('held').classList.contains('warm')).toBe(true);
+	expect(element('held').hidden).toBe(true);
+	expect(element('total').textContent).toBe('2');
+	expect(source.state).toMatchObject({ selected: true, forceSelected: true, frozen: true });
+	expect(element('new-source').classList.contains('selected')).toBe(true);
+	expect(element('new-source').classList.contains('warm')).toBe(true);
 });

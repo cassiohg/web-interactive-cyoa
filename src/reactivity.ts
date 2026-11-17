@@ -1,25 +1,62 @@
-import { createEffect, createMemo, createRoot, createStore, onCleanup, runWithOwner } from '@solidjs/signals';
+import {
+	createEffect, createMemo, createRoot, createSignal, createStore, flush, onCleanup, runWithOwner,
+} from '@solidjs/signals';
 import type { WicElementConfiguration } from './configuration-data';
 import { diagnostics } from './diagnostics';
 import { createExpressionContext, evaluateExpression, type InstanceStateName } from './expression-evaluation';
 import type { PreparedElementConfiguration, PreparedInstanceConfiguration } from './template-expansion';
-import { updateCounterContribution, type WicState } from './wic-state';
+import { getWicState, updateCounterContribution, type WicState } from './wic-state';
 
 type InstanceStates = Record<InstanceStateName, boolean>;
 type ExpressionContext = WicState['expressionContext'];
+
+/** Shared activation signals retained for one WIC lifetime. */
+export interface ReactivityControls {
+	readonly evaluationEnabled: () => boolean;
+	readonly freezeEnabled: () => boolean;
+	readonly enableEvaluation: (enabled: boolean) => void;
+	readonly enableFreeze: (enabled: boolean) => void;
+}
+
+/** Creates the shared signals on first use so later initialization calls use the same controls. */
+function getReactivityControls(state: WicState): ReactivityControls {
+	if (!state.reactivity) {
+		const [evaluationEnabled, enableEvaluation] = createSignal(false);
+		const [freezeEnabled, enableFreeze] = createSignal(false);
+		state.reactivity = { evaluationEnabled, enableEvaluation, freezeEnabled, enableFreeze };
+	}
+	return state.reactivity;
+}
+
+/** Disables expression and freeze evaluation for the whole game and drains the disabled phase. */
+export function pauseReactivity(): void {
+	const { enableEvaluation, enableFreeze } = getReactivityControls(getWicState());
+	runWithOwner(null, () => {
+		enableEvaluation(false);
+		enableFreeze(false);
+		flush();
+	});
+}
+
+/** Settles the whole game's expressions and DOM effects before enabling and settling freeze evaluation. */
+export function activateReactivity(): void {
+	const { enableEvaluation, enableFreeze } = getReactivityControls(getWicState());
+	runWithOwner(null, () => {
+		enableEvaluation(true);
+		flush();
+		enableFreeze(true);
+		flush();
+	});
+}
 
 /**
  * Registers one element's reactive behavior after its expressions have been resolved.
  * @param configuration Prepared instance or provided element.
  * @param state Shared counters and saved element indexes.
- * @param evaluationEnabled Whether all elements in the current initialization batch are ready.
- * @param freezeEnabled Whether the batch has settled with freeze expressions disabled.
  */
-export function setupReactivity(
-	configuration: PreparedElementConfiguration, state: WicState,
-	evaluationEnabled: () => boolean, freezeEnabled: () => boolean,
-): void {
+export function setupReactivity(configuration: PreparedElementConfiguration, state: WicState): void {
 	if (configuration.kind !== 'instance' && configuration.element.localName !== 'wic-counter') return;
+	const { evaluationEnabled, freezeEnabled } = getReactivityControls(state);
 
 	// Own each element separately so WIC can remove it without stopping the rest of the document.
 	configuration.disposeReactivity = createRoot(dispose => {
@@ -40,7 +77,9 @@ export function setupReactivity(
 }
 
 /** Creates a reader for a resolved scalar and retains its saved attribute context for runtime errors. */
-function createExpressionMemo(configuration: WicElementConfiguration, name: string, context: ExpressionContext) {
+function createExpressionMemo(
+	configuration: WicElementConfiguration, name: string, context: ExpressionContext, evaluationEnabled: () => boolean,
+) {
 	const attribute = configuration.attributes.get(name);
 	if (attribute?.resolved?.kind !== 'expression') return;
 	const { expression, expressionText } = attribute.resolved;
@@ -48,11 +87,15 @@ function createExpressionMemo(configuration: WicElementConfiguration, name: stri
 		source: configuration.element, attributeName: name, attributeValue: attribute.originalValue,
 		offendingPart: expressionText,
 	};
-	return createMemo(() => evaluateExpression(expression, context, diagnostic), { lazy: true });
+	return createMemo(
+		() => evaluationEnabled() ? evaluateExpression(expression, context, diagnostic) : undefined, { lazy: true },
+	);
 }
 
 /** Uses one lazy memo for each contribution that selection and selectable can both read. */
-function createContributionMemos(configuration: WicElementConfiguration, context: ExpressionContext) {
+function createContributionMemos(
+	configuration: WicElementConfiguration, context: ExpressionContext, evaluationEnabled: () => boolean,
+) {
 	const attribute = configuration.attributes.get('selected');
 	const contributions = new Map<string, () => number>();
 	if (attribute?.resolved?.kind !== 'contributions') return contributions;
@@ -64,6 +107,7 @@ function createContributionMemos(configuration: WicElementConfiguration, context
 			offendingPart: `${label} += ${expressionText}`, details: { label },
 		};
 		contributions.set(label, createMemo(() => {
+			if (!evaluationEnabled()) return 0;
 			const value = evaluateExpression(expression, context, diagnostic);
 			if (typeof value === 'number' && Number.isFinite(value)) return value;
 			if (value !== undefined) {
@@ -90,17 +134,21 @@ function setupInstanceReactivity(
 	configuration.state = state;
 
 	// A deselected instance's selectable expression sees what its own contributions would add.
-	const contributions = createContributionMemos(configuration, wic.expressionContext);
+	const contributions = createContributionMemos(configuration, wic.expressionContext, evaluationEnabled);
 	const selectableContext = contributions.size ? createExpressionContext(label => {
 		const total = wic.readCounterTotal(label);
 		return state.selected ? total : total + (contributions.get(label)?.() ?? 0);
 	}, wic.lookupInstance) : wic.expressionContext;
-	const readSelectable = createExpressionMemo(configuration, 'selectable', selectableContext);
-	const readLocked = createExpressionMemo(configuration, 'lock', wic.expressionContext);
-	const readForceSelected = createExpressionMemo(configuration, 'force-select', wic.expressionContext);
-	const readHidden = createExpressionMemo(configuration, 'hide', wic.expressionContext);
-	const readFreeze = createExpressionMemo(configuration, 'freeze', wic.expressionContext);
-	const readFrozen = readFreeze ? () => freezeEnabled() && Boolean(readFreeze()) : () => false;
+	const readSelectable = createExpressionMemo(configuration, 'selectable', selectableContext, evaluationEnabled);
+	const readLocked = createExpressionMemo(configuration, 'lock', wic.expressionContext, evaluationEnabled);
+	const readForceSelected = createExpressionMemo(configuration, 'force-select', wic.expressionContext, evaluationEnabled);
+	const readHidden = createExpressionMemo(configuration, 'hide', wic.expressionContext, evaluationEnabled);
+	const readFreeze = createExpressionMemo(configuration, 'freeze', wic.expressionContext, evaluationEnabled);
+	// Disabling freeze evaluation holds an existing frozen state. New or reset instances start unfrozen.
+	const readFrozen = () => {
+		if (!readFreeze) return false;
+		return freezeEnabled() ? Boolean(readFreeze()) : state.frozen;
+	};
 
 	// Hidden state follows its own expression, including while selection and classes are frozen.
 	createEffect(
@@ -133,8 +181,14 @@ function setupInstanceReactivity(
 		const readSelected = createMemo(() => readSelection()?.selected ?? false);
 		for (const [label, read] of contributions) {
 			createEffect(
-				() => readSelected() ? read() : undefined,
-				amount => { updateCounterContribution(wic, configuration, label, amount); },
+				() => {
+					if (!evaluationEnabled()) return;
+					return readSelected() ? read() : null;
+				},
+				amount => {
+					// A paused effect keeps its previous amount. An active deselection withdraws it.
+					if (amount !== undefined) updateCounterContribution(wic, configuration, label, amount ?? undefined);
+				},
 			);
 		}
 		onCleanup(() => runWithOwner(null, () => {
@@ -145,7 +199,7 @@ function setupInstanceReactivity(
 	// A click changes selection and its contributions together, using the same contribution memos.
 	if (selectableDefault) {
 		configuration.toggleSelection = () => {
-			if (!state.selectable) return;
+			if (!evaluationEnabled() || !state.selectable) return;
 			const selected = !state.selected;
 			for (const [label, read] of contributions) {
 				updateCounterContribution(wic, configuration, label, selected ? read() : undefined);
@@ -155,8 +209,8 @@ function setupInstanceReactivity(
 	}
 
 	// Apply hidden independently of the classes that reflect selection and freezing.
-	createEffect(
-		() => evaluationEnabled() ? state.hidden : undefined,
+	createEffect<boolean | undefined>(
+		previous => evaluationEnabled() ? state.hidden : previous,
 		(hidden, previous) => {
 			if (hidden === undefined) return;
 			element.toggleAttribute('hidden', hidden);
@@ -167,11 +221,11 @@ function setupInstanceReactivity(
 	);
 
 	// Frozen instances hold their selection-related classes at the last applied values.
-	createEffect(
-		() => evaluationEnabled() ? {
+	createEffect<Omit<InstanceStates, 'hidden'> | undefined>(
+		previous => evaluationEnabled() ? {
 			selected: state.selected, selectable: state.selectable, locked: state.locked,
 			forceSelected: state.forceSelected, frozen: state.frozen,
-		} : undefined,
+		} : previous,
 		(next, previous) => {
 			if (!next) return;
 			element.classList.toggle('frozen', next.frozen);
@@ -196,7 +250,7 @@ function setupInstanceReactivity(
 function setupCounterElementReactivity(
 	configuration: WicElementConfiguration, context: ExpressionContext, evaluationEnabled: () => boolean,
 ): void {
-	const readExpression = createExpressionMemo(configuration, 'expression', context);
+	const readExpression = createExpressionMemo(configuration, 'expression', context, evaluationEnabled);
 	createEffect(
 		() => evaluationEnabled() ? String(readExpression?.() ?? '') : undefined,
 		value => {

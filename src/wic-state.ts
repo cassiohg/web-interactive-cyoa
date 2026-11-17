@@ -5,6 +5,7 @@ import { diagnostics } from './diagnostics';
 import { createExpressionContext, type InstanceStateName } from './expression-evaluation';
 import type { SavedTemplate } from './template-discovery';
 import type { PreparedElementConfiguration } from './template-expansion';
+import type { ReactivityControls } from './reactivity';
 import { TEMPLATE_NESTING_LIMIT } from './template-nesting';
 
 type CounterTotals = Partial<Record<string, number>>;
@@ -31,6 +32,7 @@ export interface WicState {
 	readonly expressionContext: Record<string, unknown>;
 	readonly lookupInstance: Parameters<typeof createExpressionContext>[1];
 	readonly readCounterTotal: (label: string) => number;
+	reactivity?: ReactivityControls;
 	resetBaseline?: ReadonlyMap<Element, InstanceResetState>;
 }
 
