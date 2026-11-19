@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test';
-import { flush } from '@solidjs/signals';
+import { createEffect, createRoot, flush } from '@solidjs/signals';
 import { Window } from 'happy-dom';
 import { diagnostics } from '../src/diagnostics.ts';
 import { initializeClicks, initializeElements } from '../src/elements-initialization.ts';
@@ -31,7 +31,7 @@ function start(markup: string): void {
 	initializeWicState(discoverTemplates(document, false), false);
 	const batch = initializeElements(document);
 	batches.push(batch);
-	initializeClicks(document, batch);
+	initializeClicks(document);
 }
 
 function element(id: string): HTMLElement {
@@ -59,7 +59,6 @@ test('settles forward instance references and contributions before enabling free
 	expect(element('source').classList.contains('warm')).toBe(true);
 	expect(element('total').textContent).toBe('5');
 	expect(element('total').classList.contains('warm')).toBe(true);
-	expect(getWicState().resetBaseline?.get(element('source'))?.state).toMatchObject({ selected: true, frozen: true });
 });
 
 test('uses prospective contributions for selectable and keeps exact-budget selections stable', () => {
@@ -219,10 +218,12 @@ test('a later batch shares counter totals and disposal withdraws contributions',
 		expect(errors.mock.calls).toHaveLength(0);
 
 		batch.wicElementsConfigurations.get(later)?.disposeReactivity?.();
+		const disposed = batch.wicElementsConfigurations.get(later)!;
+		if (disposed.kind !== 'instance') throw new Error('Expected an instance.');
+		expect(disposed.setState).toBeUndefined();
 		later.remove();
 		flush();
 		expect(element('total').textContent).toBe('5');
-		expect(getWicState().resetBaseline?.size).toBe(1);
 	} finally {
 		errors.mockRestore();
 	}
@@ -339,6 +340,43 @@ test('resuming unchanged instance states produces no state-change messages', () 
 		expect(changes).not.toHaveBeenCalled();
 	} finally {
 		changes.mockRestore();
+	}
+});
+
+test('activation blocks choice and reset clicks during both settling phases', () => {
+	start(`
+		<template id="my-choice"></template>
+		<my-choice id="choice" selected="gold += 5"></my-choice>
+		<wic-reset id="reset"></wic-reset>
+		<wic-counter id="total" expression="gold"></wic-counter>
+	`);
+	click('choice');
+	pauseReactivity();
+	const wic = getWicState();
+	const phases: string[] = [];
+	const dispose = createRoot(dispose => {
+		for (const [phase, enabled] of [
+			['evaluation', wic.reactivity!.evaluationEnabled], ['freeze', wic.reactivity!.freezeEnabled],
+		] as const) {
+			createEffect(enabled, active => {
+				if (!active) return;
+				phases.push(phase);
+				expect(wic.clicksEnabled).toBe(false);
+				element('choice').click();
+				element('reset').click();
+			});
+		}
+		return dispose;
+	});
+	try {
+		activateReactivity();
+		expect(phases).toEqual(['evaluation', 'freeze']);
+		expect(wic.clicksEnabled).toBe(true);
+		expect(element('total').textContent).toBe('5');
+		click('reset');
+		expect(element('total').textContent).toBe('0');
+	} finally {
+		dispose();
 	}
 });
 

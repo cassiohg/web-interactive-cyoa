@@ -7,6 +7,6 @@ import { initializeWicState } from './wic-state';
 runtime.then(context => {
 	const templates = discoverTemplates(context.document, context.debugSettings.keepConfigurations);
 	initializeWicState(templates, context.debugSettings.keepConfigurations);
-	const preparation = initializeElements(context.document);
-	initializeClicks(context.document, preparation);
+	initializeElements(context.document);
+	initializeClicks(context.document);
 });

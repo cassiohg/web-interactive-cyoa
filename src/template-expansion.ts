@@ -1,3 +1,4 @@
+import type { StoreSetter } from '@solidjs/signals';
 import { diagnostics } from './diagnostics';
 import { HTML_NAMESPACE_URI } from './constants';
 import { PROVIDED_ATTRIBUTES, type CapturedAttributes, type WicElementConfiguration } from './configuration-data';
@@ -27,6 +28,7 @@ export interface PreparedInstance {
 export type PreparedInstanceConfiguration = WicElementConfiguration & PreparedInstance & {
 	readonly kind: 'instance';
 	state?: Readonly<Record<InstanceStateName, boolean>>;
+	setState?: StoreSetter<Record<InstanceStateName, boolean>>;
 	toggleSelection?: () => void;
 };
 

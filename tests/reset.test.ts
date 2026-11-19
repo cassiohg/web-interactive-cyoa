@@ -1,0 +1,232 @@
+import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test';
+import { flush } from '@solidjs/signals';
+import { Window } from 'happy-dom';
+import { diagnostics } from '../src/diagnostics.ts';
+import { initializeClicks, initializeElements } from '../src/elements-initialization.ts';
+import { allocateId } from '../src/id-allocator.ts';
+import { reset } from '../src/reset.ts';
+import { discoverTemplates } from '../src/template-discovery.ts';
+import type { PreparationBatch } from '../src/template-expansion.ts';
+import { getWicState, initializeWicState } from '../src/wic-state.ts';
+
+let window: Window;
+let document: Document;
+let batches: PreparationBatch[];
+
+beforeEach(() => {
+	window = new Window();
+	document = window.document as unknown as Document;
+	batches = [];
+});
+
+afterEach(async () => {
+	for (const batch of batches) {
+		for (const configuration of batch.wicElementsConfigurations.values()) configuration.disposeReactivity?.();
+	}
+	flush();
+	await window.happyDOM.close();
+});
+
+function start(markup: string, keepConfigurations = false): void {
+	document.body.innerHTML = markup;
+	initializeWicState(discoverTemplates(document, keepConfigurations), keepConfigurations);
+	batches.push(initializeElements(document));
+	initializeClicks(document);
+}
+
+function element(id: string): HTMLElement {
+	return document.getElementById(id)!;
+}
+
+function click(id: string): void {
+	element(id).click();
+	flush();
+}
+
+function add(markup: string): void {
+	const section = document.createElement('section');
+	section.innerHTML = markup;
+	document.body.append(section);
+	batches.push(initializeElements(section));
+}
+
+test('repeated resets clear player selections and reapply unchanged forced contributions once', () => {
+	start(`
+		<template id="my-choice"></template>
+		<my-choice id="fixed" force-select="true" selected="gold += 5"></my-choice>
+		<my-choice id="player" selected="gold += 3"></my-choice>
+		<wic-counter id="total" expression="gold" colors="rich: gold > 5"></wic-counter>
+	`);
+
+	for (let attempt = 0; attempt < 3; attempt += 1) {
+		click('player');
+		expect(element('total').textContent).toBe('8');
+		expect(element('total').classList.contains('rich')).toBe(true);
+		reset();
+		expect(element('player').classList.contains('selected')).toBe(false);
+		expect(element('fixed').classList.contains('selected')).toBe(true);
+		expect(element('total').textContent).toBe('5');
+		expect(element('total').classList.contains('rich')).toBe(false);
+		reset();
+		expect(element('total').textContent).toBe('5');
+	}
+});
+
+test('recalculates frozen states and colors using sources introduced by later initialization', () => {
+	start(`
+		<template id="my-choice"></template>
+		<my-choice id="held" force-select="bonus == 0" lock="bonus > 0" freeze="true"
+			hide="bonus > 0" selected="gold += bonus + 1" colors="warm: bonus == 0"></my-choice>
+		<wic-counter id="total" expression="gold"></wic-counter>
+	`);
+	add('<my-choice id="later" force-select="true" selected="bonus += 1" freeze="true"></my-choice>');
+
+	expect(element('held').classList.contains('selected')).toBe(true);
+	expect(element('held').classList.contains('warm')).toBe(true);
+	expect(element('held').classList.contains('locked')).toBe(false);
+	expect(element('total').textContent).toBe('2');
+	const heldState = getWicState().lookupInstance('held');
+
+	reset();
+
+	expect(getWicState().lookupInstance('held')).toBe(heldState);
+	expect(getWicState().lookupInstance('held')).toMatchObject({
+		selected: false, selectable: false, locked: true, forceSelected: false, frozen: true, hidden: true,
+	});
+	expect(element('held').classList.contains('selected')).toBe(false);
+	expect(element('held').classList.contains('forceSelected')).toBe(false);
+	expect(element('held').classList.contains('locked')).toBe(true);
+	expect(element('held').classList.contains('frozen')).toBe(true);
+	expect(element('held').classList.contains('warm')).toBe(false);
+	expect(element('held').hidden).toBe(true);
+	expect(element('total').textContent).toBe('0');
+	expect(element('later').classList.contains('selected')).toBe(true);
+});
+
+test.each([false, true])('uses saved configuration despite edited attributes (retention: %j)', keepConfigurations => {
+	start(`
+		<template id="my-choice"></template>
+		<my-choice id="present" selectable></my-choice>
+		<my-choice id="contributing" selected="gold += 2"></my-choice>
+		<my-choice id="absent"></my-choice>
+		<my-choice id="saved" force-select="true" selected="gold += 5" freeze="true"
+			hide="true" colors="warm: true"></my-choice>
+		<wic-counter id="total" expression="gold"></wic-counter>
+	`, keepConfigurations);
+	click('present');
+	click('contributing');
+	element('present').removeAttribute('selectable');
+	element('contributing').removeAttribute('selected');
+	element('absent').setAttribute('selectable', 'true');
+	element('saved').setAttribute('force-select', 'false');
+	element('saved').setAttribute('selected', 'gold += 100');
+	element('saved').setAttribute('freeze', 'false');
+	element('saved').setAttribute('hide', 'false');
+	element('saved').setAttribute('colors', 'cold: true');
+	element('total').setAttribute('expression', '100');
+
+	reset();
+
+	expect(getWicState().lookupInstance('present')).toMatchObject({ selectable: true, selected: false });
+	expect(getWicState().lookupInstance('contributing')).toMatchObject({ selectable: true, selected: false });
+	expect(getWicState().lookupInstance('absent')).toMatchObject({ selectable: false, selected: false });
+	expect(getWicState().lookupInstance('saved')).toMatchObject({
+		selected: true, forceSelected: true, frozen: true, hidden: true,
+	});
+	expect(element('saved').classList.contains('warm')).toBe(true);
+	expect(element('saved').classList.contains('cold')).toBe(false);
+	expect(element('total').textContent).toBe('5');
+	click('present');
+	click('contributing');
+	click('absent');
+	expect(element('present').classList.contains('selected')).toBe(true);
+	expect(element('contributing').classList.contains('selected')).toBe(true);
+	expect(element('absent').classList.contains('selected')).toBe(false);
+	expect(element('total').textContent).toBe('7');
+});
+
+test('zeros overflowed totals after all previous contributions have been withdrawn', () => {
+	const errors = spyOn(diagnostics, 'error').mockImplementation(() => {});
+	try {
+		start(`
+			<template id="my-choice"></template>
+			<my-choice id="first" selected="gold += 1e308; __proto__ += 1e308"></my-choice>
+			<my-choice id="second" selected="gold += 1e308; __proto__ += 1e308"></my-choice>
+			<wic-counter id="total" expression="gold + ':' + __proto__"></wic-counter>
+		`);
+		click('first');
+		click('second');
+		expect(element('total').textContent).toBe('Infinity:Infinity');
+		click('first');
+		click('second');
+		expect(element('total').textContent).toBe('Infinity:Infinity');
+
+		reset();
+
+		expect(element('total').textContent).toBe('0:0');
+		click('first');
+		expect(element('total').textContent).toBe('1e+308:1e+308');
+	} finally {
+		errors.mockRestore();
+	}
+});
+
+test('restores defaults for instances prepared in later batches', () => {
+	start(`
+		<template id="my-choice"></template>
+		<my-choice id="initial" selected="gold += 2"></my-choice>
+		<wic-counter id="total" expression="gold"></wic-counter>
+	`);
+	add(`
+		<my-choice id="later-player" selected="gold += 3"></my-choice>
+		<my-choice id="later-fixed" force-select="true" selected="gold += 7"></my-choice>
+	`);
+	click('initial');
+	click('later-player');
+	expect(element('total').textContent).toBe('12');
+
+	reset();
+
+	expect(element('initial').classList.contains('selected')).toBe(false);
+	expect(element('later-player').classList.contains('selected')).toBe(false);
+	expect(element('later-fixed').classList.contains('selected')).toBe(true);
+	expect(element('total').textContent).toBe('7');
+	click('later-player');
+	expect(element('total').textContent).toBe('10');
+});
+
+test('continues the automatic ID sequence across resets', () => {
+	start('<template id="my-choice"></template><my-choice id="choice" selectable></my-choice>');
+	const before = allocateId(document.createElement('section'));
+
+	reset();
+
+	const after = allocateId(document.createElement('section'));
+	expect(Number(after.slice(after.lastIndexOf('_') + 1))).toBe(Number(before.slice(before.lastIndexOf('_') + 1)) + 1);
+});
+
+test('preserves runtime DOM edits and existing content without expanding templates again', () => {
+	start(`
+		<template id="my-choice"><span class="authored">Original</span></template>
+		<my-choice id="choice" selectable></my-choice>
+	`, true);
+	const choice = element('choice');
+	const content = choice.querySelector('.authored')!;
+	content.textContent = 'Edited at runtime';
+	choice.setAttribute('data-runtime', 'kept');
+	const addition = document.createElement('strong');
+	addition.textContent = 'Added at runtime';
+	choice.append(addition);
+	(element('my-choice') as HTMLTemplateElement).innerHTML = '<em>Changed template</em>';
+	click('choice');
+
+	reset();
+
+	expect(element('choice')).toBe(choice);
+	expect(choice.querySelector('.authored')).toBe(content);
+	expect(content.textContent).toBe('Edited at runtime');
+	expect(choice.querySelector('strong')).toBe(addition);
+	expect(choice.getAttribute('data-runtime')).toBe('kept');
+	expect(choice.querySelector('em')).toBeNull();
+	expect(choice.classList.contains('selected')).toBe(false);
+});

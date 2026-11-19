@@ -28,9 +28,11 @@ function getReactivityControls(state: WicState): ReactivityControls {
 	return state.reactivity;
 }
 
-/** Disables expression and freeze evaluation for the whole game and drains the disabled phase. */
+/** Disables WIC clicks, expression and freeze evaluation, then drains the disabled phase. */
 export function pauseReactivity(): void {
-	const { enableEvaluation, enableFreeze } = getReactivityControls(getWicState());
+	const wic = getWicState();
+	wic.clicksEnabled = false;
+	const { enableEvaluation, enableFreeze } = getReactivityControls(wic);
 	runWithOwner(null, () => {
 		enableEvaluation(false);
 		enableFreeze(false);
@@ -38,15 +40,17 @@ export function pauseReactivity(): void {
 	});
 }
 
-/** Settles the whole game's expressions and DOM effects before enabling and settling freeze evaluation. */
+/** Settles expressions and DOM effects, then freeze evaluation, before enabling WIC clicks. */
 export function activateReactivity(): void {
-	const { enableEvaluation, enableFreeze } = getReactivityControls(getWicState());
+	const wic = getWicState();
+	const { enableEvaluation, enableFreeze } = getReactivityControls(wic);
 	runWithOwner(null, () => {
 		enableEvaluation(true);
 		flush();
 		enableFreeze(true);
 		flush();
 	});
+	wic.clicksEnabled = true;
 }
 
 /**
@@ -65,6 +69,7 @@ export function setupReactivity(configuration: PreparedElementConfiguration, sta
 			if (configuration.kind === 'instance') {
 				configuration.toggleSelection = undefined;
 				configuration.state = undefined;
+				configuration.setState = undefined;
 			}
 		});
 		if (configuration.kind === 'instance') {
@@ -121,6 +126,18 @@ function createContributionMemos(
 	return contributions;
 }
 
+/**
+ * Creates the state defaults shared by initial setup and reset.
+ * @param configuration Instance whose saved attribute presence determines its selectable default.
+ * @returns All instance states before saved expressions are evaluated.
+ */
+export function createInstanceDefaultState(configuration: PreparedInstanceConfiguration): InstanceStates {
+	return {
+		selected: false, selectable: configuration.selectablePresent || configuration.selectedPresent,
+		locked: false, forceSelected: false, hidden: false, frozen: false,
+	};
+}
+
 /** Registers the effects for the instance's states, contributions and DOM. */
 function setupInstanceReactivity(
 	configuration: PreparedInstanceConfiguration, wic: WicState,
@@ -128,10 +145,9 @@ function setupInstanceReactivity(
 ): void {
 	const { element } = configuration;
 	const selectableDefault = configuration.selectablePresent || configuration.selectedPresent;
-	const [state, setState] = createStore<InstanceStates>({
-		selected: false, selectable: selectableDefault, locked: false, forceSelected: false, hidden: false, frozen: false,
-	});
+	const [state, setState] = createStore(createInstanceDefaultState(configuration));
 	configuration.state = state;
+	configuration.setState = setState;
 
 	// A deselected instance's selectable expression sees what its own contributions would add.
 	const contributions = createContributionMemos(configuration, wic.expressionContext, evaluationEnabled);
