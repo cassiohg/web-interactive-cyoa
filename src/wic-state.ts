@@ -2,19 +2,13 @@ import { createStore, type StoreSetter } from '@solidjs/signals';
 import type { WicElementConfiguration } from './configuration-data';
 import { EMPTY_SCOPE, type ScopeCache } from './configuration-scopes';
 import { diagnostics } from './diagnostics';
-import { createExpressionContext, type InstanceStateName } from './expression-evaluation';
+import { createExpressionContext } from './expression-evaluation';
 import type { SavedTemplate } from './template-discovery';
 import type { PreparedElementConfiguration } from './template-expansion';
+import type { ReactivityControls } from './reactivity';
 import { TEMPLATE_NESTING_LIMIT } from './template-nesting';
 
 type CounterTotals = Partial<Record<string, number>>;
-
-/** Values retained at initial settling so reset can restore them even when the instance is frozen. */
-export interface InstanceResetState {
-	readonly state: Readonly<Record<InstanceStateName, boolean>>;
-	readonly unselectable: boolean;
-	readonly colors: ReadonlyMap<string, boolean>;
-}
 
 /** State shared by the initial document and later subtree initialization. */
 export interface WicState {
@@ -31,7 +25,9 @@ export interface WicState {
 	readonly expressionContext: Record<string, unknown>;
 	readonly lookupInstance: Parameters<typeof createExpressionContext>[1];
 	readonly readCounterTotal: (label: string) => number;
-	resetBaseline?: ReadonlyMap<Element, InstanceResetState>;
+	clicksInitialized: boolean;
+	clicksEnabled: boolean;
+	reactivity?: ReactivityControls;
 }
 
 let state: WicState | undefined;
@@ -70,6 +66,7 @@ export function initializeWicState(
 		templates, keepConfigurations, templateNestingLimit, sources,
 		preparedElements, preparedScopeIds: new WeakMap(), scopeCache: new WeakMap(),
 		setCounters, contributions: new Map(),
+		clicksInitialized: false, clicksEnabled: false,
 		expressionContext: createExpressionContext(readCounterTotal, lookupInstance), lookupInstance, readCounterTotal,
 	};
 }

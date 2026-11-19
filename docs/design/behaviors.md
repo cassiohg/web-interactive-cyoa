@@ -250,6 +250,7 @@ Counter and state reads in a copied expression execute in the receiver's trackin
 Dependencies follow the reads actually performed during evaluation, including conditional branches.
 Ordinary saved-configuration storage and DOM operations do not automatically become reactive.
 Solid’s batching and settling govern when resulting state changes and DOM effects become observable.
+One shared evaluation control enables or disables expression evaluation for all instances and provided elements together.
 Instance-state functions validate their target whenever they run. A target appearing or being removed does not itself schedule reevaluation, and a failed state call does not schedule a retry. Changes to tracked counters or instance states caused by those operations can still trigger reevaluation.
 
 # Dynamic parameters
@@ -341,7 +342,7 @@ This creates instances from a template during page runtime. This element will ha
 - `mode` expects either `"child"` or `"sibling"`, default is `"child"` for absent or invalid attribute, to define whether clones will be placed as child of, or sibling of, the element defined by `location`.
 - `order` expects either `before` or `after`, default is `after` for absent or invalid attribute, to define whether clones will be placed as first or last child of the element defined by `location` when `mode` is `child` or immediately before or after the element defined by `location` when `mode` is `sibling`.
 
-A user click triggers one instance creation at the defined `location`. The new instance and its nested instances undergo normal initialization, including [template expansion](#template-expansion) and [copy resolution](#source-validation-and-receiver-scope), while existing instances continue normal reactivity.
+A user click triggers one instance creation at the defined `location`. WIC disables expression evaluation for the whole game and calls Solid's `flush()` before initializing the new instance and its nested instances, including [template expansion](#template-expansion) and [copy resolution](#source-validation-and-receiver-scope). Once their reactive behavior has been set up, WIC reenables expression evaluation for all existing and new instances and provided elements together and calls `flush()` to let the game state and DOM effects settle.
 A clone is the root instance created by one successful cloner action. Nested instances belong to that clone and do not count separately toward the cloner’s limit. Removing a clone also removes its nested instances.
 While initializing a clone, the cloner ignores additional clicks. It resumes accepting clicks after initialization is complete.
 Evaluation of the new instances’ freeze expressions is delayed until the game state settles. After those expressions are enabled, their resulting state changes and DOM effects must also settle before initialization is complete.
@@ -384,14 +385,16 @@ Recursive mirroring is not allowed. If a summary cycle is found, an error is log
 
 ## wic-reset
 
-After initial setup and all resulting state changes and DOM effects have settled, including those caused by freeze expressions, record the original settled WIC state as the reset baseline. Record it only once. Clone initialization, runtime changes and subsequent resets do not replace the baseline.
-When clicked, this element restores the original settled WIC state of the remaining instances and provided elements, including values retained by freezing, subject to the reset rules below.
+When clicked, this element resets the remaining instances and provided elements by restoring default state and reevaluating their saved configurations. Reset uses the same settling sequence as [instance initialization](#instance-states).
 
-Reset proceeds in this order:
-1. Remove all instances created by cloners, including their nested instances, following the normal removal cleanup rules. Remove their registered behaviors, associated data, saved configurations and IDs, and withdraw their active counter contributions. Summaries remove the corresponding mirrors. Each remaining cloner's clone count returns to zero.
-2. Restore the recorded original settled WIC state of the remaining instances and provided elements, including values retained by freezing.
-3. Allow the resulting game-state changes and DOM effects to settle. Summaries remove the corresponding mirrors, while their remaining mirrors automatically reflect any DOM changes caused by resetting instance state.
-4. Reevaluate each remaining cloner's saved `location` selector against the resulting document. Replace its previously retained target, even if that target remains in the document. Apply the normal location validation and locking rules. Reset is complete after the resulting DOM effects and mirror updates have settled.
+Reset proceeds in the following order.
+
+1. Disable WIC click handling, expression evaluation and freeze evaluation. Call Solid's `flush()` so the reactive computations observe the disabled phase before continuing.
+2. Remove all instances created by cloners, including their nested instances, following the normal removal cleanup rules. Remove their registered behaviors, associated data, saved configurations and IDs, and withdraw their active counter contributions. Summaries remove the corresponding mirrors. Each remaining cloner's clone count returns to zero.
+3. Set every counter total to zero, clear the stored previous contribution amounts, and restore every remaining instance state to its [default value](#instance-states), including states previously retained by freezing.
+4. Reenable expression evaluation while freeze evaluation remains disabled, then call `flush()` to let instance states, counter contributions, colors, counter displays and corresponding DOM effects settle.
+5. Reenable freeze evaluation and call `flush()` again to let its resulting state changes and DOM effects settle. Remaining summary mirrors automatically reflect the DOM changes caused by resetting instance state. Allow those mirror updates to settle.
+6. Reenable WIC click handling. Reset is complete.
 
 The automatic ID counter is not reset; future automatic IDs continue from its current value.
 Reset does not clear exclusions recorded by summary-cycle detection. Summary elements previously excluded from mirrored HTML remain excluded.
@@ -416,7 +419,7 @@ When active, when a instance state changes, logs instance id, the state that cha
 
 WIC determines a template instance’s click eligibility from saved `selectable` or `selected` presence after template defaults are applied. The instance remains eligible when a saved presence flag comes from a rejected value. This eligibility is saved for the instance’s lifetime. The same saved attribute presence determines the selectable default described in [Instance states](#instance-states). The instance’s current behavior states determine whether a click can change its selection.
 Starting with the clicked element and proceeding through its ancestors, WIC chooses the first element eligible to receive clicks as the click’s only WIC target. That element remains the target even if it currently cannot perform its action; WIC does not try an ancestor instead.
-Enable user click capture after the reset baseline has been established.
+Enable user click capture after the initial state changes and DOM effects, including those caused by freeze expressions, have settled.
 
 # Errors
 

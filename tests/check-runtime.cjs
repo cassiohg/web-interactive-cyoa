@@ -79,6 +79,13 @@ function fixture(name) {
 			<replacement for="title"><strong>Authored title</strong></replacement>
 			<b data-fixture="authored-only">Authored only</b>
 		</runtime-choice>
+		<template id="reset-choice"><span class="reset-pick">Pick</span><placeholder for="body"></placeholder></template>
+		<reset-choice id="reset-forced" force-select="true" selected="gold += 5" freeze="true"
+			colors="warm: gold >= 5"></reset-choice>
+		<reset-choice id="reset-player" selected="gold += 3">
+			<replacement for="body"><wic-reset><span id="reset-target">Reset</span></wic-reset></replacement>
+		</reset-choice>
+		<wic-counter id="reset-total" expression="gold" colors="rich: gold > 5"></wic-counter>
 ${scripts}
 		<img src="/image-gate.png?case=${name}" alt="" />
 	</body>
@@ -169,6 +176,20 @@ async function snapshot(page, references = null) {
 				sameFirstChild: references ? instance.firstElementChild === references.firstChild : null,
 			},
 			later: later ? { default: later.getAttribute('data-default'), content: content(later) } : null,
+		};
+	}, references);
+}
+
+async function snapshotReset(page, references) {
+	return page.evaluate(references => {
+		const player = document.getElementById('reset-player');
+		const forced = document.getElementById('reset-forced');
+		const total = document.getElementById('reset-total');
+		return {
+			total: total.textContent, playerSelected: player.classList.contains('selected'),
+			forcedSelected: forced.classList.contains('selected'), forcedFrozen: forced.classList.contains('frozen'),
+			forcedWarm: forced.classList.contains('warm'), counterRich: total.classList.contains('rich'),
+			sameContent: player === references.player && player.firstElementChild === references.firstChild,
 		};
 	}, references);
 }
@@ -269,6 +290,30 @@ async function checkCase(context, origin, name) {
 			channel.port2.postMessage(null);
 		}));
 		result.afterEditsAndLoad = await snapshot(page, preparedReferences);
+
+		// Exercise delegated reset clicks through the built bundle after startup and runtime attribute edits.
+		const resetReferences = await page.evaluateHandle(() => {
+			const player = document.getElementById('reset-player');
+			return { player, firstChild: player.firstElementChild };
+		});
+		await page.locator('#reset-player .reset-pick').click();
+		await page.waitForFunction(() => document.getElementById('reset-total').textContent === '8');
+		await page.evaluate(() => {
+			document.getElementById('reset-forced').setAttribute('force-select', 'false');
+			document.getElementById('reset-forced').setAttribute('selected', 'gold += 100');
+			document.getElementById('reset-total').setAttribute('expression', '100');
+		});
+		await page.locator('#reset-target').click();
+		result.afterReset = await snapshotReset(page, resetReferences);
+		await page.locator('#reset-target').click();
+		result.afterRepeatedReset = await snapshotReset(page, resetReferences);
+		await page.locator('#reset-player .reset-pick').click();
+		await page.waitForFunction(() => document.getElementById('reset-total').textContent === '8');
+		result.afterResetAndSelection = await snapshotReset(page, resetReferences);
+		const resetState = {
+			total: '5', playerSelected: false, forcedSelected: true, forcedFrozen: true,
+			forcedWarm: true, counterRich: false, sameContent: true,
+		};
 		// Each case checks the same authored, expanded and edited DOM contracts at its existing checkpoints.
 		const stillAuthored = value => isDeepStrictEqual(value.debug, authored)
 			&& isDeepStrictEqual(value.instanceAttributes, { id: 'runtime-instance', scope: '', 'data-own': 'instance' })
@@ -296,6 +341,11 @@ async function checkCase(context, origin, name) {
 				default: null, content: [{ tag: 'replacement', attributes: { for: 'title' }, children: [
 					{ tag: 'strong', attributes: {}, children: ['Later authored title'] },
 				] }],
+			}),
+			resetUsesSavedConfigurations: isDeepStrictEqual(result.afterReset, resetState),
+			repeatedResetRebuildsContributions: isDeepStrictEqual(result.afterRepeatedReset, resetState),
+			clicksResumeAfterReset: isDeepStrictEqual(result.afterResetAndSelection, {
+				...resetState, total: '8', playerSelected: true, counterRich: true,
 			}),
 			noRuntimeErrors: result.pageErrors.length === 0 && !result.console.some(message => message.type === 'error'),
 			noFailedOrExternalRequests: result.failedRequests.length === 0 && result.externalRequests.length === 0,
