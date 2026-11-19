@@ -56,9 +56,8 @@ export function initializeWicState(
 	// Keep the counter totals and expression context for the initial document and later subtrees.
 	const preparedElements = new WeakMap<Element, PreparedElementConfiguration | 'other'>();
 	const lookupInstance: WicState['lookupInstance'] = id => {
-		const source = sources.get(id);
-		const configuration = source && preparedElements.get(source.element);
-		if (configuration === source && configuration?.kind === 'instance') return configuration.state;
+		const configuration = sources.get(id) as PreparedElementConfiguration | undefined;
+		if (configuration?.kind === 'instance') return configuration.state;
 	};
 	const [counters, setCounters] = createStore<CounterTotals>({});
 	const readCounterTotal = (label: string) => counters[counterKey(label)] ?? 0;

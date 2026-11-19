@@ -8,6 +8,10 @@
 - Things needing to exist during the whole WIC lifetime should not be saved inside closures. They should live in a global data structure that could be accessed in every function call through out WIC.
 - Design definitions govern requirements. The implementation map summarizes implementation, and actual source resolves stale or incomplete map entries. Historical plans, earlier code, and old test results do not establish current implementation.
 
+## TypeScript standards
+
+- Do not add runtime operations or change data structures solely to satisfy TypeScript. When the required object is already available and its runtime shape is established by the code, use type narrowing or a local type assertion instead of additional lookups, copies, transformations, or restructuring. Preserve runtime checks needed to distinguish record kinds or validate uncertain data. A type assertion must describe existing data, not assume that missing data exists.
+
 ## Before proposing or implementing a change
 
 Establish the current state from the design docs, implementation map, branch/status, and relevant working changes. Assess what code exists, how it is connected to production, and what verification covers it separately, including partial or unconnected implementations.
