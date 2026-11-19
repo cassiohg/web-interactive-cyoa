@@ -12,6 +12,24 @@
 
 - Do not add runtime operations or change data structures solely to satisfy TypeScript. When the required object is already available and its runtime shape is established by the code, use type narrowing or a local type assertion instead of additional lookups, copies, transformations, or restructuring. Preserve runtime checks needed to distinguish record kinds or validate uncertain data. A type assertion must describe existing data, not assume that missing data exists.
 
+## Code documentation
+
+- Document public functions, their parameters, and return values. Explain non-obvious helper behavior and implementation decisions.
+- Comment the major logical steps inside functions, explaining how each step contributes to the function's objective.
+- Place each comment before the relevant block of code and group related statements under one step comment. Explain the block's purpose, important ordering, and assumptions with enough detail for readers to check the explanation against the code without inferring missing actors, actions, or connections. Do not shorten comments at the expense of understanding.
+- Write explanatory sentences with explicit subjects. Name who or what performs an action, which operation it performs, and what it acts on. For example, a comment about a retry should identify the caller, the operation being retried, and what changed since the previous attempt.
+- Do not refer to behavior defined in the design docs using expressions, adjectives, verbs or nouns that the design docs are not already using.
+- File names are a very important decision that should not be taken lightly. File names should reflect the responsibility of the functions defined inside of it and be named with enough specificity that other parts of the code, and future code, should not be able to live inside it respecting this rule, or its name should be changed.
+- Function names are a very important decision that should not be taken lightly. Function names should reflect the type of work and the type of data being produced by it. If there is more than one function with the same characteristics, the data it is meant to work should also be taken into consideration when naming.
+- Variable and attribute names are a very important decision that should not be taken lightly. They should reflect the data they reference or are assigned to. If other attributes and variable could receive the same name, they both should also reflect the reason they exist so they can be differentiated.
+
+## Tooling and code formatting conventions
+
+- Use Bun for dependencies and scripts.
+- Do not edit generated `dist/wic.min.js` directly.
+- Use tabs for block indentation and spaces for alignment within a block.
+- Keep code lines at or below 125 characters.
+
 ## Before proposing or implementing a change
 
 Establish the current state from the design docs, implementation map, branch/status, and relevant working changes. Assess what code exists, how it is connected to production, and what verification covers it separately, including partial or unconnected implementations.
@@ -56,21 +74,3 @@ The agent coordinating the design chat owns that discussion and its agreed defin
 6. Return the agreed rule, changed file sections, acceptance examples, and any remaining questions to the implementation chat.
    Use cross-chat messaging only with direct user authorization; otherwise give the user a concise message to bring back.
    The implementation agent must read the changed sections, reconcile its plan and recovery log with the decision, and follow the existing approval workflow before continuing dependent work.
-
-## Tooling and code formatting conventions
-
-- Use Bun for dependencies and scripts.
-- Do not edit generated `dist/wic.min.js` directly.
-- Use tabs for block indentation and spaces for alignment within a block.
-- Keep code lines at or below 125 characters.
-
-## Code documentation
-
-- Document public functions, their parameters, and return values. Explain non-obvious helper behavior and implementation decisions.
-- Comment the major logical steps inside functions, explaining how each step contributes to the function's objective.
-- Place each comment before the relevant block of code and group related statements under one step comment. Explain the block's purpose, important ordering, and assumptions with enough detail for readers to check the explanation against the code without inferring missing actors, actions, or connections. Do not shorten comments at the expense of understanding.
-- Write explanatory sentences with explicit subjects. Name who or what performs an action, which operation it performs, and what it acts on. For example, a comment about a retry should identify the caller, the operation being retried, and what changed since the previous attempt.
-- Do not refer to behavior defined in the design docs using expressions, adjectives, verbs or nouns that the design docs are not already using.
-- File names are a very important decision that should not be taken lightly. File names should reflect the responsibility of the functions defined inside of it and be named with enough specificity that other parts of the code, and future code, should not be able to live inside it respecting this rule, or its name should be changed.
-- Function names are a very important decision that should not be taken lightly. Function names should reflect the type of work and the type of data being produced by it. If there is more than one function with the same characteristics, the data it is meant to work should also be taken into consideration when naming.
-- Variable and attribute names are a very important decision that should not be taken lightly. They should reflect the data they reference or are assigned to. If other attributes and variable could receive the same name, they both should also reflect the reason they exist so they can be differentiated.
