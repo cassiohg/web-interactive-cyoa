@@ -333,6 +333,8 @@ This element shows the current value of a counter on its content. It expects `ex
 element.textContent = value ?? ""
 ```
 
+During [template expansion](#template-expansion), WIC clears the contents of each `wic-counter` and ignores any instances or provided elements inside it. This applies at startup and when a cloner creates an instance. This is to prevent content, that will naturally be removed by wic-counter, from spend time being processed.
+
 ## wic-cloner
 
 This creates instances from a template during page runtime. This element will have attribute:
