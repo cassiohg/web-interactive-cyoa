@@ -361,8 +361,10 @@ Clone initialization does not reevaluate debug settings.
 This element has attribute `for` to target a paired `<wic-cloner>`. Target is evaluated at element initialization.
 If it has no target, the target doesn't exist or is not a  wic-cloner, it remains unpaired and it gets the class `.locked`.
 Attribute `order` expects either `first` or `last`, default `last` for invalid or absent attribute, that means first or last created clones to be removed when this element is clicked.
-Removed instances remove their registered behaviors and associated data, withdraw their active counter contributions, and allow the remaining game state to update through normal reactivity. If the instance has already been removed by something external to WIC, it cleans up that retained clone before removing one still in the document.
-While there are no retained clones, the class .locked is applied to this element.
+While there are no retained clones, WIC applies the class `.locked` to the remover.
+
+WIC pauses reactivity before removing the chosen clone. It removes the clone's behaviors and associated data and withdraws its active counter contributions, even if page code already removed the clone from the document. After all removal and cleanup, WIC resumes reactivity using the same settling sequence as [reset](#wic-reset).
+
 Saved wic-clipboard configurations created inside a clone belong to that clone. When WIC removes the clone, it also deletes those configurations, even if their clipboard elements were already removed during initialization. Each new clone resolves its copies against the definitions available after its own traversal. Existing receivers keep the configuration they resolved at initialization.
 
 ## wic-summary
