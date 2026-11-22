@@ -1,5 +1,8 @@
-import type { CapturedAttributes, WicElementConfiguration } from './configuration-data';
+import { untrack } from '@solidjs/signals';
+import type { CapturedAttributes, ResolvedConfiguration, WicElementConfiguration } from './configuration-data';
 import { diagnostics } from './diagnostics';
+import { materializeConfiguration, type ExpandedExpression } from './expression-copying';
+import { evaluateExpression } from './expression-evaluation';
 import { activateReactivity, pauseReactivity } from './reactivity';
 import { isInSummaryShadowTree } from './summary';
 import { findSavedTemplate, type SavedTemplate } from './template-discovery';
@@ -10,7 +13,7 @@ import type { WicState } from './wic-state';
 interface ClonerSettings {
 	readonly kind: 'cloner';
 	readonly template: SavedTemplate | null;
-	readonly limit: number | null;
+	limit: number | null;
 	readonly mode: 'child' | 'sibling';
 	readonly order: 'before' | 'after';
 	locationTarget: Element | null;
@@ -41,11 +44,11 @@ export interface Clone {
 }
 
 /**
- * Validates a cloner's saved template, limit and placement settings before resolving its location.
+ * Validates a cloner's saved template and placement settings before resolving its location.
  * @param element The cloner element used for diagnostics.
  * @param attributes Authored and scope-substituted values captured during the element's visit.
  * @param templates The saved template definitions.
- * @returns Effective settings and an initially empty location target.
+ * @returns Effective settings with the limit and location target awaiting initialization.
  */
 export function readClonerSettings(
 	element: Element, attributes: CapturedAttributes, templates: ReadonlyMap<string, SavedTemplate>,
@@ -58,7 +61,7 @@ export function readClonerSettings(
 	}
 	return {
 		kind: 'cloner', template: template ?? null,
-		limit: readClonerLimit(element, attributes),
+		limit: null,
 		mode: readAttributeChoice(element, attributes, 'mode', 'child', 'sibling'),
 		order: readAttributeChoice(element, attributes, 'order', 'after', 'before'),
 		locationTarget: null,
@@ -91,14 +94,33 @@ function readAttributeChoice<T extends string>(
 	return fallback;
 }
 
-/** Reads the cloner's optional integer limit using the specified Number conversion. */
-function readClonerLimit(element: Element, attributes: CapturedAttributes): number | null {
-	const attribute = attributes.get('limit');
-	if (!attribute) return null;
-	const limit = Number(attribute.resolvedValue);
-	if (Number.isInteger(limit)) return limit;
-	rejectSavedAttribute(element, 'limit', attribute, 'The wic-cloner limit attribute must be an integer.');
-	return null;
+/**
+ * Evaluates a validated limit while reactive evaluation is paused and saves any accepted result.
+ * @param configuration The cloner receiving the limit expression.
+ * @param expanded The complete, validated expression in the cloner's scope.
+ * @param context Shared counter totals and instance states available during preparation.
+ */
+export function evaluateClonerLimit(
+	configuration: ClonerConfiguration, expanded: ExpandedExpression, context: WicState['expressionContext'],
+): void {
+	const attribute = configuration.attributes.get('limit')!;
+	const resolved = materializeConfiguration(expanded) as Extract<ResolvedConfiguration, { kind: 'expression' }>;
+	const diagnostic = {
+		source: configuration.element, attributeName: 'limit', attributeValue: attribute.originalValue,
+		offendingPart: resolved.expressionText,
+	};
+	const limit = untrack(() => evaluateExpression(resolved.expression, context, diagnostic));
+
+	// A rejected expression must be discarded when WIC publishes the cloner's configuration.
+	attribute.resolved = null;
+	if (limit === undefined) return;
+	if (typeof limit !== 'number' || !Number.isInteger(limit)) {
+		diagnostics.error({ ...diagnostic, reason: 'The wic-cloner limit expression must return an integer.',
+			details: { value: limit } });
+		return;
+	}
+	configuration.limit = limit;
+	attribute.resolved = resolved;
 }
 
 /**

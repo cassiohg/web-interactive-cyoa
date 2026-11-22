@@ -141,6 +141,16 @@ export function createInstanceDefaultState(configuration: PreparedInstanceConfig
 	};
 }
 
+/**
+ * Makes an instance's default state available to expressions before reactive setup.
+ * @param configuration The newly prepared instance with its saved attribute presence.
+ */
+export function initializeInstanceState(configuration: PreparedInstanceConfiguration): void {
+	const [state, setState] = createStore(createInstanceDefaultState(configuration));
+	configuration.state = state;
+	configuration.setState = setState;
+}
+
 /** Registers the effects for the instance's states, contributions and DOM. */
 function setupInstanceReactivity(
 	configuration: PreparedInstanceConfiguration, wic: WicState,
@@ -148,9 +158,8 @@ function setupInstanceReactivity(
 ): void {
 	const { element } = configuration;
 	const selectableDefault = configuration.selectablePresent || configuration.selectedPresent;
-	const [state, setState] = createStore(createInstanceDefaultState(configuration));
-	configuration.state = state;
-	configuration.setState = setState;
+	const state = configuration.state!;
+	const setState = configuration.setState!;
 
 	// A deselected instance's selectable expression sees what its own contributions would add.
 	const contributions = createContributionMemos(configuration, wic.expressionContext, evaluationEnabled);

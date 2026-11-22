@@ -18,7 +18,7 @@ const fixture = `<!doctype html>
   <wic-counter expression="gold"><missing-choice></missing-choice><wic-cloner template="missing"></wic-cloner></wic-counter>
 </template>
 <template id="nested-choice"><span>Nested choice</span></template>
-<wic-cloner id="create" template="clone-choice" location="#destination" order="before" limit="3">Create</wic-cloner>
+<wic-cloner id="create" template="clone-choice" location="#destination" order="before" limit="3 + gold">Create</wic-cloner>
 <wic-cloner-remover id="first" for="create" order="first">Remove first</wic-cloner-remover>
 <wic-cloner-remover id="last" for="create">Remove last</wic-cloner-remover>
 <div id="destination"></div><wic-counter id="total" expression="gold"></wic-counter>

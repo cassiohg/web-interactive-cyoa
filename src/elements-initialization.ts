@@ -1,12 +1,12 @@
 import { traverseElements, type PreparationBatch } from './template-expansion';
 import type { WicElementConfiguration } from './configuration-data';
 import { createCopyResolutionBatch, materializeConfiguration, serializeConfiguration } from './expression-copying';
-import { activateReactivity, pauseReactivity, setupReactivity } from './reactivity';
+import { activateReactivity, initializeInstanceState, pauseReactivity, setupReactivity } from './reactivity';
 import { resolveSummarySources } from './summary';
 import type { WicElementWithTargets } from './wic-elements-with-targets';
 import { getWicState, type WicState } from './wic-state';
 import {
-	findClonerLocation, initializeClonersAndRemovers, removeElements, resolveClonerRemoverTarget,
+	evaluateClonerLimit, findClonerLocation, initializeClonersAndRemovers, removeElements, resolveClonerRemoverTarget,
 	type ClonerConfiguration, type ClonerRemoverConfiguration,
 } from './cloning';
 
@@ -28,9 +28,17 @@ export function initializeElements(
 	const preparation = traverseElements(root, state);
 	const { wicElementsConfigurations, wicElementsWithTargets } = preparation;
 
+	// Every instance must expose its default state before validation can trigger a limit evaluation.
+	const receivers: WicElementConfiguration[] = [];
+	for (const configuration of wicElementsConfigurations.values()) {
+		if (configuration.kind === 'instance') initializeInstanceState(configuration);
+		if (configuration.receiver) receivers.push(configuration);
+	}
+
 	// Build the batch after traversal so copies can refer to elements visited later.
-	const receivers = Array.from(wicElementsConfigurations.values()).filter(configuration => configuration.receiver);
-	const batch = createCopyResolutionBatch(state.sources, receivers);
+	const batch = createCopyResolutionBatch(state.sources, receivers, (configuration, name, result) => {
+		if (name === 'limit') evaluateClonerLimit(configuration as ClonerConfiguration, result, state.expressionContext);
+	});
 	const removeCounterChildren = (counter: Element) => removeElements(state, counter.children);
 	for (const configuration of wicElementsConfigurations.values()) {
 		resolveConfigurationCopies(configuration, batch);
@@ -93,7 +101,9 @@ function resolveConfigurationCopies(
 ): void {
 	if (!configuration.receiver) return;
 	for (const [name, attribute] of configuration.attributes) {
-		if (attribute.kind) attribute.resolved = materializeConfiguration(batch.get(configuration, name));
+		if (attribute.kind && attribute.resolved === undefined) {
+			attribute.resolved = materializeConfiguration(batch.get(configuration, name));
+		}
 	}
 }
 

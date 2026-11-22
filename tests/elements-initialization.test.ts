@@ -113,17 +113,23 @@ describe('initializeElements', () => {
 			</template>
 			<section id="trip" scope>
 				<wic-cloner-remover for="@cloner"></wic-cloner-remover>
-				<wic-cloner id="@cloner" template="Choice-Card" location=".slot"></wic-cloner>
+				<wic-cloner id="@cloner" template="Choice-Card" location=".slot"
+					limit="selected('@card') ? 1 : copy('@rules', 'expression-cap')"></wic-cloner>
 				<wic-summary selector="choice-card"></wic-summary>
-				<choice-card id="@card"></choice-card>
+				<choice-card id="@card" force-select="true" selected="@capacity += 2"></choice-card>
+				<wic-clipboard id="@rules" scope expression-cap="@capacity"></wic-clipboard>
+				<wic-counter expression="@capacity"></wic-counter>
 			</section>`;
 		const templates = discoverTemplates(document, keepConfigurations);
 		initializeWicState(templates, keepConfigurations);
+		const lookup = spyOn(getWicState().sources, 'get');
 		const remover = document.querySelector('wic-cloner-remover')!;
 		const cloner = document.querySelector('wic-cloner')!;
 		const summary = document.querySelector('wic-summary')!;
 
 		const { wicElementsConfigurations, wicElementsWithTargets } = initializeElements(document);
+		const cardLookups = lookup.mock.calls.filter(([id]) => id === '_trip_card');
+		lookup.mockRestore();
 
 		const clonerControl = wicElementsWithTargets.get(cloner);
 		const removerControl = wicElementsWithTargets.get(remover);
@@ -138,7 +144,12 @@ describe('initializeElements', () => {
 		const summarySources = summaryControl?.kind === 'summary' ? summaryControl.sources : [];
 		expect(summarySources.map(source => source.id)).toEqual(['_trip_card']);
 		expect(getWicState().preparedElements.get(summary)).toBe(summaryControl);
-		expect(cloner.classList.contains('locked')).toBe(false);
+		expect(cardLookups).toHaveLength(1);
+		expect(document.querySelector('choice-card')?.classList.contains('selected')).toBe(true);
+		expect(document.querySelector('wic-counter')?.textContent).toBe('2');
+		expect(cloner.classList.contains('locked')).toBe(true);
+		expect(cloner.getAttribute('limit')).toBe(keepConfigurations
+			? "selected('_trip_card') ? 1 : (_trip_capacity)" : null);
 		expect(cloner.getAttribute('template')).toBe(keepConfigurations ? 'Choice-Card' : null);
 		expect(remover.getAttribute('for')).toBe(keepConfigurations ? '_trip_cloner' : null);
 		expect(errorSpy).not.toHaveBeenCalled();
@@ -235,13 +246,13 @@ describe('initializeElements', () => {
 		document.body.innerHTML = `
 			<template id="my-choice"></template>
 			<div id="slot"></div>
-			<wic-cloner id="zero" template="my-choice" location="#slot" limit></wic-cloner>
+			<wic-cloner id="zero" template="my-choice" location="#slot" limit="0"></wic-cloner>
 			<wic-cloner id="negative" template="my-choice" location="#slot" limit="-1"></wic-cloner>
 			<wic-cloner id="unlimited" template="my-choice" location="#slot"></wic-cloner>`;
 		initializeWicState(discoverTemplates(document, true), true);
 		initializeElements(document);
 
-		expect(document.getElementById('zero')?.getAttribute('limit')).toBe('');
+		expect(document.getElementById('zero')?.getAttribute('limit')).toBe('0');
 		expect(document.getElementById('negative')?.getAttribute('limit')).toBe('-1');
 		expect(document.querySelectorAll('wic-cloner.locked')).toHaveLength(2);
 		expect(document.getElementById('unlimited')?.classList.contains('locked')).toBe(false);

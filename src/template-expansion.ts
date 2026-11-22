@@ -24,7 +24,7 @@ export interface PreparedInstance {
 	readonly selectedPresent: boolean;
 }
 
-/** Prepared instance with the state and click operation installed during reactivity setup. */
+/** Prepared instance with state installed during initialization and its click operation during reactivity setup. */
 export type PreparedInstanceConfiguration = WicElementConfiguration & PreparedInstance & {
 	readonly kind: 'instance';
 	state?: Readonly<Record<InstanceStateName, boolean>>;
