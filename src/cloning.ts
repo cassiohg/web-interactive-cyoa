@@ -109,11 +109,8 @@ function isInSummaryShadowTree(state: WicState, parent: Node): boolean {
 	return false;
 }
 
-/** Finds the node that would receive the clone, if the saved target still permits that placement. */
-function insertionParent(state: WicState, configuration: ClonerConfiguration): Node | null {
-	const { element, locationTarget, mode } = configuration;
-	if (!locationTarget || !isInDocument(locationTarget, element.ownerDocument)) return null;
-
+/** Checks the node that would receive the clone at the connected location target. */
+function insertionParent(state: WicState, locationTarget: Element, mode: ClonerConfiguration['mode']): Node | null {
 	// Child mode inserts into the target. Sibling mode inserts into its parent, which may be a shadow root.
 	const parent = mode === 'child' ? locationTarget : locationTarget.parentNode;
 	// The document already has a root element. WIC also blocks insertion into a summary's mirror tree.
@@ -136,9 +133,20 @@ function limitReached(cloner: Cloner): boolean {
 }
 
 /** Uses the same template, placement, and limit checks to set the lock and return the available insertion parent. */
-function updateClonerLock(state: WicState, cloner: Cloner): Node | null {
-	const { element, template } = cloner.configuration;
-	const parent = template && insertionParent(state, cloner.configuration);
+function updateClonerLock(state: WicState, cloner: Cloner, retryLocation = false): Node | null {
+	const { configuration } = cloner;
+	const { element, mode, template } = configuration;
+	let target = configuration.locationTarget;
+	// Keep the saved target while connected to this document. Only a cloner click retries a missing target's selector.
+	if (!target || !isInDocument(target, element.ownerDocument)) {
+		if (retryLocation) {
+			target = findClonerLocation(configuration);
+			configuration.locationTarget = target;
+		} else {
+			target = null;
+		}
+	}
+	const parent = template && target && insertionParent(state, target, mode);
 	const availableParent = parent && !limitReached(cloner) ? parent : null;
 	element.classList.toggle('locked', !availableParent);
 	return availableParent;
@@ -173,12 +181,8 @@ function insertClone(state: WicState, cloner: Cloner): Element | undefined {
 	const { configuration } = cloner;
 	const { element, template, mode, order } = configuration;
 	const document = element.ownerDocument;
-	// Keep the first matching target while it remains in this document. Retry the saved selector on click if it is gone.
-	if (!configuration.locationTarget || !isInDocument(configuration.locationTarget, document)) {
-		configuration.locationTarget = findClonerLocation(configuration);
-	}
+	const parent = updateClonerLock(state, cloner, true);
 	const target = configuration.locationTarget;
-	const parent = updateClonerLock(state, cloner);
 	if (!parent || !target || !template) return;
 
 	// Resolve both placement modes to a node to insert before. A null reference appends at the end of the parent.
