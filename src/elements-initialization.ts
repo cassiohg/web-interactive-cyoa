@@ -24,6 +24,7 @@ export function initializeElements(
 ): PreparationBatch {
 	const state = getWicState();
 	pauseReactivity();
+
 	const preparation = traverseElements(root, state);
 	const { wicElementsConfigurations, wicElementsWithTargets } = preparation;
 
