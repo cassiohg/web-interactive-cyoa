@@ -144,6 +144,58 @@ describe('initializeElements', () => {
 		expect(errorSpy).not.toHaveBeenCalled();
 	});
 
+	test('saves the first location match, paired cloner, and outermost eligible summary sources', () => {
+		document.body.innerHTML = `
+			<template id="parent-choice"><leaf-choice class="match"></leaf-choice></template>
+			<template id="leaf-choice"></template>
+			<wic-cloner-remover for="creator"></wic-cloner-remover>
+			<wic-cloner id="creator" template="parent-choice" location=".slot"></wic-cloner>
+			<wic-summary selector=".match"></wic-summary>
+			<span id="first-slot" class="slot"></span>
+			<span class="slot"></span>
+			<parent-choice id="parent" class="match"></parent-choice>
+			<leaf-choice id="sibling" class="match"></leaf-choice>
+			<div class="match"></div>
+			<wic-summary selector=".other"><leaf-choice id="inside" class="match"></leaf-choice></wic-summary>`;
+
+		initializeWicState(discoverTemplates(document), true);
+		const { wicElementsWithTargets } = initializeElements(document);
+
+		const creator = document.getElementById('creator')!;
+		const cloner = wicElementsWithTargets.get(creator);
+		const remover = wicElementsWithTargets.get(document.querySelector('wic-cloner-remover')!);
+		const summary = wicElementsWithTargets.get(document.querySelector('wic-summary')!);
+		expect(cloner?.kind === 'cloner' && cloner.locationTarget).toBe(document.getElementById('first-slot')!);
+		expect(remover?.kind === 'cloner-remover' && remover.cloner).toBe(creator);
+		const sources = summary?.kind === 'summary' ? summary.sources : [];
+		expect(sources.map(source => source.id)).toEqual(['parent', 'sibling']);
+		expect(errorSpy).not.toHaveBeenCalled();
+	});
+
+	test('removes rejected retained attributes after resolving the batch and keeps well-formed unmatched selectors', () => {
+		document.body.innerHTML = `
+			<template id="my-choice"></template>
+			<wic-summary id="summary" selector="["></wic-summary>
+			<wic-cloner id="matched" template="my-choice" location="#summary[selector]"></wic-cloner>
+			<wic-cloner id="unmatched" template="my-choice" location="#missing"></wic-cloner>
+			<wic-cloner-remover id="remover" for="summary"></wic-cloner-remover>`;
+
+		initializeWicState(discoverTemplates(document), true);
+		const { wicElementsWithTargets } = initializeElements(document);
+
+		const summary = document.getElementById('summary')!;
+		const matched = wicElementsWithTargets.get(document.getElementById('matched')!);
+		const unmatched = document.getElementById('unmatched')!;
+		expect(matched?.kind === 'cloner' && matched.locationTarget).toBe(summary);
+		expect(summary.hasAttribute('selector')).toBe(false);
+		expect(document.getElementById('remover')?.hasAttribute('for')).toBe(false);
+		expect(wicElementsWithTargets.get(unmatched)).toMatchObject({ kind: 'cloner', locationTarget: null });
+		expect(unmatched.getAttribute('location')).toBe('#missing');
+		expect(errorSpy.mock.calls.map(([diagnostic]) => [
+			diagnostic.source.id, diagnostic.attributeName, diagnostic.attributeValue,
+		])).toEqual([['summary', 'selector', '['], ['remover', 'for', 'summary']]);
+	});
+
 	test('uses saved cloner IDs and registered instances in later connected batches', () => {
 		document.body.innerHTML = `
 			<template id="my-choice"></template>

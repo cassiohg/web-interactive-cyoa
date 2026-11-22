@@ -1,10 +1,16 @@
 import { traverseElements, type PreparationBatch } from './template-expansion';
 import type { WicElementConfiguration } from './configuration-data';
 import { createCopyResolutionBatch, materializeConfiguration, serializeConfiguration } from './expression-copying';
-import { resolveProvidedElementsReferences } from './provided-elements-references-validation';
 import { activateReactivity, pauseReactivity, setupReactivity } from './reactivity';
-import { getWicState } from './wic-state';
-import { initializeClonerControls, removeElements } from './cloning';
+import { resolveSummarySources } from './summary';
+import type { WicElementWithTargets } from './wic-elements-with-targets';
+import { getWicState, type WicState } from './wic-state';
+import {
+	findClonerLocation, initializeClonersAndRemovers, removeElements, resolveClonerRemoverTarget,
+	type ClonerConfiguration, type ClonerRemoverConfiguration,
+} from './cloning';
+
+const referenceAttributes = { cloner: 'location', 'cloner-remover': 'for', summary: 'selector' } as const;
 
 /**
  * Prepares the new elements in a root and settles their reactive behavior.
@@ -31,14 +37,48 @@ export function initializeElements(
 		setupReactivity(configuration, state, removeCounterChildren);
 	}
 
-	resolveProvidedElementsReferences(wicElementsWithTargets, state);
-	initializeClonerControls(state, wicElementsWithTargets);
+	const { cloners, removers } = resolveProvidedElementsReferences(wicElementsWithTargets, state);
+	initializeClonersAndRemovers(state, cloners, removers);
 	registerPreparedClone?.(preparation);
 
-	// Existing and new instances resume together after all new configurations and controls have been prepared.
+	// Existing and new instances resume together after WIC finishes preparing the new elements.
 	activateReactivity();
 
 	return preparation;
+}
+
+/** Resolves references against the same DOM and gathers cloners and removers for initialization. */
+function resolveProvidedElementsReferences(
+	wicElementsWithTargets: ReadonlyMap<Element, WicElementWithTargets>, state: WicState,
+) {
+	const cloners: ClonerConfiguration[] = [];
+	const removers: ClonerRemoverConfiguration[] = [];
+	const rejectedReferences: [Element, string][] = [];
+
+	for (const configuration of wicElementsWithTargets.values()) {
+		// Cloners and removers with missing references still need to be registered and locked.
+		switch (configuration.kind) {
+			case 'cloner':
+				cloners.push(configuration);
+				configuration.locationTarget = findClonerLocation(configuration);
+				break;
+			case 'cloner-remover':
+				removers.push(configuration);
+				resolveClonerRemoverTarget(configuration, state.sources);
+				break;
+			case 'summary':
+				resolveSummarySources(configuration, state.preparedElements);
+				break;
+		}
+		if (state.keepConfigurations) {
+			const name = referenceAttributes[configuration.kind];
+			if (configuration.attributes.get(name)?.rejected) rejectedReferences.push([configuration.element, name]);
+		}
+	}
+
+	// Remove rejected attributes after every selector has queried the same document.
+	for (const [element, name] of rejectedReferences) element.removeAttribute(name);
+	return { cloners, removers };
 }
 
 /**

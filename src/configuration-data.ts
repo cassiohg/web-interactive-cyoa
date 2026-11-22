@@ -45,7 +45,7 @@ interface CapturedValues {
 	definition?: ConfigurationDefinition | null;
 	/** Final receiver text and validated trees for the scalar or winning list entries. */
 	resolved?: ResolvedConfiguration | null;
-	/** An authored control value rejected during capture or reference resolution. */
+	/** An authored attribute value rejected during capture or reference resolution. */
 	rejected?: true;
 }
 

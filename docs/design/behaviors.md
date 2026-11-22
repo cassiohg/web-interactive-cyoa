@@ -313,7 +313,7 @@ Automatic ID are in the format `<tag name>_<incrementalNumber>`, where increment
 
 All WIC defined attributes, plus the id, of each element are saved and any time WIC needs to access them they are read from their saved values. After saving, WIC configuration attributes are removed from the final HTML. The id attribute and other non-configuration attributes remain in the DOM. Modifications to the HTML during runtime don't change saved values. 
 
-At initialization, WIC resolves saved `location`, `for`, and `selector` references after expansion, scope substitution, configuration publication, and any clipboard child promotion. All new controls resolve their references before WIC removes rejected references from retained HTML, applies their lock state, or adds the child elements that hold summary mirrors.
+At initialization, WIC resolves saved `location`, `for`, and `selector` references after expansion, scope substitution, configuration publication, and any clipboard child promotion. WIC resolves all these references before it removes rejected references from retained HTML, applies cloner and remover locks, or adds the child elements that hold summary mirrors.
 
 ## wic-clipboard
 

@@ -8,9 +8,9 @@ import {
 import { readConfigurationDefinition } from './configuration-reading';
 import { createTemplateNestingGuard } from './template-nesting';
 import type { SavedTemplate } from './template-discovery';
-import type { WicElementWithTargets } from './provided-elements-references-validation';
 import { extendScope, EMPTY_SCOPE, type ScopeCache, type ScopeContext } from './configuration-scopes';
 import { allocateId, type ReservedIds } from './id-allocator';
+import type { WicElementWithTargets } from './wic-elements-with-targets';
 import type { WicState } from './wic-state';
 import type { InstanceStateName } from './expression-evaluation';
 

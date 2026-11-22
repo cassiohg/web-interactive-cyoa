@@ -5,7 +5,7 @@ import { getWicState } from './wic-state';
 
 /**
  * Installs delegated WIC click handling once for the current page.
- * @param document Document containing the prepared instances and controls.
+ * @param document Document containing the prepared instances and provided elements.
  */
 export function initializeClicks(document: Document): void {
 	const wic = getWicState();
@@ -13,7 +13,7 @@ export function initializeClicks(document: Document): void {
 	wic.clicksInitialized = true;
 	observeClonerLocks(wic, document);
 
-	// The first eligible instance or control receives the click, including when its action is unavailable.
+	// The first eligible element receives the click, including when its action is unavailable.
 	document.addEventListener('click', event => {
 		if (!wic.clicksEnabled) return;
 		for (const target of event.composedPath()) {

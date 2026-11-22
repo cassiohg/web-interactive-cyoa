@@ -1,10 +1,29 @@
+import type { CapturedAttributes, WicElementConfiguration } from './configuration-data';
 import { diagnostics } from './diagnostics';
-import {
-	findClonerLocation, type ClonerConfiguration, type ClonerRemoverConfiguration, type WicElementWithTargets,
-} from './provided-elements-references-validation';
 import { activateReactivity, pauseReactivity } from './reactivity';
+import { isInSummaryShadowTree } from './summary';
+import { findSavedTemplate, type SavedTemplate } from './template-discovery';
 import type { PreparationBatch } from './template-expansion';
+import { querySavedSelector, rejectSavedAttribute } from './wic-elements-with-targets';
 import type { WicState } from './wic-state';
+
+interface ClonerSettings {
+	readonly kind: 'cloner';
+	readonly template: SavedTemplate | null;
+	readonly limit: number | null;
+	readonly mode: 'child' | 'sibling';
+	readonly order: 'before' | 'after';
+	locationTarget: Element | null;
+}
+
+interface ClonerRemoverSettings {
+	readonly kind: 'cloner-remover';
+	readonly order: 'first' | 'last';
+	cloner: Element | null;
+}
+
+export type ClonerConfiguration = WicElementConfiguration & ClonerSettings;
+export type ClonerRemoverConfiguration = WicElementConfiguration & ClonerRemoverSettings;
 
 /** A prepared cloner and its retained clones in creation order. */
 export interface Cloner {
@@ -19,6 +38,96 @@ export interface Cloner {
 export interface Clone {
 	readonly cloner: Cloner;
 	readonly configurations: PreparationBatch['wicElementsConfigurations'];
+}
+
+/**
+ * Validates a cloner's saved template, limit and placement settings before resolving its location.
+ * @param element The cloner element used for diagnostics.
+ * @param attributes Authored and scope-substituted values captured during the element's visit.
+ * @param templates The saved template definitions.
+ * @returns Effective settings and an initially empty location target.
+ */
+export function readClonerSettings(
+	element: Element, attributes: CapturedAttributes, templates: ReadonlyMap<string, SavedTemplate>,
+): ClonerSettings {
+	// Use the bound declaration ID and save its definition for later clone creation.
+	const attribute = attributes.get('template');
+	const template = attribute && findSavedTemplate(templates, attribute.resolvedValue);
+	if (attribute && !template) {
+		rejectSavedAttribute(element, 'template', attribute, 'The wic-cloner template attribute must name a saved template.');
+	}
+	return {
+		kind: 'cloner', template: template ?? null,
+		limit: readClonerLimit(element, attributes),
+		mode: readAttributeChoice(element, attributes, 'mode', 'child', 'sibling'),
+		order: readAttributeChoice(element, attributes, 'order', 'after', 'before'),
+		locationTarget: null,
+	};
+}
+
+/**
+ * Validates the remover's saved order before resolving its pairing.
+ * @param element The remover element used for diagnostics.
+ * @param attributes Authored and scope-substituted values captured during the element's visit.
+ * @returns The effective order and an initially empty pairing.
+ */
+export function readClonerRemoverSettings(element: Element, attributes: CapturedAttributes): ClonerRemoverSettings {
+	return {
+		kind: 'cloner-remover',
+		order: readAttributeChoice(element, attributes, 'order', 'last', 'first'),
+		cloner: null,
+	};
+}
+
+/** Reads one fixed choice and supplies the internal default when the attribute is missing or invalid. */
+function readAttributeChoice<T extends string>(
+	element: Element, attributes: CapturedAttributes, name: string, fallback: T, alternative: T,
+): T {
+	const attribute = attributes.get(name);
+	if (!attribute || attribute.resolvedValue === fallback) return fallback;
+	if (attribute.resolvedValue === alternative) return alternative;
+	rejectSavedAttribute(element, name, attribute,
+		`The ${element.localName} ${name} attribute must be "${fallback}" or "${alternative}".`);
+	return fallback;
+}
+
+/** Reads the cloner's optional integer limit using the specified Number conversion. */
+function readClonerLimit(element: Element, attributes: CapturedAttributes): number | null {
+	const attribute = attributes.get('limit');
+	if (!attribute) return null;
+	const limit = Number(attribute.resolvedValue);
+	if (Number.isInteger(limit)) return limit;
+	rejectSavedAttribute(element, 'limit', attribute, 'The wic-cloner limit attribute must be an integer.');
+	return null;
+}
+
+/**
+ * Looks up the first match for the cloner's saved location, reporting malformed syntax once.
+ * @param configuration The cloner and its saved selector.
+ * @returns The matching element, or null when the location is missing or invalid.
+ */
+export function findClonerLocation(configuration: ClonerConfiguration): Element | null {
+	const attribute = configuration.attributes.get('location');
+	if (!attribute || attribute.rejected) return null;
+	const { element } = configuration;
+	return querySavedSelector(element, 'location', attribute, selector => element.ownerDocument.querySelector(selector));
+}
+
+/**
+ * Resolves the remover's saved pairing against the named cloners in its document.
+ * @param configuration The remover and its saved for attribute.
+ * @param sources The saved element records indexed by ID.
+ */
+export function resolveClonerRemoverTarget(configuration: ClonerRemoverConfiguration, sources: WicState['sources']): void {
+	const attribute = configuration.attributes.get('for');
+	if (!attribute) return;
+	const { element } = configuration;
+	const target = sources.get(attribute.resolvedValue)?.element;
+	if (target?.localName === 'wic-cloner' && isInDocument(target, element.ownerDocument)) {
+		configuration.cloner = target;
+	} else {
+		rejectSavedAttribute(element, 'for', attribute, 'The wic-cloner-remover for attribute must name a live wic-cloner.');
+	}
 }
 
 /**
@@ -64,22 +173,23 @@ export function handleClonerRemoverClick(state: WicState, configuration: ClonerR
 }
 
 /**
- * Registers new controls after all references in their batch have been resolved.
+ * Registers new cloners and removers after WIC resolves the batch's references.
  * @param state Shared state for the current page.
- * @param controls The batch of elements with resolved target references.
+ * @param cloners The newly prepared cloners and their resolved locations.
+ * @param removers The newly prepared removers and their resolved pairings.
  */
-export function initializeClonerControls(state: WicState, controls: ReadonlyMap<Element, WicElementWithTargets>): void {
-	// Register all cloners first so a remover can find its paired cloner even when it appears earlier in the document.
-	for (const configuration of controls.values()) {
-		if (configuration.kind === 'cloner') {
-			state.cloners.set(configuration.element, { configuration, roots: new Set(), removers: new Set() });
-		}
+export function initializeClonersAndRemovers(
+	state: WicState, cloners: readonly ClonerConfiguration[], removers: readonly ClonerRemoverConfiguration[],
+): void {
+	// Register and lock each cloner before processing removers, which may appear earlier in the document.
+	for (const configuration of cloners) {
+		const cloner: Cloner = { configuration, roots: new Set(), removers: new Set() };
+		state.cloners.set(configuration.element, cloner);
+		updateClonerLock(state, cloner);
 	}
 
-	// Apply the initial locks and record each pairing so the cloner can update its removers later.
-	for (const configuration of controls.values()) {
-		if (configuration.kind === 'cloner') updateClonerLock(state, state.cloners.get(configuration.element)!);
-		if (configuration.kind !== 'cloner-remover') continue;
+	// Record each pairing and apply the initial lock so the cloner can update its removers later.
+	for (const configuration of removers) {
 		const cloner = configuration.cloner && state.cloners.get(configuration.cloner);
 		cloner?.removers.add(configuration);
 		configuration.element.classList.toggle('locked', !cloner || cloner.roots.size === 0);
@@ -91,30 +201,12 @@ function isInDocument(element: Element, document: Document): boolean {
 	return element.isConnected && element.ownerDocument === document;
 }
 
-/** Uses WIC's prepared records to recognize a summary. */
-function isSummary(state: WicState, element: Element | null): boolean {
-	const configuration = element ? state.preparedElements.get(element) : undefined;
-	return typeof configuration === 'object' && configuration.kind === 'summary';
-}
-
-/** Checks the node that receives the insertion, including a shadow root used as a sibling's parent. */
-function isInSummaryShadowTree(state: WicState, parent: Node): boolean {
-	// Follow shadow hosts outward so an insertion in a nested shadow tree is also checked against its enclosing summary.
-	for (let root = parent.getRootNode(); 'host' in root;) {
-		const { host } = root as ShadowRoot;
-		// Summary mirror hosts are appended after traversal and therefore have no prepared record.
-		if (!state.preparedElements.has(host) && isSummary(state, host.parentElement)) return true;
-		root = host.getRootNode();
-	}
-	return false;
-}
-
 /** Checks the node that would receive the clone at the connected location target. */
 function insertionParent(state: WicState, locationTarget: Element, mode: ClonerConfiguration['mode']): Node | null {
 	// Child mode inserts into the target. Sibling mode inserts into its parent, which may be a shadow root.
 	const parent = mode === 'child' ? locationTarget : locationTarget.parentNode;
 	// The document already has a root element. WIC also blocks insertion into a summary's mirror tree.
-	if (!parent || parent.nodeType === 9 || isInSummaryShadowTree(state, parent)) return null;
+	if (!parent || parent.nodeType === 9 || isInSummaryShadowTree(parent, state.preparedElements)) return null;
 	return parent;
 }
 
@@ -264,7 +356,7 @@ export function removeElements(state: WicState, roots: Iterable<Element>): void 
 		}
 	}
 
-	// Remove clone ownership and saved preparation records before updating the remaining controls.
+	// Remove clone ownership and saved preparation records before updating cloner and remover locks.
 	for (const element of elements) {
 		state.clones.get(element)?.cloner.roots.delete(element);
 		state.clones.delete(element);
@@ -295,7 +387,8 @@ export function removeElements(state: WicState, roots: Iterable<Element>): void 
 		if (!element.parentElement || !elements.has(element.parentElement)) element.remove();
 	}
 
-	// Forget locations WIC just removed and refresh surviving controls. The next cloner click can resolve its location again.
+	// Forget locations WIC just removed and refresh cloner and remover locks.
+	// The next cloner click can resolve its location again.
 	for (const cloner of state.cloners.values()) {
 		const { locationTarget } = cloner.configuration;
 		if (locationTarget && elements.has(locationTarget)) cloner.configuration.locationTarget = null;

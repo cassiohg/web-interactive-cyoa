@@ -3,9 +3,95 @@ import { flush } from '@solidjs/signals';
 import { Window } from 'happy-dom';
 import { diagnostics } from '../src/diagnostics.ts';
 import { initializeClicks } from '../src/clicks.ts';
+import { readClonerRemoverSettings, readClonerSettings } from '../src/cloning.ts';
+import type { CapturedAttributes } from '../src/configuration-data.ts';
 import { initializeElements } from '../src/elements-initialization.ts';
 import { discoverTemplates } from '../src/template-discovery.ts';
 import { getWicState, initializeWicState } from '../src/wic-state.ts';
+
+describe('cloning settings', () => {
+	let window: Window;
+	let document: Document;
+	let errorSpy: Mock<typeof diagnostics.error>;
+
+	beforeEach(() => {
+		window = new Window();
+		document = window.document as unknown as Document;
+		errorSpy = spyOn(diagnostics, 'error').mockImplementation(() => {});
+	});
+
+	afterEach(async () => {
+		errorSpy.mockRestore();
+		await window.happyDOM.close();
+	});
+
+	function captureValues(values: Record<string, string>): CapturedAttributes {
+		return new Map(Object.entries(values).map(([name, value]) => [name, {
+			kind: undefined, originalValue: value, resolvedValue: value,
+		}]));
+	}
+
+	test('requires the exact saved template ID after scope substitution', () => {
+		document.body.innerHTML = '<template id="_trip_Gear"></template>';
+		const templates = discoverTemplates(document, false);
+		const cloner = document.createElement('wic-cloner');
+		const matching = captureValues({ template: '@Gear' });
+		matching.get('template')!.resolvedValue = '_trip_Gear';
+		const differentCase = captureValues({ template: '@gear' });
+		differentCase.get('template')!.resolvedValue = '_trip_gear';
+
+		const settings = readClonerSettings(cloner, matching, templates);
+		const rejected = readClonerSettings(cloner, differentCase, templates);
+
+		expect(settings.template).toBe(templates.get('_trip_gear')!);
+		expect(rejected).toMatchObject({ template: null });
+		expect(differentCase.get('template')?.rejected).toBe(true);
+		expect(errorSpy).toHaveBeenCalledTimes(1);
+		expect(errorSpy).toHaveBeenCalledWith(expect.objectContaining({
+			source: cloner, attributeName: 'template', attributeValue: '@gear', details: { resolvedValue: '_trip_gear' },
+		}));
+	});
+
+	test.each([
+		{ text: null, limit: null, rejected: false },
+		{ text: '', limit: 0, rejected: false },
+		{ text: ' \t ', limit: 0, rejected: false },
+		{ text: '-2', limit: -2, rejected: false },
+		{ text: ' 0x10 ', limit: 16, rejected: false },
+		{ text: '1e2', limit: 100, rejected: false },
+		{ text: '1.5', limit: null, rejected: true },
+		{ text: 'Infinity', limit: null, rejected: true },
+		{ text: '@limit', limit: null, rejected: true },
+	])('applies Number conversion to limit %j', ({ text, limit, rejected }) => {
+		const cloner = document.createElement('wic-cloner');
+		const attributes = captureValues(text === null ? {} : { limit: text });
+
+		const settings = readClonerSettings(cloner, attributes, new Map());
+
+		expect(settings).toMatchObject({ limit });
+		expect(attributes.get('limit')?.originalValue ?? null).toBe(text);
+		expect(attributes.get('limit')?.rejected ?? false).toBe(rejected);
+		expect(errorSpy).toHaveBeenCalledTimes(Number(rejected));
+	});
+
+	test('saves valid choices and falls back on missing or rejected choices', () => {
+		const cloner = document.createElement('wic-cloner');
+		const remover = document.createElement('wic-cloner-remover');
+		const templates = new Map();
+
+		expect(readClonerSettings(cloner, captureValues({ mode: 'sibling', order: 'before' }), templates))
+			.toMatchObject({ mode: 'sibling', order: 'before' });
+		expect(readClonerSettings(cloner, captureValues({ mode: ' sibling ', order: 'first' }), templates))
+			.toMatchObject({ mode: 'child', order: 'after' });
+		expect(readClonerRemoverSettings(remover, captureValues({})))
+			.toMatchObject({ order: 'last' });
+		expect(readClonerRemoverSettings(remover, captureValues({ order: 'first' })))
+			.toMatchObject({ order: 'first' });
+		expect(readClonerRemoverSettings(remover, captureValues({ order: 'before' })))
+			.toMatchObject({ order: 'last' });
+		expect(errorSpy.mock.calls.map(([diagnostic]) => diagnostic.attributeName)).toEqual(['mode', 'order', 'order']);
+	});
+});
 
 describe('cloner clicks', () => {
 	let window: Window;
