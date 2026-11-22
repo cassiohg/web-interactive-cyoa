@@ -1,0 +1,36 @@
+import { handleClonerClick, handleClonerRemoverClick, observeClonerLocks } from './cloning';
+import { initializeElements } from './elements-initialization';
+import { reset } from './reset';
+import { getWicState } from './wic-state';
+
+/**
+ * Installs delegated WIC click handling once for the current page.
+ * @param document Document containing the prepared instances and controls.
+ */
+export function initializeClicks(document: Document): void {
+	const wic = getWicState();
+	if (wic.clicksInitialized) return;
+	wic.clicksInitialized = true;
+	observeClonerLocks(wic, document);
+
+	// The first eligible instance or control receives the click, including when its action is unavailable.
+	document.addEventListener('click', event => {
+		if (!wic.clicksEnabled) return;
+		for (const target of event.composedPath()) {
+			const configuration = wic.preparedElements.get(target as Element);
+			if (typeof configuration !== 'object') continue;
+			switch (configuration.kind) {
+				case 'instance':
+					if (!configuration.toggleSelection) continue;
+					return configuration.toggleSelection();
+				case 'cloner':
+					return handleClonerClick(wic, configuration, initializeElements);
+				case 'cloner-remover':
+					return handleClonerRemoverClick(wic, configuration);
+				case 'provided':
+					if (configuration.element.localName !== 'wic-reset') continue;
+					return reset();
+			}
+		}
+	}, true);
+}

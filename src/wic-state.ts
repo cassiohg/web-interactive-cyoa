@@ -1,6 +1,7 @@
 import { createStore, type StoreSetter } from '@solidjs/signals';
 import type { WicElementConfiguration } from './configuration-data';
-import { EMPTY_SCOPE, type ScopeCache } from './configuration-scopes';
+import { EMPTY_SCOPE } from './configuration-scopes';
+import type { Clone, Cloner } from './cloning';
 import { diagnostics } from './diagnostics';
 import { createExpressionContext } from './expression-evaluation';
 import type { SavedTemplate } from './template-discovery';
@@ -19,7 +20,8 @@ export interface WicState {
 	/** Tracks visited elements and keeps their configurations even when they have no ID. */
 	readonly preparedElements: WeakMap<Element, PreparedElementConfiguration | 'other'>;
 	readonly preparedScopeIds: WeakMap<Element, string>;
-	readonly scopeCache: ScopeCache;
+	readonly cloners: Map<Element, Cloner>;
+	readonly clones: Map<Element, Clone>;
 	readonly setCounters: StoreSetter<CounterTotals>;
 	readonly contributions: Map<string, Map<Element, number>>;
 	readonly expressionContext: Record<string, unknown>;
@@ -63,7 +65,7 @@ export function initializeWicState(
 	const readCounterTotal = (label: string) => counters[counterKey(label)] ?? 0;
 	state = {
 		templates, keepConfigurations, templateNestingLimit, sources,
-		preparedElements, preparedScopeIds: new WeakMap(), scopeCache: new WeakMap(),
+		preparedElements, preparedScopeIds: new WeakMap(), cloners: new Map(), clones: new Map(),
 		setCounters, contributions: new Map(),
 		clicksInitialized: false, clicksEnabled: false,
 		expressionContext: createExpressionContext(readCounterTotal, lookupInstance), lookupInstance, readCounterTotal,

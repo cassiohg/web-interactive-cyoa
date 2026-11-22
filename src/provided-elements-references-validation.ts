@@ -23,6 +23,8 @@ type ProvidedElementSettings =
 
 /** Complete configuration for a cloner, cloner-remover, or summary. */
 export type WicElementWithTargets = WicElementConfiguration & ProvidedElementSettings;
+export type ClonerConfiguration = Extract<WicElementWithTargets, { kind: 'cloner' }>;
+export type ClonerRemoverConfiguration = Extract<WicElementWithTargets, { kind: 'cloner-remover' }>;
 
 const referenceAttributes = { cloner: 'location', 'cloner-remover': 'for', summary: 'selector' } as const;
 
@@ -130,6 +132,14 @@ function queryControlSelector<T>(
 	}
 }
 
+/** Looks up the first match for the cloner's saved location, reporting malformed syntax once. */
+export function findClonerLocation(configuration: ClonerConfiguration): Element | null {
+	const attribute = configuration.attributes.get('location');
+	if (!attribute || attribute.rejected) return null;
+	const { element } = configuration;
+	return queryControlSelector(element, 'location', attribute, selector => element.ownerDocument.querySelector(selector));
+}
+
 /**
  * Resolves saved references for newly prepared elements and removes rejected attributes from retained HTML.
  * @param wicElementsWithTargets Cloner, cloner-remover and summary configurations from the current traversal.
@@ -157,9 +167,7 @@ export function resolveProvidedElementsReferences(
 			}
 		} else if (kind === 'cloner') {
 			// A well-formed location remains saved even when it has no current target.
-			configuration.locationTarget = queryControlSelector(
-				element, name, attribute, selector => document.querySelector(selector),
-			);
+			configuration.locationTarget = findClonerLocation(configuration);
 		} else {
 			const matches = queryControlSelector(element, name, attribute, selector => document.querySelectorAll(selector));
 			if (matches) configuration.sources = collectSummarySources(matches, state.preparedElements);

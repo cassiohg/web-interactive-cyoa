@@ -57,8 +57,11 @@ export function activateReactivity(): void {
  * Registers one element's reactive behavior after its expressions have been resolved.
  * @param configuration Prepared instance or provided element.
  * @param state Shared counters and saved element indexes.
+ * @param removeCounterChildren Cleans up the counter's children before its display replaces them.
  */
-export function setupReactivity(configuration: PreparedElementConfiguration, state: WicState): void {
+export function setupReactivity(
+	configuration: PreparedElementConfiguration, state: WicState, removeCounterChildren: (counter: Element) => void,
+): void {
 	if (configuration.kind !== 'instance' && configuration.element.localName !== 'wic-counter') return;
 	const { evaluationEnabled, freezeEnabled } = getReactivityControls(state);
 
@@ -75,7 +78,7 @@ export function setupReactivity(configuration: PreparedElementConfiguration, sta
 		if (configuration.kind === 'instance') {
 			setupInstanceReactivity(configuration, state, evaluationEnabled, freezeEnabled);
 		} else {
-			setupCounterElementReactivity(configuration, state.expressionContext, evaluationEnabled);
+			setupCounterElementReactivity(configuration, state.expressionContext, evaluationEnabled, removeCounterChildren);
 		}
 		return dispose;
 	});
@@ -265,12 +268,17 @@ function setupInstanceReactivity(
 /** Registers counter text and colors using the shared expression context. */
 function setupCounterElementReactivity(
 	configuration: WicElementConfiguration, context: ExpressionContext, evaluationEnabled: () => boolean,
+	removeCounterChildren: (counter: Element) => void,
 ): void {
+	const { element } = configuration;
 	const readExpression = createExpressionMemo(configuration, 'expression', context, evaluationEnabled);
 	createEffect(
 		() => evaluationEnabled() ? String(readExpression?.() ?? '') : undefined,
 		value => {
-			if (value !== undefined) configuration.element.textContent = value;
+			if (value === undefined) return;
+			// Runtime insertions can add prepared elements after expansion cleared the authored children.
+			if (element.firstElementChild) removeCounterChildren(element);
+			element.textContent = value;
 		},
 	);
 	setupColors(configuration, context, evaluationEnabled);
