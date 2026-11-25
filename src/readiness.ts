@@ -1,8 +1,8 @@
 /** Independent native lifecycle signals shared by one document's runtime. */
 export interface Readiness {
-	/** Resolves once the document's DOMContentLoaded dispatch has started. */
+	/** Resolves when DOMContentLoaded starts, after HTML parsing and deferred script execution. */
 	readonly domContentLoaded: Promise<void>;
-	/** Resolves once the window's load dispatch has started. */
+	/** Resolves when window load starts, after load-blocking resources like stylesheets and eager images finish. */
 	readonly loaded: Promise<void>;
 }
 
@@ -22,7 +22,9 @@ function waitForEvent(target: EventTarget, eventName: string): Promise<void> {
 }
 
 /**
- * Creates separate readiness signals without making DOM readiness wait for window load.
+ * Creates independent readiness signals for the parsed document and its load-blocking resources.
+ * WIC prepares the game and enables clicks at DOMContentLoaded while resources can still be loading.
+ * The separate window load signal is available for later summary initialization.
  * Create when the bundle executes and retain the result for the document's runtime.
  *
  * @param document Page document whose DOMContentLoaded event gates initial setup.
