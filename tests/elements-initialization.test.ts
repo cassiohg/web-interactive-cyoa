@@ -1,11 +1,8 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test, type Mock } from 'bun:test';
-import { flush } from '@solidjs/signals';
 import { Window } from 'happy-dom';
 import { diagnostics } from '../src/diagnostics.ts';
-import { initializeClicks, initializeElements } from '../src/elements-initialization.ts';
-import { activateReactivity, pauseReactivity } from '../src/reactivity.ts';
+import { initializeElements } from '../src/elements-initialization.ts';
 import { discoverTemplates } from '../src/template-discovery.ts';
-import type { PreparationBatch } from '../src/template-expansion.ts';
 import { getWicState, initializeWicState } from '../src/wic-state.ts';
 
 describe('initializeElements', () => {
@@ -116,17 +113,23 @@ describe('initializeElements', () => {
 			</template>
 			<section id="trip" scope>
 				<wic-cloner-remover for="@cloner"></wic-cloner-remover>
-				<wic-cloner id="@cloner" template="Choice-Card" location=".slot"></wic-cloner>
+				<wic-cloner id="@cloner" template="Choice-Card" location=".slot"
+					limit="selected('@card') ? 1 : copy('@rules', 'expression-cap')"></wic-cloner>
 				<wic-summary selector="choice-card"></wic-summary>
-				<choice-card id="@card"></choice-card>
+				<choice-card id="@card" force-select="true" selected="@capacity += 2"></choice-card>
+				<wic-clipboard id="@rules" scope expression-cap="@capacity"></wic-clipboard>
+				<wic-counter expression="@capacity"></wic-counter>
 			</section>`;
 		const templates = discoverTemplates(document, keepConfigurations);
 		initializeWicState(templates, keepConfigurations);
+		const lookup = spyOn(getWicState().sources, 'get');
 		const remover = document.querySelector('wic-cloner-remover')!;
 		const cloner = document.querySelector('wic-cloner')!;
 		const summary = document.querySelector('wic-summary')!;
 
 		const { wicElementsConfigurations, wicElementsWithTargets } = initializeElements(document);
+		const cardLookups = lookup.mock.calls.filter(([id]) => id === '_trip_card');
+		lookup.mockRestore();
 
 		const clonerControl = wicElementsWithTargets.get(cloner);
 		const removerControl = wicElementsWithTargets.get(remover);
@@ -141,10 +144,67 @@ describe('initializeElements', () => {
 		const summarySources = summaryControl?.kind === 'summary' ? summaryControl.sources : [];
 		expect(summarySources.map(source => source.id)).toEqual(['_trip_card']);
 		expect(getWicState().preparedElements.get(summary)).toBe(summaryControl);
-		expect(cloner.classList.contains('locked')).toBe(false);
+		expect(cardLookups).toHaveLength(1);
+		expect(document.querySelector('choice-card')?.classList.contains('selected')).toBe(true);
+		expect(document.querySelector('wic-counter')?.textContent).toBe('2');
+		expect(cloner.classList.contains('locked')).toBe(true);
+		expect(cloner.getAttribute('limit')).toBe(keepConfigurations
+			? "selected('_trip_card') ? 1 : (_trip_capacity)" : null);
 		expect(cloner.getAttribute('template')).toBe(keepConfigurations ? 'Choice-Card' : null);
 		expect(remover.getAttribute('for')).toBe(keepConfigurations ? '_trip_cloner' : null);
 		expect(errorSpy).not.toHaveBeenCalled();
+	});
+
+	test('saves the first location match, paired cloner, and outermost eligible summary sources', () => {
+		document.body.innerHTML = `
+			<template id="parent-choice"><leaf-choice class="match"></leaf-choice></template>
+			<template id="leaf-choice"></template>
+			<wic-cloner-remover for="creator"></wic-cloner-remover>
+			<wic-cloner id="creator" template="parent-choice" location=".slot"></wic-cloner>
+			<wic-summary selector=".match"></wic-summary>
+			<span id="first-slot" class="slot"></span>
+			<span class="slot"></span>
+			<parent-choice id="parent" class="match"></parent-choice>
+			<leaf-choice id="sibling" class="match"></leaf-choice>
+			<div class="match"></div>
+			<wic-summary selector=".other"><leaf-choice id="inside" class="match"></leaf-choice></wic-summary>`;
+
+		initializeWicState(discoverTemplates(document), true);
+		const { wicElementsWithTargets } = initializeElements(document);
+
+		const creator = document.getElementById('creator')!;
+		const cloner = wicElementsWithTargets.get(creator);
+		const remover = wicElementsWithTargets.get(document.querySelector('wic-cloner-remover')!);
+		const summary = wicElementsWithTargets.get(document.querySelector('wic-summary')!);
+		expect(cloner?.kind === 'cloner' && cloner.locationTarget).toBe(document.getElementById('first-slot')!);
+		expect(remover?.kind === 'cloner-remover' && remover.cloner).toBe(creator);
+		const sources = summary?.kind === 'summary' ? summary.sources : [];
+		expect(sources.map(source => source.id)).toEqual(['parent', 'sibling']);
+		expect(errorSpy).not.toHaveBeenCalled();
+	});
+
+	test('removes rejected retained attributes after resolving the batch and keeps well-formed unmatched selectors', () => {
+		document.body.innerHTML = `
+			<template id="my-choice"></template>
+			<wic-summary id="summary" selector="["></wic-summary>
+			<wic-cloner id="matched" template="my-choice" location="#summary[selector]"></wic-cloner>
+			<wic-cloner id="unmatched" template="my-choice" location="#missing"></wic-cloner>
+			<wic-cloner-remover id="remover" for="summary"></wic-cloner-remover>`;
+
+		initializeWicState(discoverTemplates(document), true);
+		const { wicElementsWithTargets } = initializeElements(document);
+
+		const summary = document.getElementById('summary')!;
+		const matched = wicElementsWithTargets.get(document.getElementById('matched')!);
+		const unmatched = document.getElementById('unmatched')!;
+		expect(matched?.kind === 'cloner' && matched.locationTarget).toBe(summary);
+		expect(summary.hasAttribute('selector')).toBe(false);
+		expect(document.getElementById('remover')?.hasAttribute('for')).toBe(false);
+		expect(wicElementsWithTargets.get(unmatched)).toMatchObject({ kind: 'cloner', locationTarget: null });
+		expect(unmatched.getAttribute('location')).toBe('#missing');
+		expect(errorSpy.mock.calls.map(([diagnostic]) => [
+			diagnostic.source.id, diagnostic.attributeName, diagnostic.attributeValue,
+		])).toEqual([['summary', 'selector', '['], ['remover', 'for', 'summary']]);
 	});
 
 	test('uses saved cloner IDs and registered instances in later connected batches', () => {
@@ -186,13 +246,13 @@ describe('initializeElements', () => {
 		document.body.innerHTML = `
 			<template id="my-choice"></template>
 			<div id="slot"></div>
-			<wic-cloner id="zero" template="my-choice" location="#slot" limit></wic-cloner>
+			<wic-cloner id="zero" template="my-choice" location="#slot" limit="0"></wic-cloner>
 			<wic-cloner id="negative" template="my-choice" location="#slot" limit="-1"></wic-cloner>
 			<wic-cloner id="unlimited" template="my-choice" location="#slot"></wic-cloner>`;
 		initializeWicState(discoverTemplates(document, true), true);
 		initializeElements(document);
 
-		expect(document.getElementById('zero')?.getAttribute('limit')).toBe('');
+		expect(document.getElementById('zero')?.getAttribute('limit')).toBe('0');
 		expect(document.getElementById('negative')?.getAttribute('limit')).toBe('-1');
 		expect(document.querySelectorAll('wic-cloner.locked')).toHaveLength(2);
 		expect(document.getElementById('unlimited')?.classList.contains('locked')).toBe(false);
@@ -234,85 +294,5 @@ describe('initializeElements', () => {
 		expect(hide.resolved).toBe(resolved);
 		expect(first.getAttribute('hide')).toBe('edited');
 		expect(errorSpy).not.toHaveBeenCalled();
-	});
-});
-
-describe('initializeClicks', () => {
-	let window: Window;
-	let document: Document;
-	let preparation: PreparationBatch;
-
-	beforeEach(() => {
-		window = new Window();
-		document = window.document as unknown as Document;
-	});
-
-	afterEach(async () => {
-		for (const configuration of preparation.wicElementsConfigurations.values()) configuration.disposeReactivity?.();
-		flush();
-		await window.happyDOM.close();
-	});
-
-	function start(markup: string): void {
-		document.body.innerHTML = markup;
-		initializeWicState(discoverTemplates(document, false), false);
-		preparation = initializeElements(document);
-		initializeClicks(document);
-	}
-
-	test('handles reset descendants inside a choice and installs only one listener', () => {
-		start(`
-			<template id="my-choice"><placeholder for="body"></placeholder></template>
-			<my-choice id="choice" selected="gold += 5">
-				<replacement for="body"><wic-reset><span id="reset-target">Reset</span></wic-reset></replacement>
-			</my-choice>
-			<wic-counter id="total" expression="gold"></wic-counter>
-		`);
-		initializeClicks(document);
-		document.getElementById('choice')!.click();
-		flush();
-		expect(document.getElementById('total')!.textContent).toBe('5');
-
-		document.getElementById('reset-target')!.click();
-		expect(document.getElementById('total')!.textContent).toBe('0');
-		expect(document.getElementById('choice')!.classList.contains('selected')).toBe(false);
-
-		document.getElementById('choice')!.click();
-		flush();
-		expect(document.getElementById('total')!.textContent).toBe('5');
-	});
-
-	test('a locked eligible choice prevents a click from reaching its reset ancestor', () => {
-		start(`
-			<template id="my-choice"></template>
-			<my-choice id="choice" selected="gold += 5"></my-choice>
-			<wic-reset><my-choice id="locked" selectable lock="true"></my-choice></wic-reset>
-			<wic-counter id="total" expression="gold"></wic-counter>
-		`);
-		document.getElementById('choice')!.click();
-		flush();
-		document.getElementById('locked')!.click();
-		flush();
-		expect(document.getElementById('total')!.textContent).toBe('5');
-		expect(document.getElementById('locked')!.classList.contains('selected')).toBe(false);
-	});
-
-	test('pausing blocks reset and choice clicks until activation completes', () => {
-		start(`
-			<template id="my-choice"></template>
-			<my-choice id="choice" selected="gold += 5"></my-choice>
-			<wic-reset id="reset"></wic-reset>
-			<wic-counter id="total" expression="gold"></wic-counter>
-		`);
-		document.getElementById('choice')!.click();
-		flush();
-		pauseReactivity();
-		document.getElementById('reset')!.click();
-		document.getElementById('choice')!.click();
-		activateReactivity();
-		expect(document.getElementById('total')!.textContent).toBe('5');
-
-		document.getElementById('reset')!.click();
-		expect(document.getElementById('total')!.textContent).toBe('0');
 	});
 });

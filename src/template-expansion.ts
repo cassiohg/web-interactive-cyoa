@@ -8,9 +8,9 @@ import {
 import { readConfigurationDefinition } from './configuration-reading';
 import { createTemplateNestingGuard } from './template-nesting';
 import type { SavedTemplate } from './template-discovery';
-import type { WicElementWithTargets } from './provided-elements-references-validation';
-import { extendScope, EMPTY_SCOPE, type ScopeContext } from './configuration-scopes';
+import { extendScope, EMPTY_SCOPE, type ScopeCache, type ScopeContext } from './configuration-scopes';
 import { allocateId, type ReservedIds } from './id-allocator';
+import type { WicElementWithTargets } from './wic-elements-with-targets';
 import type { WicState } from './wic-state';
 import type { InstanceStateName } from './expression-evaluation';
 
@@ -24,7 +24,7 @@ export interface PreparedInstance {
 	readonly selectedPresent: boolean;
 }
 
-/** Prepared instance with the state and click operation installed during reactivity setup. */
+/** Prepared instance with state installed during initialization and its click operation during reactivity setup. */
 export type PreparedInstanceConfiguration = WicElementConfiguration & PreparedInstance & {
 	readonly kind: 'instance';
 	state?: Readonly<Record<InstanceStateName, boolean>>;
@@ -124,8 +124,10 @@ export function expandInstance(
  */
 export function traverseElements(root: Document | DocumentFragment | Element, state: WicState): PreparationBatch {
 	const {
-		templates, templateNestingLimit, sources, scopeCache, preparedElements, preparedScopeIds, keepConfigurations,
+		templates, templateNestingLimit, sources, preparedElements, preparedScopeIds, keepConfigurations,
 	} = state;
+	// Retain scope contexts through their configurations, so removing a clone releases its generated scope IDs.
+	const scopeCache: ScopeCache = new WeakMap();
 	const guard = createTemplateNestingGuard(templateNestingLimit);
 
 	/** Ensures a present scope has an ID and reports whether traversal must save and propagate its final identity. */
@@ -229,6 +231,10 @@ export function traverseElements(root: Document | DocumentFragment | Element, st
 
 		// Preparation records this element before visiting its children so later calls cannot process it again.
 		preparedElements.set(element, configuration ?? 'other');
+		if (configuration?.kind === 'provided' && element.localName === 'wic-counter') {
+			element.replaceChildren();
+			return;
+		}
 		visitChildren(element, scopePresent ? extendScope(scopeCache, scope, element.id) : scope);
 
 		// Children have used the clipboard's scope. The source registry keeps the saved definition after removal.

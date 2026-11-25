@@ -153,7 +153,6 @@ describe('WIC state', () => {
 		});
 		first.preparedElements.set(element, 'other');
 		first.preparedScopeIds.set(element, 'choice');
-		first.scopeCache.set(EMPTY_SCOPE, new Map());
 
 		initializeWicState(new Map(), true, 3);
 
@@ -163,7 +162,8 @@ describe('WIC state', () => {
 		expect(second.sources.size).toBe(0);
 		expect(second.preparedElements.has(element)).toBe(false);
 		expect(second.preparedScopeIds.has(element)).toBe(false);
-		expect(second.scopeCache.has(EMPTY_SCOPE)).toBe(false);
+		expect(second.cloners).not.toBe(first.cloners);
+		expect(second.clones).not.toBe(first.clones);
 		expect(first.sources.get('choice')?.element).toBe(element);
 	});
 });

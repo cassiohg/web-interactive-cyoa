@@ -1,0 +1,425 @@
+import { afterEach, beforeEach, describe, expect, spyOn, test, type Mock } from 'bun:test';
+import { flush } from '@solidjs/signals';
+import { Window } from 'happy-dom';
+import { diagnostics } from '../src/diagnostics.ts';
+import { initializeClicks } from '../src/clicks.ts';
+import { readClonerRemoverSettings, readClonerSettings } from '../src/cloning.ts';
+import type { CapturedAttributes } from '../src/configuration-data.ts';
+import { initializeElements } from '../src/elements-initialization.ts';
+import { discoverTemplates } from '../src/template-discovery.ts';
+import { getWicState, initializeWicState } from '../src/wic-state.ts';
+
+describe('cloning settings', () => {
+	let window: Window;
+	let document: Document;
+	let errorSpy: Mock<typeof diagnostics.error>;
+
+	beforeEach(() => {
+		window = new Window();
+		document = window.document as unknown as Document;
+		errorSpy = spyOn(diagnostics, 'error').mockImplementation(() => {});
+	});
+
+	afterEach(async () => {
+		errorSpy.mockRestore();
+		await window.happyDOM.close();
+	});
+
+	function captureValues(values: Record<string, string>): CapturedAttributes {
+		return new Map(Object.entries(values).map(([name, value]) => [name, {
+			kind: undefined, originalValue: value, resolvedValue: value,
+		}]));
+	}
+
+	test('requires the exact saved template ID after scope substitution', () => {
+		document.body.innerHTML = '<template id="_trip_Gear"></template>';
+		const templates = discoverTemplates(document, false);
+		const cloner = document.createElement('wic-cloner');
+		const matching = captureValues({ template: '@Gear' });
+		matching.get('template')!.resolvedValue = '_trip_Gear';
+		const differentCase = captureValues({ template: '@gear' });
+		differentCase.get('template')!.resolvedValue = '_trip_gear';
+
+		const settings = readClonerSettings(cloner, matching, templates);
+		const rejected = readClonerSettings(cloner, differentCase, templates);
+
+		expect(settings.template).toBe(templates.get('_trip_gear')!);
+		expect(rejected).toMatchObject({ template: null });
+		expect(differentCase.get('template')?.rejected).toBe(true);
+		expect(errorSpy).toHaveBeenCalledTimes(1);
+		expect(errorSpy).toHaveBeenCalledWith(expect.objectContaining({
+			source: cloner, attributeName: 'template', attributeValue: '@gear', details: { resolvedValue: '_trip_gear' },
+		}));
+	});
+
+	test('saves valid choices and falls back on missing or rejected choices', () => {
+		const cloner = document.createElement('wic-cloner');
+		const remover = document.createElement('wic-cloner-remover');
+		const templates = new Map();
+
+		expect(readClonerSettings(cloner, captureValues({ mode: 'sibling', order: 'before' }), templates))
+			.toMatchObject({ mode: 'sibling', order: 'before' });
+		expect(readClonerSettings(cloner, captureValues({ mode: ' sibling ', order: 'first' }), templates))
+			.toMatchObject({ mode: 'child', order: 'after' });
+		expect(readClonerRemoverSettings(remover, captureValues({})))
+			.toMatchObject({ order: 'last' });
+		expect(readClonerRemoverSettings(remover, captureValues({ order: 'first' })))
+			.toMatchObject({ order: 'first' });
+		expect(readClonerRemoverSettings(remover, captureValues({ order: 'before' })))
+			.toMatchObject({ order: 'last' });
+		expect(errorSpy.mock.calls.map(([diagnostic]) => diagnostic.attributeName)).toEqual(['mode', 'order', 'order']);
+	});
+});
+
+describe('cloner clicks', () => {
+	let window: Window;
+	let document: Document;
+	let errors: Mock<typeof diagnostics.error>;
+
+	beforeEach(() => {
+		window = new Window();
+		document = window.document as unknown as Document;
+		errors = spyOn(diagnostics, 'error').mockImplementation(() => {});
+	});
+
+	afterEach(async () => {
+		// Include detached retained roots and configurations created by later cloner actions.
+		const elements = new Set<Element>(document.querySelectorAll('*'));
+		for (const source of getWicState().sources.values()) {
+			elements.add(source.element);
+			for (const descendant of source.element.querySelectorAll('*')) elements.add(descendant);
+		}
+		for (const element of elements) {
+			const configuration = getWicState().preparedElements.get(element);
+			if (configuration && configuration !== 'other') configuration.disposeReactivity?.();
+		}
+		flush();
+		errors.mockRestore();
+		await window.happyDOM.close();
+	});
+
+	function start(markup: string, keepConfigurations = false): void {
+		document.body.innerHTML = markup;
+		initializeWicState(discoverTemplates(document, keepConfigurations), keepConfigurations);
+		initializeElements(document);
+		initializeClicks(document);
+	}
+
+	function element(id: string): HTMLElement {
+		return document.getElementById(id)!;
+	}
+
+	function click(id: string): void {
+		element(id).click();
+		flush();
+	}
+
+	function add(markup: string): HTMLElement {
+		const section = document.createElement('section');
+		section.innerHTML = markup;
+		document.body.append(section);
+		initializeElements(section);
+		return section;
+	}
+
+	test.each([
+		['child', 'before', ['my-choice', 'i', 'b']],
+		['child', 'after', ['i', 'b', 'my-choice']],
+		['sibling', 'before', ['my-choice', 'div', 'p']],
+		['sibling', 'after', ['div', 'my-choice', 'p']],
+		['invalid', 'invalid', ['i', 'b', 'my-choice']],
+		['', '', ['i', 'b', 'my-choice']],
+	])('places clones with mode=%s and order=%s', (mode, order, expected) => {
+		start(`
+			<template id="my-choice"><span>Created</span></template>
+			<section id="container"><div id="slot"><i></i><b></b></div><p></p></section>
+			<wic-cloner id="create" template="my-choice" location="#slot"
+				${mode ? `mode="${mode}"` : ''} ${order ? `order="${order}"` : ''}></wic-cloner>
+		`);
+		click('create');
+		const parent = element(mode === 'sibling' ? 'container' : 'slot');
+		expect(Array.from(parent.children, child => child.localName)).toEqual(expected);
+		expect(document.querySelector('my-choice')?.textContent).toBe('Created');
+	});
+
+	test('keeps a connected location and retries the saved selector when it disappears', () => {
+		start(`
+			<template id="my-choice"></template>
+			<div id="original" class="slot"></div>
+			<wic-cloner id="create" template="my-choice" location=".slot"></wic-cloner>
+		`);
+		const original = element('original');
+		const earlier = document.createElement('div');
+		earlier.className = 'slot';
+		original.before(earlier);
+		element('create').setAttribute('location', '#edited');
+		click('create');
+		expect(original.querySelectorAll('my-choice')).toHaveLength(1);
+		expect(earlier.children).toHaveLength(0);
+		original.remove();
+		click('create');
+		expect(earlier.querySelectorAll('my-choice')).toHaveLength(1);
+		expect(element('create').classList.contains('locked')).toBe(false);
+		earlier.remove();
+		click('create');
+		expect(element('create').classList.contains('locked')).toBe(true);
+		const replacement = document.createElement('div');
+		replacement.className = 'slot';
+		document.body.append(replacement);
+		click('create');
+		expect(replacement.querySelectorAll('my-choice')).toHaveLength(1);
+		expect(element('create').classList.contains('locked')).toBe(false);
+		expect(errors).not.toHaveBeenCalled();
+	});
+
+	test('recovers from an initially missing location on a later click', () => {
+		start('<template id="my-choice"></template><wic-cloner id="create" template="my-choice" location="#slot"></wic-cloner>');
+		expect(element('create').classList.contains('locked')).toBe(true);
+		click('create');
+		expect(document.querySelector('my-choice')).toBeNull();
+		add('<div id="slot"></div>');
+		click('create');
+		expect(element('slot').querySelectorAll('my-choice')).toHaveLength(1);
+		expect(element('create').classList.contains('locked')).toBe(false);
+	});
+
+	test.each([
+		['bare attribute', 'limit', ''],
+		['empty attribute', 'limit=""', ''],
+		['whitespace', 'limit=" \t "', ' \t '],
+		['failed copy', `limit="copy('missing', 'expression-cap')"`, "copy('missing', 'expression-cap')"],
+		['syntax error', 'limit="1 +"', '1 +'],
+		['evaluation error', `limit="selected('missing') ? 0 : 1"`, "selected('missing') ? 0 : 1"],
+		['fraction', 'limit="1 / 2"', '1 / 2'],
+		['non-finite result', 'limit="1 / 0"', '1 / 0'],
+		['numeric string', `limit="'0'"`, "'0'"],
+		['boolean', 'limit="false"', 'false'],
+	])('reports and discards a limit with %s', (_, limitAttribute, authoredValue) => {
+		start(`
+			<template id="my-choice"></template><div id="slot"></div>
+			<wic-cloner id="create" template="my-choice" location="#slot" ${limitAttribute}></wic-cloner>
+		`, true);
+		const cloner = element('create');
+		expect(cloner.hasAttribute('limit')).toBe(false);
+		click('create');
+		click('create');
+		expect(element('slot').children).toHaveLength(2);
+		expect(cloner.classList.contains('locked')).toBe(false);
+		expect(errors.mock.calls).toEqual([[expect.objectContaining({
+			source: cloner, attributeName: 'limit', attributeValue: authoredValue, reason: expect.stringMatching(/\S/),
+		})]]);
+	});
+
+	test.each(['first', 'last'])('removes one retained clone in %s creation order even when detached', order => {
+		start(`
+			<template id="my-choice" force-select="true" selected="gold += 1"></template>
+			<div id="slot"></div>
+			<wic-cloner id="create" template="my-choice" location="#slot" limit="2" order="before"></wic-cloner>
+			<wic-cloner-remover id="remove" for="create" order="${order}"></wic-cloner-remover>
+			<wic-counter id="total" expression="gold"></wic-counter>
+		`);
+		expect(element('remove').classList.contains('locked')).toBe(true);
+		click('create');
+		const first = element('slot').firstElementChild!;
+		click('create');
+		const second = element('slot').firstElementChild!;
+		expect(second).not.toBe(first);
+		expect(element('create').classList.contains('locked')).toBe(true);
+		click('create');
+		expect(element('slot').children).toHaveLength(2);
+		const chosen = order === 'first' ? first : second;
+		const survivor = order === 'first' ? second : first;
+		chosen.remove();
+		// External removal retains its contribution and removal order, but frees the live limit.
+		expect(element('total').textContent).toBe('2');
+		click('create');
+		expect(element('slot').children).toHaveLength(2);
+		expect(element('total').textContent).toBe('3');
+		// For last order the newest third clone must be removed first, leaving the detached second retained.
+		click('remove');
+		expect(element('total').textContent).toBe('2');
+		expect(survivor.isConnected).toBe(true);
+		if (order === 'first') {
+			expect(element('slot').children).toHaveLength(2);
+		} else {
+			expect(element('slot').children).toHaveLength(1);
+			click('remove');
+			expect(element('total').textContent).toBe('1');
+			expect(survivor.isConnected).toBe(true);
+		}
+		for (let remaining = order === 'first' ? 2 : 1; remaining > 0; remaining -= 1) click('remove');
+		expect(element('total').textContent).toBe('0');
+		expect(element('remove').classList.contains('locked')).toBe(true);
+		expect(element('create').classList.contains('locked')).toBe(false);
+	});
+
+	test.each(['', 'invalid'])('defaults remover order=%s to the last created clone', order => {
+		start(`
+			<template id="my-choice"></template><div id="slot"></div>
+			<wic-cloner id="create" template="my-choice" location="#slot"></wic-cloner>
+			<wic-cloner-remover id="remove" for="create" ${order ? `order="${order}"` : ''}></wic-cloner-remover>
+		`);
+		click('create');
+		const first = element('slot').firstElementChild!;
+		click('create');
+		click('remove');
+		expect(Array.from(element('slot').children)).toEqual([first]);
+	});
+
+	test('cleans nested contributions and clone-owned clipboards while existing receivers keep their copies', () => {
+		start(`
+			<template id="my-child"></template>
+			<template id="my-root" scope force-select="true" selected="gold += 1">
+				<wic-clipboard id="@rules" selected-values="gold += 7"></wic-clipboard>
+				<my-child force-select="true" selected="gold += 3; @local += 2"></my-child>
+				<my-child force-select="true" selected="copy('@rules', 'selected-values')"></my-child>
+				<wic-counter class="local" expression="@local"></wic-counter>
+			</template>
+			<div id="slot"></div>
+			<wic-cloner id="create" template="my-root" location="#slot" limit="1"></wic-cloner>
+			<wic-cloner-remover id="remove" for="create"></wic-cloner-remover>
+			<wic-counter id="total" expression="gold"></wic-counter>
+		`);
+		click('create');
+		const root = element('slot').firstElementChild!;
+		const rulesId = `_${root.id.replaceAll('-', '_')}_rules`;
+		expect(root.querySelector('.local')?.textContent).toBe('2');
+		expect(root.querySelector('wic-clipboard')).toBeNull();
+		expect(element('total').textContent).toBe('11');
+		add(`<my-child id="existing" force-select="true" selected="copy('${rulesId}', 'selected-values')"></my-child>`);
+		expect(element('total').textContent).toBe('18');
+		click('remove');
+		expect(element('slot').children).toHaveLength(0);
+		expect(element('total').textContent).toBe('7');
+		add(`<my-child id="later" force-select="true" selected="copy('${rulesId}', 'selected-values')"></my-child>`);
+		expect(element('total').textContent).toBe('7');
+		expect(errors).toHaveBeenCalled();
+		click('create');
+		expect(element('total').textContent).toBe('18');
+	});
+
+	test('a nested cloner saves its limit before new state settles and its clones are removed with the outer clone', () => {
+		start(`
+			<template id="my-leaf" force-select="true" selected="gold += 4"></template>
+			<template id="my-root">
+				<wic-cloner id="nested" template="my-leaf" location="#elsewhere"
+					limit="selected('seed') && !selected('later') ? gold : 0"></wic-cloner>
+				<my-leaf id="later" selected="gold += 3"></my-leaf>
+			</template>
+			<my-leaf id="seed" selected="gold += 2"></my-leaf>
+			<div id="slot"></div><div id="elsewhere"></div>
+			<wic-cloner id="create" template="my-root" location="#slot"></wic-cloner>
+			<wic-cloner-remover id="remove" for="create"></wic-cloner-remover>
+			<wic-counter id="total" expression="gold"></wic-counter>
+		`);
+		element('seed').id = 'edited';
+		click('create');
+		expect(element('later').classList.contains('selected')).toBe(true);
+		expect(element('total').textContent).toBe('5');
+		click('nested');
+		click('nested');
+		click('nested');
+		expect(element('elsewhere').children).toHaveLength(2);
+		expect(element('nested').classList.contains('locked')).toBe(true);
+		expect(element('total').textContent).toBe('13');
+		click('remove');
+		expect(element('slot').children).toHaveLength(0);
+		expect(element('elsewhere').children).toHaveLength(0);
+		expect(element('total').textContent).toBe('2');
+		expect(errors).not.toHaveBeenCalled();
+	});
+
+	test('reset removes retained clones, restores controls with the saved limit and continues automatic IDs', () => {
+		start(`
+			<template id="my-choice" force-select="true" selected="gold += 2"></template>
+			<my-choice id="budget" force-select="false" selected="capacity += 1"></my-choice>
+			<div id="slot"></div>
+			<wic-reset id="reset"></wic-reset><wic-counter id="total" expression="gold"></wic-counter>
+			<wic-counter id="capacity" expression="capacity"></wic-counter>
+		`);
+		click('budget');
+		expect(element('capacity').textContent).toBe('1');
+		add(`
+			<wic-cloner id="create" template="my-choice" location="#slot" limit="capacity"></wic-cloner>
+			<wic-cloner-remover id="remove" for="create"></wic-cloner-remover>
+		`);
+		click('create');
+		const first = element('slot').firstElementChild!;
+		first.remove();
+		click('create');
+		const second = element('slot').firstElementChild!;
+		expect(element('total').textContent).toBe('4');
+		click('budget');
+		expect(element('capacity').textContent).toBe('0');
+		click('reset');
+		expect(element('slot').children).toHaveLength(0);
+		expect(element('total').textContent).toBe('0');
+		expect(element('create').classList.contains('locked')).toBe(false);
+		expect(element('remove').classList.contains('locked')).toBe(true);
+		click('create');
+		const third = element('slot').firstElementChild!;
+		expect(Number(third.id.split('_').at(-1))).toBeGreaterThan(Number(second.id.split('_').at(-1)));
+		click('create');
+		expect(element('slot').children).toHaveLength(1);
+		expect(element('create').classList.contains('locked')).toBe(true);
+		expect(element('total').textContent).toBe('2');
+		expect(errors).not.toHaveBeenCalled();
+	});
+
+	test('counter replacement cleans a clone moved into its runtime contents', () => {
+		start(`
+			<template id="my-choice"></template>
+			<template id="my-leaf" force-select="true" selected="tokens += 4"></template>
+			<my-choice id="change" selected="gold += 1"></my-choice>
+			<div id="staging"></div>
+			<wic-counter id="slot" expression="gold"></wic-counter>
+			<wic-counter id="total" expression="tokens"></wic-counter>
+			<wic-cloner id="create" template="my-leaf" location="#staging" limit="1"></wic-cloner>
+			<wic-cloner-remover id="remove" for="create"></wic-cloner-remover>
+		`);
+		click('create');
+		const clone = element('staging').firstElementChild!;
+		element('slot').append(clone);
+		expect(element('total').textContent).toBe('4');
+		click('change');
+		expect(element('slot').textContent).toBe('1');
+		expect(clone.isConnected).toBe(false);
+		expect(element('total').textContent).toBe('0');
+		expect(element('remove').classList.contains('locked')).toBe(true);
+		expect(element('create').classList.contains('locked')).toBe(false);
+	});
+
+	test('counter contents stay inert at startup and during cloning', () => {
+		start(`
+			<template id="my-choice" force-select="true" selected="gold += 10"></template>
+			<template id="my-root">
+				<wic-counter expression="gold">
+					<my-choice></my-choice><wic-cloner template="missing"></wic-cloner>
+				</wic-counter>
+			</template>
+			<wic-counter id="initial" expression="gold">
+				<my-choice></my-choice><wic-cloner template="missing"></wic-cloner>
+			</wic-counter>
+			<div id="slot"></div><wic-cloner id="create" template="my-root" location="#slot"></wic-cloner>
+		`);
+		click('create');
+		expect(element('initial').textContent).toBe('0');
+		expect(element('slot').querySelector('wic-counter')?.textContent).toBe('0');
+		expect(document.querySelector('my-choice')).toBeNull();
+		expect(errors).not.toHaveBeenCalled();
+	});
+
+	test('counter cleanup can find a clone during its first settling flush', () => {
+		start(`
+			<template id="my-choice"><wic-clipboard id="rules" expression-value="1"></wic-clipboard></template>
+			<wic-counter id="slot" expression="0"></wic-counter>
+			<wic-cloner id="create" template="my-choice" location="#slot" limit="1"></wic-cloner>
+			<wic-cloner-remover id="remove" for="create"></wic-cloner-remover>
+		`);
+		click('create');
+		expect(element('slot').textContent).toBe('0');
+		expect(element('create').classList.contains('locked')).toBe(false);
+		expect(element('remove').classList.contains('locked')).toBe(true);
+		expect(getWicState().sources.has('rules')).toBe(false);
+	});
+});

@@ -1,0 +1,46 @@
+import type { ClonerConfiguration, ClonerRemoverConfiguration } from './cloning';
+import type { CapturedAttribute } from './configuration-data';
+import { diagnostics } from './diagnostics';
+import type { SummaryConfiguration } from './summary';
+
+/** Complete configurations for the provided elements whose targets are resolved after traversal. */
+export type WicElementWithTargets = ClonerConfiguration | ClonerRemoverConfiguration | SummaryConfiguration;
+
+/**
+ * Marks a saved attribute as rejected and reports its authored and substituted values.
+ * @param element The WIC element that supplied the attribute.
+ * @param name The attribute name for the diagnostic.
+ * @param attribute The saved attribute to reject.
+ * @param reason The reason the value was rejected.
+ */
+export function rejectSavedAttribute(element: Element, name: string, attribute: CapturedAttribute, reason: string): void {
+	attribute.rejected = true;
+	diagnostics.error({
+		source: element,
+		attributeName: name,
+		attributeValue: attribute.originalValue,
+		offendingPart: attribute.originalValue,
+		reason,
+		...(attribute.resolvedValue === attribute.originalValue ? {} : { details: { resolvedValue: attribute.resolvedValue } }),
+	});
+}
+
+/**
+ * Runs a native selector query and rejects the saved attribute if the browser reports malformed syntax.
+ * @param element The WIC element that supplied the selector.
+ * @param name The selector attribute name.
+ * @param attribute The saved selector to query.
+ * @param query The native lookup for the first match or all matches.
+ * @returns The lookup result, or null when the selector is rejected.
+ */
+export function querySavedSelector<T>(
+	element: Element, name: string, attribute: CapturedAttribute, query: (selector: string) => T,
+): T | null {
+	try {
+		return query(attribute.resolvedValue);
+	} catch {
+		rejectSavedAttribute(element, name, attribute,
+			`The ${element.localName} ${name} attribute must be a valid CSS selector.`);
+		return null;
+	}
+}

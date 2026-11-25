@@ -7,10 +7,11 @@ import {
 	type ConfigurationKind,
 	type WicElementConfiguration,
 } from './configuration-data';
+import { readClonerRemoverSettings, readClonerSettings } from './cloning';
 import { substituteScopeValue, type ScopeContext } from './configuration-scopes';
 import { diagnostics } from './diagnostics';
-import { validateControlSettings, type WicElementWithTargets } from './provided-elements-references-validation';
 import type { SavedTemplate } from './template-discovery';
+import type { WicElementWithTargets } from './wic-elements-with-targets';
 
 /** Captures one present attribute in the element's saved attribute map. */
 function captureConfigurationAttribute(
@@ -90,11 +91,22 @@ export function processProvidedConfiguration(
 			if (kind) captureConfigurationAttribute(element, source, kind, true, scope, attributes);
 		}
 	}
-	const settings = validateControlSettings(element, attributes, templates);
+	const settings = readProvidedElementSettings(element, attributes, templates);
 	return {
 		element, id: attributes.get('id')?.resolvedValue ?? null, attributes, scope,
 		copyable: clipboard, receiver: !clipboard, ...(settings ?? { kind: 'provided' as const }),
 	};
+}
+
+/** Dispatches settings that can be checked before the document is ready for reference lookups. */
+function readProvidedElementSettings(
+	element: Element, attributes: CapturedAttributes, templates: ReadonlyMap<string, SavedTemplate>,
+) {
+	switch (element.localName) {
+		case 'wic-cloner': return readClonerSettings(element, attributes, templates);
+		case 'wic-cloner-remover': return readClonerRemoverSettings(element, attributes);
+		case 'wic-summary': return { kind: 'summary' as const, sources: [] };
+	}
 }
 
 /**

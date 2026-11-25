@@ -1,65 +1,93 @@
 import { traverseElements, type PreparationBatch } from './template-expansion';
 import type { WicElementConfiguration } from './configuration-data';
 import { createCopyResolutionBatch, materializeConfiguration, serializeConfiguration } from './expression-copying';
-import { resolveProvidedElementsReferences, type WicElementWithTargets } from './provided-elements-references-validation';
-import { activateReactivity, pauseReactivity, setupReactivity } from './reactivity';
-import { getWicState } from './wic-state';
-import { reset } from './reset';
+import { activateReactivity, initializeInstanceState, pauseReactivity, setupReactivity } from './reactivity';
+import { resolveSummarySources } from './summary';
+import type { WicElementWithTargets } from './wic-elements-with-targets';
+import { getWicState, type WicState } from './wic-state';
+import {
+	evaluateClonerLimit, findClonerLocation, initializeClonersAndRemovers, removeElements, resolveClonerRemoverTarget,
+	type ClonerConfiguration, type ClonerRemoverConfiguration,
+} from './cloning';
+
+const referenceAttributes = { cloner: 'location', 'cloner-remover': 'for', summary: 'selector' } as const;
 
 /**
  * Prepares the new elements in a root and settles their reactive behavior.
  * @param root Initial document or later subtree to prepare. Document selectors see the connected document.
+ * @param registerPreparedClone Registers a new clone's records before the first reactive DOM updates.
  * @returns Records for the elements newly initialized by this call.
  */
-export function initializeElements(root: Document | DocumentFragment | Element): PreparationBatch {
+export function initializeElements(
+	root: Document | DocumentFragment | Element,
+	registerPreparedClone?: (preparation: PreparationBatch) => void,
+): PreparationBatch {
 	const state = getWicState();
 	pauseReactivity();
+
 	const preparation = traverseElements(root, state);
 	const { wicElementsConfigurations, wicElementsWithTargets } = preparation;
 
+	// Every instance must expose its default state before validation can trigger a limit evaluation.
+	const receivers: WicElementConfiguration[] = [];
+	for (const configuration of wicElementsConfigurations.values()) {
+		if (configuration.kind === 'instance') initializeInstanceState(configuration);
+		if (configuration.receiver) receivers.push(configuration);
+	}
+
 	// Build the batch after traversal so copies can refer to elements visited later.
-	const receivers = Array.from(wicElementsConfigurations.values()).filter(configuration => configuration.receiver);
-	const batch = createCopyResolutionBatch(state.sources, receivers);
+	const batch = createCopyResolutionBatch(state.sources, receivers, (configuration, name, result) => {
+		if (name === 'limit') evaluateClonerLimit(configuration as ClonerConfiguration, result, state.expressionContext);
+	});
+	const removeCounterChildren = (counter: Element) => removeElements(state, counter.children);
 	for (const configuration of wicElementsConfigurations.values()) {
 		resolveConfigurationCopies(configuration, batch);
 		publishConfigurations(configuration, state.keepConfigurations);
-		setupReactivity(configuration, state);
+		setupReactivity(configuration, state, removeCounterChildren);
 	}
 
-	resolveProvidedElementsReferences(wicElementsWithTargets, state);
-	applyProvidedElementsLocks(wicElementsWithTargets);
+	const { cloners, removers } = resolveProvidedElementsReferences(wicElementsWithTargets, state);
+	initializeClonersAndRemovers(state, cloners, removers);
+	registerPreparedClone?.(preparation);
 
-	// Existing and new instances resume together after all new configurations and controls have been prepared.
+	// Existing and new instances resume together after WIC finishes preparing the new elements.
 	activateReactivity();
 
 	return preparation;
 }
 
-/**
- * Installs delegated WIC click handling once for the current game.
- * @param document Document containing the prepared instances and controls.
- */
-export function initializeClicks(document: Document): void {
-	const wic = getWicState();
-	if (wic.clicksInitialized) return;
-	wic.clicksInitialized = true;
+/** Resolves references against the same DOM and gathers cloners and removers for initialization. */
+function resolveProvidedElementsReferences(
+	wicElementsWithTargets: ReadonlyMap<Element, WicElementWithTargets>, state: WicState,
+) {
+	const cloners: ClonerConfiguration[] = [];
+	const removers: ClonerRemoverConfiguration[] = [];
+	const rejectedReferences: [Element, string][] = [];
 
-	// The first eligible instance or reset receives the click, including when a choice cannot change selection.
-	document.addEventListener('click', event => {
-		if (!wic.clicksEnabled) return;
-		for (const target of event.composedPath()) {
-			const configuration = wic.preparedElements.get(target as Element);
-			if (typeof configuration !== 'object') continue;
-			if (configuration.kind === 'instance' && configuration.toggleSelection) {
-				configuration.toggleSelection();
+	for (const configuration of wicElementsWithTargets.values()) {
+		// Cloners and removers with missing references still need to be registered and locked.
+		switch (configuration.kind) {
+			case 'cloner':
+				cloners.push(configuration);
+				configuration.locationTarget = findClonerLocation(configuration);
 				break;
-			}
-			if (configuration.kind === 'provided' && configuration.element.localName === 'wic-reset') {
-				reset();
+			case 'cloner-remover':
+				removers.push(configuration);
+				resolveClonerRemoverTarget(configuration, state.sources);
 				break;
-			}
+			case 'summary':
+				resolveSummarySources(configuration, state.preparedElements);
+				break;
 		}
-	}, true);
+		if (state.keepConfigurations) {
+			const name = referenceAttributes[configuration.kind];
+			if (configuration.attributes.get(name)?.rejected) rejectedReferences.push([configuration.element, name]);
+		}
+	}
+
+	// Remove rejected attributes after every selector has queried the same document.
+	for (const [element, name] of rejectedReferences) element.removeAttribute(name);
+	return { cloners, removers };
 }
 
 /**
@@ -73,7 +101,9 @@ function resolveConfigurationCopies(
 ): void {
 	if (!configuration.receiver) return;
 	for (const [name, attribute] of configuration.attributes) {
-		if (attribute.kind) attribute.resolved = materializeConfiguration(batch.get(configuration, name));
+		if (attribute.kind && attribute.resolved === undefined) {
+			attribute.resolved = materializeConfiguration(batch.get(configuration, name));
+		}
 	}
 }
 
@@ -91,21 +121,5 @@ function publishConfigurations(configuration: WicElementConfiguration, keepConfi
 				attribute.definition.parts !== null)));
 		if (!keepConfigurations || rejected) element.removeAttribute(name);
 		else element.setAttribute(name, attribute.resolvedValue);
-	}
-}
-
-/**
- * Applies initial locks to cloners and cloner-removers after reference resolution.
- * @param wicElementsWithTargets Newly prepared elements with their saved settings and resolved references.
- */
-function applyProvidedElementsLocks(wicElementsWithTargets: ReadonlyMap<Element, WicElementWithTargets>): void {
-	for (const configuration of wicElementsWithTargets.values()) {
-		if (configuration.kind === 'cloner') {
-			const { element, limit, template, locationTarget } = configuration;
-			const limitReached = limit !== null && limit <= 0;
-			element.classList.toggle('locked', !template || !locationTarget || limitReached);
-		} else if (configuration.kind === 'cloner-remover' && !configuration.cloner) {
-			configuration.element.classList.add('locked');
-		}
 	}
 }

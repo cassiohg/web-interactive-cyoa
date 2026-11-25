@@ -96,7 +96,7 @@ function controlMarkup(keep) {
 <section id="controls" scope>
 	<wic-cloner-remover data-source="paired-remover" for="@forward" order="first"></wic-cloner-remover>
 	<wic-cloner data-source="forward-cloner" id="@forward" location="#@target" template="@Clone-Choice"
-		limit=" 0x10 " mode="sibling" order="before"></wic-cloner>
+		limit=" 16 + @capacity " mode="sibling" order="before"></wic-cloner>
 	<wic-summary data-source="forward-summary" selector="#@target"></wic-summary>
 	<wic-cloner data-source="promoted-target-cloner" location="#controls > #@target" template="@Clone-Choice"></wic-cloner>
 	<wic-cloner data-source="unmatched-cloner" location="#@no-match" template="@Clone-Choice"></wic-cloner>
@@ -104,7 +104,7 @@ function controlMarkup(keep) {
 	<wic-cloner data-source="malformed-cloner" id="@malformed" location="#@target[" template="@Clone-Choice"></wic-cloner>
 	<wic-cloner data-source="lock-dependent-cloner" location="#@malformed.locked" template="@Clone-Choice"></wic-cloner>
 	<wic-cloner data-source="rejected-cloner" location="#@target" template="@clone-choice"
-		limit="@limit" mode="@mode" order="@order"></wic-cloner>
+		limit="'2'" mode="@mode" order="@order"></wic-cloner>
 	<wic-cloner data-source="missing-template" location="#@target"></wic-cloner>
 	<wic-cloner-remover data-source="wrong-target-remover" for="@target" order="@order"></wic-cloner-remover>
 	<wic-cloner-remover data-source="missing-target-remover" for="@no-match"></wic-cloner-remover>
@@ -586,7 +586,7 @@ async function observe(page, name) {
 				&& isLocked('lock-dependent-cloner')
 				&& retained(source('lock-dependent-cloner'), 'location', '#_controls_malformed.locked', keep));
 			check('acceptedSettingsFollowRetention', Object.entries({
-				location: '#_controls_target', template: '_controls_Clone-Choice', limit: ' 0x10 ',
+				location: '#_controls_target', template: '_controls_Clone-Choice', limit: '16 + _controls_capacity',
 				mode: 'sibling', order: 'before',
 			}).every(([attribute, value]) => retained(forward, attribute, value, keep))
 				&& retained(source('paired-remover'), 'order', 'first', keep));
@@ -851,12 +851,17 @@ function expectedDiagnostics(name) {
 		return [
 			controlError('rejected-cloner', 'template', '@clone-choice',
 				'The wic-cloner template attribute must name a saved template.', '_controls_clone-choice'),
-			controlError('rejected-cloner', 'limit', '@limit', 'The wic-cloner limit attribute must be an integer.'),
 			controlError('rejected-cloner', 'mode', '@mode', 'The wic-cloner mode attribute must be "child" or "sibling".'),
 			controlError('rejected-cloner', 'order', '@order', 'The wic-cloner order attribute must be "after" or "before".'),
 			controlError('missing-template', 'template', null, 'The wic-cloner element requires the template attribute.'),
 			controlError('wrong-target-remover', 'order', '@order', 'The wic-cloner-remover order attribute must be "last" or "first".'),
 			controlError('unconfigured-summary', 'selector', null, 'The wic-summary element requires the selector attribute.'),
+			{
+				type: 'error', selector: '[data-source="rejected-cloner"]', payload: {
+					attributeName: 'limit', attributeValue: "'2'", offendingPart: "'2'",
+					reason: 'The wic-cloner limit expression must return an integer.', details: { value: '2' },
+				},
+			},
 			controlError('malformed-cloner', 'location', '#@target[',
 				'The wic-cloner location attribute must be a valid CSS selector.', '#_controls_target['),
 			controlError('wrong-target-remover', 'for', '@target',

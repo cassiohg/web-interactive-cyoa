@@ -45,7 +45,7 @@ interface CapturedValues {
 	definition?: ConfigurationDefinition | null;
 	/** Final receiver text and validated trees for the scalar or winning list entries. */
 	resolved?: ResolvedConfiguration | null;
-	/** An authored control value rejected during capture or reference resolution. */
+	/** An authored attribute value rejected during capture or reference resolution. */
 	rejected?: true;
 }
 
@@ -123,7 +123,7 @@ export const PROVIDED_ATTRIBUTES = {
 	'wic-counter': [['id', undefined, true], ['expression', 'expression', true, true], ['colors', 'colors', true]],
 	'wic-cloner': [
 		['id', undefined, true], ['location', undefined, true], ['template', undefined, true, true],
-		['limit', undefined, false], ['mode', undefined, false], ['order', undefined, false],
+		['limit', 'expression', true], ['mode', undefined, false], ['order', undefined, false],
 	],
 	'wic-cloner-remover': [['id', undefined, true], ['for', undefined, true], ['order', undefined, false]],
 	'wic-summary': [['id', undefined, true], ['selector', undefined, true, true]],
