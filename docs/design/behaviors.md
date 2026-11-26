@@ -315,7 +315,7 @@ All WIC defined attributes, plus the id, of each element are saved and any time 
 
 At initialization, WIC resolves saved `location`, `for`, and `selector` references after expansion, scope substitution, configuration publication, and any clipboard child promotion. WIC resolves all these references before it removes rejected references from retained HTML, applies cloner and remover locks, or inserts mirrors.
 
-WIC filters the document query results for `location` and `selector` to exclude mirror roots and their descendants. Their presence can affect whether other elements match. For example, `section:has(.choice)` can match an authored section that contains a `.choice` mirror.
+WIC filters the document query results for `location` and `selector` to exclude mirror roots and their descendants.
 
 ## wic-clipboard
 
