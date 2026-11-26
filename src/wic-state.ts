@@ -7,6 +7,7 @@ import { createExpressionContext } from './expression-evaluation';
 import type { SavedTemplate } from './template-discovery';
 import type { PreparedElementConfiguration } from './template-expansion';
 import type { ReactivityControls } from './reactivity';
+import type { SummaryState } from './summary';
 import { TEMPLATE_NESTING_LIMIT } from './template-nesting';
 
 type CounterTotals = Partial<Record<string, number>>;
@@ -22,6 +23,7 @@ export interface WicState {
 	readonly preparedScopeIds: WeakMap<Element, string>;
 	readonly cloners: Map<Element, Cloner>;
 	readonly clones: Map<Element, Clone>;
+	readonly summaries: SummaryState;
 	readonly setCounters: StoreSetter<CounterTotals>;
 	readonly contributions: Map<string, Map<Element, number>>;
 	readonly expressionContext: Record<string, unknown>;
@@ -45,6 +47,7 @@ export function initializeWicState(
 	keepConfigurations: boolean,
 	templateNestingLimit = TEMPLATE_NESTING_LIMIT,
 ): void {
+	state?.summaries.observer?.disconnect();
 	// Register saved definitions so copies can find them even after their declarations are removed.
 	const sources = new Map<string, WicElementConfiguration>();
 	for (const template of templates.values()) {
@@ -66,6 +69,7 @@ export function initializeWicState(
 	state = {
 		templates, keepConfigurations, templateNestingLimit, sources,
 		preparedElements, preparedScopeIds: new WeakMap(), cloners: new Map(), clones: new Map(),
+		summaries: { entries: new Map(), mirrorRoots: new WeakSet(), excluded: new WeakSet(), pending: new Set() },
 		setCounters, contributions: new Map(),
 		clicksInitialized: false, clicksEnabled: false,
 		expressionContext: createExpressionContext(readCounterTotal, lookupInstance), lookupInstance, readCounterTotal,

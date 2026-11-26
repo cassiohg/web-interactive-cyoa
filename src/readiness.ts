@@ -24,11 +24,11 @@ function waitForEvent(target: EventTarget, eventName: string): Promise<void> {
 /**
  * Creates independent readiness signals for the parsed document and its load-blocking resources.
  * WIC prepares the game and enables clicks at DOMContentLoaded while resources can still be loading.
- * The separate window load signal is available for later summary initialization.
+ * The separate window load signal exposes resource readiness.
  * Create when the bundle executes and retain the result for the document's runtime.
  *
  * @param document Page document whose DOMContentLoaded event gates initial setup.
- * @param view The document's window, whose load event gates later summary initialization.
+ * @param view The document's window, which dispatches the native load event.
  * @returns Independent promises that also resolve when their native event has already started.
  */
 export function createReadiness(document: Document, view: Window): Readiness {

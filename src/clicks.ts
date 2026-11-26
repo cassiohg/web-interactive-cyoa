@@ -16,7 +16,9 @@ export function initializeClicks(document: Document): void {
 	// The first eligible element receives the click, including when its action is unavailable.
 	document.addEventListener('click', event => {
 		if (!wic.clicksEnabled) return;
-		for (const target of event.composedPath()) {
+		const path = event.composedPath();
+		if (path.some(target => wic.summaries.mirrorRoots.has(target))) return;
+		for (const target of path) {
 			const configuration = wic.preparedElements.get(target as Element);
 			if (typeof configuration !== 'object') continue;
 			switch (configuration.kind) {

@@ -18,7 +18,7 @@ export const runtime: Promise<RuntimeContext> = readiness.domContentLoaded.then(
 	const debugSettings = initializeDebugSettings(document);
 	setStateChangeLogging(debugSettings.stateChange);
 
-	// Retain independent load readiness for later summary initialization.
+	// Retain independent load readiness for the document runtime.
 	return {
 		document,
 		debugSettings,

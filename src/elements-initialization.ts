@@ -2,8 +2,7 @@ import { traverseElements, type PreparationBatch } from './template-expansion';
 import type { WicElementConfiguration } from './configuration-data';
 import { createCopyResolutionBatch, materializeConfiguration, serializeConfiguration } from './expression-copying';
 import { activateReactivity, initializeInstanceState, pauseReactivity, setupReactivity } from './reactivity';
-import { resolveSummarySources } from './summary';
-import type { WicElementWithTargets } from './wic-elements-with-targets';
+import { registerSummaries, resolveSummarySources, type SummaryConfiguration } from './summary';
 import { getWicState, type WicState } from './wic-state';
 import {
 	evaluateClonerLimit, findClonerLocation, initializeClonersAndRemovers, removeElements, resolveClonerRemoverTarget,
@@ -26,7 +25,7 @@ export function initializeElements(
 	pauseReactivity();
 
 	const preparation = traverseElements(root, state);
-	const { wicElementsConfigurations, wicElementsWithTargets } = preparation;
+	const { wicElementsConfigurations } = preparation;
 
 	// Every instance must expose its default state before validation can trigger a limit evaluation.
 	const receivers: WicElementConfiguration[] = [];
@@ -46,8 +45,9 @@ export function initializeElements(
 		setupReactivity(configuration, state, removeCounterChildren);
 	}
 
-	const { cloners, removers } = resolveProvidedElementsReferences(wicElementsWithTargets, state);
+	const { cloners, removers, summaries } = resolveProvidedElementsReferences(preparation, state);
 	initializeClonersAndRemovers(state, cloners, removers);
+	registerSummaries(state, summaries);
 	registerPreparedClone?.(preparation);
 
 	// Existing and new instances resume together after WIC finishes preparing the new elements.
@@ -56,27 +56,26 @@ export function initializeElements(
 	return preparation;
 }
 
-/** Resolves references against the same DOM and gathers cloners and removers for initialization. */
-function resolveProvidedElementsReferences(
-	wicElementsWithTargets: ReadonlyMap<Element, WicElementWithTargets>, state: WicState,
-) {
+/** Resolves references against the same DOM and gathers the results for initialization. */
+function resolveProvidedElementsReferences(preparation: PreparationBatch, state: WicState) {
 	const cloners: ClonerConfiguration[] = [];
 	const removers: ClonerRemoverConfiguration[] = [];
+	const summaries = new Map<SummaryConfiguration, Element[]>();
 	const rejectedReferences: [Element, string][] = [];
 
-	for (const configuration of wicElementsWithTargets.values()) {
+	for (const configuration of preparation.wicElementsWithTargets.values()) {
 		// Cloners and removers with missing references still need to be registered and locked.
 		switch (configuration.kind) {
 			case 'cloner':
 				cloners.push(configuration);
-				configuration.locationTarget = findClonerLocation(configuration);
+				configuration.locationTarget = findClonerLocation(state, configuration);
 				break;
 			case 'cloner-remover':
 				removers.push(configuration);
 				resolveClonerRemoverTarget(configuration, state.sources);
 				break;
 			case 'summary':
-				resolveSummarySources(configuration, state.preparedElements);
+				summaries.set(configuration, resolveSummarySources(state, configuration));
 				break;
 		}
 		if (state.keepConfigurations) {
@@ -85,9 +84,23 @@ function resolveProvidedElementsReferences(
 		}
 	}
 
+	// Existing summaries evaluate the same document, admitting only instances newly prepared by this batch.
+	if (state.summaries.entries.size) {
+		const newInstances = new Set<Element>();
+		for (const [element, configuration] of preparation.wicElementsConfigurations) {
+			if (configuration.kind === 'instance') newInstances.add(element);
+		}
+		if (newInstances.size) {
+			for (const { configuration } of state.summaries.entries.values()) {
+				const matches = resolveSummarySources(state, configuration, newInstances);
+				if (matches.length) summaries.set(configuration, matches);
+			}
+		}
+	}
+
 	// Remove rejected attributes after every selector has queried the same document.
 	for (const [element, name] of rejectedReferences) element.removeAttribute(name);
-	return { cloners, removers };
+	return { cloners, removers, summaries };
 }
 
 /**
