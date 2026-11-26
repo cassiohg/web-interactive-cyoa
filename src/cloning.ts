@@ -4,7 +4,7 @@ import { diagnostics } from './diagnostics';
 import { materializeConfiguration, type ExpandedExpression } from './expression-copying';
 import { evaluateExpression } from './expression-evaluation';
 import { activateReactivity, pauseReactivity } from './reactivity';
-import { isInSummaryShadowTree } from './summary';
+import { isInMirroredSubtree, removeSummaryElements } from './summary';
 import { findSavedTemplate, type SavedTemplate } from './template-discovery';
 import type { PreparationBatch } from './template-expansion';
 import { querySavedSelector, rejectSavedAttribute } from './wic-elements-with-targets';
@@ -124,15 +124,23 @@ export function evaluateClonerLimit(
 }
 
 /**
- * Looks up the first match for the cloner's saved location, reporting malformed syntax once.
+ * Looks up the first eligible match for the cloner's saved location, reporting malformed syntax once.
+ * @param state Shared mirror-root identity.
  * @param configuration The cloner and its saved selector.
  * @returns The matching element, or null when the location is missing or invalid.
  */
-export function findClonerLocation(configuration: ClonerConfiguration): Element | null {
+export function findClonerLocation(state: WicState, configuration: ClonerConfiguration): Element | null {
 	const attribute = configuration.attributes.get('location');
 	if (!attribute || attribute.rejected) return null;
 	const { element } = configuration;
-	return querySavedSelector(element, 'location', attribute, selector => element.ownerDocument.querySelector(selector));
+	const matches = querySavedSelector(element, 'location', attribute,
+		selector => element.ownerDocument.querySelectorAll(selector));
+	if (matches) {
+		for (const match of Array.from(matches)) {
+			if (!isInMirroredSubtree(match, state.summaries.mirrorRoots)) return match;
+		}
+	}
+	return null;
 }
 
 /**
@@ -228,7 +236,7 @@ function insertionParent(state: WicState, locationTarget: Element, mode: ClonerC
 	// Child mode inserts into the target. Sibling mode inserts into its parent, which may be a shadow root.
 	const parent = mode === 'child' ? locationTarget : locationTarget.parentNode;
 	// The document already has a root element. WIC also blocks insertion into a summary's mirror tree.
-	if (!parent || parent.nodeType === 9 || isInSummaryShadowTree(parent, state.preparedElements)) return null;
+	if (!parent || parent.nodeType === 9 || isInMirroredSubtree(parent, state.summaries.mirrorRoots)) return null;
 	return parent;
 }
 
@@ -254,7 +262,7 @@ function updateClonerLock(state: WicState, cloner: Cloner, retryLocation = false
 	// Keep the saved target while connected to this document. Only a cloner click retries a missing target's selector.
 	if (!target || !isInDocument(target, element.ownerDocument)) {
 		if (retryLocation) {
-			target = findClonerLocation(configuration);
+			target = findClonerLocation(state, configuration);
 			configuration.locationTarget = target;
 		} else {
 			target = null;
@@ -408,6 +416,7 @@ export function removeElements(state: WicState, roots: Iterable<Element>): void 
 	for (const element of removalRoots) {
 		if (!element.parentElement || !elements.has(element.parentElement)) element.remove();
 	}
+	removeSummaryElements(state, elements);
 
 	// Forget locations WIC just removed and refresh cloner and remover locks.
 	// The next cloner click can resolve its location again.

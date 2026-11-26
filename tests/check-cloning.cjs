@@ -27,7 +27,10 @@ const fixture = `<!doctype html>
 <wic-cloner id="child-create" template="guard-choice" location="#child-target">Child create</wic-cloner>
 <wic-cloner id="sibling-create" template="guard-choice" location="#sibling-target" mode="sibling">Sibling create</wic-cloner>
 <div id="guard-targets"><div id="child-target"></div><div id="sibling-target"></div></div>
-<wic-summary id="summary" selector=".no-source"></wic-summary>
+<wic-cloner id="retry-create" template="guard-choice" location="#summary__mirrored-placement, #fallback-placement">Retry create</wic-cloner>
+<wic-summary id="summary" selector="#guard-source"></wic-summary>
+<template id="guard-source-choice"><div id="mirrored-placement"></div></template>
+<guard-source-choice id="guard-source" force-select="true"></guard-source-choice>
 </body></html>`;
 writeFileSync(join(outputDirectory, 'fixture.html'), fixture);
 const routes = new Map();
@@ -129,23 +132,22 @@ async function state(page, references) {
 			[...document.querySelectorAll('#destination wic-counter')].every(counter =>
 				counter.children.length === 0 && counter.textContent === '3'));
 
-		// Emulate the generated direct child that will host a summary mirror's shadow tree.
-		// Both controls already retain the light-DOM targets before those targets move.
+		// Keep both resolved targets connected while moving them inside a genuine mirror.
+		await page.waitForFunction(() => document.querySelector('#summary > #summary__guard-source'));
 		const guardReferences = await page.evaluateHandle(() => {
-			const host = document.createElement('div');
-			document.getElementById('summary').append(host);
-			const shadow = host.attachShadow({ mode: 'open' });
+			const mirror = document.getElementById('summary__guard-source');
 			const child = document.getElementById('child-target');
 			const sibling = document.getElementById('sibling-target');
-			shadow.append(child, sibling);
-			return { shadow, child, sibling };
+			mirror.append(child, sibling);
+			document.getElementById('child-create').click();
+			document.getElementById('sibling-create').click();
+			return { child, sibling, blocked: {
+				clones: mirror.querySelectorAll('guard-choice').length,
+				targetsConnectedInMirror: child.isConnected && sibling.isConnected && mirror.contains(child) && mirror.contains(sibling),
+				locked: ['child-create', 'sibling-create'].every(id => document.getElementById(id).classList.contains('locked')),
+			} };
 		});
-		await page.locator('#child-create').click();
-		await page.locator('#sibling-create').click();
-		report.observations.shadowGuard = await guardReferences.evaluate(({ shadow }) => ({
-			clones: shadow.querySelectorAll('guard-choice').length,
-			locked: ['child-create', 'sibling-create'].every(id => document.getElementById(id).classList.contains('locked')),
-		}));
+		report.observations.mirrorGuard = await guardReferences.evaluate(({ blocked }) => blocked);
 		await guardReferences.evaluate(({ child, sibling }) => document.getElementById('guard-targets').append(child, sibling));
 		await page.locator('#child-create').click();
 		await page.locator('#sibling-create').click();
@@ -154,6 +156,23 @@ async function state(page, references) {
 			child: document.querySelectorAll('#child-target > guard-choice').length,
 			sibling: document.getElementById('sibling-target').nextElementSibling?.localName,
 			unlocked: ['child-create', 'sibling-create'].every(id => !document.getElementById(id).classList.contains('locked')),
+		}));
+		await page.locator('#retry-create').click();
+		report.observations.onlyMirrorTarget = await page.evaluate(() => ({
+			locked: document.getElementById('retry-create').classList.contains('locked'),
+			clones: document.querySelectorAll('#summary guard-choice').length,
+		}));
+		await page.evaluate(() => {
+			const fallback = document.createElement('div');
+			fallback.id = 'fallback-placement';
+			document.body.append(fallback);
+		});
+		await page.locator('#retry-create').click();
+		await page.waitForFunction(() => document.querySelector('#fallback-placement > guard-choice'));
+		report.observations.retryWithFallback = await page.evaluate(() => ({
+			unlocked: !document.getElementById('retry-create').classList.contains('locked'),
+			fallbackClones: document.querySelectorAll('#fallback-placement > guard-choice').length,
+			mirrorClones: document.querySelectorAll('#summary guard-choice').length,
 		}));
 		const o = report.observations;
 		report.behaviorChecks = {
@@ -169,9 +188,12 @@ async function state(page, references) {
 				o.reset.firstLocked && o.reset.lastLocked && !o.reset.createLocked,
 			creationResumesAfterReset: o.afterReset.total === '3' && o.afterReset.clones === 1 && o.afterReset.nested === 1,
 			counterChildrenSkipped: o.counterChildrenSkipped,
-			retainedChildAndSiblingShadowGuard: o.shadowGuard.clones === 0 && o.shadowGuard.locked,
+			retainedChildAndSiblingMirrorGuard: o.mirrorGuard.clones === 0 && o.mirrorGuard.locked &&
+				o.mirrorGuard.targetsConnectedInMirror,
 			retainedTargetsRecover: o.guardRecovery.child === 1 && o.guardRecovery.sibling === 'guard-choice' &&
 				o.guardRecovery.unlocked,
+			locationRetrySkipsMirrorMatches: o.onlyMirrorTarget.locked && o.onlyMirrorTarget.clones === 0 &&
+				o.retryWithFallback.unlocked && o.retryWithFallback.fallbackClones === 1 && o.retryWithFallback.mirrorClones === 0,
 		};
 	} catch (error) { report.errors.push(error.stack); }
 	finally {

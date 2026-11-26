@@ -10,6 +10,7 @@ import { createTemplateNestingGuard } from './template-nesting';
 import type { SavedTemplate } from './template-discovery';
 import { extendScope, EMPTY_SCOPE, type ScopeCache, type ScopeContext } from './configuration-scopes';
 import { allocateId, type ReservedIds } from './id-allocator';
+import { isInMirroredSubtree } from './summary';
 import type { WicElementWithTargets } from './wic-elements-with-targets';
 import type { WicState } from './wic-state';
 import type { InstanceStateName } from './expression-evaluation';
@@ -155,6 +156,9 @@ export function traverseElements(root: Document | DocumentFragment | Element, st
 	// Keep records for this preparation separate from all earlier instances and provided elements.
 	const wicElementsConfigurations = new Map<Element, PreparedElementConfiguration>();
 	const wicElementsWithTargets = new Map<Element, WicElementWithTargets>();
+	if (isInMirroredSubtree(root, state.summaries.mirrorRoots)) {
+		return { wicElementsConfigurations, wicElementsWithTargets };
+	}
 
 	// Follow actual external ancestry using saved scopes, even after their attributes have been removed or edited.
 	const ancestorScopeIds: string[] = [];
@@ -170,6 +174,7 @@ export function traverseElements(root: Document | DocumentFragment | Element, st
 	// These traversal helpers coordinate the current batch's element visits and scope lifecycle.
 	function visit(element: Element, scope: ScopeContext): void {
 		// Native declarations stay inert; prepared elements retain their configuration and instance records.
+		if (state.summaries.mirrorRoots.has(element)) return;
 		const isHtml = element.namespaceURI === HTML_NAMESPACE_URI;
 		if (isHtml && element.localName === 'template') return;
 		if (preparedElements.has(element)) {
@@ -200,6 +205,7 @@ export function traverseElements(root: Document | DocumentFragment | Element, st
 				scope, copyable: true, receiver: true,
 			};
 		} else if (element.namespaceURI === HTML_NAMESPACE_URI && PROVIDED_ATTRIBUTES[element.localName]) {
+			if (element.localName === 'wic-summary') allocateId(element, sources);
 			configuration = processProvidedConfiguration(element, scope, templates);
 			if (configuration.kind !== 'provided') wicElementsWithTargets.set(element, configuration);
 		} else if (element.namespaceURI === HTML_NAMESPACE_URI && !element.localName.startsWith('wic-')) {

@@ -126,6 +126,7 @@ describe('initializeElements', () => {
 		const remover = document.querySelector('wic-cloner-remover')!;
 		const cloner = document.querySelector('wic-cloner')!;
 		const summary = document.querySelector('wic-summary')!;
+		const card = document.querySelector('choice-card')!;
 
 		const { wicElementsConfigurations, wicElementsWithTargets } = initializeElements(document);
 		const cardLookups = lookup.mock.calls.filter(([id]) => id === '_trip_card');
@@ -139,13 +140,13 @@ describe('initializeElements', () => {
 			expect(wicElementsConfigurations.get(element)).toBe(configuration);
 		}
 		expect(clonerControl?.kind === 'cloner' && clonerControl.locationTarget)
-			.toBe(document.querySelector('[data-place="expanded"]')!);
+			.toBe(card.querySelector('[data-place="expanded"]')!);
 		expect(removerControl?.kind === 'cloner-remover' && removerControl.cloner).toBe(cloner);
 		const summarySources = summaryControl?.kind === 'summary' ? summaryControl.sources : [];
 		expect(summarySources.map(source => source.id)).toEqual(['_trip_card']);
 		expect(getWicState().preparedElements.get(summary)).toBe(summaryControl);
 		expect(cardLookups).toHaveLength(1);
-		expect(document.querySelector('choice-card')?.classList.contains('selected')).toBe(true);
+		expect(card.classList.contains('selected')).toBe(true);
 		expect(document.querySelector('wic-counter')?.textContent).toBe('2');
 		expect(cloner.classList.contains('locked')).toBe(true);
 		expect(cloner.getAttribute('limit')).toBe(keepConfigurations

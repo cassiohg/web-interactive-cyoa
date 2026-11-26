@@ -4,6 +4,7 @@ import {
 import type { WicElementConfiguration } from './configuration-data';
 import { diagnostics } from './diagnostics';
 import { createExpressionContext, evaluateExpression, type InstanceStateName } from './expression-evaluation';
+import { synchronizeSummaries } from './summary';
 import type { PreparedElementConfiguration, PreparedInstanceConfiguration } from './template-expansion';
 import { getWicState, updateCounterContribution, type WicState } from './wic-state';
 
@@ -50,6 +51,7 @@ export function activateReactivity(): void {
 		enableFreeze(true);
 		flush();
 	});
+	synchronizeSummaries(wic);
 	wic.clicksEnabled = true;
 }
 

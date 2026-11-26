@@ -313,7 +313,9 @@ Automatic ID are in the format `<tag name>_<incrementalNumber>`, where increment
 
 All WIC defined attributes, plus the id, of each element are saved and any time WIC needs to access them they are read from their saved values. After saving, WIC configuration attributes are removed from the final HTML. The id attribute and other non-configuration attributes remain in the DOM. Modifications to the HTML during runtime don't change saved values. 
 
-At initialization, WIC resolves saved `location`, `for`, and `selector` references after expansion, scope substitution, configuration publication, and any clipboard child promotion. WIC resolves all these references before it removes rejected references from retained HTML, applies cloner and remover locks, or adds the child elements that hold summary mirrors.
+At initialization, WIC resolves saved `location`, `for`, and `selector` references after expansion, scope substitution, configuration publication, and any clipboard child promotion. WIC resolves all these references before it removes rejected references from retained HTML, applies cloner and remover locks, or inserts mirrors.
+
+WIC filters the document query results for `location` and `selector` to exclude mirror roots and their descendants.
 
 ## wic-clipboard
 
@@ -339,7 +341,7 @@ During [template expansion](#template-expansion), WIC clears the contents of eac
 
 A `wic-cloner` creates instances from a saved template when clicked. It accepts the following attributes.
 
-- `location` that receives a CSS selector to become the place where template instances will be placed. If the selector returns more than one node, use the first. If no target is found, the selector is invalid.
+- `location` receives a CSS selector for the clone's destination. WIC chooses the first eligible match in document order. A selector with no eligible match leaves the location invalid.
 - `template` that should target a saved template, by id. If it doesn't target one it is considered invalid.
 - `limit` optionally sets how many clones created by this cloner can exist in the document at once. Its value is a WIC expression that must return an integer. See [Evaluating the clone limit](#evaluating-the-clone-limit).
 - `mode` expects either `"child"` or `"sibling"`, default is `"child"` for absent or invalid attribute, to define whether clones will be placed as child of, or sibling of, the element defined by `location`.
@@ -353,7 +355,7 @@ Keep the target chosen by the first evaluation of `location` while it remains in
 WIC logs malformed `location` selector syntax as a configuration error. A well-formed selector remains accepted configuration for retention and reevaluation while it has no match.
 Invalid `location` or `template` prevents cloning and applies `.locked` to the cloner. When `location` becomes valid, WIC checks the template and clone limit to determine whether to remove `.locked`. Invalid `template` logs an error.
 WIC performs removal cleanup only for removals it initiates. When WIC removes a cloner, directly or as part of a removed subtree, it also removes all clones created by that cloner. External DOM removals do not trigger WIC cleanup.
-Cloners must not insert clones into the shadow tree that contains a summary's mirrors. Validate the actual insertion point for both child and sibling modes, including when reusing a retained location target.
+The actual insertion parent must be outside every mirrored subtree. Check this in both child and sibling modes, including when reusing a retained location target.
 Clone initialization does not reevaluate debug settings.
 
 ### Evaluating the clone limit
@@ -381,14 +383,28 @@ Saved wic-clipboard configurations created inside a clone belong to that clone. 
 
 ## wic-summary
 
-Displays live HTML copies of selected instances.
-Its `selector` attribute receives a CSS selector that identifies instances to include. Each included instance is called a source instance, and its copy is called a mirror. The selector is evaluated at element initialization. The selector search root is the document. Missing or invalid selector logs an error and selects no instances, so the wic-summary will initialize with nothing to mirror.
-During summary initialization, WIC leaves the authored content in place and appends an element as the last child of the `wic-summary`. WIC attaches a shadow root to that child element and puts the mirrors inside it. The authored content appears before the mirrors at initialization.
-At summary initialization, WIC records the document-level CSSStyleSheet objects from document.styleSheets followed by document.adoptedStyleSheets, preserving the order within each collection, and creates an independent snapshot of each stylesheet’s rules and stylesheet-level settings for use in the summary. The recorded set and all snapshot data remain fixed for the lifetime of the summary. Later changes to the recorded objects do not update the captured snapshots. A replacement stylesheet object is not added to the recorded set, even if it belongs to the same `<style>` or `<link>` element. Removing the originating element does not remove the corresponding stylesheet snapshot from the summary. These restrictions apply only to the separately captured stylesheets. `<style>` and `<link rel="stylesheet">` elements within mirrored content follow the normal attribute and content synchronization rules; their styling effects follow normal browser behavior and may change independently of the captured snapshots. CSS is evaluated within the summary’s shadow tree according to normal Shadow DOM scoping. Captured data remains fixed while CSS continues to respond normally to changes in the rendering environment. WIC does not wait for pending stylesheets. If WIC cannot read or reproduce a stylesheet included in the recorded set, it logs an error, skips that stylesheet, and continues initializing or updating the summary using the remaining snapshots.
-Mirrored instances and WIC-provided elements remain inert: their contents are synchronized without initializing their own WIC behavior.
-Only matching instances outside templates and outside wic-summary are eligible. If both a parent instance and a nested instance match, only the outermost matching instance receives a separate mirror, because that mirror already includes its descendants.
-Mirrors appear in the same document order as their source instances.
-Mirrors include the source instance’s content, including nested wic-summary.
+A `wic-summary` displays live HTML copies of selected instances. Its `selector` attribute contains a CSS selector that identifies the instances to include. Each included instance is called a source instance, and its copy is called a mirror.
+
+For example, `<wic-summary id="chosen" selector=".choice"></wic-summary>` includes eligible instances with the `choice` class. If a source contains an input with `id="quantity"` and a label with `for="quantity"`, the copy gives both attributes the value `chosen__quantity` so the copied label points to the copied input.
+
+WIC evaluates the saved selector at element initialization using the [document selector rules for provided elements](#provided-elements). A missing or invalid selector logs an error and leaves the summary with no source instances. Only matching instances outside templates and outside `wic-summary` are eligible. If both a parent instance and a nested instance match, only the outermost matching instance receives a separate mirror, because that mirror already includes its descendants.
+
+During summary initialization, WIC leaves the authored content in place and appends the mirrors directly to the `wic-summary`, after the authored content. Mirrors appear in the same document order as their source instances and include the source instance's content, including nested `wic-summary` elements.
+
+The page's live stylesheets apply to mirrors through the normal document cascade. WIC omits `<style>` elements and `<link>` elements whose `rel` includes `stylesheet` from mirrored content so that the original stylesheet declarations supply the rules.
+
+WIC skips mirror roots and their descendants during element preparation. WIC ignores clicks originating on those elements, including when an enclosing instance or provided element would otherwise handle the click.
+
+### Mirror IDs and references
+
+WIC assigns an [automatic ID](#automatic-id) to each summary without an authored ID before saving its configuration. Every copied element with an ID, including the mirror root when it has one, receives an ID of the form `<summaryID>__<originalID>`. `summaryID` is the summary's saved ID and `originalID` is the current ID of the element being copied.
+
+WIC rewrites each reference in the mirror that points to an ID copied into the same mirror to use the corresponding mirror ID. This applies to HTML and ARIA references, including individual IDs in a list, and same-document references such as fragment links and SVG `url(#id)` references.
+
+If inserting or updating a mirror would create a duplicate ID in the document, WIC logs an error and omits that mirror.
+
+### Mirror synchronization
+
 Changes to source instance’s attributes and content must propagate to every affected mirror, including through nested summaries. The hidden attribute and the WIC state classes `.frozen`, `.forceSelected`, `.locked`, `.unselectable`, and `.selected` are not copied to the mirror’s root element. Summary propagation starts immediately upon detecting a change, allowing the natural time needed for detection and propagation.
 Synchronization applies regardless of what caused the source DOM change. State changes that produce no DOM changes are not mirrored.
 Each mirror is hidden while its source instance is deselected and unhidden while that instance is selected. This controls visibility of the entire mirrored subtree. Selecting a nested instance does not independently reveal the mirror while its source instance remains deselected.

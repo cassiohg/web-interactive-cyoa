@@ -58,6 +58,7 @@ bun run tests/check-bundle.cjs
 bun run tests/check-runtime.cjs
 bun run tests/check-preparation.cjs
 bun run tests/check-cloning.cjs
+bun run tests/check-summary.cjs
 bun run tests/check-copies.cjs
 bun run tests/check-playground.cjs
 ```
@@ -90,6 +91,7 @@ Change the file arguments to select other suites. Run typechecking as well becau
 | `bun run tests/check-runtime.cjs` | Verify native initialization timing and one-time debug processing and template expansion using the built script. |
 | `bun run tests/check-preparation.cjs` | Verify combined template expansion, scoped substitution, directive cleanup and diagnostic sources using the built script. |
 | `bun run tests/check-cloning.cjs` | Verify clone creation, removal order, reset and placement checks using the built script. |
+| `bun run tests/check-summary.cjs` | Verify mirror rendering, DOM synchronization, cycle exclusions, and clone and reset integration using the built script. |
 | `bun run tests/check-copies.cjs` | Verify receiver-scoped copies, reusable definitions, list precedence, cycles and ordinary replacement markup through built-script startup. |
 | `bun run tests/check-playground.cjs` | Verify Vite serves and executes the current exercise page, styles and source modules. |
 
