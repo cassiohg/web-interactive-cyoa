@@ -147,6 +147,138 @@ test('updates each contribution independently and commits automatic selection wi
 	}
 });
 
+test('a click replaces peers in resolved exclusive groups in one reactive update', () => {
+	start(`
+		<template id="my-choice"></template>
+		<wic-clipboard id="rules" exclusive-kit="@hand; @weapon; @armor"></wic-clipboard>
+		<section id="first" scope>
+			<my-choice id="bow" exclusive="'@hand'; @weapon" selected="gold += 2"></my-choice>
+			<my-choice id="shield" exclusive="@armor" selected="gold += 4"></my-choice>
+			<my-choice id="sword" exclusive="copy('rules', 'exclusive-kit')" selected="gold += 8"></my-choice>
+		</section>
+		<section id="second" scope>
+			<my-choice id="other" exclusive="@hand" selected="gold += 16"></my-choice>
+		</section>
+	`);
+	click('bow');
+	click('shield');
+	click('other');
+
+	const wic = getWicState();
+	const observations: (readonly (boolean | number)[])[] = [];
+	const dispose = createRoot(dispose => {
+		createEffect(
+			() => [
+				...['bow', 'shield', 'sword', 'other'].map(id => wic.lookupInstance(id)!.selected),
+				wic.readCounterTotal('gold'),
+			],
+			observation => { observations.push(observation); },
+		);
+		return dispose;
+	});
+	try {
+		flush();
+		click('sword');
+		expect(observations).toEqual([
+			[true, true, false, true, 22],
+			[false, false, true, true, 24],
+		]);
+	} finally {
+		dispose();
+	}
+});
+
+test('both group conditions apply on selection and membership changes alone keep selections', () => {
+	start(`
+		<template id="my-choice"></template>
+		<my-choice id="gate" selectable></my-choice>
+		<my-choice id="bow" exclusive="weapon: selected('gate')" selectable></my-choice>
+		<my-choice id="sword" exclusive="weapon" selectable></my-choice>
+	`);
+	click('bow');
+	click('sword');
+	expect(element('bow').classList.contains('selected')).toBe(true);
+	click('bow');
+	click('bow');
+	expect(element('sword').classList.contains('selected')).toBe(true);
+
+	click('gate');
+	expect(element('bow').classList.contains('selected')).toBe(true);
+	expect(element('sword').classList.contains('selected')).toBe(true);
+	click('sword');
+	click('sword');
+	expect(element('bow').classList.contains('selected')).toBe(false);
+	expect(element('sword').classList.contains('selected')).toBe(true);
+});
+
+test('exclusive clicks in the same turn use the preceding selection', () => {
+	start(`
+		<template id="my-choice"></template>
+		<my-choice id="gate" selectable></my-choice>
+		<my-choice id="bow" exclusive="weapon: selected('gate')" selected="gold += 2"></my-choice>
+		<my-choice id="sword" exclusive="weapon: selected('gate')" selected="gold += 4"></my-choice>
+		<wic-counter id="total" expression="gold"></wic-counter>
+	`);
+
+	element('gate').click();
+	element('bow').click();
+	element('sword').click();
+	flush();
+	expect(element('bow').classList.contains('selected')).toBe(false);
+	expect(element('sword').classList.contains('selected')).toBe(true);
+	expect(element('total').textContent).toBe('4');
+});
+
+test.each([false, true])('force-selection replaces only unprotected peers (incoming first: %s)', incomingFirst => {
+	const incoming = `<my-choice id="incoming" exclusive="weapon: selected('normal')"
+		force-select="selected('enable')" selected="gold += 11"></my-choice>`;
+	start(`
+		<template id="my-choice"></template>
+		<my-choice id="enable" selectable></my-choice>
+		<my-choice id="forced" exclusive="weapon" force-select="true" selected="gold += 3"></my-choice>
+		<my-choice id="frozen" exclusive="weapon: selected('enable')" freeze="selected('enable')"
+			selected="gold += 5"></my-choice>
+		${incomingFirst ? incoming : ''}
+		<my-choice id="normal" exclusive="weapon" selected="gold += selected('enable') ? 100 : 2"></my-choice>
+		${incomingFirst ? '' : incoming}
+		<wic-counter id="total" expression="gold"></wic-counter>
+	`);
+	click('frozen');
+	click('normal');
+	expect(element('total').textContent).toBe('10');
+
+	click('enable');
+	expect(element('normal').classList.contains('selected')).toBe(false);
+	expect(element('incoming').classList.contains('forceSelected')).toBe(true);
+	expect(element('incoming').classList.contains('selected')).toBe(true);
+	expect(element('forced').classList.contains('selected')).toBe(true);
+	expect(element('frozen').classList.contains('selected')).toBe(true);
+	expect(element('frozen').classList.contains('frozen')).toBe(true);
+	expect(element('total').textContent).toBe('19');
+});
+
+test('a group condition that fails at runtime is diagnosed and inactive', () => {
+	const errors = spyOn(diagnostics, 'error').mockImplementation(() => {});
+	try {
+		start(`
+			<template id="my-choice"></template>
+			<my-choice id="bow" exclusive="weapon" selectable></my-choice>
+			<my-choice id="sword" exclusive="weapon: selected('missing')" selectable></my-choice>
+		`);
+		click('bow');
+		click('sword');
+		expect(element('bow').classList.contains('selected')).toBe(true);
+		expect(element('sword').classList.contains('selected')).toBe(true);
+		expect(errors).toHaveBeenCalledTimes(1);
+		expect(errors.mock.calls[0]?.[0]).toMatchObject({
+			source: element('sword'), attributeName: 'exclusive', attributeValue: "weapon: selected('missing')",
+			reason: expect.stringContaining('missing'),
+		});
+	} finally {
+		errors.mockRestore();
+	}
+});
+
 test('uses runtime fallbacks and evaluates only the branches an expression reads', () => {
 	const errors = spyOn(diagnostics, 'error').mockImplementation(() => {});
 	try {

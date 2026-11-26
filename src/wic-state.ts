@@ -6,7 +6,7 @@ import { diagnostics } from './diagnostics';
 import { createExpressionContext } from './expression-evaluation';
 import type { SavedTemplate } from './template-discovery';
 import type { PreparedElementConfiguration } from './template-expansion';
-import type { ReactivityControls } from './reactivity';
+import type { ExclusiveGroupMember, ReactivityControls } from './reactivity';
 import type { SummaryState } from './summary';
 import { TEMPLATE_NESTING_LIMIT } from './template-nesting';
 
@@ -26,6 +26,7 @@ export interface WicState {
 	readonly summaries: SummaryState;
 	readonly setCounters: StoreSetter<CounterTotals>;
 	readonly contributions: Map<string, Map<Element, number>>;
+	readonly exclusiveGroups: Map<string, Map<ExclusiveGroupMember, (() => boolean) | null>>;
 	readonly expressionContext: Record<string, unknown>;
 	readonly lookupInstance: Parameters<typeof createExpressionContext>[1];
 	readonly readCounterTotal: (label: string) => number;
@@ -70,7 +71,7 @@ export function initializeWicState(
 		templates, keepConfigurations, templateNestingLimit, sources,
 		preparedElements, preparedScopeIds: new WeakMap(), cloners: new Map(), clones: new Map(),
 		summaries: { entries: new Map(), mirrorRoots: new WeakSet(), excluded: new WeakSet(), pending: new Set() },
-		setCounters, contributions: new Map(),
+		setCounters, contributions: new Map(), exclusiveGroups: new Map(),
 		clicksInitialized: false, clicksEnabled: false,
 		expressionContext: createExpressionContext(readCounterTotal, lookupInstance), lookupInstance, readCounterTotal,
 	};

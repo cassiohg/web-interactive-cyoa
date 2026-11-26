@@ -19,6 +19,12 @@ export interface ReactivityControls {
 	readonly enableFreeze: (enabled: boolean) => void;
 }
 
+/** One instance's selection operations shared by all of its exclusive groups. */
+export interface ExclusiveGroupMember {
+	readonly canDeselect: () => boolean;
+	readonly deselect: () => void;
+}
+
 /** Creates the shared signals on first use so later initialization calls use the same controls. */
 function getReactivityControls(state: WicState): ReactivityControls {
 	if (!state.reactivity) {
@@ -153,6 +159,57 @@ export function initializeInstanceState(configuration: PreparedInstanceConfigura
 	configuration.setState = setState;
 }
 
+/** Registers groups for this reactive root and returns the deselection step of a new selection. */
+function setupExclusiveGroups(
+	configuration: PreparedInstanceConfiguration, wic: WicState, evaluationEnabled: () => boolean,
+	canDeselect: () => boolean, deselect: () => void,
+): (() => void) | undefined {
+	const attribute = configuration.attributes.get('exclusive');
+	if (attribute?.resolved?.kind !== 'groups' || !attribute.resolved.items.length) return;
+	const { items } = attribute.resolved;
+	const { exclusiveGroups, expressionContext } = wic;
+	const member = { canDeselect, deselect };
+
+	// Register each resolved label once. A missing condition makes participation unconditional.
+	for (const { label, labelText, expression, expressionText } of items) {
+		let members = exclusiveGroups.get(label);
+		if (!members) exclusiveGroups.set(label, members = new Map());
+		if (!expression) {
+			members.set(member, null);
+			continue;
+		}
+		const diagnostic = {
+			source: configuration.element, attributeName: 'exclusive', attributeValue: attribute.originalValue,
+			offendingPart: `${labelText}: ${expressionText}`, details: { label },
+		};
+		members.set(member, createMemo(
+			() => evaluationEnabled() && Boolean(evaluateExpression(expression, expressionContext, diagnostic)),
+			{ lazy: true },
+		));
+	}
+	onCleanup(() => {
+		for (const { label } of items) {
+			const members = exclusiveGroups.get(label)!;
+			members.delete(member);
+			if (!members.size) exclusiveGroups.delete(label);
+		}
+	});
+
+	return () => {
+		// Read both sides' conditions and collect every peer before changing selection or counters.
+		const peers = new Set<ExclusiveGroupMember>();
+		for (const { label } of items) {
+			const members = exclusiveGroups.get(label)!;
+			if (members.get(member)?.() === false) continue;
+			for (const [peer, participates] of members) {
+				if (peer === member || peers.has(peer) || !peer.canDeselect() || participates?.() === false) continue;
+				peers.add(peer);
+			}
+		}
+		for (const peer of peers) peer.deselect();
+	};
+}
+
 /** Registers the effects for the instance's states, contributions and DOM. */
 function setupInstanceReactivity(
 	configuration: PreparedInstanceConfiguration, wic: WicState,
@@ -188,54 +245,71 @@ function setupInstanceReactivity(
 		},
 	);
 
-	// Compute the selection transition once so its effect and the contribution effects use the same next selection.
-	const readSelection = createMemo(() => {
+	// Resolve the states that control selection. Freezing keeps the applied lock and force-selection states.
+	const readSelectionStates = createMemo(() => {
 		if (!evaluationEnabled()) return;
 		const frozen = readFrozen();
-		if (frozen) return { frozen, selectable: false, selected: state.selected };
+		if (frozen) return { frozen, selectable: false };
 
 		// Force-selection overrides deselection. Lock and force-select still report their own values.
 		const locked = Boolean(readLocked?.());
 		const forceSelected = Boolean(readForceSelected?.());
 		const configuredSelectable = Boolean(readSelectable?.() ?? selectableDefault);
 		const selectable = !locked && !forceSelected && configuredSelectable;
-		const selected = forceSelected || (selectable && state.selected);
-		return { frozen, locked, forceSelected, selectable, selected };
-	});
-	createEffect(readSelection, next => {
-		if (next) setState(draft => { Object.assign(draft, next); });
+		return { frozen, locked, forceSelected, selectable };
 	});
 
+	// Stage each selection change with its counter changes. Group deselection uses the same writes.
+	const setSelected = (selected: boolean) => {
+		for (const [label, read] of contributions) {
+			updateCounterContribution(wic, configuration, label, selected ? read() : undefined);
+		}
+		setState(draft => { draft.selected = selected; });
+	};
+	const deselectExclusivePeers = setupExclusiveGroups(configuration, wic, evaluationEnabled, () => {
+		if (!state.selected) return false;
+		const next = readSelectionStates();
+		return Boolean(next && !next.frozen && !next.forceSelected);
+	}, () => setSelected(false));
+	const changeSelection = (selected: boolean) => {
+		if (selected) deselectExclusivePeers?.();
+		setSelected(selected);
+	};
+
+	// Apply state transitions and clicks through the same selection path.
+	createEffect(readSelectionStates, next => {
+		if (!next) return;
+		if (!next.frozen) {
+			if (next.forceSelected && !state.selected) changeSelection(true);
+			else if (!next.forceSelected && !next.selectable && state.selected) changeSelection(false);
+		}
+		setState(draft => { Object.assign(draft, next); });
+	});
+	if (selectableDefault) {
+		configuration.toggleSelection = () => {
+			// A second scripted click can arrive before Solid has applied the previous selection.
+			if (deselectExclusivePeers && evaluationEnabled()) flush();
+			// Settling can dispose this instance, for example when a counter replaces its contents.
+			if (configuration.toggleSelection && evaluationEnabled() && state.selectable) changeSelection(!state.selected);
+		};
+	}
+
 	if (contributions.size) {
-		// Only a selection change or a change to this label's amount can rerun its contribution effect.
-		const readSelected = createMemo(() => readSelection()?.selected ?? false);
+		// Keep each active contribution current while selection holds, including while frozen.
 		for (const [label, read] of contributions) {
 			createEffect(
-				() => {
-					if (!evaluationEnabled()) return;
-					return readSelected() ? read() : null;
-				},
+				() => evaluationEnabled() && state.selected ? read() : undefined,
 				amount => {
-					// A paused effect keeps its previous amount. An active deselection withdraws it.
-					if (amount !== undefined) updateCounterContribution(wic, configuration, label, amount ?? undefined);
+					// A queued amount update can run after another instance withdraws this contribution.
+					if (amount !== undefined && wic.contributions.get(label)?.has(element)) {
+						updateCounterContribution(wic, configuration, label, amount);
+					}
 				},
 			);
 		}
 		onCleanup(() => runWithOwner(null, () => {
 			for (const label of contributions.keys()) updateCounterContribution(wic, configuration, label);
 		}));
-	}
-
-	// A click changes selection and its contributions together, using the same contribution memos.
-	if (selectableDefault) {
-		configuration.toggleSelection = () => {
-			if (!evaluationEnabled() || !state.selectable) return;
-			const selected = !state.selected;
-			for (const [label, read] of contributions) {
-				updateCounterContribution(wic, configuration, label, selected ? read() : undefined);
-			}
-			setState(draft => { draft.selected = selected; });
-		};
 	}
 
 	// Apply hidden independently of the classes that reflect selection and freezing.

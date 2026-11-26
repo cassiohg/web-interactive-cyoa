@@ -266,6 +266,44 @@ describe('cloner clicks', () => {
 		expect(Array.from(element('slot').children)).toEqual([first]);
 	});
 
+	test.each(['remove', 'reset'])('recreated clones join the same mutual exclusion group after %s', cleanup => {
+		start(`
+			<template id="my-choice" exclusive="hand" selected="gold += 2"></template>
+			<my-choice id="existing" exclusive="hand" selected="gold += 1"></my-choice>
+			<div id="slot"></div>
+			<wic-cloner id="create" template="my-choice" location="#slot" limit="1"></wic-cloner>
+			<wic-cloner-remover id="remove" for="create"></wic-cloner-remover>
+			<wic-reset id="reset"></wic-reset>
+			<wic-counter id="total" expression="gold"></wic-counter>
+		`);
+		click('existing');
+		click('create');
+		const first = element('slot').firstElementChild!;
+		expect(getWicState().exclusiveGroups.get('hand')?.size).toBe(2);
+		expect(element('total').textContent).toBe('1');
+		click(first.id);
+		expect(element('existing').classList.contains('selected')).toBe(false);
+		expect(element('total').textContent).toBe('2');
+		click('existing');
+		expect(first.classList.contains('selected')).toBe(false);
+		expect(element('total').textContent).toBe('1');
+		click(first.id);
+		click(cleanup);
+		expect(element('slot').children).toHaveLength(0);
+		expect(element('total').textContent).toBe('0');
+		expect(getWicState().exclusiveGroups.get('hand')?.size).toBe(1);
+
+		click('existing');
+		expect(element('total').textContent).toBe('1');
+		click('create');
+		const second = element('slot').firstElementChild!;
+		click(second.id);
+		expect(element('existing').classList.contains('selected')).toBe(false);
+		expect(second.classList.contains('selected')).toBe(true);
+		expect(element('total').textContent).toBe('2');
+		expect(errors).not.toHaveBeenCalled();
+	});
+
 	test('cleans nested contributions and clone-owned clipboards while existing receivers keep their copies', () => {
 		start(`
 			<template id="my-child"></template>

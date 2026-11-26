@@ -82,9 +82,10 @@ function fixture(name) {
 		<template id="reset-choice"><span class="reset-pick">Pick</span><placeholder for="body"></placeholder></template>
 		<reset-choice id="reset-forced" force-select="true" selected="gold += 5" freeze="true"
 			colors="warm: gold >= 5"></reset-choice>
-		<reset-choice id="reset-player" selected="gold += 3">
+		<reset-choice id="reset-player" selected="gold += 3" exclusive="equipment">
 			<replacement for="body"><wic-reset><span id="reset-target">Reset</span></wic-reset></replacement>
 		</reset-choice>
+		<reset-choice id="reset-alternate" selected="gold += 7" exclusive="equipment"></reset-choice>
 		<wic-counter id="reset-total" expression="gold" colors="rich: gold > 5"></wic-counter>
 ${scripts}
 		<img src="/image-gate.png?case=${name}" alt="" />
@@ -183,10 +184,12 @@ async function snapshot(page, references = null) {
 async function snapshotReset(page, references) {
 	return page.evaluate(references => {
 		const player = document.getElementById('reset-player');
+		const alternate = document.getElementById('reset-alternate');
 		const forced = document.getElementById('reset-forced');
 		const total = document.getElementById('reset-total');
 		return {
 			total: total.textContent, playerSelected: player.classList.contains('selected'),
+			alternateSelected: alternate.classList.contains('selected'),
 			forcedSelected: forced.classList.contains('selected'), forcedFrozen: forced.classList.contains('frozen'),
 			forcedWarm: forced.classList.contains('warm'), counterRich: total.classList.contains('rich'),
 			sameContent: player === references.player && player.firstElementChild === references.firstChild,
@@ -310,8 +313,11 @@ async function checkCase(context, origin, name) {
 		await page.locator('#reset-player .reset-pick').click();
 		await page.waitForFunction(() => document.getElementById('reset-total').textContent === '8');
 		result.afterResetAndSelection = await snapshotReset(page, resetReferences);
+		await page.locator('#reset-alternate .reset-pick').click();
+		await page.waitForFunction(() => document.getElementById('reset-total').textContent === '12');
+		result.afterExclusiveSwap = await snapshotReset(page, resetReferences);
 		const resetState = {
-			total: '5', playerSelected: false, forcedSelected: true, forcedFrozen: true,
+			total: '5', playerSelected: false, alternateSelected: false, forcedSelected: true, forcedFrozen: true,
 			forcedWarm: true, counterRich: false, sameContent: true,
 		};
 		// Each case checks the same authored, expanded and edited DOM contracts at its existing checkpoints.
@@ -346,6 +352,9 @@ async function checkCase(context, origin, name) {
 			repeatedResetRebuildsContributions: isDeepStrictEqual(result.afterRepeatedReset, resetState),
 			clicksResumeAfterReset: isDeepStrictEqual(result.afterResetAndSelection, {
 				...resetState, total: '8', playerSelected: true, counterRich: true,
+			}),
+			exclusiveSwapReplacesContribution: isDeepStrictEqual(result.afterExclusiveSwap, {
+				...resetState, total: '12', alternateSelected: true, counterRich: true,
 			}),
 			noRuntimeErrors: result.pageErrors.length === 0 && !result.console.some(message => message.type === 'error'),
 			noFailedOrExternalRequests: result.failedRequests.length === 0 && result.externalRequests.length === 0,
