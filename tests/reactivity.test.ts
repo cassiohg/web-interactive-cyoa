@@ -317,20 +317,28 @@ test('keeps the previous color when a counter changes the color and freezes the 
 	expect(element('held').classList.contains('warm')).toBe(true);
 });
 
-test('routes a descendant click to the first eligible instance even when it is locked', () => {
+test('routes descendant clicks past ineligible instances and stops at locked eligible instances', () => {
 	start(`
 		<template id="my-choice"><placeholder for="body"></placeholder></template>
-		<my-choice id="parent" selectable>
+		<my-choice id="parent" selected="gold += 1">
 			<replacement for="body">
-				<my-choice id="inner" selectable lock="true">
-					<replacement for="body"><span id="target"></span></replacement>
+				<my-choice id="wrapper">
+					<replacement for="body"><span id="wrapper-target"></span></replacement>
+				</my-choice>
+				<my-choice id="inner" selected="gold += 2" lock="true">
+					<replacement for="body"><span id="locked-target"></span></replacement>
 				</my-choice>
 			</replacement>
 		</my-choice>
 	`);
-	click('target');
+	expect(element('wrapper').classList.contains('unselectable')).toBe(false);
+	expect(element('inner').classList.contains('unselectable')).toBe(true);
+	expect(element('parent').classList.contains('unselectable')).toBe(false);
+	click('locked-target');
 	expect(element('inner').classList.contains('selected')).toBe(false);
 	expect(element('parent').classList.contains('selected')).toBe(false);
+	click('wrapper-target');
+	expect(element('parent').classList.contains('selected')).toBe(true);
 });
 
 test('a later batch shares counter totals and disposal withdraws contributions', () => {

@@ -179,10 +179,13 @@ States should be implemented as a Solid 2 signal and their behavior should be im
 
 While an instance `selected` state is true, it receives class `.selected`. Default value is false.
 
-While `selectable` expression is falsy, `selectable` state should be false, the instance `selected` state should remain false, clicks don't toggle its selected state and it should receive class `.unselectable`.
-While `selectable` expression is truthy, `selectable` state should be true, the instance can receive clicks to toggle its selected state and it should lose its `.unselectable` class. The selectable state defaults to false only when neither `selectable` nor `selected` has saved presence after template defaults are applied. Otherwise, it defaults to true. This attribute presence is saved for the instance's lifetime; discarding an invalid expression or removing configuration attributes does not change the default. Higher-precedence states still apply.
+While `selectable` expression is falsy, `selectable` state should be false, the instance `selected` state should remain false and clicks don't toggle its selected state.
+While `selectable` expression is truthy, `selectable` state should be true and the instance can receive clicks to toggle its selected state. The selectable state defaults to false only when neither `selectable` nor `selected` has saved presence after template defaults are applied. Otherwise, it defaults to true. This attribute presence is saved for the instance's lifetime; discarding an invalid expression or removing configuration attributes does not change the default. Higher-precedence states still apply.
+
 For example, an instance with `id="choice1" selectable="("` remains eligible for clicks even though its invalid expression is discarded. Its selectable default is true, so `selectable("choice1")` returns true unless a higher-precedence state makes it false. The discarded expression is unavailable to `copy("choice1", "selectable")`, so that copy call is invalid.
 A bare `selectable` attribute, an explicit empty value and a whitespace-only value request that saved-presence default without a parsing error but they do not define an expression available to `copy` calls.
+
+An unfrozen instance has the `.unselectable` class if and only if it is [eligible for clicks](#clicks) and its resolved `selectable` state is false.
 
 While `lock` is truthy, `locked` state should be true, the instance selected state should remain false, even if `selectable` is truthy, clicks don't toggle its selected state and it should receive class `.locked`. `selectable` state should resolve to false.
 While `lock` is falsy, the instance can receive clicks to toggle its selected state and it should lose its `.locked` class. Default value is false when attribute is absent.

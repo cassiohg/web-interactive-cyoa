@@ -216,7 +216,7 @@ function setupInstanceReactivity(
 	evaluationEnabled: () => boolean, freezeEnabled: () => boolean,
 ): void {
 	const { element } = configuration;
-	const selectableDefault = configuration.selectablePresent || configuration.selectedPresent;
+	const eligibleForClicks = configuration.selectablePresent || configuration.selectedPresent;
 	const state = configuration.state!;
 	const setState = configuration.setState!;
 
@@ -254,7 +254,7 @@ function setupInstanceReactivity(
 		// Force-selection overrides deselection. Lock and force-select still report their own values.
 		const locked = Boolean(readLocked?.());
 		const forceSelected = Boolean(readForceSelected?.());
-		const configuredSelectable = Boolean(readSelectable?.() ?? selectableDefault);
+		const configuredSelectable = Boolean(readSelectable?.() ?? eligibleForClicks);
 		const selectable = !locked && !forceSelected && configuredSelectable;
 		return { frozen, locked, forceSelected, selectable };
 	});
@@ -285,7 +285,7 @@ function setupInstanceReactivity(
 		}
 		setState(draft => { Object.assign(draft, next); });
 	});
-	if (selectableDefault) {
+	if (eligibleForClicks) {
 		configuration.toggleSelection = () => {
 			// A second scripted click can arrive before Solid has applied the previous selection.
 			if (deselectExclusivePeers && evaluationEnabled()) flush();
@@ -335,7 +335,7 @@ function setupInstanceReactivity(
 			element.classList.toggle('frozen', next.frozen);
 			if (!next.frozen) {
 				element.classList.toggle('selected', next.selected);
-				element.classList.toggle('unselectable', !next.selectable);
+				element.classList.toggle('unselectable', eligibleForClicks && !next.selectable);
 				element.classList.toggle('locked', next.locked);
 				element.classList.toggle('forceSelected', next.forceSelected);
 			}
