@@ -67,7 +67,7 @@ export function initializeWicState(
 		const configuration = sources.get(id) as PreparedElementConfiguration | undefined;
 		if (configuration?.kind === 'instance') return configuration.state;
 	};
-	const [counters, setCounters] = createStore<CounterTotals>({});
+	const [counters, setCounters] = createStore<CounterTotals>({}, { name: 'counters' });
 	const readCounterTotal = (label: string) => counters[counterKey(label)] ?? 0;
 	state = {
 		templates, keepConfigurations, templateNestingLimit, sources,

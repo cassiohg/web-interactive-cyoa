@@ -29,8 +29,8 @@ export interface ExclusiveGroupMember {
 /** Creates the shared signals on first use so later initialization calls use the same controls. */
 function getReactivityControls(state: WicState): ReactivityControls {
 	if (!state.reactivity) {
-		const [evaluationEnabled, enableEvaluation] = createSignal(false);
-		const [freezeEnabled, enableFreeze] = createSignal(false);
+		const [evaluationEnabled, enableEvaluation] = createSignal(false, { name: 'evaluationEnabled' });
+		const [freezeEnabled, enableFreeze] = createSignal(false, { name: 'freezeEnabled' });
 		state.reactivity = { evaluationEnabled, enableEvaluation, freezeEnabled, enableFreeze };
 	}
 	return state.reactivity;
@@ -93,6 +93,12 @@ export function setupReactivity(
 	});
 }
 
+/** Identifies the operation and its receiver in Solid diagnostics. */
+function debugName(configuration: WicElementConfiguration, operation: string): string {
+	const receiver = configuration.id ? `#${configuration.id}` : `<${configuration.element.localName}>`;
+	return `${operation} (${receiver})`;
+}
+
 /** Creates a reader for a resolved scalar and retains its saved attribute context for runtime errors. */
 function createExpressionMemo(
 	configuration: WicElementConfiguration, name: string, context: ExpressionContext, evaluationEnabled: () => boolean,
@@ -105,7 +111,8 @@ function createExpressionMemo(
 		offendingPart: expressionText,
 	};
 	return createMemo(
-		() => evaluationEnabled() ? evaluateExpression(expression, context, diagnostic) : undefined, { lazy: true },
+		() => evaluationEnabled() ? evaluateExpression(expression, context, diagnostic) : undefined,
+		{ lazy: true, name: debugName(configuration, `Evaluate ${name} attribute`) },
 	);
 }
 
@@ -133,7 +140,7 @@ function createContributionMemos(
 				});
 			}
 			return 0;
-		}, { lazy: true }));
+		}, { lazy: true, name: debugName(configuration, `Evaluate contribution to ${label}`) }));
 	}
 	return contributions;
 }
@@ -155,7 +162,9 @@ export function createInstanceDefaultState(configuration: PreparedInstanceConfig
  * @param configuration The newly prepared instance with its saved attribute presence.
  */
 export function initializeInstanceState(configuration: PreparedInstanceConfiguration): void {
-	const [state, setState] = createStore(createInstanceDefaultState(configuration));
+	const [state, setState] = createStore(createInstanceDefaultState(configuration), {
+		name: debugName(configuration, 'state'),
+	});
 	configuration.state = state;
 	configuration.setState = setState;
 }
@@ -185,7 +194,7 @@ function setupExclusiveGroups(
 		};
 		members.set(member, createMemo(
 			() => evaluationEnabled() && Boolean(evaluateExpression(expression, expressionContext, diagnostic)),
-			{ lazy: true },
+			{ lazy: true, name: debugName(configuration, `Evaluate exclusive group condition for ${label}`) },
 		));
 	}
 	onCleanup(() => {
@@ -244,6 +253,7 @@ function setupInstanceReactivity(
 		hidden => {
 			if (hidden !== undefined) setState(draft => { draft.hidden = hidden; });
 		},
+		{ name: debugName(configuration, 'Update hidden state') },
 	);
 
 	// Resolve the states that control selection. Freezing keeps the applied lock and force-selection states.
@@ -258,7 +268,7 @@ function setupInstanceReactivity(
 		const configuredSelectable = Boolean(readSelectable?.() ?? eligibleForClicks);
 		const selectable = !locked && !forceSelected && configuredSelectable;
 		return { frozen, locked, forceSelected, selectable };
-	});
+	}, { name: debugName(configuration, 'Resolve selection states') });
 
 	// Stage each selection change with its counter changes. Group deselection uses the same writes.
 	const setSelected = (selected: boolean) => {
@@ -287,7 +297,7 @@ function setupInstanceReactivity(
 			});
 		}
 		setState(draft => { Object.assign(draft, next); });
-	});
+	}, { name: debugName(configuration, 'Apply selection states') });
 	if (eligibleForClicks) {
 		configuration.toggleSelection = () => {
 			// A second scripted click can arrive before Solid has applied the previous selection.
@@ -308,6 +318,7 @@ function setupInstanceReactivity(
 						updateCounterContribution(wic, configuration, label, amount);
 					}
 				},
+				{ name: debugName(configuration, `Update active contribution to ${label}`) },
 			);
 		}
 		onCleanup(() => runWithOwner(null, () => {
@@ -325,6 +336,7 @@ function setupInstanceReactivity(
 				diagnostics.stateChange(configuration.id, 'hidden', hidden);
 			}
 		},
+		{ name: debugName(configuration, 'Apply instance visibility') },
 	);
 
 	// Frozen instances hold their selection-related classes at the last applied values.
@@ -348,6 +360,7 @@ function setupInstanceReactivity(
 				}
 			}
 		},
+		{ name: debugName(configuration, 'Apply instance state classes') },
 	);
 	// Check freeze in the same computation pass as colors, before the store's frozen field is committed.
 	setupColors(configuration, wic.expressionContext, evaluationEnabled, readFrozen);
@@ -368,6 +381,7 @@ function setupCounterElementReactivity(
 			if (element.firstElementChild) removeCounterChildren(element);
 			element.textContent = value;
 		},
+		{ name: debugName(configuration, 'Update counter text') },
 	);
 	setupColors(configuration, context, evaluationEnabled);
 }
@@ -392,6 +406,7 @@ function setupColors(
 			apply => {
 				if (apply !== undefined) configuration.element.classList.toggle(label, apply);
 			},
+			{ name: debugName(configuration, `Apply color class ${label}`) },
 		);
 	}
 }

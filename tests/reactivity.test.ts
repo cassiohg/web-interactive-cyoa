@@ -173,6 +173,7 @@ test('a click replaces peers in resolved exclusive groups in one reactive update
 				wic.readCounterTotal('gold'),
 			],
 			observation => { observations.push(observation); },
+			{ name: 'Observe exclusive group selections and counter total' },
 		);
 		return dispose;
 	});
@@ -508,7 +509,7 @@ test('activation blocks choice and reset clicks during both settling phases', ()
 				expect(wic.clicksEnabled).toBe(false);
 				element('choice').click();
 				element('reset').click();
-			});
+			}, { name: `Check clicks during ${phase} activation` });
 		}
 		return dispose;
 	});

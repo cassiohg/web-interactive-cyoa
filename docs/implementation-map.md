@@ -231,6 +231,8 @@ On a new selection, WIC reads the group conditions and the current selection rul
 
 The same module creates the shared activation signals. `pauseReactivity()` disables WIC clicks, evaluation and freeze and flushes the disabled phase while keeping applied states, contributions and DOM values. `activateReactivity()` enables evaluation and flushes, enables freeze and flushes again, then synchronizes summary mirrors before enabling WIC clicks. Expression and contribution memos track the shared evaluation control so resuming updates every registered element using its current dependencies.
 
+Solid diagnostics identify the shared signals by their getter names. Each memo and effect has a debug name that describes its operation, identifies the receiver by saved ID or tag, and includes the configured label where relevant. WIC supplies names for the instance state and counter stores in Solid's attribution output.
+
 Instance expressions read the applied state store. Freezing holds selection, lock and force-selection, and holds the state classes other than `.frozen` as well as colors. Hidden state and the contributions of a selected frozen instance can still change. Instance visibility uses [hidden.ts](../src/hidden.ts) to set `hidden` and an inline `display: none !important`. Showing the instance removes `hidden` and restores its inline display while preserving edits to other declarations. A counter element reads the shared context and updates its text and colors under its own root.
 
 ## Runtime cloning and removal
