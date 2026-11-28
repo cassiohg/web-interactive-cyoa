@@ -14,7 +14,7 @@ const fixture = `<!doctype html>
 <link rel="icon" href="data:,"><script defer src="/wic.min.js"></script>
 <style id="live-styles">
   wic-cloner, wic-cloner-remover, wic-reset { display: block; padding: 8px }
-  pick-choice:not([hidden]), plain-choice:not([hidden]), wic-summary { display: block }
+  pick-choice, plain-choice, wic-summary { display: block }
 </style></head><body>
 <template id="summary-owner-choice">
   <wic-summary id="main" selector=".pick">Authored text<!-- Authored comment -->
@@ -72,7 +72,7 @@ const fixture = `<!doctype html>
   <span id="leaf-text">Original leaf</span><a id="leaf-link" href="#leaf-text">Leaf link</a>
 </template>
 <summary-host-choice id="host-source" force-select="true"></summary-host-choice>
-<leaf-choice id="leaf-source" class="leaf-marker" selectable></leaf-choice>
+<leaf-choice id="leaf-source" class="leaf-marker" style="display: grid !important; gap: 2px" selectable></leaf-choice>
 <wic-summary id="nested-final" selector="#host-source"></wic-summary>
 
 <template id="collision-choice"><span data-collision-content>Collision choice</span></template>
@@ -144,7 +144,9 @@ async function checkMirrors(page, checks) {
 				'authored-heading authored-choice main__first-source main__second-source' &&
 				main.firstChild.textContent === 'Authored text' && main.childNodes[1].nodeType === Node.COMMENT_NODE &&
 				main.childNodes[1].textContent === ' Authored comment ' && Boolean(mirror.querySelector('#main__child-source')),
-			initialVisibility: mirror.hidden && !second?.hidden && !second?.classList.contains('forceSelected') &&
+			initialVisibility: mirror.hidden && getComputedStyle(mirror).display === 'none' &&
+				getComputedStyle(byId('first-source')).display === 'block' &&
+				!second?.hidden && !second?.classList.contains('forceSelected') &&
 				!second?.classList.contains('selected'),
 			automaticSummaryId: /^wic-summary_\d+$/.test(automatic.id) &&
 				automatic.firstElementChild?.id === `${automatic.id}__second-source`,
@@ -172,11 +174,13 @@ async function checkMirrors(page, checks) {
 	await page.waitForFunction(() => !document.getElementById('main__first-source')?.hidden &&
 		document.getElementById('main__local-counter')?.textContent === '1');
 	checks.styleCascade = await page.evaluate(() => {
+		const mirror = document.getElementById('main__first-source');
 		const tip = document.getElementById('main__tip');
 		const inlineApplies = getComputedStyle(tip).color === 'rgb(1, 2, 3)';
 		const linkApplies = getComputedStyle(tip).backgroundColor === 'rgb(4, 5, 6)';
 		document.getElementById('live-styles').sheet.insertRule('pick-choice .swatch { color: rgb(7, 8, 9) }');
-		return inlineApplies && linkApplies && getComputedStyle(tip).color === 'rgb(7, 8, 9)';
+		return getComputedStyle(mirror).display === 'block' && !mirror.hasAttribute('style') &&
+			inlineApplies && linkApplies && getComputedStyle(tip).color === 'rgb(7, 8, 9)';
 	});
 	await page.evaluate(() => {
 		document.getElementById('main__parent-toggle').dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true }));
@@ -236,8 +240,11 @@ async function checkNestedSummaries(page, checks) {
 	const leafMirror = await page.evaluateHandle(() => document.getElementById('included-summary__leaf-source'));
 	checks.nestedSummaryIncluded = await page.evaluate(id => {
 		const byId = value => document.getElementById(value);
+		const leaf = byId('included-summary__leaf-source');
+		const nestedLeaf = byId(id);
 		return byId('nested-final__included-heading')?.textContent === 'Nested summary' &&
-			byId('included-summary__leaf-source')?.hidden && byId(id)?.hidden &&
+			leaf?.hidden && getComputedStyle(leaf).display === 'none' &&
+			nestedLeaf?.hidden && getComputedStyle(nestedLeaf).display === 'none' &&
 			byId('nested-final__included-summary__leaf-link')?.hash === '#nested-final__included-summary__leaf-text';
 	}, nestedMirrorId);
 	await page.locator('#leaf-toggle').click();
@@ -245,6 +252,11 @@ async function checkNestedSummaries(page, checks) {
 	checks.visibilityChangeKeepsMirrorRoot = await leafMirror.evaluate(mirror =>
 		mirror === document.getElementById('included-summary__leaf-source') && !mirror.hidden &&
 		mirror.classList.contains('leaf-marker') && !mirror.classList.contains('selected'));
+	checks.selectedMirrorsRestoreInlineDisplay = await leafMirror.evaluate((mirror, id) => {
+		const style = document.getElementById('leaf-source').getAttribute('style');
+		return [mirror, document.getElementById(id)].every(leaf =>
+			leaf.getAttribute('style') === style && getComputedStyle(leaf).display === 'grid');
+	}, nestedMirrorId);
 	await page.evaluate(() => { document.getElementById('leaf-text').textContent = 'Updated leaf'; });
 	await page.waitForFunction(id => !document.getElementById(id)?.hidden &&
 		document.getElementById('nested-final__included-summary__leaf-text')?.textContent === 'Updated leaf', nestedMirrorId);
@@ -306,9 +318,11 @@ async function checkCollisionsAndCycles(page, checks) {
 async function checkResetAndPreparation(page, checks) {
 	checks.resetRefreshesSurvivingMirrorsAndRemovesClones = await page.evaluate(() => {
 		document.getElementById('reset').click();
-		return document.getElementById('main__first-source')?.hidden &&
+		const first = document.getElementById('main__first-source');
+		const nestedLeaf = document.getElementById('nested-final__included-summary__leaf-source');
+		return first?.hidden && getComputedStyle(first).display === 'none' &&
 			document.getElementById('main__local-counter')?.textContent === '0' &&
-			document.getElementById('nested-final__included-summary__leaf-source')?.hidden &&
+			nestedLeaf?.hidden && getComputedStyle(nestedLeaf).display === 'none' &&
 			!document.querySelector('#main runtime-choice, #runtime-slot runtime-choice, #child-slot runtime-choice') &&
 			!document.getElementById('main__second-source').hidden &&
 			document.getElementById('owner-count').textContent === '0';

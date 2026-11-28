@@ -70,7 +70,10 @@ export function initializeWicState(
 	state = {
 		templates, keepConfigurations, templateNestingLimit, sources,
 		preparedElements, preparedScopeIds: new WeakMap(), cloners: new Map(), clones: new Map(),
-		summaries: { entries: new Map(), mirrorRoots: new WeakSet(), excluded: new WeakSet(), pending: new Set() },
+		summaries: {
+			entries: new Map(), mirrorRoots: new WeakSet(), hiddenMirrorStyles: new WeakMap(),
+			excluded: new WeakSet(), pending: new Set(),
+		},
 		setCounters, contributions: new Map(), exclusiveGroups: new Map(),
 		clicksInitialized: false, clicksEnabled: false,
 		expressionContext: createExpressionContext(readCounterTotal, lookupInstance), lookupInstance, readCounterTotal,

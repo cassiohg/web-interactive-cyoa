@@ -22,6 +22,7 @@ interface Summary {
 export interface SummaryState {
 	readonly entries: Map<Element, Summary>;
 	readonly mirrorRoots: WeakSet<EventTarget>;
+	readonly hiddenMirrorStyles: WeakMap<Element, string | null>;
 	readonly excluded: WeakSet<Element>;
 	readonly pending: Set<Summary>;
 	observer?: MutationObserver;
@@ -153,24 +154,28 @@ export function synchronizeSummaries(state: WicState, delivered: readonly Mutati
 		while (changes.length || summaries.pending.size) {
 			const pending = new Set(summaries.pending);
 			summaries.pending.clear();
-			applySummaryUpdates(state, planSummaryUpdates(state, changes, pending));
+			const visibilityStyles = applySummaryUpdates(state, planSummaryUpdates(state, changes, pending));
 
 			// The dependency order already propagates these mirror writes. Process edits made by DOM callbacks.
 			changes = (summaries.observer?.takeRecords() ?? [])
-				.filter(record => isSourceMutation(record, summaries.mirrorRoots));
+				.filter(record => isSourceMutation(record, summaries.mirrorRoots, visibilityStyles));
 		}
 	} finally {
 		summaries.synchronizing = false;
 	}
 }
 
-function isSourceMutation(record: MutationRecord, roots: WeakSet<EventTarget>): boolean {
+function isSourceMutation(
+	record: MutationRecord, roots: WeakSet<EventTarget>, visibilityStyles: ReadonlyMap<Node, string | null>,
+): boolean {
 	if (record.type === 'childList') {
 		const nodes = [...Array.from(record.addedNodes), ...Array.from(record.removedNodes)];
 		return nodes.some(node => !roots.has(node));
 	}
 	// WIC only changes visibility on a connected copy. Other edits can be content of an enclosing source.
-	return record.type !== 'attributes' || record.attributeName !== 'hidden' || !roots.has(record.target);
+	if (record.type !== 'attributes' || !roots.has(record.target)) return true;
+	return record.attributeName !== 'hidden' && (record.attributeName !== 'style' ||
+		(record.target as Element).getAttribute('style') !== visibilityStyles.get(record.target));
 }
 
 /** Finds the current outermost sources among the previously admitted instances. */
@@ -322,7 +327,8 @@ function changesCopiedContent(record: MutationRecord, source: Element, mirror: E
 }
 
 /** Withdraws old IDs together, then mounts consistent copies in dependency order. */
-function applySummaryUpdates(state: WicState, updates: readonly SummaryUpdate[]): void {
+function applySummaryUpdates(state: WicState, updates: readonly SummaryUpdate[]): Map<Node, string | null> {
+	const { mirrorRoots, hiddenMirrorStyles, excluded } = state.summaries;
 	for (const { summary, sources, replacements } of updates) {
 		const current = new Set(sources);
 		for (const [source, mirror] of summary.mirrors) {
@@ -335,6 +341,7 @@ function applySummaryUpdates(state: WicState, updates: readonly SummaryUpdate[])
 		}
 	}
 
+	const visibilityStyles = new Map<Node, string | null>();
 	for (const { summary, sources, replacements, hidden } of updates) {
 		const { element, id } = summary.configuration;
 		// Check live IDs as well as the IDs of the candidates staged for this summary.
@@ -343,10 +350,10 @@ function applySummaryUpdates(state: WicState, updates: readonly SummaryUpdate[])
 			if (!hidden.has(source)) continue;
 			const hide = hidden.get(source)!;
 			if (!replacements.has(source)) {
-				summary.mirrors.get(source)!.toggleAttribute('hidden', hide);
+				setMirrorHidden(summary.mirrors.get(source)!, hide, hiddenMirrorStyles, visibilityStyles);
 				continue;
 			}
-			const mirror = copyMirror(source, id!, state.summaries.excluded);
+			const mirror = copyMirror(source, id!, excluded);
 			const ids = new Set<string>();
 			const duplicate = findDuplicateId(mirror, stagedIds, ids);
 			if (duplicate !== undefined) {
@@ -360,12 +367,31 @@ function applySummaryUpdates(state: WicState, updates: readonly SummaryUpdate[])
 			}
 			summary.collisions.delete(source);
 			for (const value of ids) stagedIds.add(value);
-			mirror.toggleAttribute('hidden', hide);
-			state.summaries.mirrorRoots.add(mirror);
+			setMirrorHidden(mirror, hide, hiddenMirrorStyles);
+			mirrorRoots.add(mirror);
 			summary.mirrors.set(source, mirror);
 		}
 		placeMirrors(summary, sources);
 	}
+	return visibilityStyles;
+}
+
+/** Keeps the mirror hidden even when authored CSS gives it a display value. */
+function setMirrorHidden(
+	mirror: Element, hide: boolean, hiddenStyles: WeakMap<Element, string | null>,
+	visibilityStyles?: Map<Node, string | null>,
+): void {
+	if (hide) {
+		if (!hiddenStyles.has(mirror)) hiddenStyles.set(mirror, mirror.getAttribute('style'));
+		(mirror as HTMLElement).style.setProperty('display', 'none', 'important');
+	} else {
+		const style = hiddenStyles.get(mirror);
+		if (style === null) mirror.removeAttribute('style');
+		else if (style !== undefined) mirror.setAttribute('style', style);
+		hiddenStyles.delete(mirror);
+	}
+	visibilityStyles?.set(mirror, mirror.getAttribute('style'));
+	mirror.toggleAttribute('hidden', hide);
 }
 
 function findDuplicateId(root: Element, staged: ReadonlySet<string>, ids: Set<string>): string | undefined {
