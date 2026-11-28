@@ -55,6 +55,11 @@ const fixture = `<!doctype html>
 <template id="plain-choice"><span>Plain choice</span></template>
 <pick-choice id="first-source" class="pick" selected="gold += 1" colors="paint: gold > 0"></pick-choice>
 <plain-choice id="second-source" class="pick" force-select="true"></plain-choice>
+<plain-choice id="hide-gate" selectable></plain-choice>
+<plain-choice id="stylesheet-hidden" hide="!selected('hide-gate')"></plain-choice>
+<plain-choice id="inline-hidden" hide="!selected('hide-gate')" force-select="true"
+  style="display: grid !important; gap: 2px"></plain-choice>
+<wic-summary id="hidden-source-summary" selector="#inline-hidden"></wic-summary>
 <span id="outside-label">Outside label</span><span id="outside-tip">Outside tip</span><input id="outside-input">
 <wic-summary data-automatic-summary selector="#second-source"></wic-summary>
 <wic-summary id="missing-selector"><p>Missing selector</p></wic-summary>
@@ -232,6 +237,42 @@ async function checkMirrors(page, checks) {
 
 	checks.authoredNodesKept = await authored.evaluate(nodes => nodes.every((node, index) =>
 		document.getElementById('main').childNodes[index] === node));
+}
+
+async function checkHiddenInstances(page, checks) {
+	const mirrorId = 'hidden-source-summary__inline-hidden';
+	const mirror = await page.evaluateHandle(id => document.getElementById(id), mirrorId);
+	Object.assign(checks, await page.evaluate(id => {
+		const inline = document.getElementById('inline-hidden');
+		const stylesheet = document.getElementById('stylesheet-hidden');
+		const copy = document.getElementById(id);
+		return {
+			instanceHideOverridesDisplay: [inline, stylesheet].every(element =>
+				element.hidden && getComputedStyle(element).display === 'none'),
+			selectedMirrorIgnoresSourceHide: !copy.hidden && getComputedStyle(copy).display === 'grid' &&
+				copy.getAttribute('style') === 'display: grid !important; gap: 2px',
+		};
+	}, mirrorId));
+	await page.locator('#hide-gate').click();
+	checks.instanceDisplayRestored = await mirror.evaluate(copy => {
+		const inline = document.getElementById('inline-hidden');
+		const stylesheet = document.getElementById('stylesheet-hidden');
+		return !inline.hidden && getComputedStyle(inline).display === 'grid' &&
+			inline.getAttribute('style') === 'display: grid !important; gap: 2px' &&
+			!stylesheet.hidden && getComputedStyle(stylesheet).display === 'block' && !stylesheet.hasAttribute('style') &&
+			copy === document.getElementById(copy.id);
+	});
+	await page.locator('#hide-gate').click();
+	await page.locator('#inline-hidden').evaluate(source => source.style.setProperty('gap', '4px'));
+	await page.waitForFunction(id => document.getElementById(id)?.style.gap === '4px', mirrorId);
+	await page.locator('#hide-gate').click();
+	checks.hiddenInstanceStyleEditsPreserved = await page.evaluate(id => {
+		const inline = document.getElementById('inline-hidden');
+		const copy = document.getElementById(id);
+		return inline.style.display === 'grid' && inline.style.getPropertyPriority('display') === 'important' &&
+			inline.style.gap === '4px' && !copy.hidden && getComputedStyle(copy).display === 'grid';
+	}, mirrorId);
+	await mirror.dispose();
 }
 
 async function checkNestedSummaries(page, checks) {
@@ -415,6 +456,7 @@ async function checkDiagnostics(messages, checks) {
 		try {
 			const checks = report.behaviorChecks;
 			await checkMirrors(page, checks);
+			await checkHiddenInstances(page, checks);
 			await checkNestedSummaries(page, checks);
 			await checkCloneChanges(page, checks);
 			await checkCollisionsAndCycles(page, checks);

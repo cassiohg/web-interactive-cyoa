@@ -33,10 +33,15 @@ export function mirrorRootClass(source: Element): string | null {
  * @param source The connected instance supplying the current markup.
  * @param summaryId The receiving summary's saved ID.
  * @param excluded Real summary elements whose subtrees cannot be copied.
+ * @param sourceStyle Root inline style before any WIC display override.
  * @returns A detached mirror ready for visibility and collision checks.
  */
-export function copyMirror(source: Element, summaryId: string, excluded: WeakSet<Element>): Element {
+export function copyMirror(
+	source: Element, summaryId: string, excluded: WeakSet<Element>, sourceStyle: string | null,
+): Element {
 	const root = source.cloneNode(true) as Element;
+	if (sourceStyle === null) root.removeAttribute('style');
+	else if (root.getAttribute('style') !== sourceStyle) root.setAttribute('style', sourceStyle);
 	const ids = new Map<string, string>();
 	const pairs: [Element, Element][] = [[source, root]];
 

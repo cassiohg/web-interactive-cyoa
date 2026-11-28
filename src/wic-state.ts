@@ -4,6 +4,7 @@ import { EMPTY_SCOPE } from './configuration-scopes';
 import type { Clone, Cloner } from './cloning';
 import { diagnostics } from './diagnostics';
 import { createExpressionContext } from './expression-evaluation';
+import type { HiddenStyles } from './hidden';
 import type { SavedTemplate } from './template-discovery';
 import type { PreparedElementConfiguration } from './template-expansion';
 import type { ExclusiveGroupMember, ReactivityControls } from './reactivity';
@@ -23,6 +24,7 @@ export interface WicState {
 	readonly preparedScopeIds: WeakMap<Element, string>;
 	readonly cloners: Map<Element, Cloner>;
 	readonly clones: Map<Element, Clone>;
+	readonly hiddenStyles: HiddenStyles;
 	readonly summaries: SummaryState;
 	readonly setCounters: StoreSetter<CounterTotals>;
 	readonly contributions: Map<string, Map<Element, number>>;
@@ -69,9 +71,9 @@ export function initializeWicState(
 	const readCounterTotal = (label: string) => counters[counterKey(label)] ?? 0;
 	state = {
 		templates, keepConfigurations, templateNestingLimit, sources,
-		preparedElements, preparedScopeIds: new WeakMap(), cloners: new Map(), clones: new Map(),
+		preparedElements, preparedScopeIds: new WeakMap(), cloners: new Map(), clones: new Map(), hiddenStyles: new WeakMap(),
 		summaries: {
-			entries: new Map(), mirrorRoots: new WeakSet(), hiddenMirrorStyles: new WeakMap(),
+			entries: new Map(), mirrorRoots: new WeakSet(),
 			excluded: new WeakSet(), pending: new Set(),
 		},
 		setCounters, contributions: new Map(), exclusiveGroups: new Map(),

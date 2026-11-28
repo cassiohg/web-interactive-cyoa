@@ -196,8 +196,8 @@ While `force-select` is falsy, `forceSelected` state should be false. the instan
 While `freeze` is truthy, `frozen` state should be true, the instance receives class `.frozen`, its `selected`, `locked`, and `forceSelected` states retain their current values and their corresponding `.selected`, `.unselectable`, `.locked`, and `.forceSelected` classes remain unchanged. The `colors` configuration cannot add, remove, or replace its class while frozen. Clicks cannot toggle selection while frozen. `selectable` state should resolve to false.
 While `freeze` is falsy, `frozen` state should be false, `.frozen` is removed and state and colors behavior resume using the current game state. Default value is false when attribute is absent.
 
-While `hide` is truthy, `hidden` state should be true, the instance element should receive attribute `hidden`.
-While `hide` is falsy, `hidden` attribute should be omitted. Default value is false when attribute is absent.
+While `hide` is truthy, the `hidden` state is true. WIC adds the `hidden` attribute and keeps the instance out of the layout even when a stylesheet or inline style sets its `display`.
+While `hide` is falsy or absent, the `hidden` state is false. WIC removes the `hidden` attribute and restores the instance's inline `display` when it applied an override.
 
 State precedence order is `frozen` > `forceSelected` > `locked` > `selectable`. `hidden` is independent from any other state. State expressions are considered true whenever they resolve to a truthy value. During instance initialization, the initial `locked`, `forceSelected`, `selectable`, and `selected` states, and their effects, and `color` classes should be calculated and applied until the initial game state settles before evaluating any `freeze` from any instance. After the required pre-freeze settling phase, freeze expressions participate in normal Solid reactivity.
 
@@ -408,7 +408,7 @@ If inserting or updating a mirror would create a duplicate ID in the document, W
 
 ### Mirror synchronization
 
-Changes to source instance’s attributes and content must propagate to every affected mirror, including through nested summaries. The hidden attribute and the WIC state classes `.frozen`, `.forceSelected`, `.locked`, `.unselectable`, and `.selected` are not copied to the mirror’s root element. Summary propagation starts immediately upon detecting a change, allowing the natural time needed for detection and propagation.
+Changes to source instance’s attributes and content must propagate to every affected mirror, including through nested summaries. The hidden attribute and the WIC state classes `.frozen`, `.forceSelected`, `.locked`, `.unselectable`, and `.selected` are not copied to the mirror’s root element. The mirror root uses the source's inline style without the temporary `display` override for the source's hidden state. Summary propagation starts immediately upon detecting a change, allowing the natural time needed for detection and propagation.
 Synchronization applies regardless of what caused the source DOM change. State changes that produce no DOM changes are not mirrored.
 Each mirror is hidden while its source instance is deselected and unhidden while that instance is selected. This controls visibility of the entire mirrored subtree. Selecting a nested instance does not independently reveal the mirror while its source instance remains deselected.
 When a `<wic-cloner>` adds matching instances, the summary applies the same eligibility and ancestor-filtering rules to them. Any new mirrors are inserted in document order. Additions inside an existing mirrored subtree are reflected through its normal content updates.

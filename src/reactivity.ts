@@ -4,6 +4,7 @@ import {
 import type { WicElementConfiguration } from './configuration-data';
 import { diagnostics } from './diagnostics';
 import { createExpressionContext, evaluateExpression, type InstanceStateName } from './expression-evaluation';
+import { setHidden } from './hidden';
 import { synchronizeSummaries } from './summary';
 import type { PreparedElementConfiguration, PreparedInstanceConfiguration } from './template-expansion';
 import { getWicState, updateCounterContribution, type WicState } from './wic-state';
@@ -319,7 +320,7 @@ function setupInstanceReactivity(
 		previous => evaluationEnabled() ? state.hidden : previous,
 		(hidden, previous) => {
 			if (hidden === undefined) return;
-			element.toggleAttribute('hidden', hidden);
+			setHidden(element, hidden, wic.hiddenStyles);
 			if (hidden !== (previous ?? false) && configuration.id !== null) {
 				diagnostics.stateChange(configuration.id, 'hidden', hidden);
 			}
