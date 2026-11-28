@@ -345,6 +345,34 @@ test('reads a static instance’s defaults by ID without creating reactive state
 	expect(errors.mock.calls).toHaveLength(0);
 });
 
+test('tracks only the instance states that can change', () => {
+	using errors = spyOn(diagnostics, 'error').mockImplementation(() => {});
+	start(`
+		<template id="my-choice"></template>
+		<my-choice id="toggle" selectable></my-choice>
+		<my-choice id="gated" selectable="(" lock="selected('toggle')"></my-choice>
+		<my-choice id="forced" force-select="selected('toggle')"></my-choice>
+		<my-choice id="decoration" colors="warm: selected('toggle')"></my-choice>
+		<wic-counter id="state-check"
+			expression="selectable('gated') + ':' + selected('forced') + ':' + hidden('gated')"></wic-counter>
+	`);
+
+	const { lookupInstance } = getWicState();
+	for (const [id, names] of Object.entries({
+		toggle: ['selected'], gated: ['selected', 'selectable', 'locked'], forced: ['selected', 'forceSelected'], decoration: [],
+	})) {
+		const state = lookupInstance(id)!;
+		const getters = Object.keys(state).filter(name => Object.getOwnPropertyDescriptor(state, name)?.get);
+		expect(getters).toEqual(names);
+	}
+
+	expect(errors).toHaveBeenCalled();
+	expect(element('state-check').textContent).toBe('true:false:false');
+	click('toggle');
+	expect(element('state-check').textContent).toBe('false:true:false');
+	expect(element('decoration').classList.contains('warm')).toBe(true);
+});
+
 test('routes descendant clicks past ineligible instances and stops at locked eligible instances', () => {
 	using warnings = spyOn(console, 'warn');
 	start(`

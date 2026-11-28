@@ -14,11 +14,11 @@ export function reset(): void {
 	});
 	wic.contributions.clear();
 
-	// Reactive instances have saved IDs and retained store setters. Static instances already use defaults.
+	// The state setter restores only the states that can change. Constant states already have their defaults.
 	for (const source of wic.sources.values()) {
 		const configuration = wic.preparedElements.get(source.element);
 		if (configuration !== source || configuration?.kind !== 'instance' || !configuration.setState) continue;
-		configuration.setState(draft => { Object.assign(draft, createInstanceDefaultState(configuration)); });
+		configuration.setState(createInstanceDefaultState(configuration));
 	}
 
 	// Expressions rebuild contributions and DOM values before freeze evaluation and WIC clicks resume.

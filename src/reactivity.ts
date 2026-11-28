@@ -3,7 +3,9 @@ import {
 } from '@solidjs/signals';
 import type { WicElementConfiguration } from './configuration-data';
 import { diagnostics } from './diagnostics';
-import { createExpressionContext, evaluateExpression, type InstanceStateName } from './expression-evaluation';
+import {
+	createExpressionContext, evaluateExpression, INSTANCE_STATE_NAMES, type InstanceStateName,
+} from './expression-evaluation';
 import { setHidden } from './hidden';
 import { synchronizeSummaries } from './summary';
 import type { PreparedElementConfiguration, PreparedInstanceConfiguration } from './template-expansion';
@@ -155,15 +157,38 @@ export function createInstanceDefaultState(configuration: PreparedInstanceConfig
 }
 
 /**
- * Makes a reactive instance's default state available to expressions before reactive setup.
+ * Makes a reactive instance's defaults available to cloner limits before configuration resolution.
  * @param configuration The newly prepared instance with its saved attribute presence.
  */
 export function initializeInstanceState(configuration: PreparedInstanceConfiguration): void {
-	const [state, setState] = createStore(createInstanceDefaultState(configuration), {
+	configuration.state = createInstanceDefaultState(configuration);
+}
+
+/** Adds tracked reads and writes for the states that can change after configuration resolution. */
+function createInstanceStateSetter(
+	configuration: PreparedInstanceConfiguration, state: Readonly<InstanceStates>, mutable: InstanceStates,
+): PreparedInstanceConfiguration['setState'] {
+	const names = INSTANCE_STATE_NAMES.filter(name => mutable[name]);
+	if (!names.length) return;
+
+	const defaults: Partial<InstanceStates> = {};
+	for (const name of names) defaults[name] = state[name];
+	const [values, setValues] = createStore(defaults, {
 		name: debugName(configuration, 'state'),
 	});
-	configuration.state = state;
-	configuration.setState = setState;
+	// Cloner limits and later expressions use the same record. Constant states keep their default values.
+	for (const name of names) {
+		Object.defineProperty(state, name, { enumerable: true, get: () => values[name]! });
+	}
+
+	return next => {
+		setValues(draft => {
+			for (const name of names) {
+				const value = next[name];
+				if (value !== undefined) draft[name] = value;
+			}
+		});
+	};
 }
 
 /**
@@ -247,7 +272,6 @@ function setupInstanceReactivity(
 	const { element } = configuration;
 	const eligibleForClicks = configuration.selectablePresent || configuration.selectedPresent;
 	const state = configuration.state!;
-	const setState = configuration.setState!;
 
 	// A deselected instance's selectable expression sees what its own contributions would add.
 	const contributions = createContributionMemos(configuration, wic.expressionContext, evaluationEnabled);
@@ -260,6 +284,19 @@ function setupInstanceReactivity(
 	const readForceSelected = createExpressionMemo(configuration, 'force-select', wic.expressionContext, evaluationEnabled);
 	const readHidden = createExpressionMemo(configuration, 'hide', wic.expressionContext, evaluationEnabled);
 	const readFreeze = createExpressionMemo(configuration, 'freeze', wic.expressionContext, evaluationEnabled);
+
+	// Clicks and force-selection can select an instance. Higher-precedence states can change click availability.
+	const setState = createInstanceStateSetter(configuration, state, {
+		selected: eligibleForClicks || Boolean(readForceSelected),
+		selectable: eligibleForClicks && Boolean(readSelectable || readLocked || readForceSelected || readFreeze),
+		locked: Boolean(readLocked),
+		forceSelected: Boolean(readForceSelected),
+		hidden: Boolean(readHidden),
+		frozen: Boolean(readFreeze),
+	});
+	configuration.setState = setState;
+	Object.freeze(state);
+
 	// Disabling freeze evaluation holds an existing frozen state. New or reset instances start unfrozen.
 	const readFrozen = () => {
 		if (!readFreeze) return false;
@@ -270,7 +307,7 @@ function setupInstanceReactivity(
 	createEffect(
 		() => evaluationEnabled() ? Boolean(readHidden?.()) : undefined,
 		hidden => {
-			if (hidden !== undefined) setState(draft => { draft.hidden = hidden; });
+			if (readHidden && hidden !== undefined) setState?.({ hidden });
 		},
 		{ name: debugName(configuration, 'Update hidden state') },
 	);
@@ -294,7 +331,7 @@ function setupInstanceReactivity(
 		for (const [label, read] of contributions) {
 			updateCounterContribution(wic, configuration, label, selected ? read() : undefined);
 		}
-		setState(draft => { draft.selected = selected; });
+		setState?.({ selected });
 	};
 	const deselectExclusivePeers = setupExclusiveGroups(configuration, wic, evaluationEnabled, () => {
 		if (!state.selected) return false;
@@ -315,7 +352,7 @@ function setupInstanceReactivity(
 				if (state.selected !== next.forceSelected) changeSelection(next.forceSelected);
 			});
 		}
-		setState(draft => { Object.assign(draft, next); });
+		setState?.(next);
 	}, { name: debugName(configuration, 'Apply selection states') });
 	if (eligibleForClicks) {
 		configuration.toggleSelection = () => {
