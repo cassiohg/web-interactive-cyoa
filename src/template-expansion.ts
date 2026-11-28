@@ -32,6 +32,8 @@ export interface PreparedInstance {
 export type PreparedInstanceConfiguration = WicElementConfiguration & PreparedInstance & {
 	readonly kind: 'instance';
 	state?: Readonly<Record<InstanceStateName, boolean>>;
+	/** State fields to exclude from the one-time DOM update after reference resolution. */
+	mutableStates?: Readonly<Record<InstanceStateName, boolean>>;
 	setState?: (next: Partial<Record<InstanceStateName, boolean>>) => void;
 	toggleSelection?: () => void;
 };

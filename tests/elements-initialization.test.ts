@@ -208,6 +208,26 @@ describe('initializeElements', () => {
 		])).toEqual([['summary', 'selector', '['], ['remover', 'for', 'summary']]);
 	});
 
+	test('applies constant DOM states after cloner and summary selectors resolve', () => {
+		document.body.innerHTML = `
+			<template id="my-choice"></template>
+			<my-choice id="choice" selectable hidden class="locked"></my-choice>
+			<wic-cloner id="creator" template="my-choice" location="#choice[hidden].locked"></wic-cloner>
+			<wic-summary id="summary" selector="#choice[hidden].locked"></wic-summary>`;
+		initializeWicState(discoverTemplates(document, false), false);
+
+		const { wicElementsWithTargets } = initializeElements(document);
+
+		const choice = document.getElementById('choice')!;
+		const cloner = wicElementsWithTargets.get(document.getElementById('creator')!);
+		const summary = wicElementsWithTargets.get(document.getElementById('summary')!);
+		expect(cloner?.kind === 'cloner' && cloner.locationTarget).toBe(choice);
+		expect(summary?.kind === 'summary' && summary.sources).toEqual([choice]);
+		expect(choice.hasAttribute('hidden')).toBe(false);
+		expect(choice.classList.contains('locked')).toBe(false);
+		expect(errorSpy).not.toHaveBeenCalled();
+	});
+
 	test('uses saved cloner IDs and registered instances in later connected batches', () => {
 		document.body.innerHTML = `
 			<template id="my-choice"></template>

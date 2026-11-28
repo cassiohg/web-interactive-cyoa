@@ -14,6 +14,9 @@ import { getWicState, STATIC_INSTANCE_STATES, updateCounterContribution, type Wi
 type InstanceStates = Record<InstanceStateName, boolean>;
 type ExpressionContext = WicState['expressionContext'];
 
+const CLASS_STATES = ['frozen', 'selected', 'selectable', 'locked', 'forceSelected'] as const;
+type ClassState = typeof CLASS_STATES[number];
+
 /** Shared activation signals retained for one WIC lifetime. */
 export interface ReactivityControls {
 	readonly evaluationEnabled: () => boolean;
@@ -83,6 +86,7 @@ export function setupReactivity(
 			if (configuration.kind === 'instance') {
 				configuration.toggleSelection = undefined;
 				configuration.state = undefined;
+				configuration.mutableStates = undefined;
 				configuration.setState = undefined;
 			}
 		});
@@ -192,25 +196,32 @@ function createInstanceStateSetter(
 }
 
 /**
- * Applies the fixed DOM state of a static instance once, during initialization.
- * @param element The prepared static instance.
+ * Applies the constant states of a new instance after the initial selectors have run.
+ * @param configuration The prepared instance with its saved click eligibility and state.
  * @param wic Shared WIC state for applying visibility.
  */
-export function applyStaticInstanceDefaults(element: Element, wic: WicState): void {
-	setHidden(element, STATIC_INSTANCE_STATES.hidden, wic.hiddenStyles);
-	applyInstanceStateClasses(element, STATIC_INSTANCE_STATES, false);
+export function applyConstantInstanceStates(configuration: PreparedInstanceConfiguration, wic: WicState): void {
+	const { element, mutableStates } = configuration;
+	const state = configuration.state ?? STATIC_INSTANCE_STATES;
+	const eligibleForClicks = configuration.selectablePresent || configuration.selectedPresent;
+	if (!mutableStates?.hidden) setHidden(element, state.hidden, wic.hiddenStyles);
+	for (const name of CLASS_STATES) {
+		if (!mutableStates?.[name]) applyInstanceStateClass(element, name, state[name], eligibleForClicks);
+	}
+
+	// State-change logging reports the initial true selectable default for an eligible instance.
+	if (!mutableStates?.selectable && state.selectable && configuration.id !== null) {
+		diagnostics.stateChange(configuration.id, 'selectable', true);
+	}
+	if (mutableStates) configuration.mutableStates = undefined;
 }
 
-/** Applies state classes while retaining their previous values under freeze. */
-function applyInstanceStateClasses(
-	element: Element, states: Omit<InstanceStates, 'hidden'>, eligibleForClicks: boolean,
+/** Applies the class for one instance state. */
+function applyInstanceStateClass(
+	element: Element, name: ClassState, value: boolean, eligibleForClicks: boolean,
 ): void {
-	element.classList.toggle('frozen', states.frozen);
-	if (states.frozen) return;
-	element.classList.toggle('selected', states.selected);
-	element.classList.toggle('unselectable', eligibleForClicks && !states.selectable);
-	element.classList.toggle('locked', states.locked);
-	element.classList.toggle('forceSelected', states.forceSelected);
+	if (name === 'selectable') element.classList.toggle('unselectable', eligibleForClicks && !value);
+	else element.classList.toggle(name, value);
 }
 
 /** Registers groups for this reactive root and returns the deselection step of a new selection. */
@@ -284,38 +295,40 @@ function setupInstanceReactivity(
 	const readForceSelected = createExpressionMemo(configuration, 'force-select', wic.expressionContext, evaluationEnabled);
 	const readHidden = createExpressionMemo(configuration, 'hide', wic.expressionContext, evaluationEnabled);
 	const readFreeze = createExpressionMemo(configuration, 'freeze', wic.expressionContext, evaluationEnabled);
+	const hasSelectionExpressions = Boolean(readSelectable || readLocked || readForceSelected || readFreeze);
 
 	// Clicks and force-selection can select an instance. Higher-precedence states can change click availability.
-	const setState = createInstanceStateSetter(configuration, state, {
+	const mutableStates = {
 		selected: eligibleForClicks || Boolean(readForceSelected),
-		selectable: eligibleForClicks && Boolean(readSelectable || readLocked || readForceSelected || readFreeze),
+		selectable: eligibleForClicks && hasSelectionExpressions,
 		locked: Boolean(readLocked),
 		forceSelected: Boolean(readForceSelected),
 		hidden: Boolean(readHidden),
 		frozen: Boolean(readFreeze),
-	});
+	};
+	const setState = createInstanceStateSetter(configuration, state, mutableStates);
+	configuration.mutableStates = mutableStates;
 	configuration.setState = setState;
 	Object.freeze(state);
 
 	// Disabling freeze evaluation holds an existing frozen state. New or reset instances start unfrozen.
-	const readFrozen = () => {
-		if (!readFreeze) return false;
-		return freezeEnabled() ? Boolean(readFreeze()) : state.frozen;
-	};
+	const readFrozen = readFreeze ? () => freezeEnabled() ? Boolean(readFreeze()) : state.frozen : undefined;
 
 	// Hidden state follows its own expression, including while selection and classes are frozen.
-	createEffect(
-		() => evaluationEnabled() ? Boolean(readHidden?.()) : undefined,
-		hidden => {
-			if (readHidden && hidden !== undefined) setState?.({ hidden });
-		},
-		{ name: debugName(configuration, 'Update hidden state') },
-	);
+	if (readHidden) {
+		createEffect(
+			() => evaluationEnabled() ? Boolean(readHidden()) : undefined,
+			hidden => {
+				if (hidden !== undefined) setState?.({ hidden });
+			},
+			{ name: debugName(configuration, 'Update hidden state') },
+		);
+	}
 
 	// Resolve the states that control selection. Freezing keeps the applied lock and force-selection states.
-	const readSelectionStates = createMemo(() => {
+	const readSelectionStates = hasSelectionExpressions ? createMemo(() => {
 		if (!evaluationEnabled()) return;
-		const frozen = readFrozen();
+		const frozen = readFrozen?.() ?? false;
 		if (frozen) return { frozen, selectable: false };
 
 		// Force-selection overrides deselection. Lock and force-select still report their own values.
@@ -324,7 +337,7 @@ function setupInstanceReactivity(
 		const configuredSelectable = Boolean(readSelectable?.() ?? eligibleForClicks);
 		const selectable = !locked && !forceSelected && configuredSelectable;
 		return { frozen, locked, forceSelected, selectable };
-	}, { name: debugName(configuration, 'Resolve selection states') });
+	}, { name: debugName(configuration, 'Resolve selection states') }) : undefined;
 
 	// Stage each selection change with its counter changes. Group deselection uses the same writes.
 	const setSelected = (selected: boolean) => {
@@ -335,6 +348,7 @@ function setupInstanceReactivity(
 	};
 	const deselectExclusivePeers = setupExclusiveGroups(configuration, wic, evaluationEnabled, () => {
 		if (!state.selected) return false;
+		if (!readSelectionStates) return evaluationEnabled();
 		const next = readSelectionStates();
 		return Boolean(next && !next.frozen && !next.forceSelected);
 	}, () => setSelected(false));
@@ -344,16 +358,18 @@ function setupInstanceReactivity(
 	};
 
 	// Apply state transitions and clicks through the same selection path.
-	createEffect(readSelectionStates, next => {
-		if (!next) return;
-		if (!next.frozen && (next.forceSelected || !next.selectable)) {
-			// Read the applied selection, peer states, and contributions at the time of the transition.
-			untrack(() => {
-				if (state.selected !== next.forceSelected) changeSelection(next.forceSelected);
-			});
-		}
-		setState?.(next);
-	}, { name: debugName(configuration, 'Apply selection states') });
+	if (readSelectionStates) {
+		createEffect(readSelectionStates, next => {
+			if (!next) return;
+			if (!next.frozen && (next.forceSelected || !next.selectable)) {
+				// Read the applied selection, peer states, and contributions at the time of the transition.
+				untrack(() => {
+					if (state.selected !== next.forceSelected) changeSelection(next.forceSelected);
+				});
+			}
+			setState?.(next);
+		}, { name: debugName(configuration, 'Apply selection states') });
+	}
 	if (eligibleForClicks) {
 		configuration.toggleSelection = () => {
 			// A second scripted click can arrive before Solid has applied the previous selection.
@@ -383,35 +399,45 @@ function setupInstanceReactivity(
 	}
 
 	// Apply hidden independently of the classes that reflect selection and freezing.
-	createEffect<boolean | undefined>(
-		previous => evaluationEnabled() ? state.hidden : previous,
-		(hidden, previous) => {
-			if (hidden === undefined) return;
-			setHidden(element, hidden, wic.hiddenStyles);
-			if (hidden !== (previous ?? false) && configuration.id !== null) {
-				diagnostics.stateChange(configuration.id, 'hidden', hidden);
-			}
-		},
-		{ name: debugName(configuration, 'Apply instance visibility') },
-	);
+	if (readHidden) {
+		createEffect<boolean | undefined>(
+			previous => evaluationEnabled() ? state.hidden : previous,
+			(hidden, previous) => {
+				if (hidden === undefined) return;
+				setHidden(element, hidden, wic.hiddenStyles);
+				if (hidden !== (previous ?? false) && configuration.id !== null) {
+					diagnostics.stateChange(configuration.id, 'hidden', hidden);
+				}
+			},
+			{ name: debugName(configuration, 'Apply instance visibility') },
+		);
+	}
 
 	// Frozen instances hold their selection-related classes at the last applied values.
-	createEffect<Omit<InstanceStates, 'hidden'> | undefined>(
-		previous => evaluationEnabled() ? {
-			selected: state.selected, selectable: state.selectable, locked: state.locked,
-			forceSelected: state.forceSelected, frozen: state.frozen,
-		} : previous,
-		(next, previous) => {
-			if (!next) return;
-			applyInstanceStateClasses(element, next, eligibleForClicks);
-			for (const name of ['selected', 'selectable', 'locked', 'forceSelected', 'frozen'] as const) {
-				if (next[name] !== (previous?.[name] ?? false) && configuration.id !== null) {
-					diagnostics.stateChange(configuration.id, name, next[name]);
+	const mutableClassStates = CLASS_STATES.filter(name => mutableStates[name]);
+	if (mutableClassStates.length) {
+		createEffect<Partial<Record<ClassState, boolean>> | undefined>(
+			previous => {
+				if (!evaluationEnabled()) return previous;
+				const next: Partial<Record<ClassState, boolean>> = {};
+				for (const name of mutableClassStates) next[name] = state[name];
+				return next;
+			},
+			(next, previous) => {
+				if (!next) return;
+				for (const name of mutableClassStates) {
+					if (name === 'frozen' || !next.frozen) applyInstanceStateClass(element, name, next[name]!, eligibleForClicks);
 				}
-			}
-		},
-		{ name: debugName(configuration, 'Apply instance state classes') },
-	);
+				for (const name of mutableClassStates) {
+					const value = next[name]!;
+					if (value !== (previous?.[name] ?? false) && configuration.id !== null) {
+						diagnostics.stateChange(configuration.id, name, value);
+					}
+				}
+			},
+			{ name: debugName(configuration, 'Apply instance state classes') },
+		);
+	}
 	// Check freeze in the same computation pass as colors, before the store's frozen field is committed.
 	setupColors(configuration, wic.expressionContext, evaluationEnabled, readFrozen);
 }

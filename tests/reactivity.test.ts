@@ -373,6 +373,37 @@ test('tracks only the instance states that can change', () => {
 	expect(element('decoration').classList.contains('warm')).toBe(true);
 });
 
+test('applies constant DOM states once and updates mutable classes through clicks and reset', () => {
+	using changes = spyOn(diagnostics, 'stateChange');
+	start(`
+		<template id="my-choice"></template>
+		<my-choice id="choice" selectable hidden class="authored selected unselectable locked forceSelected frozen">
+		</my-choice>
+		<my-choice id="decoration" hidden class="selected" colors="warm: selected('choice')"></my-choice>
+		<wic-reset id="reset"></wic-reset>
+	`);
+
+	const choice = element('choice');
+	const decoration = element('decoration');
+	expect(choice.hidden).toBe(false);
+	expect(choice.className).toBe('authored');
+	expect(decoration.hidden).toBe(false);
+	expect(decoration.classList.contains('selected')).toBe(false);
+	expect(changes).toHaveBeenCalledWith('choice', 'selectable', true);
+
+	choice.classList.add('locked');
+	decoration.classList.add('selected');
+	decoration.hidden = true;
+	click('choice');
+	expect(choice.classList.contains('selected')).toBe(true);
+	expect(decoration.classList.contains('warm')).toBe(true);
+	click('reset');
+	expect(choice.className).toBe('authored locked');
+	expect(decoration.classList.contains('warm')).toBe(false);
+	expect(decoration.classList.contains('selected')).toBe(true);
+	expect(decoration.hidden).toBe(true);
+});
+
 test('routes descendant clicks past ineligible instances and stops at locked eligible instances', () => {
 	using warnings = spyOn(console, 'warn');
 	start(`
