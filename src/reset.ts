@@ -14,11 +14,11 @@ export function reset(): void {
 	});
 	wic.contributions.clear();
 
-	// Each instance has a saved ID. The element index supplies its full record and existing store setter.
+	// Reactive instances have saved IDs and retained store setters. Static instances already use defaults.
 	for (const source of wic.sources.values()) {
 		const configuration = wic.preparedElements.get(source.element);
-		if (configuration !== source || configuration?.kind !== 'instance') continue;
-		configuration.setState!(draft => { Object.assign(draft, createInstanceDefaultState(configuration)); });
+		if (configuration !== source || configuration?.kind !== 'instance' || !configuration.setState) continue;
+		configuration.setState(draft => { Object.assign(draft, createInstanceDefaultState(configuration)); });
 	}
 
 	// Expressions rebuild contributions and DOM values before freeze evaluation and WIC clicks resume.

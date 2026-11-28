@@ -318,6 +318,33 @@ test('keeps the previous color when a counter changes the color and freezes the 
 	expect(element('held').classList.contains('warm')).toBe(true);
 });
 
+test('reads a static instance’s defaults by ID without creating reactive state', () => {
+	using errors = spyOn(diagnostics, 'error');
+	start(`
+		<template id="my-label">Label content</template>
+		<my-label id="label" hidden class="authored selected unselectable locked forceSelected frozen"></my-label>
+		<wic-counter id="state-check" expression="selected('label') || selectable('label') || locked('label')
+			|| forceSelected('label') || hidden('label') || frozen('label')"></wic-counter>
+		<div id="slot"></div>
+		<wic-cloner id="create" template="my-label" location="#slot" limit="selected('label') ? 0 : 1"></wic-cloner>
+	`);
+
+	const label = element('label');
+	const configuration = batches[0]!.wicElementsConfigurations.get(label);
+	expect(configuration?.kind === 'instance' && configuration.state).toBeUndefined();
+	expect(configuration?.kind === 'instance' && configuration.setState).toBeUndefined();
+	expect(configuration?.disposeReactivity).toBeUndefined();
+	expect(label.hidden).toBe(false);
+	expect(label.className).toBe('authored');
+	expect(element('state-check').textContent).toBe('false');
+	click('create');
+	const clone = element('slot').firstElementChild;
+	expect(clone?.textContent).toBe('Label content');
+	expect(clone?.hasAttribute('id')).toBe(false);
+	expect(element('create').classList.contains('locked')).toBe(true);
+	expect(errors.mock.calls).toHaveLength(0);
+});
+
 test('routes descendant clicks past ineligible instances and stops at locked eligible instances', () => {
 	using warnings = spyOn(console, 'warn');
 	start(`

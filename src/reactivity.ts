@@ -7,7 +7,7 @@ import { createExpressionContext, evaluateExpression, type InstanceStateName } f
 import { setHidden } from './hidden';
 import { synchronizeSummaries } from './summary';
 import type { PreparedElementConfiguration, PreparedInstanceConfiguration } from './template-expansion';
-import { getWicState, updateCounterContribution, type WicState } from './wic-state';
+import { getWicState, STATIC_INSTANCE_STATES, updateCounterContribution, type WicState } from './wic-state';
 
 type InstanceStates = Record<InstanceStateName, boolean>;
 type ExpressionContext = WicState['expressionContext'];
@@ -71,7 +71,7 @@ export function activateReactivity(): void {
 export function setupReactivity(
 	configuration: PreparedElementConfiguration, state: WicState, removeCounterChildren: (counter: Element) => void,
 ): void {
-	if (configuration.kind !== 'instance' && configuration.element.localName !== 'wic-counter') return;
+	if (configuration.kind === 'instance' ? !configuration.reactive : configuration.element.localName !== 'wic-counter') return;
 	const { evaluationEnabled, freezeEnabled } = getReactivityControls(state);
 
 	// Own each element separately so WIC can remove it without stopping the rest of the document.
@@ -151,14 +151,11 @@ function createContributionMemos(
  * @returns All instance states before saved expressions are evaluated.
  */
 export function createInstanceDefaultState(configuration: PreparedInstanceConfiguration): InstanceStates {
-	return {
-		selected: false, selectable: configuration.selectablePresent || configuration.selectedPresent,
-		locked: false, forceSelected: false, hidden: false, frozen: false,
-	};
+	return { ...STATIC_INSTANCE_STATES, selectable: configuration.selectablePresent || configuration.selectedPresent };
 }
 
 /**
- * Makes an instance's default state available to expressions before reactive setup.
+ * Makes a reactive instance's default state available to expressions before reactive setup.
  * @param configuration The newly prepared instance with its saved attribute presence.
  */
 export function initializeInstanceState(configuration: PreparedInstanceConfiguration): void {
@@ -167,6 +164,28 @@ export function initializeInstanceState(configuration: PreparedInstanceConfigura
 	});
 	configuration.state = state;
 	configuration.setState = setState;
+}
+
+/**
+ * Applies the fixed DOM state of a static instance once, during initialization.
+ * @param element The prepared static instance.
+ * @param wic Shared WIC state for applying visibility.
+ */
+export function applyStaticInstanceDefaults(element: Element, wic: WicState): void {
+	setHidden(element, STATIC_INSTANCE_STATES.hidden, wic.hiddenStyles);
+	applyInstanceStateClasses(element, STATIC_INSTANCE_STATES, false);
+}
+
+/** Applies state classes while retaining their previous values under freeze. */
+function applyInstanceStateClasses(
+	element: Element, states: Omit<InstanceStates, 'hidden'>, eligibleForClicks: boolean,
+): void {
+	element.classList.toggle('frozen', states.frozen);
+	if (states.frozen) return;
+	element.classList.toggle('selected', states.selected);
+	element.classList.toggle('unselectable', eligibleForClicks && !states.selectable);
+	element.classList.toggle('locked', states.locked);
+	element.classList.toggle('forceSelected', states.forceSelected);
 }
 
 /** Registers groups for this reactive root and returns the deselection step of a new selection. */
@@ -347,13 +366,7 @@ function setupInstanceReactivity(
 		} : previous,
 		(next, previous) => {
 			if (!next) return;
-			element.classList.toggle('frozen', next.frozen);
-			if (!next.frozen) {
-				element.classList.toggle('selected', next.selected);
-				element.classList.toggle('unselectable', eligibleForClicks && !next.selectable);
-				element.classList.toggle('locked', next.locked);
-				element.classList.toggle('forceSelected', next.forceSelected);
-			}
+			applyInstanceStateClasses(element, next, eligibleForClicks);
 			for (const name of ['selected', 'selectable', 'locked', 'forceSelected', 'frozen'] as const) {
 				if (next[name] !== (previous?.[name] ?? false) && configuration.id !== null) {
 					diagnostics.stateChange(configuration.id, name, next[name]);

@@ -49,7 +49,7 @@ Placeholder replacement happens before nested instances are expanded. A parent c
 
 Every placeholder already in a cloned template scope belongs to that template, including one inside a replacement for a nested instance. The nested expansion then establishes the nested scope from the surviving replacement elements.
 A template supplies an attribute other than `id` only when the instance lacks that attribute. Before passing expression or list defaults to any instance, WIC applies the [source checks](#source-validation-and-receiver-scope) to the template's configurations. It discards a malformed expression or individual invalid list items and preserves valid `copy(...)` calls and `@` parameters in the accepted definitions. A template's authored `selectable` supplies saved presence to an instance that lacks the attribute even when the source check rejects its expression. In that case, the template supplies no value to copy or publish in HTML. A bare, empty, or whitespace-only `selectable` passes to the instance as the presence-only setting described under [Instance states](#instance-states). An attribute authored on the instance overrides the whole template attribute, even if instance validation later discards its contents.
-If the instance doesn't have an id, an automatic id should be given to it. This supplies an instance identity and allows local scopes to be defined by concatenating parent id to child id.
+An instance without an `id` attribute receives an [automatic ID](#automatic-id) when it establishes a [scope](#dynamic-parameters) or has reactive behavior. A [static instance](#instance-states) without `scope` has an ID only if the designer supplies one.
 
 In order to prevent infinite expansions, WIC limits the current expansion path to 100 active template invocations in total, shared by all saved templates and counting the first instance as 1. This is because predicting whether an expansion would be infinite is too complex.
 An invocation remains active until expansion of its descendants finishes. The limit applies to direct and indirect nesting, including instances introduced through supplied replacement content. Ordinary HTML containers do not count toward the limit.
@@ -62,7 +62,7 @@ WIC begins initial template expansion after `DOMContentLoaded`. If a required na
 # Expressions
 
 Several configurations expect expressions to return a boolean, numeric or string value. WIC expressions use JavaScript expression syntax with the identifier, operator and function rules defined below. Expressions can use numbers, the boolean literals `true` and `false`, strings, and the following:
-1. The instance-state functions `selectable`, `locked`, `forceSelected`, `hidden`, `frozen`, and `selected` each take one target instance ID and return its current state, as in `selectable("my-day1")`. WIC checks the target whenever the function is evaluated. If the target instance is missing, WIC logs the function, its resolved target ID, and the reason for failure. The containing expression is invalid for that evaluation, and the configuration applies its defined invalid-expression behavior.
+1. The instance-state functions `selectable`, `locked`, `forceSelected`, `hidden`, `frozen`, and `selected` each take one target instance ID and return its current state, as in `selectable("my-day1")`. When the ID identifies a [static instance](#instance-states), the function returns the requested state's default value. For example, `selected("label")` returns `false` when `label` is the ID of a static instance. WIC checks the target whenever the function is evaluated. If the target instance is missing, WIC logs the function, its resolved target ID, and the reason for failure. The containing expression is invalid for that evaluation, and the configuration applies its defined invalid-expression behavior.
 2. Counter labels: they can be used as variables inside expressions. Labels are to use current counter value when resolving an expression. Counter labels cannot be any of the instance state function calls, `copy`, `round`, `ceil` and `floor`, to prevent conflicting with other features.
 3. An [expression copy](#copying-expressions) supplies one operand when WIC resolves the configuration for its receiver.
 
@@ -175,7 +175,9 @@ The attributes are: `selectable` controlling `selectable` state, `lock` controll
 Another state is the `selected` state, which is not an attribute and is controlled by the player selecting, or deselecting it, through clicks, and the value of the other states.
 If the expression is invalid, discarded, an empty string, the attribute is undefined or attribute value is undefined, the state assumes their default value.
 
-States should be implemented as a Solid 2 signal and their behavior should be implemented using Solid 2 `createEffect()` and `createMemo()`. Expression evaluation will happen inside these memos and effects, so their execution will be triggered by solid 2 reactivity graph.
+An instance is static when, after template defaults are applied, it has neither saved `selectable` nor `selected` presence and none of the `lock`, `force-select`, `freeze`, `hide`, `exclusive`, or `colors` attributes. WIC makes this determination before validating or removing instance configuration. A static instance uses its default state values directly, without reactive state, effects, or memos.
+
+WIC uses Solid 2 signals, `createEffect()`, and `createMemo()` to evaluate and apply reactive instance behavior. Expressions in those memos and effects establish the dependencies that cause reevaluation.
 
 While an instance `selected` state is true, it receives class `.selected`. Default value is false.
 

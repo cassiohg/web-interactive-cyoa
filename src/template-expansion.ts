@@ -1,7 +1,9 @@
 import type { StoreSetter } from '@solidjs/signals';
 import { diagnostics } from './diagnostics';
 import { HTML_NAMESPACE_URI } from './constants';
-import { PROVIDED_ATTRIBUTES, type CapturedAttributes, type WicElementConfiguration } from './configuration-data';
+import {
+	INSTANCE_ATTRIBUTES, PROVIDED_ATTRIBUTES, type CapturedAttributes, type WicElementConfiguration,
+} from './configuration-data';
 import {
 	captureInstanceConfiguration, processOrdinaryAttributes, processProvidedConfiguration,
 } from './configuration-capturing';
@@ -23,6 +25,8 @@ export interface PreparedInstance {
 	readonly selectablePresent: boolean;
 	/** Captured after template defaults, before later validation or attribute removal. */
 	readonly selectedPresent: boolean;
+	/** Behavior configuration was present after defaults and before instance validation. */
+	readonly reactive: boolean;
 }
 
 /** Prepared instance with state installed during initialization and its click operation during reactivity setup. */
@@ -83,14 +87,14 @@ export function expandInstance(
 			});
 		}
 	});
-	allocateId(element, reservedIds);
-
 	// Keep the instance's attribute storage and saved presence together before later validation or cleanup.
+	const selectablePresent = element.hasAttribute('selectable') || template.configurations.has('selectable');
+	const selectedPresent = element.hasAttribute('selected');
+	const reactive = selectablePresent || selectedPresent ||
+		INSTANCE_ATTRIBUTES.some(([name, kind]) => kind !== undefined && element.hasAttribute(name));
+	if (reactive || element.hasAttribute('scope')) allocateId(element, reservedIds);
 	const record: PreparedInstance = {
-		attributes,
-		template,
-		selectablePresent: element.hasAttribute('selectable') || template.configurations.has('selectable'),
-		selectedPresent: element.hasAttribute('selected'),
+		attributes, template, selectablePresent, selectedPresent, reactive,
 	};
 
 	// Capture only original placeholders, including forwarding layers but excluding native template content.

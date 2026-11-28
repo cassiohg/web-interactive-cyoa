@@ -63,25 +63,39 @@ describe('expandInstance', () => {
 		const next = nextIdNumber(document);
 		document.body.innerHTML = `
 			<template id="my-choice"></template>
+			<my-choice selectable></my-choice>
 			<my-choice></my-choice>
 			<my-choice id=""></my-choice>
+			<my-choice id="label"></my-choice>
+			<my-choice id="" selectable></my-choice>
 		`;
 		const saved = discoverTemplates(document).get('my-choice')!;
-		const [automatic, authored] = Array.from(document.querySelectorAll('my-choice'));
+		const [automatic, unnamed, emptyId, named, selectableWithEmptyId] = Array.from(document.querySelectorAll('my-choice'));
 		expandInstance(automatic!, saved, new Set([`my-choice_${next}`]));
-		expandInstance(authored!, saved);
+		expandInstance(unnamed!, saved);
+		expandInstance(emptyId!, saved);
+		expandInstance(named!, saved);
+		expandInstance(selectableWithEmptyId!, saved);
 
 		expect(automatic!.id).toBe(`my-choice_${next + 1}`);
-		expect(authored!.getAttribute('id')).toBe('');
+		expect(unnamed!.hasAttribute('id')).toBe(false);
+		expect(emptyId!.getAttribute('id')).toBe('');
+		expect(named!.id).toBe('label');
+		expect(selectableWithEmptyId!.getAttribute('id')).toBe('');
 	});
 
 	test.each([
-		{ defaults: '', attributes: '', selectable: false, selected: false },
-		{ defaults: 'selectable="("', attributes: '', selectable: true, selected: false },
-		{ defaults: 'selectable', attributes: '', selectable: true, selected: false },
-		{ defaults: '', attributes: 'selected=""', selectable: false, selected: true },
-		{ defaults: 'selected="invalid expression"', attributes: 'selectable=""', selectable: true, selected: true },
-	])('retains post-default presence for selectable=$selectable and selected=$selected', scenario => {
+		{ name: 'no behavior', defaults: '', attributes: '', selectable: false, selected: false },
+		{ name: 'rejected template lock', defaults: 'lock="("', attributes: '', selectable: false, selected: false },
+		{ name: 'rejected template selectable', defaults: 'selectable="("', attributes: '', selectable: true, selected: false },
+		{ name: 'bare template selectable', defaults: 'selectable', attributes: '', selectable: true, selected: false },
+		{ name: 'rejected instance selectable', defaults: '', attributes: 'selectable="("', selectable: true, selected: false },
+		{ name: 'empty instance selected', defaults: '', attributes: 'selected=""', selectable: false, selected: true },
+		{
+			name: 'template selected and instance selectable',
+			defaults: 'selected="invalid expression"', attributes: 'selectable=""', selectable: true, selected: true,
+		},
+	])('retains post-default presence and assigns IDs based on it for $name', scenario => {
 		// Discovery checks defaults before expansion records the resulting presence.
 		document.body.innerHTML = `
 			<template id="my-choice" ${scenario.defaults}></template>
@@ -90,6 +104,9 @@ describe('expandInstance', () => {
 		const saved = discoverTemplates(document).get('my-choice')!;
 		const instance = document.querySelector('my-choice')!;
 		const record = expandInstance(instance, saved);
+
+		if (scenario.selectable || scenario.selected) expect(instance.id).toMatch(/^my-choice_\d+$/);
+		else expect(instance.hasAttribute('id')).toBe(false);
 
 		// Both removals and later additions leave the lifetime configuration presence unchanged.
 		instance.removeAttribute('selectable');
@@ -458,7 +475,7 @@ describe('traverseElements', () => {
 			<template id="section_${next}"></template>
 			<template id="my-choice_${next + 2}"></template>
 			<template id="my-choice"></template>
-			<section scope><my-choice></my-choice></section>
+			<section scope><my-choice selectable></my-choice></section>
 		`;
 		const state = createState();
 
@@ -467,6 +484,40 @@ describe('traverseElements', () => {
 		expect(document.querySelector('section')?.id).toBe(`section_${next + 1}`);
 		expect(document.querySelector('my-choice')?.id).toBe(`my-choice_${next + 3}`);
 		expect(document.querySelector('template')).toBeNull();
+	});
+
+	test.each(['lock', 'force-select', 'freeze', 'hide', 'exclusive', 'colors'])(
+		'assigns an ID before rejecting the instance %s configuration', attribute => {
+			document.body.innerHTML = `
+				<template id="my-choice"></template>
+				<my-choice ${attribute}="copy(missing)"></my-choice>
+			`;
+			const instance = document.querySelector('my-choice')!;
+
+			traverseElements(document, createState());
+
+			expect(instance.id).toMatch(/^my-choice_\d+$/);
+			expect(errors).toHaveLength(1);
+			expect(errors[0]).toMatchObject({ source: instance, attributeName: attribute });
+		},
+	);
+
+	test('assigns a static instance an ID for its inherited scope and substitutes descendant IDs', () => {
+		const next = nextIdNumber(document);
+		document.body.innerHTML = `
+			<template id="my-panel" scope><my-label id="@label"></my-label></template>
+			<template id="my-label"><b>Expanded</b></template>
+			<my-panel></my-panel>
+		`;
+
+		traverseElements(document, createState());
+
+		const panel = document.querySelector('my-panel')!;
+		expect(panel.id).toBe(`my-panel_${next}`);
+		expect(panel.hasAttribute('scope')).toBe(false);
+		expect(panel.querySelector('my-label')?.id).toBe(`_my_panel_${next}_label`);
+		expect(panel.querySelector('my-label > b')?.textContent).toBe('Expanded');
+		expect(errors).toEqual([]);
 	});
 
 	test('uses the expanded scope identity for supplied descendants and leaves expressions for later resolution', () => {
@@ -619,6 +670,9 @@ describe('traverseElements', () => {
 		expect(choices.map(choice => records.get(choice))).toMatchObject([
 			{ kind: 'instance', selectablePresent: true }, { kind: 'instance', selectablePresent: true },
 		]);
+		expect(document.querySelector('my-day')?.hasAttribute('id')).toBe(false);
+		expect(document.querySelector('my-group')?.hasAttribute('id')).toBe(false);
+		expect(choices.every(choice => choice.hasAttribute('id'))).toBe(true);
 		expect(choices.map(choice => choice.querySelector('h2 b')?.textContent)).toEqual(['Tent', 'Tent']);
 		expect(document.querySelector('replacement, placeholder')).toBeNull();
 		expect(errors).toEqual([]);
@@ -653,7 +707,7 @@ describe('traverseElements', () => {
 		const discarded = document.querySelector('my-panel > replacement[for="unused"] > discarded-choice')!;
 		const records = traverseElements(document, state).wicElementsConfigurations;
 
-		// Only content reached after parent resolution receives records or IDs.
+		// Only content reached after parent resolution receives records.
 		expect(Array.from(records.keys(), element => element.localName)).toEqual(['my-panel', 'my-choice']);
 		expect(document.querySelector('my-panel main my-choice h2 b')?.textContent).toBe('Supplied');
 		expect(document.querySelector('discarded-choice')).toBeNull();

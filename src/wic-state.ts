@@ -3,7 +3,7 @@ import type { WicElementConfiguration } from './configuration-data';
 import { EMPTY_SCOPE } from './configuration-scopes';
 import type { Clone, Cloner } from './cloning';
 import { diagnostics } from './diagnostics';
-import { createExpressionContext } from './expression-evaluation';
+import { createExpressionContext, type InstanceStateName } from './expression-evaluation';
 import type { HiddenStyles } from './hidden';
 import type { SavedTemplate } from './template-discovery';
 import type { PreparedElementConfiguration } from './template-expansion';
@@ -12,6 +12,11 @@ import type { SummaryState } from './summary';
 import { TEMPLATE_NESTING_LIMIT } from './template-nesting';
 
 type CounterTotals = Partial<Record<string, number>>;
+
+/** Shared default values for static instances and the base defaults for reactive instances. */
+export const STATIC_INSTANCE_STATES = Object.freeze({
+	selected: false, selectable: false, locked: false, forceSelected: false, hidden: false, frozen: false,
+} satisfies Record<InstanceStateName, boolean>);
 
 /** State shared by the initial document and later subtree initialization. */
 export interface WicState {
@@ -65,7 +70,7 @@ export function initializeWicState(
 	const preparedElements = new WeakMap<Element, PreparedElementConfiguration | 'other'>();
 	const lookupInstance: WicState['lookupInstance'] = id => {
 		const configuration = sources.get(id) as PreparedElementConfiguration | undefined;
-		if (configuration?.kind === 'instance') return configuration.state;
+		if (configuration?.kind === 'instance') return configuration.reactive ? configuration.state : STATIC_INSTANCE_STATES;
 	};
 	const [counters, setCounters] = createStore<CounterTotals>({}, { name: 'counters' });
 	const readCounterTotal = (label: string) => counters[counterKey(label)] ?? 0;

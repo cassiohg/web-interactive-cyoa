@@ -4,11 +4,11 @@ import { Window } from 'happy-dom';
 import { diagnostics } from '../src/diagnostics.ts';
 import { initializeClicks } from '../src/clicks.ts';
 import { initializeElements } from '../src/elements-initialization.ts';
-import { allocateId } from '../src/id-allocator.ts';
 import { reset } from '../src/reset.ts';
 import { discoverTemplates } from '../src/template-discovery.ts';
 import type { PreparationBatch } from '../src/template-expansion.ts';
 import { getWicState, initializeWicState } from '../src/wic-state.ts';
+import { nextIdNumber } from './fixtures/id-sequence.ts';
 
 let window: Window;
 let document: Document;
@@ -130,7 +130,9 @@ test.each([false, true])('uses saved configuration despite edited attributes (re
 
 	expect(getWicState().lookupInstance('present')).toMatchObject({ selectable: true, selected: false });
 	expect(getWicState().lookupInstance('contributing')).toMatchObject({ selectable: true, selected: false });
-	expect(getWicState().lookupInstance('absent')).toMatchObject({ selectable: false, selected: false });
+	expect(getWicState().lookupInstance('absent')).toMatchObject({
+		selectable: false, selected: false, locked: false, forceSelected: false, frozen: false, hidden: false,
+	});
 	expect(getWicState().lookupInstance('saved')).toMatchObject({
 		selected: true, forceSelected: true, frozen: true, hidden: true,
 	});
@@ -197,13 +199,24 @@ test('restores defaults for instances prepared in later batches', () => {
 });
 
 test('continues the automatic ID sequence across resets', () => {
-	start('<template id="my-choice"></template><my-choice id="choice" selectable></my-choice>');
-	const before = allocateId(document.createElement('section'));
+	const next = nextIdNumber(document);
+	start(`
+		<template id="my-choice"><span>Expanded</span></template>
+		<my-choice data-static></my-choice>
+		<my-choice selectable></my-choice>
+	`);
+	const staticChoice = document.querySelector('my-choice[data-static]')!;
+	const staticContent = staticChoice.firstElementChild;
+	expect(staticContent?.textContent).toBe('Expanded');
+	expect(document.querySelector('my-choice:not([data-static])')?.id).toBe(`my-choice_${next}`);
 
 	reset();
 
-	const after = allocateId(document.createElement('section'));
-	expect(Number(after.slice(after.lastIndexOf('_') + 1))).toBe(Number(before.slice(before.lastIndexOf('_') + 1)) + 1);
+	expect(document.querySelector('my-choice[data-static]')).toBe(staticChoice);
+	expect(staticChoice.hasAttribute('id')).toBe(false);
+	expect(staticChoice.firstElementChild).toBe(staticContent);
+	add('<my-choice scope></my-choice>');
+	expect(document.querySelector('section > my-choice')?.id).toBe(`my-choice_${next + 1}`);
 });
 
 test('preserves runtime DOM edits and existing content without expanding templates again', () => {

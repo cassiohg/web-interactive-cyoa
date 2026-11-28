@@ -1,7 +1,9 @@
 import { traverseElements, type PreparationBatch } from './template-expansion';
 import type { WicElementConfiguration } from './configuration-data';
 import { createCopyResolutionBatch, materializeConfiguration, serializeConfiguration } from './expression-copying';
-import { activateReactivity, initializeInstanceState, pauseReactivity, setupReactivity } from './reactivity';
+import {
+	activateReactivity, applyStaticInstanceDefaults, initializeInstanceState, pauseReactivity, setupReactivity,
+} from './reactivity';
 import { registerSummaries, resolveSummarySources, type SummaryConfiguration } from './summary';
 import { getWicState, type WicState } from './wic-state';
 import {
@@ -27,10 +29,10 @@ export function initializeElements(
 	const preparation = traverseElements(root, state);
 	const { wicElementsConfigurations } = preparation;
 
-	// Every instance must expose its default state before validation can trigger a limit evaluation.
+	// Limit evaluation can read defaults at validation time. Static lookups already use the shared defaults.
 	const receivers: WicElementConfiguration[] = [];
 	for (const configuration of wicElementsConfigurations.values()) {
-		if (configuration.kind === 'instance') initializeInstanceState(configuration);
+		if (configuration.kind === 'instance' && configuration.reactive) initializeInstanceState(configuration);
 		if (configuration.receiver) receivers.push(configuration);
 	}
 
@@ -49,6 +51,13 @@ export function initializeElements(
 	initializeClonersAndRemovers(state, cloners, removers);
 	registerSummaries(state, summaries);
 	registerPreparedClone?.(preparation);
+
+	// Initial selectors see the expanded DOM before either static or reactive state effects change it.
+	for (const configuration of wicElementsConfigurations.values()) {
+		if (configuration.kind === 'instance' && !configuration.reactive) {
+			applyStaticInstanceDefaults(configuration.element, state);
+		}
+	}
 
 	// Existing and new instances resume together after WIC finishes preparing the new elements.
 	activateReactivity();
