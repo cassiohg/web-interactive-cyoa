@@ -1,5 +1,5 @@
 import {
-	createEffect, createMemo, createRoot, createSignal, createStore, flush, onCleanup, runWithOwner,
+	createEffect, createMemo, createRoot, createSignal, createStore, flush, onCleanup, runWithOwner, untrack,
 } from '@solidjs/signals';
 import type { WicElementConfiguration } from './configuration-data';
 import { diagnostics } from './diagnostics';
@@ -279,9 +279,11 @@ function setupInstanceReactivity(
 	// Apply state transitions and clicks through the same selection path.
 	createEffect(readSelectionStates, next => {
 		if (!next) return;
-		if (!next.frozen) {
-			if (next.forceSelected && !state.selected) changeSelection(true);
-			else if (!next.forceSelected && !next.selectable && state.selected) changeSelection(false);
+		if (!next.frozen && (next.forceSelected || !next.selectable)) {
+			// Read the applied selection, peer states, and contributions at the time of the transition.
+			untrack(() => {
+				if (state.selected !== next.forceSelected) changeSelection(next.forceSelected);
+			});
 		}
 		setState(draft => { Object.assign(draft, next); });
 	});

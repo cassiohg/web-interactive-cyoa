@@ -318,6 +318,7 @@ test('keeps the previous color when a counter changes the color and freezes the 
 });
 
 test('routes descendant clicks past ineligible instances and stops at locked eligible instances', () => {
+	using warnings = spyOn(console, 'warn');
 	start(`
 		<template id="my-choice"><placeholder for="body"></placeholder></template>
 		<my-choice id="parent" selected="gold += 1">
@@ -339,6 +340,8 @@ test('routes descendant clicks past ineligible instances and stops at locked eli
 	expect(element('parent').classList.contains('selected')).toBe(false);
 	click('wrapper-target');
 	expect(element('parent').classList.contains('selected')).toBe(true);
+	expect(warnings.mock.calls.filter(([message]) => String(message).startsWith('[STRICT_READ_UNTRACKED]')))
+		.toHaveLength(0);
 });
 
 test('a later batch shares counter totals and disposal withdraws contributions', () => {
