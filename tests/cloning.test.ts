@@ -411,6 +411,34 @@ describe('cloner clicks', () => {
 		expect(errors).not.toHaveBeenCalled();
 	});
 
+	test('publishes a cached zero cap in the ordinary settling phase on startup and reset', () => {
+		const rounding = spyOn(Math, 'round');
+		try {
+			start(`
+				<template id="my-choice"></template><div id="slot"></div>
+				<my-choice id="choice" selectable force-select="!locked('create')"></my-choice>
+				<wic-cloner id="create" template="my-choice" location="#slot" limit="round(0.25)"
+					freeze="locked('create')"></wic-cloner>
+				<wic-reset id="reset"></wic-reset>
+			`);
+			const cloner = element('create');
+			const choice = element('choice');
+			expect(appliedLimit(cloner)).toBe(0);
+			expect(cloner.matches('.locked.frozen')).toBe(true);
+			expect(choice.matches('.selected:not(.forceSelected)')).toBe(true);
+			click('choice');
+			expect(choice.classList.contains('selected')).toBe(false);
+
+			click('reset');
+			expect(appliedLimit(cloner)).toBe(0);
+			expect(cloner.matches('.locked.frozen')).toBe(true);
+			expect(choice.matches('.selected:not(.forceSelected)')).toBe(true);
+			expect(rounding.mock.calls.filter(([value]) => value === 0.25)).toHaveLength(1);
+		} finally {
+			rounding.mockRestore();
+		}
+	});
+
 	test('locked reads the cloner and remover by their saved IDs', () => {
 		start(`
 			<template id="my-choice"></template>

@@ -6,7 +6,7 @@ import type { WicElementConfiguration } from './configuration-data';
 import { diagnostics } from './diagnostics';
 import { requestDisplayUpdate, synchronizeDisplayCopies } from './display-copies';
 import {
-	createExpressionContext, evaluateExpression, INSTANCE_STATE_NAMES, type InstanceStateName,
+	createExpressionContext, evaluateExpression, getConstantExpressionValue, INSTANCE_STATE_NAMES, type InstanceStateName,
 } from './expression-evaluation';
 import { setHidden } from './hidden';
 import { setPickerFrozen } from './picker';
@@ -122,7 +122,7 @@ export function setupReactivity(
 		} else if (configuration.kind === 'cloner') {
 			setupClonerReactivity(configuration, state, evaluationEnabled, freezeEnabled);
 		} else if (configuration.kind === 'picker') {
-			const readFreeze = createExpressionMemo(configuration, 'freeze', state.expressionContext, evaluationEnabled);
+			const readFreeze = createExpressionReader(configuration, 'freeze', state.expressionContext, evaluationEnabled);
 			createEffect(() => freezeEnabled() ? Boolean(readFreeze?.()) : undefined, frozen => {
 				if (frozen !== undefined) setPickerFrozen(state, configuration, frozen);
 			}, { name: debugName(configuration, 'Apply picker freeze') });
@@ -139,8 +139,8 @@ function setupClonerReactivity(
 	evaluationEnabled: () => boolean, freezeEnabled: () => boolean,
 ): void {
 	const { element } = configuration;
-	const readLimit = createExpressionMemo(configuration, 'limit', state.expressionContext, evaluationEnabled);
-	const readFreeze = createExpressionMemo(configuration, 'freeze', state.expressionContext, evaluationEnabled);
+	const readLimit = createExpressionReader(configuration, 'limit', state.expressionContext, evaluationEnabled);
+	const readFreeze = createExpressionReader(configuration, 'freeze', state.expressionContext, evaluationEnabled);
 
 	// The applied freeze value only needs a signal when it controls the evaluation of a limit.
 	if (readFreeze && readLimit) {
@@ -178,13 +178,16 @@ function debugName(configuration: WicElementConfiguration, operation: string): s
 	return `${operation} (${receiver})`;
 }
 
-/** Creates a reader for a resolved scalar and retains its saved attribute context for runtime errors. */
-function createExpressionMemo(
+/** Reads a resolved scalar during evaluation and retains the receiver's context for runtime errors. */
+function createExpressionReader(
 	configuration: WicElementConfiguration, name: string, context: ExpressionContext, evaluationEnabled: () => boolean,
 ) {
 	const attribute = configuration.attributes.get(name);
 	if (attribute?.resolved?.kind !== 'expression') return;
 	const { expression, expressionText } = attribute.resolved;
+	const constantValue = getConstantExpressionValue(expression);
+	if (constantValue !== undefined) return () => evaluationEnabled() ? constantValue : undefined;
+
 	const diagnostic = {
 		source: configuration.element, attributeName: name, attributeValue: attribute.originalValue,
 		offendingPart: expressionText,
@@ -195,8 +198,8 @@ function createExpressionMemo(
 	);
 }
 
-/** Uses one lazy memo for each contribution that selection and selectable can both read. */
-function createContributionMemos(
+/** Shares each contribution reader between selection and prospective counter totals. */
+function createContributionReaders(
 	configuration: WicElementConfiguration, context: ExpressionContext, evaluationEnabled: () => boolean,
 ) {
 	const attribute = configuration.attributes.get('selected');
@@ -205,13 +208,20 @@ function createContributionMemos(
 
 	for (const { label, expression, expressionText } of attribute.resolved.items) {
 		if (!expression) continue;
+		const constantValue = getConstantExpressionValue(expression);
+		if (typeof constantValue === 'number' && Number.isFinite(constantValue)) {
+			contributions.set(label, () => evaluationEnabled() ? constantValue : 0);
+			continue;
+		}
+
+		// The memo shares validation across reads, including diagnostics for a constant invalid amount.
 		const diagnostic = {
 			source: configuration.element, attributeName: 'selected', attributeValue: attribute.originalValue,
 			offendingPart: `${label} += ${expressionText}`, details: { label },
 		};
 		contributions.set(label, createMemo(() => {
 			if (!evaluationEnabled()) return 0;
-			const value = evaluateExpression(expression, context, diagnostic);
+			const value = constantValue ?? evaluateExpression(expression, context, diagnostic);
 			if (typeof value === 'number' && Number.isFinite(value)) return value;
 			if (value !== undefined) {
 				diagnostics.error({
@@ -316,6 +326,13 @@ function setupExclusiveGroups(
 			members.set(member, null);
 			continue;
 		}
+		const constantValue = getConstantExpressionValue(expression);
+		if (constantValue !== undefined) {
+			const participates = Boolean(constantValue);
+			members.set(member, () => evaluationEnabled() && participates);
+			continue;
+		}
+
 		const diagnostic = {
 			source: configuration.element, attributeName: 'exclusive', attributeValue: attribute.originalValue,
 			offendingPart: `${labelText}: ${expressionText}`, details: { label },
@@ -358,16 +375,16 @@ function setupInstanceReactivity(
 	const state = configuration.state!;
 
 	// A deselected instance's selectable expression sees what its own contributions would add.
-	const contributions = createContributionMemos(configuration, wic.expressionContext, evaluationEnabled);
+	const contributions = createContributionReaders(configuration, wic.expressionContext, evaluationEnabled);
 	const selectableContext = contributions.size ? createExpressionContext(label => {
 		const total = wic.readCounterTotal(label);
 		return state.selected ? total : total + (contributions.get(label)?.() ?? 0);
 	}, wic.lookupStates) : wic.expressionContext;
-	const readSelectable = createExpressionMemo(configuration, 'selectable', selectableContext, evaluationEnabled);
-	const readLocked = createExpressionMemo(configuration, 'lock', wic.expressionContext, evaluationEnabled);
-	const readForceSelected = createExpressionMemo(configuration, 'force-select', wic.expressionContext, evaluationEnabled);
-	const readHidden = createExpressionMemo(configuration, 'hide', wic.expressionContext, evaluationEnabled);
-	const readFreeze = createExpressionMemo(configuration, 'freeze', wic.expressionContext, evaluationEnabled);
+	const readSelectable = createExpressionReader(configuration, 'selectable', selectableContext, evaluationEnabled);
+	const readLocked = createExpressionReader(configuration, 'lock', wic.expressionContext, evaluationEnabled);
+	const readForceSelected = createExpressionReader(configuration, 'force-select', wic.expressionContext, evaluationEnabled);
+	const readHidden = createExpressionReader(configuration, 'hide', wic.expressionContext, evaluationEnabled);
+	const readFreeze = createExpressionReader(configuration, 'freeze', wic.expressionContext, evaluationEnabled);
 	const hasSelectionExpressions = Boolean(readSelectable || readLocked || readForceSelected || readFreeze);
 
 	// Clicks and force-selection can select an instance. Higher-precedence states can change click availability.
@@ -531,7 +548,7 @@ function setupCounterElementReactivity(
 	removeCounterChildren: (counter: Element) => void,
 ): void {
 	const { element } = configuration;
-	const readExpression = createExpressionMemo(configuration, 'expression', context, evaluationEnabled);
+	const readExpression = createExpressionReader(configuration, 'expression', context, evaluationEnabled);
 	createEffect(
 		() => evaluationEnabled() ? String(readExpression?.() ?? '') : undefined,
 		value => {
@@ -556,12 +573,16 @@ function setupColors(
 	for (const { label, expression, expressionText } of attribute.resolved.items) {
 		// A color represents one class name. Empty and whitespace-containing names cannot be HTML class tokens.
 		if (!expression || !label || /[\t\n\f\r ]/.test(label)) continue;
+		const constantValue = getConstantExpressionValue(expression);
 		const diagnostic = {
 			source: configuration.element, attributeName: 'colors', attributeValue: attribute.originalValue,
 			offendingPart: `${label}: ${expressionText}`,
 		};
 		createEffect(
-			() => evaluationEnabled() && !isFrozen?.() ? Boolean(evaluateExpression(expression, context, diagnostic)) : undefined,
+			() => {
+				if (!evaluationEnabled() || isFrozen?.()) return;
+				return Boolean(constantValue ?? evaluateExpression(expression, context, diagnostic));
+			},
 			apply => {
 				if (apply !== undefined) configuration.element.classList.toggle(label, apply);
 			},
