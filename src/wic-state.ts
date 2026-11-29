@@ -3,8 +3,10 @@ import type { WicElementConfiguration } from './configuration-data';
 import { EMPTY_SCOPE } from './configuration-scopes';
 import type { Clone, Cloner } from './cloning';
 import { diagnostics } from './diagnostics';
+import type { DisplayCopiesState } from './display-copies';
 import { createExpressionContext, type InstanceStateName } from './expression-evaluation';
 import type { HiddenStyles } from './hidden';
+import type { PickerState } from './picker';
 import type { SavedTemplate } from './template-discovery';
 import type { PreparedElementConfiguration } from './template-expansion';
 import type { ExclusiveGroupMember, ReactivityControls } from './reactivity';
@@ -31,6 +33,8 @@ export interface WicState {
 	readonly clones: Map<Element, Clone>;
 	readonly hiddenStyles: HiddenStyles;
 	readonly summaries: SummaryState;
+	readonly pickers: PickerState;
+	readonly displayCopies: DisplayCopiesState;
 	readonly setCounters: StoreSetter<CounterTotals>;
 	readonly contributions: Map<string, Map<Element, number>>;
 	readonly exclusiveGroups: Map<string, Map<ExclusiveGroupMember, (() => boolean) | null>>;
@@ -55,7 +59,7 @@ export function initializeWicState(
 	keepConfigurations: boolean,
 	templateNestingLimit = TEMPLATE_NESTING_LIMIT,
 ): void {
-	state?.summaries.observer?.disconnect();
+	for (const observer of state?.displayCopies.observers.values() ?? []) observer.disconnect();
 	// Register saved definitions so copies can find them even after their declarations are removed.
 	const sources = new Map<string, WicElementConfiguration>();
 	for (const template of templates.values()) {
@@ -80,6 +84,11 @@ export function initializeWicState(
 		summaries: {
 			entries: new Map(), mirrorRoots: new WeakSet(),
 			excluded: new WeakSet(), pending: new Set(),
+		},
+		pickers: { entries: new Map(), shared: new Map(), assignments: new Map(), options: new WeakMap(), open: null },
+		displayCopies: {
+			roots: new WeakSet(), observers: new Map(), records: [], admitted: new Map(), blocked: new Map(),
+			pending: false, scheduled: false, synchronizing: false,
 		},
 		setCounters, contributions: new Map(), exclusiveGroups: new Map(),
 		clicksInitialized: false, clicksEnabled: false,

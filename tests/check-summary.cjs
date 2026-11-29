@@ -328,9 +328,9 @@ async function checkCloneChanges(page, checks) {
 }
 
 async function checkCollisionsAndCycles(page, checks) {
-	checks.selfCycleOmitsCopiedSummary = await page.evaluate(() =>
-		Boolean(document.querySelector('#self-cycle > #self-cycle__self-source')) &&
-		!document.querySelector('#self-cycle wic-summary'));
+	checks.summarySkipsItsAncestor = await page.evaluate(() =>
+		Boolean(document.querySelector('#self-source #self-cycle')) &&
+		!document.querySelector('#self-cycle > #self-cycle__self-source'));
 	checks.initialCollisionOmitsOnlyAffectedMirror = await page.evaluate(() =>
 		document.querySelectorAll('#collision > collision-choice').length === 1 &&
 		Boolean(document.querySelector('#collision > #collision__updating-source')) &&

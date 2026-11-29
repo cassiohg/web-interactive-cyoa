@@ -3,11 +3,12 @@ import {
 } from '@solidjs/signals';
 import type { WicElementConfiguration } from './configuration-data';
 import { diagnostics } from './diagnostics';
+import { requestDisplayUpdate, synchronizeDisplayCopies } from './display-copies';
 import {
 	createExpressionContext, evaluateExpression, INSTANCE_STATE_NAMES, type InstanceStateName,
 } from './expression-evaluation';
 import { setHidden } from './hidden';
-import { synchronizeSummaries } from './summary';
+import { setPickerFrozen } from './picker';
 import type { PreparedElementConfiguration, PreparedInstanceConfiguration } from './template-expansion';
 import { getWicState, STATIC_INSTANCE_STATES, updateCounterContribution, type WicState } from './wic-state';
 
@@ -63,7 +64,7 @@ export function activateReactivity(): void {
 		enableFreeze(true);
 		flush();
 	});
-	synchronizeSummaries(wic);
+	synchronizeDisplayCopies(wic);
 	wic.clicksEnabled = true;
 }
 
@@ -76,7 +77,9 @@ export function activateReactivity(): void {
 export function setupReactivity(
 	configuration: PreparedElementConfiguration, state: WicState, removeCounterChildren: (counter: Element) => void,
 ): void {
-	if (configuration.kind === 'instance' ? !configuration.reactive : configuration.element.localName !== 'wic-counter') return;
+	const reactive = configuration.kind === 'instance' ? configuration.reactive :
+		configuration.kind === 'picker' || configuration.element.localName === 'wic-counter';
+	if (!reactive) return;
 	const { evaluationEnabled, freezeEnabled } = getReactivityControls(state);
 
 	// Own each element separately so WIC can remove it without stopping the rest of the document.
@@ -85,6 +88,7 @@ export function setupReactivity(
 			configuration.disposeReactivity = undefined;
 			if (configuration.kind === 'instance') {
 				configuration.toggleSelection = undefined;
+				configuration.changeSelection = undefined;
 				configuration.state = undefined;
 				configuration.mutableStates = undefined;
 				configuration.setState = undefined;
@@ -92,6 +96,11 @@ export function setupReactivity(
 		});
 		if (configuration.kind === 'instance') {
 			setupInstanceReactivity(configuration, state, evaluationEnabled, freezeEnabled);
+		} else if (configuration.kind === 'picker') {
+			const readFreeze = createExpressionMemo(configuration, 'freeze', state.expressionContext, evaluationEnabled);
+			createEffect(() => freezeEnabled() ? Boolean(readFreeze?.()) : undefined, frozen => {
+				if (frozen !== undefined) setPickerFrozen(state, configuration, frozen);
+			}, { name: debugName(configuration, 'Apply picker freeze') });
 		} else {
 			setupCounterElementReactivity(configuration, state.expressionContext, evaluationEnabled, removeCounterChildren);
 		}
@@ -345,6 +354,7 @@ function setupInstanceReactivity(
 			updateCounterContribution(wic, configuration, label, selected ? read() : undefined);
 		}
 		setState?.({ selected });
+		if (wic.pickers.entries.size) requestDisplayUpdate(wic);
 	};
 	const deselectExclusivePeers = setupExclusiveGroups(configuration, wic, evaluationEnabled, () => {
 		if (!state.selected) return false;
@@ -356,6 +366,15 @@ function setupInstanceReactivity(
 		if (selected) deselectExclusivePeers?.();
 		setSelected(selected);
 	};
+	if (mutableStates.selected) {
+		// Picker removal can withdraw selection while WIC is paused, using the last applied protections.
+		configuration.changeSelection = selected => untrack(() => {
+			if (state.selected === selected) return true;
+			if (selected ? !evaluationEnabled() || !state.selectable : state.frozen || state.forceSelected) return false;
+			changeSelection(selected);
+			return true;
+		});
+	}
 
 	// Apply state transitions and clicks through the same selection path.
 	if (readSelectionStates) {
