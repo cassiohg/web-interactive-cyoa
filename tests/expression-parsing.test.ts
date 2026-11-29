@@ -78,6 +78,23 @@ describe('configuration expression syntax', () => {
 		},
 	);
 
+	test.each(['a=b + 1 == c < d && e', 'a==b + 1 = c < d && e'])(
+		'parses single and double equals with the same precedence and associativity in %s', text => {
+			expect(parseConfigurationExpression(text)).toMatchObject({
+				expression: {
+					type: 'BinaryExpression', operator: '&&', right: { name: 'e' },
+					left: {
+						type: 'BinaryExpression', operator: '==',
+						left: {
+							type: 'BinaryExpression', operator: '==', left: { name: 'a' }, right: { operator: '+' },
+						},
+						right: { type: 'BinaryExpression', operator: '<', left: { name: 'c' }, right: { name: 'd' } },
+					},
+				},
+			});
+		},
+	);
+
 	test.each(['selected', 'selectable', 'locked', 'forceSelected', 'frozen', 'hidden'])(
 		'accepts direct %s calls with one argument', name => {
 			expect(parseConfigurationExpression(`${name}(unknown)`)).toMatchObject({
@@ -134,6 +151,7 @@ describe('configuration expression syntax', () => {
 
 	test.each([
 		'a ?? b', 'a << b', 'a >> b', 'a >>> b', '~a', '++a', 'a++', '--a', 'a--',
+		'a += b', 'a => b', 'a ==== b',
 		'object.member', 'object[key]', '[1, 2]', '1, 2', '1; 2', '(1, 2)',
 		'unknown(1)', 'Selected(1)', 'constructor(1)', 'toString(1)', '__proto__(1)',
 		'object.selected(1)', 'selected.call(1)', 'selected(1)(2)', 'selected?.(1)',

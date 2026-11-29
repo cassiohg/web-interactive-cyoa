@@ -90,13 +90,14 @@ for (const operator of ['&', '|', '^', '??', '<<', '>>', '>>>']) {
 jsep.removeUnaryOp('~')
 jsep.removeLiteral('null')
 ````
-And it needs exponential added to it. Designers can use either `**` or `^` in the syntax. A single `&` and `|` binary operators are added as a duplicate form of logical AND and OR. Adding operations that use symbols of operations that jse-eval already have must be done last. This is how to add syntax to jse-eval:
+Designers can use either `**` or `^` for exponentiation. WIC registers `|`, `&`, and `=` as aliases for `||`, `&&`, and `==` after removing the overlapping operators above. WIC normalizes these aliases in the parsed expression tree before evaluation.
 ```javascript
 import { jsep, addBinaryOp } from 'jse-eval'
 addBinaryOp('**', 11, true, (a, b) => a ** b)
 addBinaryOp('^', 11, true, (a, b) => a ** b)
-addBinaryOp('|', 1, (a, b) => a || b)
-addBinaryOp('&', 2, (a, b) => a && b)
+jsep.addBinaryOp('|', 1)
+jsep.addBinaryOp('&', 2)
+jsep.addBinaryOp('=', 6)
 ```
 
 The parsed tree data structure nodes are all objects. If a node that is not allowed is found, the node is logged as an error and the expression is considered with an error. Therefore, a tree search has to be execute in the data structure. The only allowed nodes are:

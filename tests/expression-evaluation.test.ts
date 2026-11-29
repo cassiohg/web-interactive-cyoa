@@ -30,6 +30,12 @@ describe('expression evaluation', () => {
 		return evaluateExpression(parse(text), context, { source, attributeName: 'expression', attributeValue: text });
 	}
 
+	test.each(['=', '=='])('compares values with JavaScript equality using %s', operator => {
+		expect(evaluate(`2 ${operator} "2"`)).toBe(true);
+		expect(evaluate(`2 ${operator} "3"`)).toBe(false);
+		expect(errors).not.toHaveBeenCalled();
+	});
+
 	test('reads live counters by label, including prototype names, only in the branch taken', () => {
 		const counters = new Map([['gold', 5], ['__proto__', 7], ['constructor', 19]]);
 		const readCounter = mock((label: string) => counters.get(label) ?? 0);

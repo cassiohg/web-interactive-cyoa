@@ -21,9 +21,10 @@ addBinaryOp('**', 11, true, (left, right) => left ** right);
 addBinaryOp('^', 11, true, (left, right) => left ** right);
 jsep.addBinaryOp('|', 1);
 jsep.addBinaryOp('&', 2);
+jsep.addBinaryOp('=', 6);
 
 const BINARY_OPERATORS = new Set([
-	'||', '|', '&&', '&', '==', '!=', '===', '!==', '<', '>', '<=', '>=', '+', '-', '*', '/', '%', '**', '^',
+	'||', '|', '&&', '&', '=', '==', '!=', '===', '!==', '<', '>', '<=', '>=', '+', '-', '*', '/', '%', '**', '^',
 ]);
 const UNARY_OPERATORS = new Set(['!', '+', '-']);
 const UNSUPPORTED_TOKEN = new RegExp(`${QUOTED_STRING_PATTERN}|(?<operator>\\+\\+|--)`, 'gu');
@@ -90,9 +91,10 @@ function validateExpression(expression: AnyExpression, remainingCopies: number):
 				if (!BINARY_OPERATORS.has(binary.operator)) {
 					return { reason: `Unsupported binary operator "${binary.operator}".`, node };
 				}
-				// The evaluator short-circuits only the ordinary logical operator spellings.
+				// Normalize aliases so evaluation uses the built-in equality and short-circuit operations.
 				if (binary.operator === '|') binary.operator = '||';
 				if (binary.operator === '&') binary.operator = '&&';
+				if (binary.operator === '=') binary.operator = '==';
 				pending.push(binary.right, binary.left);
 				break;
 			}
