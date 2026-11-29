@@ -62,13 +62,16 @@ WIC begins initial template expansion after `DOMContentLoaded`. If a required na
 # Expressions
 
 Several configurations expect expressions to return a boolean, numeric or string value. WIC expressions use JavaScript expression syntax with the identifier, operator and function rules defined below. Expressions can use numbers, the boolean literals `true` and `false`, strings, and the following:
-1. The instance-state functions `selectable`, `locked`, `forceSelected`, `hidden`, `frozen`, and `selected` each take one target instance ID and return its current state, as in `selectable("my-day1")`. When the ID identifies a [static instance](#instance-states), the function returns the requested state's default value. For example, `selected("label")` returns `false` when `label` is the ID of a static instance. WIC checks the target whenever the function is evaluated. If the target instance is missing, WIC logs the function, its resolved target ID, and the reason for failure. The containing expression is invalid for that evaluation, and the configuration applies its defined invalid-expression behavior.
-2. Counter labels: they can be used as variables inside expressions. Labels are to use current counter value when resolving an expression. Counter labels cannot be any of the instance state function calls, `copy`, `round`, `ceil` and `floor`, to prevent conflicting with other features.
+
+1. The functions `selectable`, `locked`, `forceSelected`, `hidden`, `frozen`, and `selected` each read a state by saved instance ID, as in `selectable("my-day1")`. `locked` also accepts the saved ID of a [cloner](#wic-cloner) or [remover](#wic-cloner-remover) and returns that element's own `locked` state.
+2. Counter labels can be used as variables inside expressions and supply their current counter values. The state function names and `copy`, `round`, `ceil`, and `floor` are reserved.
 3. An [expression copy](#copying-expressions) supplies one operand when WIC resolves the configuration for its receiver.
 
 A WIC identifier follows JavaScript's `IdentifierName` character rules, without JavaScript reserved-word filtering. Identifier characters must be written directly; Unicode escape sequences are not supported. The names `true` and `false` are reserved WIC boolean literals and cannot be identifiers. The names `null` and `this` are ordinary counter labels in expressions and do not represent JavaScript's null value or this binding.
 
-An instance-state function evaluates its target ID argument and converts the result using JavaScript `String(value)` before target lookup.
+A state function evaluates its target ID argument and converts the result using JavaScript `String(value)` before target lookup. It returns the requested state's current value. An instance state that cannot change uses its [default value](#instance-states), even when other states on the same instance are reactive. For example, `locked("choice")` reads the default `false` on a click-selectable instance with no `lock` expression, even as its `selected` state changes.
+
+WIC checks the target whenever the function is evaluated. If the target is missing or does not provide the requested state, WIC logs the function, its resolved target ID, and the reason for failure. The containing expression is invalid for that evaluation, and the configuration applies its defined invalid-expression behavior.
 
 WIC strictly validates the receiver's complete expression after resolving all its copies and substituting dynamic parameters. It parses the complete text once and may reuse an already validated tree when the source check parsed the exact same text. If a required copy fails, WIC discards the expression before parsing it. WIC saves each accepted expression tree for evaluation against the receiver's game-state context.
 
@@ -250,13 +253,11 @@ After substitution and validation in the receiver's scope, the last valid occurr
 
 # Reactivity
 
-Counter and instance-state reads establish dependencies when performed during tracked evaluation.
-Counter and state reads in a copied expression use the receiver's evaluation context. Copy targets are fixed during initialization. Game-state changes reevaluate reactive expressions using their current dependencies.
-Dependencies follow the reads actually performed during evaluation, including conditional branches.
-Ordinary saved-configuration storage and DOM operations do not automatically become reactive.
-Solid’s batching and settling govern when resulting state changes and DOM effects become observable.
-One shared evaluation control enables or disables reactive expression evaluation for all instances and provided elements together. A [cloner's limit expression](#evaluating-the-clone-limit) runs once during preparation, while reactive evaluation is paused.
-Instance-state functions validate their target whenever they run. A target appearing or being removed does not itself schedule reevaluation, and a failed state call does not schedule a retry. Changes to tracked counters or instance states caused by those operations can still trigger reevaluation.
+Counter reads and reads of reactive states, including cloner and remover locks, establish dependencies when performed during tracked evaluation. Counter and state reads in a copied expression use the receiver's evaluation context. Copy targets are fixed during initialization. Game-state changes reevaluate reactive expressions using their current dependencies. Dependencies follow the reads actually performed during evaluation, including conditional branches.
+
+Ordinary saved-configuration storage and DOM operations do not automatically become reactive. Solid’s batching and settling govern when resulting state changes and DOM effects become observable. One shared evaluation control enables or disables reactive expression evaluation for all instances and provided elements together.
+
+State functions validate their target whenever they run. A target appearing or being removed does not itself schedule reevaluation, and a failed state call does not schedule a retry. Changes to tracked counters or states caused by those operations can still trigger reevaluation.
 
 # Dynamic parameters
 
@@ -348,52 +349,58 @@ A `wic-cloner` creates instances from a saved template when clicked. It accepts 
 
 - `location` receives a CSS selector for the clone's destination. WIC chooses the first eligible match in document order. A selector with no eligible match leaves the location invalid.
 - `template` that should target a saved template, by id. If it doesn't target one it is considered invalid.
-- `limit` optionally sets how many clones created by this cloner can exist in the document at once. Its value is a WIC expression that must return an integer. See [Evaluating the clone limit](#evaluating-the-clone-limit).
-- `freeze` is an optional [expression](#expressions) that controls whether the player can create or remove this cloner's clones. A missing or invalid expression defaults to false. See [Freezing a cloner](#freezing-a-cloner).
+- `limit` is an optional [expression](#expressions) that reactively sets how many of this cloner's clones can exist in the document at once. See [Evaluating the clone limit](#evaluating-the-clone-limit).
+- `freeze` is an optional [expression](#expressions) that holds the current cap and prevents the player from creating or removing this cloner's clones while truthy. A missing or invalid expression defaults to false. See [Freezing a cloner](#freezing-a-cloner).
 - `mode` expects either `"child"` or `"sibling"`, default is `"child"` for absent or invalid attribute, to define whether clones will be placed as child of, or sibling of, the element defined by `location`.
 - `order` expects either `before` or `after`, default is `after` for absent or invalid attribute, to define whether clones will be placed as first or last child of the element defined by `location` when `mode` is `child` or immediately before or after the element defined by `location` when `mode` is `sibling`.
 
-A user click triggers one instance creation at the defined `location`. WIC disables reactive expression evaluation for the whole game and calls Solid's `flush()` before initializing the new instance and its nested instances, including [template expansion](#template-expansion) and [copy resolution](#source-validation-and-receiver-scope). Once their reactive behavior has been set up, WIC reenables reactive expression evaluation for all existing and new instances and provided elements together and calls `flush()` to let the game state and DOM effects settle.
-A clone is the root instance created by one successful cloner action. Nested instances belong to that clone and do not count separately toward the cloner’s limit. Removing a clone also removes its nested instances.
-While initializing a clone, the cloner ignores additional clicks. It resumes accepting clicks after initialization is complete.
-Evaluation of the new instances’ freeze expressions is delayed until the game state settles. After those expressions are enabled, their resulting state changes and DOM effects must also settle before initialization is complete.
-Keep the target chosen by the first evaluation of `location` while it remains in the document. On a click while `freeze` is falsy, reevaluate the saved selector if the current target is missing or is no longer in the document. While `location` is invalid, every such click reevaluates it.
-WIC logs malformed `location` selector syntax as a configuration error. A well-formed selector remains accepted configuration for retention and reevaluation while it has no match.
-Invalid `location` or `template` prevents cloning and applies `.locked` to the cloner. When `location` becomes valid, WIC checks the template and clone limit to determine whether to remove `.locked`. Invalid `template` logs an error.
-WIC performs removal cleanup only for removals it initiates. When WIC removes a cloner, directly or as part of a removed subtree, it also removes all clones created by that cloner. External DOM removals do not trigger WIC cleanup.
-The actual insertion parent must be outside every mirrored subtree. Check this in both child and sibling modes, including when reusing a retained location target.
+A user click triggers one instance creation at the defined `location`. WIC disables reactive expression and freeze evaluation for the whole game and calls Solid's `flush()` before initializing the new instance and its nested instances, including [template expansion](#template-expansion) and [copy resolution](#source-validation-and-receiver-scope). Once their reactive behavior has been set up, WIC reenables reactive expression evaluation for all existing and new instances and provided elements together and calls `flush()` to let the game state and DOM effects settle with freeze evaluation still disabled. WIC then reenables freeze evaluation and lets the resulting state changes and DOM effects settle. The cloner ignores additional clicks until initialization is complete.
+
+A clone is the root instance created by one successful cloner action. Nested instances belong to that clone and do not count separately toward the cloner’s limit.
+
+Keep the target chosen by the first evaluation of `location` while it remains in the document. On a click while `freeze` is falsy, reevaluate the saved selector if the current target is missing or is no longer in the document. While `location` is invalid, every such click reevaluates it. WIC logs malformed `location` selector syntax as a configuration error. A well-formed selector remains accepted configuration for retention and reevaluation while it has no match.
+
+The cloner's `locked` state defaults to `false`. An invalid `location` or `template`, an unavailable insertion parent, or a reached clone limit sets `locked` to `true`, applies `.locked`, and prevents cloning. WIC clears the state and class when the placement, template, and limit allow another clone. An invalid `template` logs an error. The actual insertion parent must be outside every mirrored subtree. Check this in both child and sibling modes, including when reusing a retained location target.
+
 Clone initialization does not reevaluate debug settings.
 
 ### Evaluating the clone limit
 
-The expression `limit="3"` allows up to three clones. The expression `limit="selected('starter') ? 3 : 1"` sets a limit of one when `starter` is a newly initialized instance. The state call reads the default selection state of `starter`. A later `force-select` update leaves the saved limit at one.
+For example, `limit="3 + gold"` allows five clones while a separate selected instance contributes two to `gold`. If deselecting that instance brings `gold` to zero, an unfrozen cloner with five clones in the document removes its two newest clones and stays locked at three.
 
-WIC performs final validation of a limit expression once all new instances have saved IDs and their default states are available. WIC resolves `copy(...)` and substitutes `@` parameters in the cloner's scope before validating the final text under the [normal expression rules](#expressions). Immediately after validation, WIC evaluates each accepted expression exactly once without tracking dependencies. This occurs while reactive expression evaluation is paused, before publishing `limit`, resolving [provided-element references](#provided-elements), or applying the initial locks.
+During preparation, WIC resolves `copy(...)` and substitutes `@` parameters in the cloner's scope before validating `limit` under the [normal expression rules](#expressions). A bare, empty, or whitespace-only `limit` is invalid. WIC logs configuration errors and discards a rejected expression. With [`keep-configurations`](#keep-configurations) active, WIC retains the final accepted expression text.
 
-The expression reads counter totals and instance states from the shared game-state context. At startup, counter reads return zero and instance-state functions read the new instances' default states. During runtime cloning, counter reads return the currently applied totals and instance-state functions read the applied states of existing instances and the default states of new instances. A state call with a missing target invalidates the evaluation.
+A cloner starts uncapped. A missing or discarded `limit` leaves it uncapped. WIC evaluates an accepted `limit` reactively using the current counter totals and states. Changes to the cap can change the cloner's `locked` state and trigger reevaluation of expressions that read it. During initialization, limits, locks, and any resulting removals settle with the other reactive effects before WIC enables freeze evaluation.
 
-An expression result must pass `Number.isInteger()` directly. Fractions, non-finite numbers, strings, and booleans are invalid. A bare, empty, or whitespace-only `limit` is also invalid. For any invalid `limit`, including a copy, syntax, or evaluation error, WIC logs the source cloner, the authored `limit`, and the reason, then discards the attribute. An absent or discarded `limit` leaves the cloner uncapped. With [`keep-configurations`](#keep-configurations) active, WIC retains the final accepted expression text.
+The result must be an integer that passes `Number.isInteger()` directly. For example, `3` supplies a cap of three and `"3"` is an invalid string result. If evaluation fails or the result is invalid, WIC logs the source cloner, the authored `limit`, and the reason, and keeps the previous cap. A cloner stays uncapped until its first valid result. WIC keeps the accepted expression for reevaluation and applies the next valid result.
 
-WIC saves the accepted integer for the lifetime of the cloner and uses it for every subsequent clone-limit check. Apply `.locked` when the number of its clone roots in the document equals or exceeds that limit. Zero and negative limits lock the cloner even when it has no clones. Reset removes the clones, returning the clone count to zero, and uses the same saved limit for each surviving cloner.
+WIC counts the cloner's clone roots in the document and locks the cloner when that count equals or exceeds the cap. If an unfrozen cloner's cap settles below its count, WIC removes the excess roots in reverse creation order, starting with the newest root still in the document. With a zero or negative cap, this removal takes all in-document clone roots and the cloner stays locked at zero.
+
+WIC uses the [normal clone removal cleanup](#removing-a-clone) with reactive expression evaluation enabled. Counter and state changes from cleanup propagate through ordinary reactivity and can change the cap again. WIC rechecks the resulting cap and count before removing any further excess clones.
 
 ### Freezing a cloner
 
-WIC evaluates the cloner's `freeze` expression reactively. Initial evaluation begins in the same phase as instance freeze expressions, after the other reactive effects settle. While the expression is truthy, WIC applies `.frozen` to the cloner and every `wic-cloner-remover` paired with it. The cloner and its paired removers ignore clicks while frozen.
+WIC evaluates the cloner's `freeze` expression reactively. Initial evaluation begins in the same phase as instance freeze expressions, after the other reactive effects settle. While the expression is truthy, WIC applies `.frozen` to the cloner and every `wic-cloner-remover` paired with it. The cloner and its paired removers ignore clicks while frozen. WIC holds the last applied cap and suspends `limit` evaluation and automatic removal due to the cap, including any such removal that has yet to start.
 
-When `freeze` is falsy, WIC removes `.frozen` from the cloner and its paired removers. Their usual requirements for creating and removing clones apply. An element can have both `.locked` and `.frozen` when both conditions apply.
+When `freeze` is falsy, WIC removes `.frozen` from the cloner and its paired removers. When the cloner becomes unfrozen, WIC reevaluates `limit` using the current game state and enforces the resulting cap before the cloner or its paired removers act on another click. The cloner and its removers follow their own `locked` rules, so an element can have both `.locked` and `.frozen`.
+
+### Removing a clone
+
+When WIC removes a clone, it also removes its nested instances, registered behaviors, and associated data, including saved configurations and IDs. WIC withdraws the active counter contributions of the removed instances. This cleanup applies even if page code already detached the clone. When WIC removes a cloner, directly or as part of a removed subtree, it also removes all clones created by that cloner. WIC performs removal cleanup only for removals it initiates.
+
+Saved wic-clipboard configurations created inside a clone belong to that clone. When WIC removes the clone, it also deletes those configurations, even if their clipboard elements were already removed during initialization. Each new clone resolves its copies against the definitions available after its own traversal. Existing receivers keep the configuration they resolved at initialization.
 
 ## wic-cloner-remover
 
-This element has attribute `for` to target a paired `<wic-cloner>`. Target is evaluated at element initialization.
-If it has no target, the target doesn't exist or is not a  wic-cloner, it remains unpaired and it gets the class `.locked`.
-Attribute `order` expects either `first` or `last`, default `last` for invalid or absent attribute, that means first or last created clones to be removed when this element is clicked.
-While there are no retained clones, WIC applies the class `.locked` to the remover.
+The `for` attribute names a `wic-cloner` by its saved ID. WIC resolves the target when initializing the remover. A missing target or a target of another kind leaves the remover unpaired. A surviving remover becomes unpaired when WIC removes its cloner.
+
+The `order` attribute chooses the `first` or `last` retained clone in creation order when the remover is clicked. An absent or invalid `order` defaults to `last`.
+
+The remover's `locked` state defaults to `true`. This state is true while the remover is unpaired or its paired cloner has no retained clones. WIC applies `.locked` when the state is true and removes it when the state is false.
 
 A paired remover follows its cloner's [freeze behavior](#freezing-a-cloner).
 
-WIC pauses reactivity before removing the chosen clone. It removes the clone's behaviors and associated data and withdraws its active counter contributions, even if page code already removed the clone from the document. After all removal and cleanup, WIC resumes reactivity using the same settling sequence as [reset](#wic-reset).
-
-Saved wic-clipboard configurations created inside a clone belong to that clone. When WIC removes the clone, it also deletes those configurations, even if their clipboard elements were already removed during initialization. Each new clone resolves its copies against the definitions available after its own traversal. Existing receivers keep the configuration they resolved at initialization.
+On a remover click that selects a clone for removal, WIC pauses reactivity and [removes the clone](#removing-a-clone). After cleanup, WIC resumes reactivity using the same settling sequence as [reset](#wic-reset).
 
 ## wic-summary
 
@@ -423,7 +430,7 @@ Changes to source instance’s attributes and content must propagate to every af
 Synchronization applies regardless of what caused the source DOM change. State changes that produce no DOM changes are not mirrored.
 Each mirror is hidden while its source instance is deselected and unhidden while that instance is selected. This controls visibility of the entire mirrored subtree. Selecting a nested instance does not independently reveal the mirror while its source instance remains deselected.
 When a `<wic-cloner>` adds matching instances, the summary applies the same eligibility and ancestor-filtering rules to them. Any new mirrors are inserted in document order. Additions inside an existing mirrored subtree are reflected through its normal content updates.
-When `<wic-cloner-remover>` removes a source instance, its corresponding mirror is removed.
+When WIC removes a source instance, it removes the corresponding mirror.
 Mirror updates follow the [recursive copy rules](#recursive-copies).
 
 ## wic-picker
@@ -522,9 +529,9 @@ When clicked, this element resets the remaining instances and provided elements 
 Reset proceeds in the following order.
 
 1. Disable WIC click handling, reactive expression evaluation and freeze evaluation. Call Solid's `flush()` so the reactive computations observe the disabled phase before continuing.
-2. Remove all instances created by cloners, including their nested instances, following the normal removal cleanup rules. Remove their registered behaviors, associated data, saved configurations and IDs, and withdraw their active counter contributions. Summaries remove the corresponding mirrors. Each remaining cloner's clone count returns to zero.
-3. Set every counter total to zero, clear the stored previous contribution amounts, and restore every remaining instance state to its [default value](#instance-states), including states previously retained by freezing.
-4. Reenable reactive expression evaluation while freeze evaluation remains disabled, then call `flush()` to let instance states, counter contributions, colors, counter displays and corresponding DOM effects settle.
+2. Remove all clones using the [normal removal cleanup](#removing-a-clone). Summaries remove the corresponding mirrors. Each remaining cloner's clone count returns to zero.
+3. Set every counter total to zero, clear the stored previous contribution amounts, and restore every remaining [instance](#instance-states), [cloner](#wic-cloner), and [remover](#wic-cloner-remover) to its default states, including states previously retained by freezing. Cloners return to their unfrozen, uncapped defaults.
+4. Reenable reactive expression evaluation while freeze evaluation remains disabled, then call `flush()` to let instance states, counter contributions, colors, counter displays, clone limits, locks, and corresponding DOM effects settle.
 5. Reenable freeze evaluation and call `flush()` again to let its resulting state changes and DOM effects settle. Remaining summary mirrors automatically reflect the DOM changes caused by resetting instance state. Allow those mirror updates to settle.
 6. Reenable WIC click handling. Reset is complete.
 
