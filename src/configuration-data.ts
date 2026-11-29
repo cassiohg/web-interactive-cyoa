@@ -127,6 +127,11 @@ export const PROVIDED_ATTRIBUTES = {
 	],
 	'wic-cloner-remover': [['id', undefined, true], ['for', undefined, true], ['order', undefined, false]],
 	'wic-summary': [['id', undefined, true], ['selector', undefined, true, true]],
+	'wic-picker': [
+		['id', undefined, true], ['selector', undefined, true], ['template', undefined, true],
+		['menu-empty', undefined, true], ['repeatable', undefined, false], ['independent', undefined, false],
+		['freeze', 'expression', true],
+	],
 	'wic-reset': [['id', undefined, true]],
 } satisfies Record<string, readonly ConfigurationAttributeDefinition[] | null> as unknown as
 	Readonly<Record<string, readonly ConfigurationAttributeDefinition[] | undefined>>;

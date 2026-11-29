@@ -401,7 +401,7 @@ A `wic-summary` displays live HTML copies of selected instances. Its `selector` 
 
 For example, `<wic-summary id="chosen" selector=".choice"></wic-summary>` includes eligible instances with the `choice` class. If a source contains an input with `id="quantity"` and a label with `for="quantity"`, the copy gives both attributes the value `chosen__quantity` so the copied label points to the copied input.
 
-WIC evaluates the saved selector at element initialization using the [document selector rules for provided elements](#provided-elements). A missing or invalid selector logs an error and leaves the summary with no source instances. Only matching instances outside templates and outside `wic-summary` are eligible. If both a parent instance and a nested instance match, only the outermost matching instance receives a separate mirror, because that mirror already includes its descendants.
+WIC evaluates the saved selector at element initialization using the [document selector rules for provided elements](#provided-elements). A missing or invalid selector logs an error and leaves the summary with no source instances. Eligible matches are instances outside templates and outside `wic-summary` that satisfy the [ancestor rule for recursive copies](#recursive-copies). If both a parent instance and a nested instance are eligible matches, only the outermost receives a separate mirror, because that mirror already includes its descendants.
 
 During summary initialization, WIC leaves the authored content in place and appends the mirrors directly to the `wic-summary`, after the authored content. Mirrors appear in the same document order as their source instances and include the source instance's content, including nested `wic-summary` elements.
 
@@ -424,7 +424,96 @@ Synchronization applies regardless of what caused the source DOM change. State c
 Each mirror is hidden while its source instance is deselected and unhidden while that instance is selected. This controls visibility of the entire mirrored subtree. Selecting a nested instance does not independently reveal the mirror while its source instance remains deselected.
 When a `<wic-cloner>` adds matching instances, the summary applies the same eligibility and ancestor-filtering rules to them. Any new mirrors are inserted in document order. Additions inside an existing mirrored subtree are reflected through its normal content updates.
 When `<wic-cloner-remover>` removes a source instance, its corresponding mirror is removed.
-Recursive mirroring is not allowed. If a summary cycle is found, an error is logged and all summary elements participating in that cycle are omitted from the mirrored HTML. Summary elements omitted from mirrored HTML because of a cycle remain omitted even if the cycle later disappears. A reset does not clear exclusions recorded by summary-cycle detection. Summary elements previously omitted from mirrored HTML remain omitted.
+Mirror updates follow the [recursive copy rules](#recursive-copies).
+
+## wic-picker
+
+A `wic-picker` is a clickable slot that holds one option. The designer places a picker wherever a player can fill a slot. A picker can assign an instance that is already selected elsewhere on the page, or it can select an instance from a template. Pickers can share the same source while offering different options from it.
+
+For example, these two field slots draw from the same roster. The roster contains WIC instances, and its goalkeeper instances have the class `goalkeeper`.
+
+```html
+<template id="no-available-players">
+	<p>No starting players are available.</p>
+</template>
+
+<wic-picker selector="#full-team > .goalkeeper" menu-empty="no-available-players">
+	None
+</wic-picker>
+<wic-picker selector="#full-team > *" menu-empty="no-available-players">None</wic-picker>
+```
+
+Clicking the first slot opens its menu of available selected goalkeepers. Picking Player A fills that slot and closes the menu. If Player A was also available in the second slot, that slot now omits Player A. Clicking the occupied slot releases Player A, shows `None`, and opens the menu again. Clicking `None` closes the menu and leaves the slot empty.
+
+### Sources and configuration
+
+Each picker requires `selector`, `template`, or both. The presence of `template` determines how picking affects the source instance.
+
+- `selector` on its own is a CSS selector for existing WIC instances. WIC resolves it using the [document selector rules for provided elements](#provided-elements). The picker offers selected matches in document order. Picking an option or clearing the slot by clicking changes only the slot assignment. The source instance continues to determine selection and [counter contributions](#selected). Removing the picker follows the [removal rules](#removal-and-reset).
+- `template` names a saved template by ID. WIC expands an instance of that template in a detached document fragment and prepares the resulting options, including options produced by nested template expansion. An accompanying `selector` matches instances within that expansion. Omitting `selector` includes every option in the expansion. The picker offers options in their expanded order. By default, it offers unselected instances that can be selected. Picking one selects the instance through the normal [selection rules](#instance-states) and fills the slot. A picker with `repeatable` can fill its slot using an option's existing selection as described below. The [click rules](#display-and-clicks) determine when clearing the slot attempts to deselect the instance.
+
+To provide replacements for a template-backed source, define a named template containing an instance of the options template with its `replacement` children. Point each picker at that named template. WIC applies the ordinary [template expansion](#template-expansion) rules to the nested instance, so the replacements are defined once for the shared options.
+
+For example, if `player-a` and `player-b` are templates for individual players, these pickers share the two player instances expanded from `home-starters`.
+
+```html
+<template id="starter-options">
+	<player-a selectable></player-a>
+	<placeholder for="extra-players"></placeholder>
+</template>
+
+<template id="home-starters">
+	<starter-options>
+		<replacement for="extra-players">
+			<player-b selectable></player-b>
+		</replacement>
+	</starter-options>
+</template>
+
+<wic-picker template="home-starters" selector="player-a">None</wic-picker>
+<wic-picker template="home-starters">None</wic-picker>
+```
+
+The picker also accepts these optional attributes.
+
+- `repeatable` is a boolean attribute that lets the picker offer options already picked by other pickers using the same instances.
+- `independent` is a boolean attribute for pickers that specify `template`. WIC expands the template separately for each picker with this attribute.
+- `freeze` is an [expression](#expressions) that prevents the player from filling or clearing this slot when it resolves to a truthy value. A missing or invalid expression defaults to false.
+- `menu-empty` names a saved template by ID. WIC displays its expanded content inside the open menu when there are zero available options. Omitting it leaves the open menu empty when there are zero available options.
+
+WIC saves the configuration and applies [scope substitution](#dynamic-parameters) to `selector`, `template`, and `menu-empty`. A missing source, malformed `selector`, or unknown source template ID is a configuration error and leaves the picker without available options. If `menu-empty` names an unknown template, WIC logs a configuration error and discards that attribute. A valid source with zero available options can become usable as WIC state changes.
+
+### Sharing and availability
+
+Each picker records which option fills its slot. A picker that specifies `selector` without `template` draws from selected instances on the page. By default, when one of those instances fills a slot, other pickers that match that instance on the page omit it from their menus. A picker with `repeatable` also offers options picked by other pickers using the same instances.
+
+By default, pickers with the same resolved `template` ID share one expansion and its instances' selection states. A picker can use `selector` to offer a subset of the options in that expansion. Selecting an option makes it unavailable in every picker that offers options from that expansion by default. A picker with `repeatable` also offers selected options picked by other pickers that share the expansion. All slots holding a repeated option refer to the same selected instance, whose counter contributions count once.
+
+A picker with `template` and `independent` gets its own expansion. Each option in that expansion has its own selection state and contributes independently of instances from other expansions.
+
+WIC updates an open menu as options become available or unavailable, including when WIC creates or removes matching source instances. WIC checks availability again when an option is clicked.
+
+### Display and clicks
+
+The picker starts empty with its menu closed. Its authored content is the empty slot display. WIC creates a `wic-picker-options` element as a direct child of the picker for the menu. WIC manages the visibility of the menu and slot display even when the designer assigns a CSS display value. Styles apply through the normal document cascade, including selectors and inherited values from the picker.
+
+WIC renders a copy of each available option's HTML in the open menu and displays a copy of the assigned option in a filled slot. These displays follow the [recursive copy rules](#recursive-copies). WIC allocates an [automatic ID](#automatic-id) for a picker that lacks an ID and uses it when applying the [mirror rules for IDs and references](#mirror-ids-and-references) to its copies. WIC excludes the copies from template preparation and provided-element selector queries. The copies represent their original instances. WIC evaluates selection and contributions on those original instances.
+
+While the picker's `freeze` expression is truthy, WIC applies the `.frozen` class to the `wic-picker` element, closes its menu, and ignores clicks on the slot and its options. When the expression is falsy, WIC removes the `.frozen` class.
+
+The `wic-picker` element itself is eligible to receive clicks. It also receives clicks from descendants when it is the [closest eligible target](#clicks). When the picker's `freeze` expression is falsy, clicking an empty slot opens its closed menu or closes its open menu. When any picker opens its menu, WIC closes all other picker menus.
+
+Clicking a filled slot releases its assignment and restores the empty slot display. If the picker uses `template`, WIC then attempts to deselect the source instance under the [instance state rules](#instance-states) when the picker lacks `repeatable`, has `independent`, or no other picker holds that instance. The source instance continues contributing while it stays selected. WIC then opens the clicked picker's menu.
+
+Clicking an available option fills the slot and closes its menu. An option click goes to that option's action for the picker under the [closest eligible target rule](#clicks). Clicking an unavailable option leaves the slot and menu as they are. When an assigned source instance becomes deselected or WIC removes it, WIC clears every slot still holding that instance and restores its empty slot display with its menu closed, including while the picker is frozen.
+
+### Removal and reset
+
+When WIC removes a picker that holds an option, it releases the assignment and deselects the source instance under the normal [selection rules](#instance-states). A retained source instance protected by `freeze` or `force-select` keeps its state and contributes according to the normal rules.
+
+An independent template expansion belongs to its picker. When WIC removes that picker, it deletes the entire expansion, removes its registered behaviors, saved configurations and IDs, and withdraws all active counter contributions from its instances.
+
+WIC retains each shared template expansion for the life of the document, even when its last picker is removed. A later picker with the same resolved template ID can reuse those instances. [Reset](#wic-reset) clears assignments and closes the menus of surviving pickers. It resets retained source instances through the normal instance reset rules.
 
 ## wic-reset
 
@@ -457,6 +546,18 @@ Discarding an expression that occupies an entire attribute removes that attribut
 ### `state-change`
 
 When active, when a instance state changes, logs instance id, the state that changed and the new value it has assumed.
+
+# Recursive copies
+
+A picker or summary can copy a source instance that contains another picker or summary. For example, suppose instance A contains a picker that displays B, and instance B contains a summary that mirrors A. Copying B would include the summary's mirror of A, which would include the picker displaying B again.
+
+A `selector` match is ineligible if the matched instance contains the picker or summary that supplied the selector at any depth. WIC skips that match and continues with the other matches. For a summary, WIC applies this rule before choosing the outermost eligible sources.
+
+Before inserting or updating a copy, WIC checks the source instances for the copies that would be present after the change, including summary mirrors, options in open menus, and filled slot displays. For each picker or summary making a copy, WIC checks which prepared pickers and summaries its source contains at any depth. WIC repeats the check with the sources being copied by each of those elements. Finding the same element twice on one chain is a cycle. WIC logs an error and prevents recursive copying.
+
+For a cycle consisting of summaries, WIC omits every participating summary from mirrored HTML. The omissions persist if the cycle disappears and through reset.
+
+For a cycle involving a picker, WIC omits only the copy that would complete the cycle, whether it is a menu option, a filled slot display, or a summary mirror. The picker or summary making that copy still displays its other eligible sources.
 
 # Clicks
 

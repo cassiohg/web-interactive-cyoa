@@ -11,7 +11,8 @@ import { createTemplateNestingGuard } from './template-nesting';
 import type { SavedTemplate } from './template-discovery';
 import { extendScope, EMPTY_SCOPE, type ScopeCache, type ScopeContext } from './configuration-scopes';
 import { allocateId, type ReservedIds } from './id-allocator';
-import { isInMirroredSubtree } from './summary';
+import { isInDisplayCopy } from './display-copies';
+import type { PickerConfiguration } from './picker';
 import type { WicElementWithTargets } from './wic-elements-with-targets';
 import type { WicState } from './wic-state';
 import type { InstanceStateName } from './expression-evaluation';
@@ -36,6 +37,7 @@ export type PreparedInstanceConfiguration = WicElementConfiguration & PreparedIn
 	mutableStates?: Readonly<Record<InstanceStateName, boolean>>;
 	setState?: (next: Partial<Record<InstanceStateName, boolean>>) => void;
 	toggleSelection?: () => void;
+	changeSelection?: (selected: boolean) => boolean;
 };
 
 /** Complete configuration for an element prepared by traversal. */
@@ -126,15 +128,20 @@ export function expandInstance(
  *
  * @param root Document, fragment or element to visit.
  * @param state Saved templates, sources and scope IDs shared across traversals.
+ * @param guard Active expansion limit, shared through nested detached picker sources.
+ * @param preparePicker Optional callback for expanding a picker encountered in a detached source.
  * @returns Newly prepared configurations and the subset whose target references need resolution.
  */
-export function traverseElements(root: Document | DocumentFragment | Element, state: WicState): PreparationBatch {
+export function traverseElements(
+	root: Document | DocumentFragment | Element, state: WicState,
+	guard = createTemplateNestingGuard(state.templateNestingLimit),
+	preparePicker?: (configuration: PickerConfiguration) => void,
+): PreparationBatch {
 	const {
-		templates, templateNestingLimit, sources, preparedElements, preparedScopeIds, keepConfigurations,
+		templates, sources, preparedElements, preparedScopeIds, keepConfigurations,
 	} = state;
 	// Retain scope contexts through their configurations, so removing a clone releases its generated scope IDs.
 	const scopeCache: ScopeCache = new WeakMap();
-	const guard = createTemplateNestingGuard(templateNestingLimit);
 
 	/** Ensures a present scope has an ID and reports whether traversal must save and propagate its final identity. */
 	function prepareScope(element: Element): boolean {
@@ -161,7 +168,7 @@ export function traverseElements(root: Document | DocumentFragment | Element, st
 	// Keep records for this preparation separate from all earlier instances and provided elements.
 	const wicElementsConfigurations = new Map<Element, PreparedElementConfiguration>();
 	const wicElementsWithTargets = new Map<Element, WicElementWithTargets>();
-	if (isInMirroredSubtree(root, state.summaries.mirrorRoots)) {
+	if (isInDisplayCopy(root, state.displayCopies.roots)) {
 		return { wicElementsConfigurations, wicElementsWithTargets };
 	}
 
@@ -179,7 +186,7 @@ export function traverseElements(root: Document | DocumentFragment | Element, st
 	// These traversal helpers coordinate the current batch's element visits and scope lifecycle.
 	function visit(element: Element, scope: ScopeContext): void {
 		// Native declarations stay inert; prepared elements retain their configuration and instance records.
-		if (state.summaries.mirrorRoots.has(element)) return;
+		if (state.displayCopies.roots.has(element)) return;
 		const isHtml = element.namespaceURI === HTML_NAMESPACE_URI;
 		if (isHtml && element.localName === 'template') return;
 		if (preparedElements.has(element)) {
@@ -210,7 +217,7 @@ export function traverseElements(root: Document | DocumentFragment | Element, st
 				scope, copyable: true, receiver: true,
 			};
 		} else if (element.namespaceURI === HTML_NAMESPACE_URI && PROVIDED_ATTRIBUTES[element.localName]) {
-			if (element.localName === 'wic-summary') allocateId(element, sources);
+			if (element.localName === 'wic-summary' || element.localName === 'wic-picker') allocateId(element, sources);
 			configuration = processProvidedConfiguration(element, scope, templates);
 			if (configuration.kind !== 'provided') wicElementsWithTargets.set(element, configuration);
 		} else if (element.namespaceURI === HTML_NAMESPACE_URI && !element.localName.startsWith('wic-')) {
@@ -242,6 +249,7 @@ export function traverseElements(root: Document | DocumentFragment | Element, st
 
 		// Preparation records this element before visiting its children so later calls cannot process it again.
 		preparedElements.set(element, configuration ?? 'other');
+		if (configuration?.kind === 'picker') preparePicker?.(configuration);
 		if (configuration?.kind === 'provided' && element.localName === 'wic-counter') {
 			element.replaceChildren();
 			return;

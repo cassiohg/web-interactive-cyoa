@@ -1,0 +1,283 @@
+const assert = require('node:assert/strict');
+const { createServer } = require('node:http');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
+const { chromium } = require('playwright');
+const { CHROME_VERSION, ensureChrome } = require('./setup-chrome.cjs');
+
+const fixture = `<!doctype html>
+<meta charset="utf-8">
+<title>WIC picker check</title>
+<link rel="icon" href="data:,">
+<style>
+  wic-picker { display: block; --menu-gap: 7px }
+  wic-picker > wic-picker-options { display: grid !important; gap: var(--menu-gap) }
+  wic-picker > div { display: flex !important }
+</style>
+<script defer src="/wic.min.js"></script>
+<template id="roster-player" class="player" selectable force-select="true" selected="roster_count += 1">
+  <span class="name"><placeholder for="name">New player</placeholder></span>
+</template>
+<template id="match-player" selectable>
+  <label wic-dynamic="id; for" id="@label" for="@badge">Player badge</label>
+  <input wic-dynamic="id" id="@badge">
+  <wic-counter expression="roster_count"></wic-counter>
+</template>
+<template id="lineup" scope>
+  <lineup-options><replacement for="player">
+    <match-player id="@original" selected="lineup_count += 1" freeze="selected('protect')"></match-player>
+  </replacement></lineup-options>
+</template>
+<template id="lineup-options"><placeholder for="player"></placeholder></template>
+<template id="empty-menu"><empty-message></empty-message></template>
+<template id="empty-message"><span class="message">No players</span></template>
+<template id="private-slot"><wic-picker id="clone-picker" template="lineup" independent>None</wic-picker></template>
+<template id="retained-source">
+  <retained-player freeze="selected('protect')" selected="retained_count += 1"></retained-player>
+</template>
+<template id="retained-player"><span>Retained player</span></template>
+<template id="retained-slot"><wic-picker id="retained-picker" template="retained-source">None</wic-picker></template>
+<template id="source-card"><span>Source</span><div><div><placeholder for="nested"></placeholder></div></div></template>
+<template id="toggle"><span>Toggle</span></template>
+
+<div id="roster">
+  <roster-player id="a" class="player keeper" force-select="false">
+    <replacement for="name">Player A</replacement>
+  </roster-player>
+  <roster-player id="b" force-select="false"><replacement for="name">Player B</replacement></roster-player>
+</div>
+<wic-cloner id="add-player" template="roster-player" location="#roster">Add player</wic-cloner>
+<wic-cloner-remover id="remove-player" for="add-player">Remove player</wic-cloner-remover>
+<wic-picker id="keeper" selector="#roster > .keeper" menu-empty="empty-menu" freeze="selected('freeze')">None</wic-picker>
+<wic-picker id="field" selector="#roster > .player" repeatable>None</wic-picker>
+<wic-picker data-automatic-picker selector="#roster > .keeper">None</wic-picker>
+<toggle id="freeze" selectable></toggle>
+<toggle id="protect" selectable></toggle>
+<wic-counter id="roster-count" expression="roster_count"></wic-counter>
+
+<wic-picker id="first" template="lineup" selector="match-player" repeatable menu-empty="empty-menu">None</wic-picker>
+<wic-picker id="second" template="lineup" repeatable menu-empty="empty-menu">None</wic-picker>
+<wic-picker id="regular" template="lineup">None</wic-picker>
+<wic-picker id="private" template="lineup" independent>None</wic-picker>
+<wic-summary id="no-generated-options" selector="match-player"></wic-summary>
+<div id="clone-location"></div>
+<wic-cloner id="add-slot" template="private-slot" location="#clone-location">Add slot</wic-cloner>
+<wic-cloner-remover id="remove-slot" for="add-slot">Remove slot</wic-cloner-remover>
+<wic-counter id="lineup-count" expression="lineup_count"></wic-counter>
+<div id="retained-location"></div>
+<wic-cloner id="add-retained" template="retained-slot" location="#retained-location">Add retained slot</wic-cloner>
+<wic-cloner-remover id="remove-retained" for="add-retained">Remove retained slot</wic-cloner-remover>
+<wic-counter id="retained-count" expression="retained_count"></wic-counter>
+<wic-reset id="reset">Reset</wic-reset>
+
+<source-card id="free" force-select="true"></source-card>
+<source-card id="mixed-a" force-select="true"><replacement for="nested">
+  <wic-picker id="mixed-picker" selector="#mixed-b, #free, #mixed-a">None</wic-picker>
+</replacement></source-card>
+<source-card id="mixed-b" force-select="true"><replacement for="nested">
+  <wic-summary id="mixed-summary" selector="#mixed-a"></wic-summary>
+</replacement></source-card>
+<source-card id="move-a" force-select="true"></source-card>
+<source-card id="move-b" force-select="true"><replacement for="nested">
+  <wic-summary id="move-summary" selector="#move-a, #free"></wic-summary>
+</replacement></source-card>
+<wic-picker id="move-picker" selector="#move-b">None</wic-picker>
+<source-card id="peer-a" force-select="true"><replacement for="nested">
+  <wic-picker id="peer-first" selector="#peer-b">None</wic-picker>
+</replacement></source-card>
+<source-card id="peer-b" force-select="true"><replacement for="nested">
+  <wic-picker id="peer-second" selector="#peer-a, #free">None</wic-picker>
+</replacement></source-card>`;
+
+async function runChecks(page) {
+	const menu = id => page.locator(`#${id} > wic-picker-options`);
+	const click = async selector => {
+		await page.locator(selector).evaluate(element => element.click());
+	};
+	const pick = id => click(`#${id} > wic-picker-options > :first-child`);
+	const text = id => page.locator(`#${id}`).textContent();
+	const settled = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));
+	const count = async (selector, expected) => assert.equal(await page.locator(selector).count(), expected, selector);
+
+	// Empty content, live roster availability, local styles, and selector-only clearing.
+	await menu('keeper').waitFor({ state: 'attached' });
+	assert.match(await page.locator('[data-automatic-picker]').getAttribute('id'), /^wic-picker_\d+$/);
+	assert.equal(await menu('keeper').evaluate(element => getComputedStyle(element).display), 'none');
+	await click('#keeper');
+	await menu('keeper').locator('.message').waitFor();
+	assert.equal(await menu('keeper').evaluate(element => getComputedStyle(element).gap), '7px');
+	await click('#a');
+	await menu('keeper').locator('#keeper__a').waitFor();
+	await page.locator('#a .name').evaluate(element => { element.textContent = 'Updated keeper'; });
+	await page.waitForFunction(() => document.querySelector('#keeper__a .name')?.textContent === 'Updated keeper');
+	await pick('keeper');
+	await page.locator('#keeper > #keeper__a').waitFor();
+	assert.equal(await page.locator('#keeper > div').evaluate(element => getComputedStyle(element).display), 'none');
+	assert.equal(await text('roster-count'), '1');
+	await click('#field');
+	await menu('field').locator('#field__a').waitFor();
+	await pick('field');
+	await click('#keeper > #keeper__a');
+	await settled();
+	await count('#keeper wic-picker-options #keeper__a', 0);
+	await click('#keeper');
+	assert.equal(await menu('keeper').evaluate(element => element.hidden), true);
+	await click('#freeze');
+	await click('#keeper');
+	await settled();
+	assert.equal(await menu('keeper').evaluate(element => element.hidden), true);
+	assert.equal(await page.locator('#keeper').evaluate(element => element.classList.contains('frozen')), true);
+	await click('#a');
+	await settled();
+	await count('#field > #field__a', 0);
+	assert.equal(await menu('field').evaluate(element => element.hidden), true);
+
+	// Runtime additions and removals update an open roster menu and any slot holding the removed source.
+	await click('#field');
+	await click('#add-player');
+	await menu('field').locator('roster-player').waitFor();
+	await pick('field');
+	await click('#remove-player');
+	await settled();
+	await count('#field > roster-player', 0);
+
+	// Repeated picks share one original and protect selection while another slot holds it.
+	await click('#first');
+	const firstOption = menu('first').locator('match-player');
+	await firstOption.waitFor();
+	const labelTarget = await firstOption.locator('label').getAttribute('for');
+	assert.equal(await firstOption.locator('input').getAttribute('id'), labelTarget);
+	await click('#a');
+	await page.waitForFunction(() => document.querySelector('#first match-player wic-counter')?.textContent === '1');
+	await click('#a');
+	await pick('first');
+	await click('#second');
+	await pick('second');
+	assert.equal(await text('lineup-count'), '1');
+	await count('#no-generated-options match-player', 0);
+	await click('#first');
+	await menu('first').locator('match-player').waitFor();
+	assert.equal(await text('lineup-count'), '1');
+	await click('#first');
+	await click('#second');
+	await menu('second').locator('match-player').waitFor();
+	assert.equal(await text('lineup-count'), '0');
+	await click('#second');
+
+	// Clearing a non-repeatable slot attempts deselection even when a repeatable slot also holds the original.
+	await click('#regular');
+	await pick('regular');
+	await click('#first');
+	await pick('first');
+	await click('#regular');
+	await settled();
+	await count('#first > match-player', 0);
+	assert.equal(await menu('first').evaluate(element => element.hidden), true);
+	assert.equal(await text('lineup-count'), '0');
+	await pick('regular');
+	await click('#protect');
+	await click('#regular');
+	await settled();
+	assert.equal(await text('lineup-count'), '1');
+	assert.equal(await menu('regular').evaluate(element => element.hidden), false);
+	await count('#regular wic-picker-options match-player', 0);
+	await click('#protect');
+
+	// Independent expansions have their own contributions and are disposed with the picker that owns them.
+	await click('#private');
+	await pick('private');
+	await click('#add-slot');
+	await click('#clone-picker');
+	await pick('clone-picker');
+	assert.equal(await text('lineup-count'), '3');
+	await click('#remove-slot');
+	await settled();
+	assert.equal(await text('lineup-count'), '2');
+
+	// Removing the last picker preserves a shared expansion and the selection of a protected original.
+	await click('#add-retained');
+	await click('#retained-picker');
+	await pick('retained-picker');
+	await click('#protect');
+	await click('#remove-retained');
+	assert.equal(await text('retained-count'), '1');
+	await click('#add-retained');
+	await click('#retained-picker');
+	await settled();
+	await count('#retained-picker wic-picker-options retained-player', 0);
+	assert.equal(await text('retained-count'), '1');
+	await click('#reset');
+	await settled();
+	assert.equal(await text('lineup-count'), '0');
+	assert.equal(await text('roster-count'), '0');
+	assert.equal(await text('retained-count'), '0');
+	await count('#private > match-player', 0);
+
+	// Ancestor matches and indirect picker cycles suppress just the affected copy.
+	await click('#mixed-picker');
+	await menu('mixed-picker').locator('#mixed-picker__free').waitFor();
+	await count('#mixed-picker wic-picker-options source-card', 1);
+	await count('#mixed-summary > #mixed-summary__mixed-a', 1);
+	await click('#peer-first');
+	await pick('peer-first');
+	await click('#peer-second');
+	await menu('peer-second').locator('#peer-second__free').waitFor();
+	await count('#peer-second wic-picker-options source-card', 1);
+	await count('#peer-first > #peer-first__peer-b', 1);
+
+	// Moving a picker into a summary source can make the summary's next copy close a mixed cycle.
+	await click('#move-picker');
+	await pick('move-picker');
+	await page.evaluate(() => document.querySelector('#move-a').append(document.querySelector('#move-picker')));
+	await settled();
+	await count('#move-summary > #move-summary__move-a', 0);
+	await count('#move-summary > #move-summary__free', 1);
+	await count('#move-picker > #move-picker__move-b', 1);
+	await page.evaluate(() => document.body.append(document.querySelector('#move-picker')));
+	await settled();
+	await count('#move-summary > #move-summary__move-a', 1);
+}
+
+(async () => {
+	let browser;
+	const bundle = readFileSync(join(__dirname, '..', 'dist', 'wic.min.js'));
+	const server = createServer((request, response) => {
+		if (request.url === '/wic.min.js') {
+			response.writeHead(200, { 'content-type': 'application/javascript; charset=utf-8' }).end(bundle);
+		} else {
+			response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(fixture);
+		}
+	});
+	try {
+		const executablePath = await ensureChrome();
+		await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
+		browser = await chromium.launch({
+			executablePath, ignoreDefaultArgs: true, args: [
+				'--headless', '--no-sandbox', '--enable-automation', '--remote-debugging-pipe',
+				'--no-first-run', '--no-default-browser-check', '--disable-dev-shm-usage',
+			],
+		});
+		assert.equal(browser.version(), CHROME_VERSION);
+		const page = await browser.newPage();
+		page.setDefaultTimeout(5000);
+		const errors = [];
+		page.on('pageerror', error => errors.push(error.message));
+		const cycleDiagnostics = [];
+		page.on('console', message => {
+			if (message.type() === 'error' && /Recursive display copy/.test(message.text())) {
+				cycleDiagnostics.push(message.text());
+			}
+		});
+		await page.goto(`http://127.0.0.1:${server.address().port}/`);
+		await runChecks(page);
+		assert.deepEqual(errors, []);
+		assert.equal(cycleDiagnostics.length, 3);
+		console.log(JSON.stringify({ passed: true, browserVersion: browser.version() }));
+	} catch (error) {
+		console.error(error.stack);
+		process.exitCode = 1;
+	} finally {
+		await browser?.close();
+		if (server.listening) await new Promise(resolve => server.close(resolve));
+	}
+})();

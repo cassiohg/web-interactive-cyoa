@@ -30,14 +30,16 @@ export function mirrorRootClass(source: Element): string | null {
 
 /**
  * Copies the current source DOM, then rewrites IDs and references within the retained copy.
- * @param source The connected instance supplying the current markup.
- * @param summaryId The receiving summary's saved ID.
+ * @param source The source instance supplying the current markup, including detached picker sources.
+ * @param receiverId The receiving summary or picker's saved ID.
  * @param excluded Real summary elements whose subtrees cannot be copied.
  * @param sourceStyle Root inline style before any WIC display override.
+ * @param kind Which provided element receives the copy.
  * @returns A detached mirror ready for visibility and collision checks.
  */
 export function copyMirror(
-	source: Element, summaryId: string, excluded: WeakSet<Element>, sourceStyle: string | null,
+	source: Element, receiverId: string, excluded: WeakSet<Element>, sourceStyle: string | null,
+	kind: 'summary' | 'picker' = 'summary',
 ): Element {
 	const root = source.cloneNode(true) as Element;
 	if (sourceStyle === null) root.removeAttribute('style');
@@ -49,7 +51,7 @@ export function copyMirror(
 	for (const [original, copy] of pairs) {
 		const id = original.getAttribute('id');
 		if (id !== null) {
-			const mirrorId = summaryId + '__' + id;
+			const mirrorId = receiverId + '__' + id;
 			ids.set(id, mirrorId);
 			copy.id = mirrorId;
 		}
@@ -57,7 +59,7 @@ export function copyMirror(
 		const copiedChildren = Array.from(contentOf(copy).children);
 		for (const [index, child] of originalChildren.entries()) {
 			const copiedChild = copiedChildren[index]!;
-			if (excluded.has(child) || suppliesStylesheet(child)) copiedChild.remove();
+			if (excluded.has(child) || (kind === 'summary' && suppliesStylesheet(child))) copiedChild.remove();
 			else pairs.push([child, copiedChild]);
 		}
 	}
@@ -66,9 +68,11 @@ export function copyMirror(
 	if (ids.size) {
 		for (const [original, copy] of pairs) rewriteReferences(original, copy, ids, source.ownerDocument.URL);
 	}
-	const classes = mirrorRootClass(source);
-	if (classes === null) root.removeAttribute('class');
-	else if (root.getAttribute('class') !== classes) root.setAttribute('class', classes);
+	if (kind === 'summary') {
+		const classes = mirrorRootClass(source);
+		if (classes === null) root.removeAttribute('class');
+		else if (root.getAttribute('class') !== classes) root.setAttribute('class', classes);
+	}
 	root.removeAttribute('hidden');
 	return root;
 }
@@ -141,4 +145,14 @@ function rewriteFragment(value: string, base: string, documentUrl: string, ids: 
 		// Invalid URLs and malformed escapes remain as authored.
 	}
 	return value;
+}
+
+/** Finds an ID collision against the document and other copies staged for this receiver. */
+export function findDuplicateId(root: Element, staged: ReadonlySet<string>, ids: Set<string>): string | undefined {
+	for (const element of [root, ...Array.from(root.querySelectorAll('[id]'))]) {
+		if (!element.hasAttribute('id')) continue;
+		const { id } = element;
+		if (staged.has(id) || ids.has(id) || root.ownerDocument.getElementById(id)) return id;
+		ids.add(id);
+	}
 }

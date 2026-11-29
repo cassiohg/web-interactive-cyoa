@@ -10,6 +10,7 @@ import {
 import { readClonerRemoverSettings, readClonerSettings } from './cloning';
 import { substituteScopeValue, type ScopeContext } from './configuration-scopes';
 import { diagnostics } from './diagnostics';
+import { readPickerSettings } from './picker';
 import type { SavedTemplate } from './template-discovery';
 import type { WicElementWithTargets } from './wic-elements-with-targets';
 
@@ -106,6 +107,7 @@ function readProvidedElementSettings(
 		case 'wic-cloner': return readClonerSettings(element, attributes, templates);
 		case 'wic-cloner-remover': return readClonerRemoverSettings(element, attributes);
 		case 'wic-summary': return { kind: 'summary' as const, sources: [] };
+		case 'wic-picker': return readPickerSettings(element, attributes, templates);
 	}
 }
 

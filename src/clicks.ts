@@ -1,5 +1,6 @@
 import { handleClonerClick, handleClonerRemoverClick, observeClonerLocks } from './cloning';
 import { initializeElements } from './elements-initialization';
+import { handlePickerClick, handlePickerOptionClick } from './picker';
 import { reset } from './reset';
 import { getWicState } from './wic-state';
 
@@ -18,7 +19,10 @@ export function initializeClicks(document: Document): void {
 		if (!wic.clicksEnabled) return;
 		const path = event.composedPath();
 		if (path.some(target => wic.summaries.mirrorRoots.has(target))) return;
-		for (const target of path) {
+		const copyIndex = path.findLastIndex(target => wic.displayCopies.roots.has(target));
+		for (let index = Math.max(0, copyIndex); index < path.length; index++) {
+			const target = path[index]!;
+			if (handlePickerOptionClick(wic, target)) return;
 			const configuration = wic.preparedElements.get(target as Element);
 			if (typeof configuration !== 'object') continue;
 			switch (configuration.kind) {
@@ -29,6 +33,8 @@ export function initializeClicks(document: Document): void {
 					return handleClonerClick(wic, configuration, initializeElements);
 				case 'cloner-remover':
 					return handleClonerRemoverClick(wic, configuration);
+				case 'picker':
+					return handlePickerClick(wic, configuration);
 				case 'provided':
 					if (configuration.element.localName !== 'wic-reset') continue;
 					return reset();

@@ -1,10 +1,12 @@
 import { untrack } from '@solidjs/signals';
 import type { CapturedAttributes, ResolvedConfiguration, WicElementConfiguration } from './configuration-data';
 import { diagnostics } from './diagnostics';
+import { isInDisplayCopy, unobserveDisplayCopies } from './display-copies';
+import { ownedPickerExpansion, removePickerElements } from './picker';
 import { materializeConfiguration, type ExpandedExpression } from './expression-copying';
 import { evaluateExpression } from './expression-evaluation';
 import { activateReactivity, pauseReactivity } from './reactivity';
-import { isInMirroredSubtree, removeSummaryElements } from './summary';
+import { removeSummaryElements } from './summary';
 import { findSavedTemplate, type SavedTemplate } from './template-discovery';
 import type { PreparationBatch } from './template-expansion';
 import { querySavedSelector, rejectSavedAttribute } from './wic-elements-with-targets';
@@ -137,7 +139,7 @@ export function findClonerLocation(state: WicState, configuration: ClonerConfigu
 		selector => element.ownerDocument.querySelectorAll(selector));
 	if (matches) {
 		for (const match of Array.from(matches)) {
-			if (!isInMirroredSubtree(match, state.summaries.mirrorRoots)) return match;
+			if (!isInDisplayCopy(match, state.displayCopies.roots)) return match;
 		}
 	}
 	return null;
@@ -236,7 +238,7 @@ function insertionParent(state: WicState, locationTarget: Element, mode: ClonerC
 	// Child mode inserts into the target. Sibling mode inserts into its parent, which may be a shadow root.
 	const parent = mode === 'child' ? locationTarget : locationTarget.parentNode;
 	// The document already has a root element. WIC also blocks insertion into a summary's mirror tree.
-	if (!parent || parent.nodeType === 9 || isInMirroredSubtree(parent, state.summaries.mirrorRoots)) return null;
+	if (!parent || parent.nodeType === 9 || isInDisplayCopy(parent, state.displayCopies.roots)) return null;
 	return parent;
 }
 
@@ -384,7 +386,22 @@ export function removeElements(state: WicState, roots: Iterable<Element>): void 
 			elements.add(root);
 			removalRoots.add(root);
 		}
+
+		// Independent option sources belong to the picker, including prepared nodes moved outside the fragment.
+		const expansion = ownedPickerExpansion(state, element);
+		if (expansion) {
+			unobserveDisplayCopies(state, expansion.fragment);
+			for (const child of expansion.fragment.children) {
+				elements.add(child);
+				removalRoots.add(child);
+			}
+			for (const prepared of expansion.preparation?.wicElementsConfigurations.keys() ?? []) {
+				elements.add(prepared);
+				removalRoots.add(prepared);
+			}
+		}
 	}
+	removePickerElements(state, elements);
 
 	// Remove clone ownership and saved preparation records before updating cloner and remover locks.
 	for (const element of elements) {

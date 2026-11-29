@@ -2,9 +2,11 @@ import type { ClonerConfiguration, ClonerRemoverConfiguration } from './cloning'
 import type { CapturedAttribute } from './configuration-data';
 import { diagnostics } from './diagnostics';
 import type { SummaryConfiguration } from './summary';
+import type { PickerConfiguration } from './picker';
 
 /** Complete configurations for the provided elements whose targets are resolved after traversal. */
-export type WicElementWithTargets = ClonerConfiguration | ClonerRemoverConfiguration | SummaryConfiguration;
+export type WicElementWithTargets = ClonerConfiguration | ClonerRemoverConfiguration | SummaryConfiguration
+	| PickerConfiguration;
 
 /**
  * Marks a saved attribute as rejected and reports its authored and substituted values.
