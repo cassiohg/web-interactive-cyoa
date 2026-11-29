@@ -349,6 +349,7 @@ A `wic-cloner` creates instances from a saved template when clicked. It accepts 
 - `location` receives a CSS selector for the clone's destination. WIC chooses the first eligible match in document order. A selector with no eligible match leaves the location invalid.
 - `template` that should target a saved template, by id. If it doesn't target one it is considered invalid.
 - `limit` optionally sets how many clones created by this cloner can exist in the document at once. Its value is a WIC expression that must return an integer. See [Evaluating the clone limit](#evaluating-the-clone-limit).
+- `freeze` is an optional [expression](#expressions) that controls whether the player can create or remove this cloner's clones. A missing or invalid expression defaults to false. See [Freezing a cloner](#freezing-a-cloner).
 - `mode` expects either `"child"` or `"sibling"`, default is `"child"` for absent or invalid attribute, to define whether clones will be placed as child of, or sibling of, the element defined by `location`.
 - `order` expects either `before` or `after`, default is `after` for absent or invalid attribute, to define whether clones will be placed as first or last child of the element defined by `location` when `mode` is `child` or immediately before or after the element defined by `location` when `mode` is `sibling`.
 
@@ -356,7 +357,7 @@ A user click triggers one instance creation at the defined `location`. WIC disab
 A clone is the root instance created by one successful cloner action. Nested instances belong to that clone and do not count separately toward the cloner’s limit. Removing a clone also removes its nested instances.
 While initializing a clone, the cloner ignores additional clicks. It resumes accepting clicks after initialization is complete.
 Evaluation of the new instances’ freeze expressions is delayed until the game state settles. After those expressions are enabled, their resulting state changes and DOM effects must also settle before initialization is complete.
-Keep the target chosen by the first evaluation of `location` while it remains in the document. When the cloner is clicked and its current target is missing or is no longer in the document, evaluate the saved selector again. While `location` is invalid, every click reevaluates it.
+Keep the target chosen by the first evaluation of `location` while it remains in the document. On a click while `freeze` is falsy, reevaluate the saved selector if the current target is missing or is no longer in the document. While `location` is invalid, every such click reevaluates it.
 WIC logs malformed `location` selector syntax as a configuration error. A well-formed selector remains accepted configuration for retention and reevaluation while it has no match.
 Invalid `location` or `template` prevents cloning and applies `.locked` to the cloner. When `location` becomes valid, WIC checks the template and clone limit to determine whether to remove `.locked`. Invalid `template` logs an error.
 WIC performs removal cleanup only for removals it initiates. When WIC removes a cloner, directly or as part of a removed subtree, it also removes all clones created by that cloner. External DOM removals do not trigger WIC cleanup.
@@ -375,12 +376,20 @@ An expression result must pass `Number.isInteger()` directly. Fractions, non-fin
 
 WIC saves the accepted integer for the lifetime of the cloner and uses it for every subsequent clone-limit check. Apply `.locked` when the number of its clone roots in the document equals or exceeds that limit. Zero and negative limits lock the cloner even when it has no clones. Reset removes the clones, returning the clone count to zero, and uses the same saved limit for each surviving cloner.
 
+### Freezing a cloner
+
+WIC evaluates the cloner's `freeze` expression reactively. Initial evaluation begins in the same phase as instance freeze expressions, after the other reactive effects settle. While the expression is truthy, WIC applies `.frozen` to the cloner and every `wic-cloner-remover` paired with it. The cloner and its paired removers ignore clicks while frozen.
+
+When `freeze` is falsy, WIC removes `.frozen` from the cloner and its paired removers. Their usual requirements for creating and removing clones apply. An element can have both `.locked` and `.frozen` when both conditions apply.
+
 ## wic-cloner-remover
 
 This element has attribute `for` to target a paired `<wic-cloner>`. Target is evaluated at element initialization.
 If it has no target, the target doesn't exist or is not a  wic-cloner, it remains unpaired and it gets the class `.locked`.
 Attribute `order` expects either `first` or `last`, default `last` for invalid or absent attribute, that means first or last created clones to be removed when this element is clicked.
 While there are no retained clones, WIC applies the class `.locked` to the remover.
+
+A paired remover follows its cloner's [freeze behavior](#freezing-a-cloner).
 
 WIC pauses reactivity before removing the chosen clone. It removes the clone's behaviors and associated data and withdraws its active counter contributions, even if page code already removed the clone from the document. After all removal and cleanup, WIC resumes reactivity using the same settling sequence as [reset](#wic-reset).
 
