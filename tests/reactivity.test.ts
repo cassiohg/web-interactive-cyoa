@@ -169,7 +169,7 @@ test('a click replaces peers in resolved exclusive groups in one reactive update
 	const dispose = createRoot(dispose => {
 		createEffect(
 			() => [
-				...['bow', 'shield', 'sword', 'other'].map(id => wic.lookupInstance(id)!.selected),
+				...['bow', 'shield', 'sword', 'other'].map(id => wic.lookupStates(id)!.selected!),
 				wic.readCounterTotal('gold'),
 			],
 			observation => { observations.push(observation); },
@@ -357,11 +357,11 @@ test('tracks only the instance states that can change', () => {
 			expression="selectable('gated') + ':' + selected('forced') + ':' + hidden('gated')"></wic-counter>
 	`);
 
-	const { lookupInstance } = getWicState();
+	const { lookupStates } = getWicState();
 	for (const [id, names] of Object.entries({
 		toggle: ['selected'], gated: ['selected', 'selectable', 'locked'], forced: ['selected', 'forceSelected'], decoration: [],
 	})) {
-		const state = lookupInstance(id)!;
+		const state = lookupStates(id)!;
 		const getters = Object.keys(state).filter(name => Object.getOwnPropertyDescriptor(state, name)?.get);
 		expect(getters).toEqual(names);
 	}

@@ -602,7 +602,8 @@ async function observe(page, name) {
 				&& !source('unconfigured-summary').hasAttribute('selector'));
 			check('rejectedClonerSettingsAreRemoved', isLocked('rejected-cloner')
 				&& retained(source('rejected-cloner'), 'location', '#_controls_target', keep)
-				&& ['template', 'limit', 'mode', 'order'].every(attribute => !source('rejected-cloner').hasAttribute(attribute)));
+				&& ['template', 'mode', 'order'].every(attribute => !source('rejected-cloner').hasAttribute(attribute)));
+			check('invalidLimitResultRetainsAcceptedExpression', retained(source('rejected-cloner'), 'limit', "'2'", keep));
 			check('unpairedRemoversAreLocked', ['wrong-target-remover', 'missing-target-remover', 'unconfigured-remover']
 				.every(marker => isLocked(marker) && !source(marker).hasAttribute('for') && !source(marker).hasAttribute('order')));
 			check('internalDefaultsAreNotPublished', ['limit', 'mode', 'order']
@@ -856,12 +857,6 @@ function expectedDiagnostics(name) {
 			controlError('missing-template', 'template', null, 'The wic-cloner element requires the template attribute.'),
 			controlError('wrong-target-remover', 'order', '@order', 'The wic-cloner-remover order attribute must be "last" or "first".'),
 			controlError('unconfigured-summary', 'selector', null, 'The wic-summary element requires the selector attribute.'),
-			{
-				type: 'error', selector: '[data-source="rejected-cloner"]', payload: {
-					attributeName: 'limit', attributeValue: "'2'", offendingPart: "'2'",
-					reason: 'The wic-cloner limit expression must return an integer.', details: { value: '2' },
-				},
-			},
 			controlError('malformed-cloner', 'location', '#@target[',
 				'The wic-cloner location attribute must be a valid CSS selector.', '#_controls_target['),
 			controlError('wrong-target-remover', 'for', '@target',
@@ -869,6 +864,12 @@ function expectedDiagnostics(name) {
 			controlError('missing-target-remover', 'for', '@no-match',
 				'The wic-cloner-remover for attribute must name a live wic-cloner.', '_controls_no-match'),
 			controlError('malformed-summary', 'selector', '[', 'The wic-summary selector attribute must be a valid CSS selector.'),
+			{
+				type: 'error', selector: '[data-source="rejected-cloner"]', payload: {
+					attributeName: 'limit', attributeValue: "'2'", offendingPart: "'2'",
+					reason: 'The wic-cloner limit expression must return an integer.', details: { value: '2' },
+				},
+			},
 		];
 	}
 	if (name === 'empty-configurations-cleanup' || name === 'empty-configurations-keep') {

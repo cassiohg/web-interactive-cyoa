@@ -1,6 +1,7 @@
 import {
 	createEffect, createMemo, createRoot, createSignal, createStore, flush, onCleanup, runWithOwner, untrack,
 } from '@solidjs/signals';
+import { applyClonerFrozen, applyClonerLimit, settleClonerLimits, type ClonerConfiguration } from './cloning';
 import type { WicElementConfiguration } from './configuration-data';
 import { diagnostics } from './diagnostics';
 import { requestDisplayUpdate, synchronizeDisplayCopies } from './display-copies';
@@ -54,15 +55,32 @@ export function pauseReactivity(): void {
 	});
 }
 
+/**
+ * Settles reactive updates and any pending clone removals before restoring click handling.
+ * @param state The WIC lifetime whose updates are settling.
+ */
+export function settleReactivity(state: WicState): void {
+	// Reactive DOM changes and clone removal can invoke authored callbacks. Hold WIC clicks until both settle.
+	const { clicksEnabled } = state;
+	state.clicksEnabled = false;
+	try {
+		flush();
+		if (untrack(() => state.reactivity?.evaluationEnabled())) settleClonerLimits(state);
+	} finally {
+		state.clicksEnabled = clicksEnabled;
+		if (clicksEnabled && (state.displayCopies.pending || state.summaries.pending.size)) requestDisplayUpdate(state);
+	}
+}
+
 /** Settles expressions and DOM effects, then freeze evaluation, before enabling WIC clicks. */
 export function activateReactivity(): void {
 	const wic = getWicState();
 	const { enableEvaluation, enableFreeze } = getReactivityControls(wic);
 	runWithOwner(null, () => {
 		enableEvaluation(true);
-		flush();
+		settleReactivity(wic);
 		enableFreeze(true);
-		flush();
+		settleReactivity(wic);
 	});
 	synchronizeDisplayCopies(wic);
 	wic.clicksEnabled = true;
@@ -77,8 +95,11 @@ export function activateReactivity(): void {
 export function setupReactivity(
 	configuration: PreparedElementConfiguration, state: WicState, removeCounterChildren: (counter: Element) => void,
 ): void {
+	const reactiveCloner = configuration.kind === 'cloner' && (
+		configuration.attributes.get('limit')?.resolved?.kind === 'expression' ||
+		configuration.attributes.get('freeze')?.resolved?.kind === 'expression');
 	const reactive = configuration.kind === 'instance' ? configuration.reactive :
-		configuration.kind === 'picker' || configuration.element.localName === 'wic-counter';
+		reactiveCloner || configuration.kind === 'picker' || configuration.element.localName === 'wic-counter';
 	if (!reactive) return;
 	const { evaluationEnabled, freezeEnabled } = getReactivityControls(state);
 
@@ -92,10 +113,14 @@ export function setupReactivity(
 				configuration.state = undefined;
 				configuration.mutableStates = undefined;
 				configuration.setState = undefined;
+			} else if (configuration.kind === 'cloner') {
+				configuration.frozenSignal = undefined;
 			}
 		});
 		if (configuration.kind === 'instance') {
 			setupInstanceReactivity(configuration, state, evaluationEnabled, freezeEnabled);
+		} else if (configuration.kind === 'cloner') {
+			setupClonerReactivity(configuration, state, evaluationEnabled, freezeEnabled);
 		} else if (configuration.kind === 'picker') {
 			const readFreeze = createExpressionMemo(configuration, 'freeze', state.expressionContext, evaluationEnabled);
 			createEffect(() => freezeEnabled() ? Boolean(readFreeze?.()) : undefined, frozen => {
@@ -106,6 +131,45 @@ export function setupReactivity(
 		}
 		return dispose;
 	});
+}
+
+/** Registers the cloner's accepted limit and freeze expressions while evaluation is paused. */
+function setupClonerReactivity(
+	configuration: ClonerConfiguration, state: WicState,
+	evaluationEnabled: () => boolean, freezeEnabled: () => boolean,
+): void {
+	const { element } = configuration;
+	const readLimit = createExpressionMemo(configuration, 'limit', state.expressionContext, evaluationEnabled);
+	const readFreeze = createExpressionMemo(configuration, 'freeze', state.expressionContext, evaluationEnabled);
+
+	// The applied freeze value only needs a signal when it controls the evaluation of a limit.
+	if (readFreeze && readLimit) {
+		configuration.frozenSignal = createSignal(false, { name: debugName(configuration, 'frozen') });
+	}
+	if (readFreeze) {
+		createEffect(() => freezeEnabled() ? Boolean(readFreeze()) : undefined, frozen => {
+			if (frozen === undefined) return;
+			const cloner = state.cloners.get(element);
+			if (cloner) applyClonerFrozen(state, cloner, frozen);
+		}, { name: debugName(configuration, 'Apply cloner freeze') });
+	}
+
+	// A paused, frozen, or invalid expression leaves the previous cap in effect.
+	if (readLimit) {
+		const { originalValue, resolvedValue } = configuration.attributes.get('limit')!;
+		createEffect(() => evaluationEnabled() && !configuration.frozenSignal?.[0]() ? readLimit() : undefined, limit => {
+			if (limit === undefined) return;
+			const cloner = state.cloners.get(element);
+			if (!cloner || cloner.frozen) return;
+			if (typeof limit !== 'number' || !Number.isInteger(limit)) {
+				diagnostics.error({ source: element, attributeName: 'limit', attributeValue: originalValue,
+					offendingPart: resolvedValue, reason: 'The wic-cloner limit expression must return an integer.',
+					details: { value: limit } });
+				return;
+			}
+			applyClonerLimit(state, cloner, limit);
+		}, { name: debugName(configuration, 'Apply cloner limit') });
+	}
 }
 
 /** Identifies the operation and its receiver in Solid diagnostics. */
@@ -170,7 +234,7 @@ export function createInstanceDefaultState(configuration: PreparedInstanceConfig
 }
 
 /**
- * Makes a reactive instance's defaults available to cloner limits before configuration resolution.
+ * Makes a reactive instance's defaults available before its reactive behavior starts.
  * @param configuration The newly prepared instance with its saved attribute presence.
  */
 export function initializeInstanceState(configuration: PreparedInstanceConfiguration): void {
@@ -189,7 +253,7 @@ function createInstanceStateSetter(
 	const [values, setValues] = createStore(defaults, {
 		name: debugName(configuration, 'state'),
 	});
-	// Cloner limits and later expressions use the same record. Constant states keep their default values.
+	// All expressions use the same record. Constant states keep their default values.
 	for (const name of names) {
 		Object.defineProperty(state, name, { enumerable: true, get: () => values[name]! });
 	}
@@ -298,7 +362,7 @@ function setupInstanceReactivity(
 	const selectableContext = contributions.size ? createExpressionContext(label => {
 		const total = wic.readCounterTotal(label);
 		return state.selected ? total : total + (contributions.get(label)?.() ?? 0);
-	}, wic.lookupInstance) : wic.expressionContext;
+	}, wic.lookupStates) : wic.expressionContext;
 	const readSelectable = createExpressionMemo(configuration, 'selectable', selectableContext, evaluationEnabled);
 	const readLocked = createExpressionMemo(configuration, 'lock', wic.expressionContext, evaluationEnabled);
 	const readForceSelected = createExpressionMemo(configuration, 'force-select', wic.expressionContext, evaluationEnabled);

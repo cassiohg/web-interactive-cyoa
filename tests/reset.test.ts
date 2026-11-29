@@ -86,12 +86,12 @@ test('recalculates frozen states and colors using sources introduced by later in
 	expect(element('held').classList.contains('warm')).toBe(true);
 	expect(element('held').classList.contains('locked')).toBe(false);
 	expect(element('total').textContent).toBe('2');
-	const heldState = getWicState().lookupInstance('held');
+	const heldState = getWicState().lookupStates('held');
 
 	reset();
 
-	expect(getWicState().lookupInstance('held')).toBe(heldState);
-	expect(getWicState().lookupInstance('held')).toMatchObject({
+	expect(getWicState().lookupStates('held')).toBe(heldState);
+	expect(getWicState().lookupStates('held')).toMatchObject({
 		selected: false, selectable: false, locked: true, forceSelected: false, frozen: true, hidden: true,
 	});
 	expect(element('held').classList.contains('selected')).toBe(false);
@@ -128,12 +128,12 @@ test.each([false, true])('uses saved configuration despite edited attributes (re
 
 	reset();
 
-	expect(getWicState().lookupInstance('present')).toMatchObject({ selectable: true, selected: false });
-	expect(getWicState().lookupInstance('contributing')).toMatchObject({ selectable: true, selected: false });
-	expect(getWicState().lookupInstance('absent')).toMatchObject({
+	expect(getWicState().lookupStates('present')).toMatchObject({ selectable: true, selected: false });
+	expect(getWicState().lookupStates('contributing')).toMatchObject({ selectable: true, selected: false });
+	expect(getWicState().lookupStates('absent')).toMatchObject({
 		selectable: false, selected: false, locked: false, forceSelected: false, frozen: false, hidden: false,
 	});
-	expect(getWicState().lookupInstance('saved')).toMatchObject({
+	expect(getWicState().lookupStates('saved')).toMatchObject({
 		selected: true, forceSelected: true, frozen: true, hidden: true,
 	});
 	expect(element('saved').classList.contains('warm')).toBe(true);

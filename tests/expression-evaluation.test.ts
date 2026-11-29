@@ -64,6 +64,15 @@ describe('expression evaluation', () => {
 		expect(errors).not.toHaveBeenCalled();
 	});
 
+	test('reads a false lock from a target that provides only locked and rejects other state calls', () => {
+		const context = createExpressionContext(() => 0, id => id === 'cloner' ? { locked: false } : undefined);
+
+		expect(evaluate("locked('cloner')", context)).toBe(false);
+		expect(evaluate("frozen('cloner')", context)).toBeUndefined();
+		expect(errors).toHaveBeenCalledTimes(1);
+		expect(errors).toHaveBeenCalledWith(expect.objectContaining({ reason: expect.stringMatching(/cloner.*frozen/) }));
+	});
+
 	test('invalidates a missing target for the current evaluation and keeps the saved diagnostic context', () => {
 		const state = {
 			selected: true, selectable: false, locked: false, forceSelected: false, hidden: false, frozen: false,

@@ -18,7 +18,7 @@ const fixture = `<!doctype html>
   <wic-counter expression="gold"><missing-choice></missing-choice><wic-cloner template="missing"></wic-cloner></wic-counter>
 </template>
 <template id="nested-choice"><span>Nested choice</span></template>
-<wic-cloner id="create" template="clone-choice" location="#destination" order="before" limit="3 + gold">Create</wic-cloner>
+<wic-cloner id="create" template="clone-choice" location="#destination" order="before" limit="3">Create</wic-cloner>
 <wic-cloner-remover id="first" for="create" order="first">Remove first</wic-cloner-remover>
 <wic-cloner-remover id="last" for="create">Remove last</wic-cloner-remover>
 <div id="destination"></div><wic-counter id="total" expression="gold"></wic-counter>
@@ -31,6 +31,16 @@ const fixture = `<!doctype html>
 <wic-summary id="summary" selector="#guard-source"></wic-summary>
 <template id="guard-source-choice"><div id="mirrored-placement"></div></template>
 <guard-source-choice id="guard-source" force-select="true"></guard-source-choice>
+<template id="live-control"><placeholder for="label"></placeholder></template>
+<template id="live-choice" force-select="true" selected="liveClones += 1"><span>Live clone</span></template>
+<live-control id="raise-limit" selected="extraCapacity += 2">
+  <replacement for="label">Raise limit</replacement>
+</live-control>
+<live-control id="freeze-live" selectable><replacement for="label">Freeze cloner</replacement></live-control>
+<wic-cloner id="live-create" template="live-choice" location="#live-destination" limit="2 + extraCapacity"
+  freeze="selected('freeze-live')">Create with live limit</wic-cloner>
+<wic-cloner-remover id="live-remove" for="live-create">Remove live clone</wic-cloner-remover>
+<div id="live-destination"></div><wic-counter id="live-total" expression="liveClones"></wic-counter>
 </body></html>`;
 writeFileSync(join(outputDirectory, 'fixture.html'), fixture);
 const routes = new Map();
@@ -62,6 +72,20 @@ async function state(page, references) {
 		lastLocked: document.getElementById('last').classList.contains('locked'),
 		remainingIsMiddle: references ? document.querySelector('#destination > clone-choice') === references.middle : null,
 	}), references);
+}
+async function liveLimitState(page) {
+	return page.evaluate(() => {
+		const cloner = document.getElementById('live-create');
+		const remover = document.getElementById('live-remove');
+		return {
+			clones: [...document.querySelectorAll('#live-destination > live-choice')].map(clone => clone.dataset.creationOrder),
+			total: document.getElementById('live-total').textContent,
+			createLocked: cloner.classList.contains('locked'),
+			removeLocked: remover.classList.contains('locked'),
+			createFrozen: cloner.classList.contains('frozen'),
+			removeFrozen: remover.classList.contains('frozen'),
+		};
+	});
 }
 (async () => {
 	try {
@@ -174,6 +198,30 @@ async function state(page, references) {
 			fallbackClones: document.querySelectorAll('#fallback-placement > guard-choice').length,
 			mirrorClones: document.querySelectorAll('#summary guard-choice').length,
 		}));
+		await page.locator('#raise-limit').click();
+		for (let count = 1; count <= 4; count++) {
+			await page.locator('#live-create').click();
+			await page.waitForFunction(total => document.getElementById('live-total').textContent === String(total), count);
+		}
+		report.observations.fullLiveLimit = await liveLimitState(page);
+		await page.evaluate(() => {
+			const clones = [...document.querySelectorAll('#live-destination > live-choice')];
+			clones.forEach((clone, index) => { clone.dataset.creationOrder = String(index + 1); });
+			const [oldest, , third, newest] = clones;
+			newest.remove();
+			oldest.after(third); // The newest connected clone is now between the other two in DOM order.
+		});
+		await page.waitForFunction(() => !document.getElementById('live-create').classList.contains('locked'));
+		await page.locator('#freeze-live').click();
+		await page.locator('#raise-limit').click();
+		report.observations.frozenLiveLimit = await liveLimitState(page);
+		await page.locator('#live-create').click();
+		report.observations.frozenLiveCreate = await liveLimitState(page);
+		await page.locator('#live-remove').click();
+		report.observations.frozenLiveRemove = await liveLimitState(page);
+		await page.locator('#freeze-live').click();
+		await page.waitForFunction(() => document.getElementById('live-total').textContent === '3');
+		report.observations.thawedLiveLimit = await liveLimitState(page);
 		const o = report.observations;
 		report.behaviorChecks = {
 			initialLocks: o.initial.total === '0' && o.initial.firstLocked && o.initial.lastLocked && !o.initial.createLocked,
@@ -194,6 +242,14 @@ async function state(page, references) {
 				o.guardRecovery.unlocked,
 			locationRetrySkipsMirrorMatches: o.onlyMirrorTarget.locked && o.onlyMirrorTarget.clones === 0 &&
 				o.retryWithFallback.unlocked && o.retryWithFallback.fallbackClones === 1 && o.retryWithFallback.mirrorClones === 0,
+			liveLimitIncreasesCapacity: o.fullLiveLimit.clones.length === 4 && o.fullLiveLimit.total === '4' &&
+				o.fullLiveLimit.createLocked && !o.fullLiveLimit.removeLocked,
+			freezeHoldsLiveLimitAndBlocksClicks: [o.frozenLiveLimit, o.frozenLiveCreate, o.frozenLiveRemove].every(state =>
+				state.createFrozen && state.removeFrozen && !state.createLocked && !state.removeLocked &&
+				state.clones.join(',') === '1,3,2' && state.total === '4'),
+			thawPrunesNewestConnectedClone: !o.thawedLiveLimit.createFrozen && !o.thawedLiveLimit.removeFrozen &&
+				o.thawedLiveLimit.createLocked && !o.thawedLiveLimit.removeLocked &&
+				o.thawedLiveLimit.clones.join(',') === '1,2' && o.thawedLiveLimit.total === '3',
 		};
 	} catch (error) { report.errors.push(error.stack); }
 	finally {

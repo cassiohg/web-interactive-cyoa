@@ -31,6 +31,9 @@ export interface WicState {
 	readonly preparedScopeIds: WeakMap<Element, string>;
 	readonly cloners: Map<Element, Cloner>;
 	readonly clones: Map<Element, Clone>;
+	/** Cloners whose caps must be checked once ordinary reactive updates have settled. */
+	readonly pendingClonerLimitChecks: Set<Cloner>;
+	clonerLimitCheckScheduled: boolean;
 	readonly hiddenStyles: HiddenStyles;
 	readonly summaries: SummaryState;
 	readonly pickers: PickerState;
@@ -39,7 +42,7 @@ export interface WicState {
 	readonly contributions: Map<string, Map<Element, number>>;
 	readonly exclusiveGroups: Map<string, Map<ExclusiveGroupMember, (() => boolean) | null>>;
 	readonly expressionContext: Record<string, unknown>;
-	readonly lookupInstance: Parameters<typeof createExpressionContext>[1];
+	readonly lookupStates: Parameters<typeof createExpressionContext>[1];
 	readonly readCounterTotal: (label: string) => number;
 	clicksInitialized: boolean;
 	clicksEnabled: boolean;
@@ -72,15 +75,17 @@ export function initializeWicState(
 
 	// Keep the counter totals and expression context for the initial document and later subtrees.
 	const preparedElements = new WeakMap<Element, PreparedElementConfiguration | 'other'>();
-	const lookupInstance: WicState['lookupInstance'] = id => {
+	const lookupStates: WicState['lookupStates'] = id => {
 		const configuration = sources.get(id) as PreparedElementConfiguration | undefined;
 		if (configuration?.kind === 'instance') return configuration.reactive ? configuration.state : STATIC_INSTANCE_STATES;
+		if (configuration?.kind === 'cloner' || configuration?.kind === 'cloner-remover') return configuration.state;
 	};
 	const [counters, setCounters] = createStore<CounterTotals>({}, { name: 'counters' });
 	const readCounterTotal = (label: string) => counters[counterKey(label)] ?? 0;
 	state = {
 		templates, keepConfigurations, templateNestingLimit, sources,
 		preparedElements, preparedScopeIds: new WeakMap(), cloners: new Map(), clones: new Map(), hiddenStyles: new WeakMap(),
+		pendingClonerLimitChecks: new Set(), clonerLimitCheckScheduled: false,
 		summaries: {
 			entries: new Map(), mirrorRoots: new WeakSet(),
 			excluded: new WeakSet(), pending: new Set(),
@@ -92,7 +97,7 @@ export function initializeWicState(
 		},
 		setCounters, contributions: new Map(), exclusiveGroups: new Map(),
 		clicksInitialized: false, clicksEnabled: false,
-		expressionContext: createExpressionContext(readCounterTotal, lookupInstance), lookupInstance, readCounterTotal,
+		expressionContext: createExpressionContext(readCounterTotal, lookupStates), lookupStates, readCounterTotal,
 	};
 }
 

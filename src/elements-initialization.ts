@@ -9,7 +9,7 @@ import { preparePickerSources, registerPickers, resolvePickerSources, type Picke
 import { registerSummaries, resolveSummarySources, type SummaryConfiguration } from './summary';
 import { getWicState, type WicState } from './wic-state';
 import {
-	evaluateClonerLimit, findClonerLocation, initializeClonersAndRemovers, removeElements, resolveClonerRemoverTarget,
+	findClonerLocation, initializeClonersAndRemovers, removeElements, resolveClonerRemoverTarget,
 	type ClonerConfiguration, type ClonerRemoverConfiguration,
 } from './cloning';
 
@@ -33,7 +33,7 @@ export function initializeElements(
 	const preparation = traverseElements(root, state);
 	const preparations = preparePickerSources(state, preparation);
 
-	// Limit evaluation can read defaults at validation time. Static lookups already use the shared defaults.
+	// Prepare instance defaults and collect the receivers before resolving their configurations.
 	const receivers: WicElementConfiguration[] = [];
 	const newInstances = state.summaries.entries.size || state.pickers.entries.size ? new Set<Element>() : undefined;
 	for (const { wicElementsConfigurations } of preparations) {
@@ -47,9 +47,7 @@ export function initializeElements(
 	}
 
 	// Build the batch after traversal so copies can refer to elements visited later.
-	const batch = createCopyResolutionBatch(state.sources, receivers, (configuration, name, result) => {
-		if (name === 'limit') evaluateClonerLimit(configuration as ClonerConfiguration, result, state.expressionContext);
-	});
+	const batch = createCopyResolutionBatch(state.sources, receivers);
 	const removeCounterChildren = (counter: Element) => removeElements(state, counter.children);
 	for (const { wicElementsConfigurations } of preparations) {
 		for (const configuration of wicElementsConfigurations.values()) {

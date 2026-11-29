@@ -119,13 +119,11 @@ function cyclePath(from: ResolutionNode, target: ResolutionNode): ResolutionNode
  * The registry may retain earlier definitions; links, cyclic edges and completed results are fresh for every batch.
  * @param registry Saved configurations indexed by final HTML ID, including ineligible copy targets.
  * @param receivers Configurations whose local results are being initialized.
- * @param onExpressionValidated Handles a scalar expression immediately after its final validation succeeds.
  * @returns A lookup of completed shared results by source attribute and receiving scope.
  */
 export function createCopyResolutionBatch(
 	registry: ReadonlyMap<string, WicElementConfiguration>,
 	receivers: readonly WicElementConfiguration[],
-	onExpressionValidated?: (configuration: WicElementConfiguration, name: string, result: ExpandedExpression) => void,
 ) {
 	const sources = new Map<CapturedAttribute, Source>();
 	const contexts = new Map<CapturedAttribute, Map<ScopeContext, ResolutionNode>>();
@@ -309,7 +307,6 @@ export function createCopyResolutionBatch(
 		const definition = node.source.definition;
 		if (definition.kind === 'expression') {
 			node.result = definition.parts ? expression(definition.parts, node) : null;
-			if (node.result) onExpressionValidated?.(node.source.configuration, node.source.name, node.result);
 			continue;
 		}
 		const parts: (ExpandedEntry | ExpandedList)[] = [];

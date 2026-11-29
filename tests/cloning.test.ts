@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test, type Mock } from 'bun:test';
-import { flush } from '@solidjs/signals';
+import { createEffect, createRoot, flush } from '@solidjs/signals';
 import { Window } from 'happy-dom';
 import { diagnostics } from '../src/diagnostics.ts';
 import { initializeClicks } from '../src/clicks.ts';
@@ -114,6 +114,10 @@ describe('cloner clicks', () => {
 		flush();
 	}
 
+	function appliedLimit(cloner: Element): number | null {
+		return getWicState().cloners.get(cloner)!.configuration.limit;
+	}
+
 	function add(markup: string): HTMLElement {
 		const section = document.createElement('section');
 		section.innerHTML = markup;
@@ -189,11 +193,6 @@ describe('cloner clicks', () => {
 		['whitespace', 'limit=" \t "', ' \t '],
 		['failed copy', `limit="copy('missing', 'expression-cap')"`, "copy('missing', 'expression-cap')"],
 		['syntax error', 'limit="1 +"', '1 +'],
-		['evaluation error', `limit="selected('missing') ? 0 : 1"`, "selected('missing') ? 0 : 1"],
-		['fraction', 'limit="1 / 2"', '1 / 2'],
-		['non-finite result', 'limit="1 / 0"', '1 / 0'],
-		['numeric string', `limit="'0'"`, "'0'"],
-		['boolean', 'limit="false"', 'false'],
 	])('reports and discards a limit with %s', (_, limitAttribute, authoredValue) => {
 		start(`
 			<template id="my-choice"></template><div id="slot"></div>
@@ -208,6 +207,227 @@ describe('cloner clicks', () => {
 		expect(errors.mock.calls).toEqual([[expect.objectContaining({
 			source: cloner, attributeName: 'limit', attributeValue: authoredValue, reason: expect.stringMatching(/\S/),
 		})]]);
+	});
+
+	test.each([
+		['evaluation error', "selected('missing') ? 0 : 1"],
+		['fraction', '1 / 2'],
+		['non-finite result', '1 / 0'],
+		['numeric string', "'0'"],
+		['boolean', 'false'],
+	])('keeps the limit expression and the previous cap after a runtime %s', async (_, invalidResult) => {
+		const expression = `selected('strict') ? 2 : selected('loose') ? 3 : (${invalidResult})`;
+		start(`
+			<template id="my-choice"></template>
+			<my-choice id="strict" selectable></my-choice>
+			<my-choice id="loose" selectable></my-choice>
+			<div id="slot"></div>
+			<wic-cloner id="create" template="my-choice" location="#slot" limit="${expression}"></wic-cloner>
+		`, true);
+		const cloner = element('create');
+		const slot = element('slot');
+		expect(appliedLimit(cloner)).toBeNull();
+		expect(cloner.getAttribute('limit')).toBe(expression);
+		expect(errors).toHaveBeenCalledWith(expect.objectContaining({
+			source: cloner, attributeName: 'limit', attributeValue: expression, reason: expect.stringMatching(/\S/),
+		}));
+
+		for (let index = 0; index < 3; index += 1) click('create');
+		expect(slot.children).toHaveLength(3);
+		const retained = [slot.children[0]!, slot.children[1]!];
+		const third = slot.children[2]!;
+		click('strict');
+		await Promise.resolve();
+		expect(appliedLimit(cloner)).toBe(2);
+		expect(Array.from(slot.children)).toEqual(retained);
+		expect(third.isConnected).toBe(false);
+		expect(cloner.classList.contains('locked')).toBe(true);
+
+		errors.mockClear();
+		click('strict');
+		await Promise.resolve();
+		expect(appliedLimit(cloner)).toBe(2);
+		expect(cloner.getAttribute('limit')).toBe(expression);
+		expect(errors).toHaveBeenCalledWith(expect.objectContaining({
+			source: cloner, attributeName: 'limit', attributeValue: expression, reason: expect.stringMatching(/\S/),
+		}));
+		click('create');
+		expect(Array.from(slot.children)).toEqual(retained);
+
+		click('loose');
+		click('create');
+		expect(appliedLimit(cloner)).toBe(3);
+		expect(slot.children).toHaveLength(3);
+	});
+
+	test('enforces only the settled limit and removes the newest in-document clones', async () => {
+		start(`
+			<template id="my-choice"></template>
+			<template id="my-clone" force-select="true" selected="tokens += 1"></template>
+			<my-choice id="dip" selected="demand += 2"></my-choice>
+			<my-choice id="relief" force-select="demand > 0 && !selected('cut')"
+				lock="selected('cut')" selected="relief += 2"></my-choice>
+			<my-choice id="cut" selectable></my-choice>
+			<div id="slot"></div>
+			<wic-cloner id="create" template="my-clone" location="#slot" limit="5 - demand + relief" order="before"></wic-cloner>
+			<wic-counter id="tokens" expression="tokens"></wic-counter>
+		`);
+		for (let index = 0; index < 5; index += 1) click('create');
+		const slot = element('slot');
+		const initial = Array.from(slot.children);
+		const { readCounterTotal } = getWicState();
+		const observedLimits: number[] = [];
+		const dispose = createRoot(dispose => {
+			createEffect(() => 5 - readCounterTotal('demand') + readCounterTotal('relief'), value => {
+				observedLimits.push(value);
+			});
+			return dispose;
+		});
+		try {
+			flush();
+			click('dip');
+			await Promise.resolve();
+			expect(observedLimits).toEqual([5, 3, 5]);
+			expect(Array.from(slot.children)).toEqual(initial);
+		} finally {
+			dispose();
+		}
+
+		// The detached root still contributes and will sit between two removals in creation order.
+		const detached = initial[0]!;
+		detached.remove();
+		click('create');
+		const newest = slot.firstElementChild!;
+		slot.append(newest);
+		const removedRoots: Node[] = [];
+		const recordRemovals = (records: MutationRecord[]) => {
+			for (const record of records) removedRoots.push(...Array.from(record.removedNodes));
+		};
+		const observer = new document.defaultView!.MutationObserver(recordRemovals);
+		observer.observe(slot, { childList: true });
+		click('cut');
+		await Promise.resolve();
+		recordRemovals(observer.takeRecords());
+		observer.disconnect();
+		expect(appliedLimit(element('create'))).toBe(3);
+		expect(removedRoots).toEqual([newest, initial[1]!]);
+		expect(Array.from(slot.children)).toEqual(initial.slice(2));
+		expect(getWicState().sources.has(newest.id)).toBe(false);
+		expect(getWicState().sources.has(initial[1]!.id)).toBe(false);
+		expect(getWicState().sources.has(detached.id)).toBe(true);
+		expect(element('tokens').textContent).toBe('4');
+		expect(element('create').classList.contains('locked')).toBe(true);
+		expect(errors).not.toHaveBeenCalled();
+	});
+
+	test('removes one excess batch before rechecking the cap from its withdrawn contributions', async () => {
+		start(`
+			<template id="my-choice"></template>
+			<template id="my-clone" force-select="true" selected="tokens += 1"></template>
+			<my-choice id="cut" selectable></my-choice>
+			<div id="slot"></div>
+			<wic-cloner id="create" template="my-clone" location="#slot"
+				limit="selected('cut') ? (tokens >= 5 ? 3 : tokens == 4 ? 4 : 1) : 5"></wic-cloner>
+			<wic-counter id="tokens" expression="tokens"></wic-counter>
+		`);
+		for (let index = 0; index < 5; index += 1) click('create');
+		const slot = element('slot');
+		const oldest = slot.firstElementChild!;
+		expect(element('tokens').textContent).toBe('5');
+
+		// Taking both excess roots brings tokens to three and triggers a second removal batch.
+		// At four tokens the cap reads four, so settling after one root would stop cleanup early.
+		click('cut');
+		await Promise.resolve();
+		expect(Array.from(slot.children)).toEqual([oldest]);
+		expect(appliedLimit(element('create'))).toBe(1);
+		expect(element('tokens').textContent).toBe('1');
+		expect(element('create').classList.contains('locked')).toBe(true);
+		expect(errors).not.toHaveBeenCalled();
+	});
+
+	test('holds a frozen cap and drains the thawed limit before a remover can act', async () => {
+		start(`
+			<template id="my-choice"></template>
+			<my-choice id="hold" selectable></my-choice>
+			<my-choice id="budget" selected="capacity += 2"></my-choice>
+			<div id="slot"></div>
+			<wic-cloner id="create" template="my-choice" location="#slot" limit="3 + capacity"
+				freeze="selected('hold')"></wic-cloner>
+			<wic-cloner-remover id="remove" for="create" order="first"></wic-cloner-remover>
+		`);
+		click('budget');
+		for (let index = 0; index < 4; index += 1) click('create');
+		const slot = element('slot');
+		const clones = Array.from(slot.children);
+		const cloner = element('create');
+		const remover = element('remove');
+		click('hold');
+		click('budget');
+		await Promise.resolve();
+		expect(appliedLimit(cloner)).toBe(5);
+		for (const control of [cloner, remover]) {
+			expect(control.classList.contains('frozen')).toBe(true);
+			expect(control.classList.contains('locked')).toBe(false);
+			control.click();
+			flush();
+			expect(Array.from(slot.children)).toEqual(clones);
+		}
+
+		click('hold');
+		click('remove');
+		expect(appliedLimit(cloner)).toBe(3);
+		expect(Array.from(slot.children)).toEqual(clones.slice(1, 3));
+		expect(cloner.classList.contains('frozen')).toBe(false);
+		expect(remover.classList.contains('frozen')).toBe(false);
+		expect(errors).not.toHaveBeenCalled();
+	});
+
+	test('suspends queued removal when the lower cap freezes the cloner in the same flush', async () => {
+		start(`
+			<template id="my-choice"></template>
+			<my-choice id="cut" selectable></my-choice>
+			<my-choice id="allow" selectable></my-choice>
+			<div id="slot"></div>
+			<wic-cloner id="create" template="my-choice" location="#slot" limit="selected('cut') ? 3 : 5"
+				freeze="locked('create') && !selected('allow')"></wic-cloner>
+		`);
+		for (let index = 0; index < 4; index++) click('create');
+		const cloner = element('create');
+		const slot = element('slot');
+		const clones = Array.from(slot.children);
+
+		click('cut');
+		await Promise.resolve();
+		expect(appliedLimit(cloner)).toBe(3);
+		expect(cloner.matches('.locked.frozen')).toBe(true);
+		expect(Array.from(slot.children)).toEqual(clones);
+
+		click('allow');
+		await Promise.resolve();
+		expect(cloner.classList.contains('frozen')).toBe(false);
+		expect(cloner.classList.contains('locked')).toBe(true);
+		expect(Array.from(slot.children)).toEqual(clones.slice(0, 3));
+		expect(errors).not.toHaveBeenCalled();
+	});
+
+	test('locked reads the cloner and remover by their saved IDs', () => {
+		start(`
+			<template id="my-choice"></template>
+			<wic-counter id="locks" expression="locked('create') + ':' + locked('remove')"></wic-counter>
+			<div id="slot"></div>
+			<wic-cloner id="create" template="my-choice" location="#slot" limit="1"></wic-cloner>
+			<wic-cloner-remover id="remove" for="create"></wic-cloner-remover>
+		`);
+		const locks = element('locks');
+		expect(locks.textContent).toBe('false:true');
+		element('create').id = 'edited-create';
+		element('remove').id = 'edited-remove';
+		click('edited-create');
+		expect(locks.textContent).toBe('true:false');
+		click('edited-remove');
+		expect(locks.textContent).toBe('false:true');
+		expect(errors).not.toHaveBeenCalled();
 	});
 
 	test.each(['first', 'last'])('removes one retained clone in %s creation order even when detached', order => {
@@ -336,13 +556,13 @@ describe('cloner clicks', () => {
 		expect(element('total').textContent).toBe('18');
 	});
 
-	test('a nested cloner saves its limit before new state settles and its clones are removed with the outer clone', () => {
+	test('a nested cloner reads settled clone state and its clones are removed with the outer clone', () => {
 		start(`
 			<template id="my-leaf" force-select="true" selected="gold += 4"></template>
 			<template id="my-root">
 				<wic-cloner id="nested" template="my-leaf" location="#elsewhere"
-					limit="selected('seed') && !selected('later') ? gold : 0"></wic-cloner>
-				<my-leaf id="later" selected="gold += 3"></my-leaf>
+					limit="selected('seed') && selected('later') ? capacity : 0"></wic-cloner>
+				<my-leaf id="later" selected="gold += 3; capacity += 2"></my-leaf>
 			</template>
 			<my-leaf id="seed" selected="gold += 2"></my-leaf>
 			<div id="slot"></div><div id="elsewhere"></div>
@@ -354,6 +574,7 @@ describe('cloner clicks', () => {
 		click('create');
 		expect(element('later').classList.contains('selected')).toBe(true);
 		expect(element('total').textContent).toBe('5');
+		expect(appliedLimit(element('nested'))).toBe(2);
 		click('nested');
 		click('nested');
 		click('nested');
@@ -367,10 +588,11 @@ describe('cloner clicks', () => {
 		expect(errors).not.toHaveBeenCalled();
 	});
 
-	test('reset removes retained clones, restores controls with the saved limit and continues automatic IDs', () => {
+	test('reset removes retained clones, reevaluates a frozen limit and continues automatic IDs', () => {
 		start(`
 			<template id="my-choice" force-select="true" selected="gold += 2"></template>
 			<my-choice id="budget" force-select="false" selected="capacity += 1"></my-choice>
+			<my-choice id="hold" force-select="false" selectable></my-choice>
 			<div id="slot"></div>
 			<wic-reset id="reset"></wic-reset><wic-counter id="total" expression="gold"></wic-counter>
 			<wic-counter id="capacity" expression="capacity"></wic-counter>
@@ -378,7 +600,8 @@ describe('cloner clicks', () => {
 		click('budget');
 		expect(element('capacity').textContent).toBe('1');
 		add(`
-			<wic-cloner id="create" template="my-choice" location="#slot" limit="capacity"></wic-cloner>
+			<wic-cloner id="create" template="my-choice" location="#slot" limit="capacity"
+				freeze="capacity == 0 || selected('hold')"></wic-cloner>
 			<wic-cloner-remover id="remove" for="create"></wic-cloner-remover>
 		`);
 		click('create');
@@ -387,13 +610,20 @@ describe('cloner clicks', () => {
 		click('create');
 		const second = element('slot').firstElementChild!;
 		expect(element('total').textContent).toBe('4');
+		click('hold');
 		click('budget');
 		expect(element('capacity').textContent).toBe('0');
+		expect(appliedLimit(element('create'))).toBe(1);
+		expect(element('create').matches('.locked.frozen')).toBe(true);
 		click('reset');
 		expect(element('slot').children).toHaveLength(0);
 		expect(element('total').textContent).toBe('0');
-		expect(element('create').classList.contains('locked')).toBe(false);
-		expect(element('remove').classList.contains('locked')).toBe(true);
+		expect(appliedLimit(element('create'))).toBe(0);
+		expect(element('create').matches('.locked.frozen')).toBe(true);
+		expect(element('remove').matches('.locked.frozen')).toBe(true);
+		click('create');
+		expect(element('slot').children).toHaveLength(0);
+		click('budget');
 		click('create');
 		const third = element('slot').firstElementChild!;
 		expect(Number(third.id.split('_').at(-1))).toBeGreaterThan(Number(second.id.split('_').at(-1)));

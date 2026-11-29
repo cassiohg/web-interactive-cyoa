@@ -1,27 +1,33 @@
-import { untrack } from '@solidjs/signals';
-import type { CapturedAttributes, ResolvedConfiguration, WicElementConfiguration } from './configuration-data';
+import { createSignal, flush, type Signal } from '@solidjs/signals';
+import type { CapturedAttributes, WicElementConfiguration } from './configuration-data';
 import { diagnostics } from './diagnostics';
 import { isInDisplayCopy, unobserveDisplayCopies } from './display-copies';
 import { ownedPickerExpansion, removePickerElements } from './picker';
-import { materializeConfiguration, type ExpandedExpression } from './expression-copying';
-import { evaluateExpression } from './expression-evaluation';
-import { activateReactivity, pauseReactivity } from './reactivity';
+import { activateReactivity, pauseReactivity, settleReactivity } from './reactivity';
 import { removeSummaryElements } from './summary';
 import { findSavedTemplate, type SavedTemplate } from './template-discovery';
 import type { PreparationBatch } from './template-expansion';
 import { querySavedSelector, rejectSavedAttribute } from './wic-elements-with-targets';
-import type { WicState } from './wic-state';
+import { getWicState, type WicState } from './wic-state';
 
-interface ClonerSettings {
+/** Expression-visible lock state for elements with a saved ID. */
+interface LockState {
+	state?: { readonly locked: boolean };
+	setLocked?: (locked: boolean) => void;
+}
+
+interface ClonerSettings extends LockState {
 	readonly kind: 'cloner';
 	readonly template: SavedTemplate | null;
 	limit: number | null;
+	/** A cloner with both expressions uses this signal to pause and resume limit evaluation. */
+	frozenSignal?: Signal<boolean>;
 	readonly mode: 'child' | 'sibling';
 	readonly order: 'before' | 'after';
 	locationTarget: Element | null;
 }
 
-interface ClonerRemoverSettings {
+interface ClonerRemoverSettings extends LockState {
 	readonly kind: 'cloner-remover';
 	readonly order: 'first' | 'last';
 	cloner: Element | null;
@@ -33,6 +39,8 @@ export type ClonerRemoverConfiguration = WicElementConfiguration & ClonerRemover
 /** A prepared cloner and its retained clones in creation order. */
 export interface Cloner {
 	readonly configuration: ClonerConfiguration;
+	/** The applied value is available to callbacks before Solid commits signal writes. */
+	frozen: boolean;
 	/** WIC retains roots that page code detaches so a remover can still select them. */
 	readonly roots: Set<Element>;
 	/** WIC refreshes these removers' locks when the retained clone count changes. */
@@ -50,7 +58,7 @@ export interface Clone {
  * @param element The cloner element used for diagnostics.
  * @param attributes Authored and scope-substituted values captured during the element's visit.
  * @param templates The saved template definitions.
- * @returns Effective settings with the limit and location target awaiting initialization.
+ * @returns Effective settings with the default cap and an unresolved location target.
  */
 export function readClonerSettings(
 	element: Element, attributes: CapturedAttributes, templates: ReadonlyMap<string, SavedTemplate>,
@@ -94,35 +102,6 @@ function readAttributeChoice<T extends string>(
 	rejectSavedAttribute(element, name, attribute,
 		`The ${element.localName} ${name} attribute must be "${fallback}" or "${alternative}".`);
 	return fallback;
-}
-
-/**
- * Evaluates a validated limit while reactive evaluation is paused and saves any accepted result.
- * @param configuration The cloner receiving the limit expression.
- * @param expanded The complete, validated expression in the cloner's scope.
- * @param context Shared counter totals and instance states available during preparation.
- */
-export function evaluateClonerLimit(
-	configuration: ClonerConfiguration, expanded: ExpandedExpression, context: WicState['expressionContext'],
-): void {
-	const attribute = configuration.attributes.get('limit')!;
-	const resolved = materializeConfiguration(expanded) as Extract<ResolvedConfiguration, { kind: 'expression' }>;
-	const diagnostic = {
-		source: configuration.element, attributeName: 'limit', attributeValue: attribute.originalValue,
-		offendingPart: resolved.expressionText,
-	};
-	const limit = untrack(() => evaluateExpression(resolved.expression, context, diagnostic));
-
-	// A rejected expression must be discarded when WIC publishes the cloner's configuration.
-	attribute.resolved = null;
-	if (limit === undefined) return;
-	if (typeof limit !== 'number' || !Number.isInteger(limit)) {
-		diagnostics.error({ ...diagnostic, reason: 'The wic-cloner limit expression must return an integer.',
-			details: { value: limit } });
-		return;
-	}
-	configuration.limit = limit;
-	attribute.resolved = resolved;
 }
 
 /**
@@ -172,8 +151,10 @@ export function handleClonerClick(
 	state: WicState, configuration: ClonerConfiguration,
 	initializeElements: (root: Element, registerPreparedClone: (preparation: PreparationBatch) => void) => void,
 ): void {
-	// The click listener can reach this handler once initialization has registered the cloner.
-	const cloner = state.cloners.get(configuration.element)!;
+	// Settling can change the cap or freeze state and can remove the clicked cloner with a clone.
+	settleReactivity(state);
+	const cloner = state.cloners.get(configuration.element);
+	if (!cloner || cloner.configuration !== configuration || cloner.frozen) return;
 	// WIC blocks clicks before insertion because authored callbacks can run before initialization pauses reactivity.
 	state.clicksEnabled = false;
 	try {
@@ -192,6 +173,8 @@ export function handleClonerClick(
  * @param configuration The clicked remover's saved configuration.
  */
 export function handleClonerRemoverClick(state: WicState, configuration: ClonerRemoverConfiguration): void {
+	settleReactivity(state);
+	if (state.preparedElements.get(configuration.element) !== configuration) return;
 	const root = findCloneToRemove(state, configuration);
 	if (!root) return;
 
@@ -215,8 +198,10 @@ export function initializeClonersAndRemovers(
 ): void {
 	// Register and lock each cloner before processing removers, which may appear earlier in the document.
 	for (const configuration of cloners) {
-		const cloner: Cloner = { configuration, roots: new Set(), removers: new Set() };
+		const cloner: Cloner = { configuration, roots: new Set(), removers: new Set(), frozen: false };
 		state.cloners.set(configuration.element, cloner);
+		initializeLockedState(configuration, false);
+		configuration.element.classList.remove('frozen');
 		updateClonerLock(state, cloner);
 	}
 
@@ -224,7 +209,61 @@ export function initializeClonersAndRemovers(
 	for (const configuration of removers) {
 		const cloner = configuration.cloner && state.cloners.get(configuration.cloner);
 		cloner?.removers.add(configuration);
-		configuration.element.classList.toggle('locked', !cloner || cloner.roots.size === 0);
+		initializeLockedState(configuration, true);
+		applyLockedState(configuration, !cloner || cloner.roots.size === 0);
+		configuration.element.classList.toggle('frozen', Boolean(cloner && cloner.frozen));
+	}
+}
+
+/** Makes the cloner's or remover's lock readable by saved ID. */
+function initializeLockedState(configuration: ClonerConfiguration | ClonerRemoverConfiguration, locked: boolean): void {
+	if (configuration.id === null) return;
+	const [readLocked, setLocked] = createSignal(locked, { name: `locked (#${configuration.id})` });
+	configuration.state = { get locked() { return readLocked(); } };
+	configuration.setLocked = setLocked;
+}
+
+/** Publishes the same lock value to expressions and the DOM. */
+function applyLockedState(configuration: ClonerConfiguration | ClonerRemoverConfiguration, locked: boolean): void {
+	configuration.setLocked?.(locked);
+	configuration.element.classList.toggle('locked', locked);
+}
+
+/**
+ * Applies a valid limit result to a cloner that is still unfrozen.
+ * @param state Shared WIC state for checking placement and scheduling excess removal.
+ * @param cloner The cloner that owns the expression.
+ * @param limit Its accepted integer result.
+ */
+export function applyClonerLimit(state: WicState, cloner: Cloner, limit: number): void {
+	cloner.configuration.limit = limit;
+	updateClonerLock(state, cloner);
+}
+
+/**
+ * Applies the cloner's freeze state and lets its limit resume when it becomes unfrozen.
+ * @param state Shared WIC state for refreshing the cloner's lock and checking its cap.
+ * @param cloner The cloner and its paired removers.
+ * @param frozen The current result of the cloner's freeze expression, or its default on reset.
+ */
+export function applyClonerFrozen(state: WicState, cloner: Cloner, frozen: boolean): void {
+	cloner.frozen = frozen;
+	cloner.configuration.frozenSignal?.[1](frozen);
+	cloner.configuration.element.classList.toggle('frozen', frozen);
+	for (const remover of cloner.removers) remover.element.classList.toggle('frozen', frozen);
+	// A frozen cap can already be below the count when the cloner becomes unfrozen.
+	if (!frozen) updateClonerLock(state, cloner);
+}
+
+/**
+ * Restores surviving cloners to their initial cap and freeze values before reactivation.
+ * @param state The WIC lifetime whose clones have been removed by reset.
+ */
+export function resetCloners(state: WicState): void {
+	state.pendingClonerLimitChecks.clear();
+	for (const cloner of state.cloners.values()) {
+		cloner.configuration.limit = null;
+		applyClonerFrozen(state, cloner, false);
 	}
 }
 
@@ -242,24 +281,49 @@ function insertionParent(state: WicState, locationTarget: Element, mode: ClonerC
 	return parent;
 }
 
-function limitReached(cloner: Cloner): boolean {
-	const { element, limit } = cloner.configuration;
-	// An absent limit allows any number of clones. Zero and negative limits already apply to an empty cloner.
-	if (limit === null) return false;
-	if (limit <= 0) return true;
+/** Queues one check per cloner for after Solid's current flush. */
+function queueClonerLimitCheck(state: WicState, cloner: Cloner): void {
+	state.pendingClonerLimitChecks.add(cloner);
+	if (state.clonerLimitCheckScheduled) return;
+	state.clonerLimitCheckScheduled = true;
+	queueMicrotask(() => {
+		try {
+			if (getWicState() === state && state.pendingClonerLimitChecks.size) settleReactivity(state);
+		} finally {
+			state.clonerLimitCheckScheduled = false;
+		}
+	});
+}
 
-	// Count roots still in this document. The remover can still select detached roots from the same set.
-	let count = 0;
-	for (const root of cloner.roots) {
-		if (isInDocument(root, element.ownerDocument) && ++count === limit) return true;
+/**
+ * Applies pending clone caps after ordinary reactivity has settled with evaluation enabled.
+ * @param state The page whose pending cloners can remove excess clones.
+ */
+export function settleClonerLimits(state: WicState): void {
+	const { pendingClonerLimitChecks } = state;
+	// Deleting the current entry lets a subsequent flush queue a fresh check for the same cloner.
+	for (const cloner of pendingClonerLimitChecks) {
+		pendingClonerLimitChecks.delete(cloner);
+		const { element, limit } = cloner.configuration;
+		if (limit === null || cloner.frozen || state.cloners.get(element) !== cloner) continue;
+
+		// Retain the oldest connected roots up to the cap. Detached roots remain available to a remover.
+		const allowed = Math.max(0, limit);
+		const excess: Element[] = [];
+		let count = 0;
+		for (const root of cloner.roots) {
+			if (isInDocument(root, element.ownerDocument) && ++count > allowed) excess.push(root);
+		}
+		if (!excess.length) continue;
+		removeElements(state, excess.reverse());
+		flush();
 	}
-	return false;
 }
 
 /** Uses the same template, placement, and limit checks to set the lock and return the available insertion parent. */
 function updateClonerLock(state: WicState, cloner: Cloner, retryLocation = false): Node | null {
 	const { configuration } = cloner;
-	const { element, mode, template } = configuration;
+	const { element, limit, mode, template } = configuration;
 	let target = configuration.locationTarget;
 	// Keep the saved target while connected to this document. Only a cloner click retries a missing target's selector.
 	if (!target || !isInDocument(target, element.ownerDocument)) {
@@ -271,14 +335,21 @@ function updateClonerLock(state: WicState, cloner: Cloner, retryLocation = false
 		}
 	}
 	const parent = template && target && insertionParent(state, target, mode);
-	const availableParent = parent && !limitReached(cloner) ? parent : null;
-	element.classList.toggle('locked', !availableParent);
+
+	// Lock at the cap, and defer removal of any excess until the cap and freeze state settle.
+	let count = 0;
+	if (limit !== null) {
+		for (const root of cloner.roots) if (isInDocument(root, element.ownerDocument)) count++;
+		if (!cloner.frozen && count > Math.max(0, limit)) queueClonerLimitCheck(state, cloner);
+	}
+	const availableParent = parent && (limit === null || count < limit) ? parent : null;
+	applyLockedState(configuration, !availableParent);
 	return availableParent;
 }
 
 /** Each paired remover stays available while the cloner retains any clone. */
 function updateRemoverLocks(cloner: Cloner): void {
-	for (const remover of cloner.removers) remover.element.classList.toggle('locked', cloner.roots.size === 0);
+	for (const remover of cloner.removers) applyLockedState(remover, cloner.roots.size === 0);
 }
 
 /**
@@ -321,7 +392,7 @@ function insertClone(state: WicState, cloner: Cloner): Element | undefined {
 		parent.insertBefore(clone, before);
 		return clone;
 	} catch (error) {
-		element.classList.add('locked');
+		applyLockedState(configuration, true);
 		diagnostics.error({
 			source: element, attributeName, attributeValue: configuration.attributes.get(attributeName)?.originalValue ?? null,
 			reason: `Unable to insert the clone. ${String(error)}`,
@@ -347,7 +418,7 @@ function registerClone(state: WicState, cloner: Cloner, root: Element, preparati
 /** Selects one retained clone by creation order, independent of later DOM movement. */
 function findCloneToRemove(state: WicState, remover: ClonerRemoverConfiguration): Element | undefined {
 	const cloner = remover.cloner && state.cloners.get(remover.cloner);
-	if (!cloner) return;
+	if (!cloner || cloner.frozen) return;
 	// Set iteration preserves creation order. Return the first entry directly or walk to the last entry.
 	if (remover.order === 'first') return cloner.roots.values().next().value;
 	let last: Element | undefined;
@@ -417,10 +488,15 @@ export function removeElements(state: WicState, roots: Iterable<Element>): void 
 
 		// Clear the pairing from the side WIC is removing. A surviving remover locks when its cloner goes away.
 		if (configuration.kind === 'cloner') {
-			for (const remover of state.cloners.get(element)?.removers ?? []) {
+			const cloner = state.cloners.get(element);
+			for (const remover of cloner?.removers ?? []) {
 				remover.cloner = null;
-				if (!elements.has(remover.element)) remover.element.classList.add('locked');
+				if (!elements.has(remover.element)) {
+					applyLockedState(remover, true);
+					remover.element.classList.remove('frozen');
+				}
 			}
+			if (cloner) state.pendingClonerLimitChecks.delete(cloner);
 			state.cloners.delete(element);
 		} else if (configuration.kind === 'cloner-remover' && configuration.cloner) {
 			state.cloners.get(configuration.cloner)?.removers.delete(configuration);

@@ -123,7 +123,7 @@ export const PROVIDED_ATTRIBUTES = {
 	'wic-counter': [['id', undefined, true], ['expression', 'expression', true, true], ['colors', 'colors', true]],
 	'wic-cloner': [
 		['id', undefined, true], ['location', undefined, true], ['template', undefined, true, true],
-		['limit', 'expression', true], ['mode', undefined, false], ['order', undefined, false],
+		['limit', 'expression', true], ['freeze', 'expression', true], ['mode', undefined, false], ['order', undefined, false],
 	],
 	'wic-cloner-remover': [['id', undefined, true], ['for', undefined, true], ['order', undefined, false]],
 	'wic-summary': [['id', undefined, true], ['selector', undefined, true, true]],
