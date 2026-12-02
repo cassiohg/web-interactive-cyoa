@@ -4,6 +4,7 @@ import { diagnostics, type ConfigurationDiagnostic } from './diagnostics';
 /** Instance states available to expressions through functions of the same names. */
 export const INSTANCE_STATE_NAMES = ['selected', 'selectable', 'locked', 'forceSelected', 'hidden', 'frozen'] as const;
 export type InstanceStateName = typeof INSTANCE_STATE_NAMES[number];
+type ExpressionValue = number | string | boolean;
 
 /**
  * Creates a context that reads the current counter values and element states as expressions need them.
@@ -51,6 +52,40 @@ export function createExpressionContext(
 	});
 }
 
+const constantExpressionValues = new WeakMap<AnyExpression, ExpressionValue | null>();
+const gameStateRead = new Error('Expression evaluation needs game state.');
+
+function stopOnGameStateRead(): never {
+	throw gameStateRead;
+}
+
+const constantExpressionContext = createExpressionContext(stopOnGameStateRead, stopOnGameStateRead);
+
+/**
+ * Saves a value when a complete expression evaluates without reading counters or element states.
+ * @param tree The expression tree validated for the receiver after copy resolution and scope substitution.
+ * @returns The saved primitive, or undefined if evaluation needs game state or fails.
+ */
+export function getConstantExpressionValue(tree: AnyExpression): ExpressionValue | undefined {
+	const cached = constantExpressionValues.get(tree);
+	if (cached !== undefined) return cached ?? undefined;
+
+	// WIC's evaluator follows the same branches and operators when all inputs it reads are fixed.
+	let value: ExpressionValue | null = null;
+	try {
+		const result: unknown = evaluate(tree, constantExpressionContext);
+		if (isExpressionValue(result)) value = result;
+	} catch {
+		// Defer diagnostics until the receiver evaluates the expression in its live context.
+	}
+	constantExpressionValues.set(tree, value);
+	return value ?? undefined;
+}
+
+function isExpressionValue(value: unknown): value is ExpressionValue {
+	return typeof value === 'number' || typeof value === 'string' || typeof value === 'boolean';
+}
+
 /**
  * Evaluates a saved expression tree and reports any invalid result with its configuration context.
  * @param tree The expression tree validated during initialization.
@@ -62,7 +97,7 @@ export function evaluateExpression(
 	tree: AnyExpression,
 	context: Record<string, unknown>,
 	diagnostic: Omit<ConfigurationDiagnostic, 'reason'>,
-): number | string | boolean | undefined {
+): ExpressionValue | undefined {
 	let result: unknown;
 	try {
 		result = evaluate(tree, context);
@@ -72,7 +107,7 @@ export function evaluateExpression(
 	}
 
 	// Each configuration applies its own rules to supported result types, including non-finite numbers.
-	if (typeof result === 'number' || typeof result === 'string' || typeof result === 'boolean') return result;
+	if (isExpressionValue(result)) return result;
 	diagnostics.error({ ...diagnostic, reason: 'Expected the expression to return a number, string or boolean.' });
 	return undefined;
 }

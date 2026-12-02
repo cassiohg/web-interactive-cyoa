@@ -62,6 +62,76 @@ test('settles forward instance references and contributions before enabling free
 	expect(element('total').classList.contains('warm')).toBe(true);
 });
 
+test('reuses constant expression values across pause, activation and reset', () => {
+	const rounding = spyOn(Math, 'round');
+	try {
+		start(`
+			<template id="my-choice"></template>
+			<my-choice id="held" force-select="round(40.25)" freeze="round(40.25)"
+				selected="gold += round(40.25)" colors="warm: round(40.25)"></my-choice>
+			<my-choice id="first" selectable="round(40.25)" exclusive="hand: round(40.25)"></my-choice>
+			<my-choice id="second" selectable exclusive="hand"></my-choice>
+			<wic-picker id="picker" selector="#first" freeze="round(40.25)"></wic-picker>
+			<section id="trip" scope>
+				<wic-clipboard id="@rules" expression-value="round(40.25)"></wic-clipboard>
+				<wic-counter id="display" expression="copy('@rules', 'expression-value')"
+					colors="warm: round(40.25)"></wic-counter>
+			</section>
+			<wic-counter id="total" expression="gold"></wic-counter>
+			<wic-reset id="reset"></wic-reset>
+		`);
+
+		const expectAppliedValues = () => {
+			expect(element('held').matches('.selected.frozen.warm')).toBe(true);
+			expect(element('picker').classList.contains('frozen')).toBe(true);
+			expect(element('display').textContent).toBe('40');
+			expect(element('display').classList.contains('warm')).toBe(true);
+			expect(element('total').textContent).toBe('40');
+		};
+		expectAppliedValues();
+		click('first');
+		expect(element('first').classList.contains('selected')).toBe(true);
+		click('second');
+		expect(element('first').classList.contains('selected')).toBe(false);
+		expect(element('second').classList.contains('selected')).toBe(true);
+		pauseReactivity();
+		activateReactivity();
+		click('reset');
+		expectAppliedValues();
+		expect(element('second').classList.contains('selected')).toBe(false);
+		expect(rounding.mock.calls.filter(([value]) => value === 40.25)).toHaveLength(9);
+	} finally {
+		rounding.mockRestore();
+	}
+});
+
+test('reports a cached invalid contribution when selection reads it', () => {
+	const errors = spyOn(diagnostics, 'error').mockImplementation(() => {});
+	try {
+		const contribution = "gold += round(31.25) + 'gold'";
+		start(`
+			<template id="my-choice"></template>
+			<my-choice id="choice" selected="${contribution}"></my-choice>
+			<wic-counter id="total" expression="gold"></wic-counter>
+			<wic-reset id="reset"></wic-reset>
+		`);
+		expect(errors).not.toHaveBeenCalled();
+		click('choice');
+		expect(errors).toHaveBeenCalledWith(expect.objectContaining({
+			source: element('choice'), attributeName: 'selected', attributeValue: contribution,
+			reason: 'Expected a finite counter contribution.', details: { label: 'gold', value: '31gold' },
+		}));
+		expect(element('total').textContent).toBe('0');
+		errors.mockClear();
+		click('reset');
+		expect(errors).not.toHaveBeenCalled();
+		click('choice');
+		expect(errors).toHaveBeenCalled();
+	} finally {
+		errors.mockRestore();
+	}
+});
+
 test('uses prospective contributions for selectable and keeps exact-budget selections stable', () => {
 	start(`
 		<template id="my-choice"></template>

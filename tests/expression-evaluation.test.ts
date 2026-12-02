@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, mock, spyOn, test, type Mock } from 'bun:test';
 import { Window } from 'happy-dom';
 import { diagnostics } from '../src/diagnostics.ts';
-import { createExpressionContext, evaluateExpression } from '../src/expression-evaluation.ts';
+import { createExpressionContext, evaluateExpression, getConstantExpressionValue } from '../src/expression-evaluation.ts';
 import { parseConfigurationExpression } from '../src/expression-parsing.ts';
 
 function parse(text: string) {
@@ -134,5 +134,48 @@ describe('expression evaluation', () => {
 			source, attributeName: 'expression', attributeValue: 'selected',
 			reason: expect.stringContaining('number, string or boolean'),
 		}]]);
+	});
+
+	test.each([
+		['round(-1.5) + 2 ^ 3', 7], ['(+3)', 3], ['0', 0], ['-0', -0], ['false', false], ['""', ''],
+		['1 / 0', Infinity], ['0 / 0', NaN],
+	])('probes %s using normal expression semantics', (text, value) => {
+		expect(getConstantExpressionValue(parse(text))).toBe(value);
+		expect(errors).not.toHaveBeenCalled();
+	});
+
+	test('probes only the branches reached during evaluation', () => {
+		expect(getConstantExpressionValue(parse('true ? 3 : gold + selected("missing")'))).toBe(3);
+		expect(getConstantExpressionValue(parse('gold'))).toBeUndefined();
+		expect(getConstantExpressionValue(parse('selected("missing")'))).toBeUndefined();
+		expect(errors).not.toHaveBeenCalled();
+	});
+
+	test('suppresses probe failures and reports them during normal evaluation', () => {
+		const text = 'round("1")';
+		const tree = parse(text);
+		const diagnostic = { source, attributeName: 'expression', attributeValue: text };
+
+		expect(getConstantExpressionValue(tree)).toBeUndefined();
+		expect(errors).not.toHaveBeenCalled();
+		expect(evaluateExpression(tree, createExpressionContext(() => 0, () => undefined), diagnostic)).toBeUndefined();
+		expect(errors.mock.calls).toEqual([[{ ...diagnostic, reason: expect.stringContaining('first argument') }]]);
+	});
+
+	test.each([
+		['round(0.4)', 0], ['round(0.4) + gold', undefined],
+	])('caches the result of probing %s by tree identity', (text, value) => {
+		const tree = parse(text);
+		const distinctTree = parse(text);
+		const rounding = spyOn(Math, 'round');
+		try {
+			expect(getConstantExpressionValue(tree)).toBe(value);
+			expect(getConstantExpressionValue(tree)).toBe(value);
+			expect(rounding).toHaveBeenCalledTimes(1);
+			expect(getConstantExpressionValue(distinctTree)).toBe(value);
+			expect(rounding).toHaveBeenCalledTimes(2);
+		} finally {
+			rounding.mockRestore();
+		}
 	});
 });
