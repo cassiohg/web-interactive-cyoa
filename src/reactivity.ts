@@ -387,10 +387,10 @@ function setupInstanceReactivity(
 	const readFreeze = createExpressionReader(configuration, 'freeze', wic.expressionContext, evaluationEnabled);
 	const hasSelectionExpressions = Boolean(readSelectable || readLocked || readForceSelected || readFreeze);
 
-	// Clicks and force-selection can select an instance. Higher-precedence states can change click availability.
+	// Clicks and force-selection can select an instance. The selectable, lock and freeze expressions can change selectable.
 	const mutableStates = {
 		selected: eligibleForClicks || Boolean(readForceSelected),
-		selectable: eligibleForClicks && hasSelectionExpressions,
+		selectable: eligibleForClicks && Boolean(readSelectable || readLocked || readFreeze),
 		locked: Boolean(readLocked),
 		forceSelected: Boolean(readForceSelected),
 		hidden: Boolean(readHidden),
@@ -425,7 +425,7 @@ function setupInstanceReactivity(
 		const locked = Boolean(readLocked?.());
 		const forceSelected = Boolean(readForceSelected?.());
 		const configuredSelectable = Boolean(readSelectable?.() ?? eligibleForClicks);
-		const selectable = !locked && !forceSelected && configuredSelectable;
+		const selectable = forceSelected ? undefined : !locked && configuredSelectable;
 		return { frozen, locked, forceSelected, selectable };
 	}, { name: debugName(configuration, 'Resolve selection states') }) : undefined;
 
@@ -461,7 +461,7 @@ function setupInstanceReactivity(
 	if (readSelectionStates) {
 		createEffect(readSelectionStates, next => {
 			if (!next) return;
-			if (!next.frozen && (next.forceSelected || !next.selectable)) {
+			if (!next.frozen && (next.forceSelected || next.selectable === false)) {
 				// Read the applied selection, peer states, and contributions at the time of the transition.
 				untrack(() => {
 					if (state.selected !== next.forceSelected) changeSelection(next.forceSelected);
@@ -475,7 +475,9 @@ function setupInstanceReactivity(
 			// A second scripted click can arrive before Solid has applied the previous selection.
 			if (deselectExclusivePeers && evaluationEnabled()) flush();
 			// Settling can dispose this instance, for example when a counter replaces its contents.
-			if (configuration.toggleSelection && evaluationEnabled() && state.selectable) changeSelection(!state.selected);
+			if (configuration.toggleSelection && evaluationEnabled() && state.selectable && !state.forceSelected) {
+				changeSelection(!state.selected);
+			}
 		};
 	}
 

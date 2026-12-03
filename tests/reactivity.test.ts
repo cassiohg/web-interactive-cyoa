@@ -179,6 +179,35 @@ test('holds frozen states and classes while updating hidden and selected contrib
 	expect(element('held').classList.contains('selected')).toBe(false);
 });
 
+test.each([true, false])('holds a selectable value of %s while force-selected', initiallySelectable => {
+	start(`
+		<template id="my-choice"></template>
+		<my-choice id="force" selectable></my-choice>
+		<my-choice id="availability" selectable></my-choice>
+		<my-choice id="choice" force-select="selected('force')" selected="gold += 1"
+			selectable="${initiallySelectable ? '!' : ''}selected('availability')"></my-choice>
+	`);
+
+	const choice = getWicState().lookupStates('choice')!;
+	expect(choice.selectable).toBe(initiallySelectable);
+	click('force');
+	expect(choice).toMatchObject({ selected: true, selectable: initiallySelectable, forceSelected: true });
+
+	click('availability');
+	expect(choice.selectable).toBe(initiallySelectable);
+	expect(element('choice').classList.contains('unselectable')).toBe(!initiallySelectable);
+	{
+		using counters = spyOn(getWicState(), 'setCounters');
+		click('choice');
+		expect(counters).not.toHaveBeenCalled();
+		expect(choice.selected).toBe(true);
+	}
+
+	click('force');
+	expect(choice).toMatchObject({ selected: !initiallySelectable, selectable: !initiallySelectable, forceSelected: false });
+	expect(element('choice').classList.contains('unselectable')).toBe(initiallySelectable);
+});
+
 test('updates each contribution independently and commits automatic selection with its contributions', () => {
 	const errors = spyOn(diagnostics, 'error').mockImplementation(() => {});
 	try {
