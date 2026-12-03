@@ -73,6 +73,23 @@ test('repeated resets clear player selections and reapply unchanged forced contr
 	}
 });
 
+test('reset discards the selection saved at the start of force-selection', () => {
+	start(`
+		<template id="my-choice"></template>
+		<my-choice id="force" selectable></my-choice>
+		<my-choice id="choice" force-select="selected('force')" selected="gold += 3"></my-choice>
+		<wic-counter id="total" expression="gold"></wic-counter>
+	`);
+
+	click('choice');
+	click('force');
+	expect(element('choice').matches('.selected.forceSelected')).toBe(true);
+
+	reset();
+	expect(getWicState().lookupStates('choice')).toMatchObject({ selected: false, forceSelected: false });
+	expect(element('total').textContent).toBe('0');
+});
+
 test('recalculates frozen states and colors using sources introduced by later initialization', () => {
 	start(`
 		<template id="my-choice"></template>

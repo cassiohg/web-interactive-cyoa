@@ -461,10 +461,14 @@ function setupInstanceReactivity(
 	if (readSelectionStates) {
 		createEffect(readSelectionStates, next => {
 			if (!next) return;
-			if (!next.frozen && (next.forceSelected || next.selectable === false)) {
-				// Read the applied selection, peer states, and contributions at the time of the transition.
+			const selectedBeforeForce = configuration.selectedBeforeForce;
+			if (!next.frozen && (next.forceSelected || next.selectable === false || selectedBeforeForce !== undefined)) {
+				// Save the applied selection once per force-selection and restore it under the usual rules on release.
 				untrack(() => {
-					if (state.selected !== next.forceSelected) changeSelection(next.forceSelected);
+					const wasSelected = state.selected;
+					configuration.selectedBeforeForce = next.forceSelected ? (selectedBeforeForce ?? wasSelected) : undefined;
+					const selected = next.forceSelected || (next.selectable === true && selectedBeforeForce === true);
+					if (wasSelected !== selected) changeSelection(selected);
 				});
 			}
 			setState?.(next);

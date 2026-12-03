@@ -425,14 +425,14 @@ describe('cloner clicks', () => {
 			const choice = element('choice');
 			expect(appliedLimit(cloner)).toBe(0);
 			expect(cloner.matches('.locked.frozen')).toBe(true);
-			expect(choice.matches('.selected:not(.forceSelected)')).toBe(true);
+		expect(getWicState().lookupStates('choice')).toMatchObject({ selected: false, forceSelected: false });
 			click('choice');
-			expect(choice.classList.contains('selected')).toBe(false);
+		expect(choice.classList.contains('selected')).toBe(true);
 
 			click('reset');
 			expect(appliedLimit(cloner)).toBe(0);
 			expect(cloner.matches('.locked.frozen')).toBe(true);
-			expect(choice.matches('.selected:not(.forceSelected)')).toBe(true);
+		expect(getWicState().lookupStates('choice')).toMatchObject({ selected: false, forceSelected: false });
 			expect(rounding.mock.calls.filter(([value]) => value === 0.25)).toHaveLength(1);
 		} finally {
 			rounding.mockRestore();

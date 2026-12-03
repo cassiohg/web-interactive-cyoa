@@ -17,10 +17,11 @@ export function reset(): void {
 	});
 	wic.contributions.clear();
 
-	// The state setter restores only the states that can change. Constant states already have their defaults.
+	// Discard saved selections from force-selection as each instance returns to its defaults.
 	for (const source of wic.sources.values()) {
 		const configuration = wic.preparedElements.get(source.element);
 		if (configuration !== source || configuration?.kind !== 'instance' || !configuration.setState) continue;
+		configuration.selectedBeforeForce = undefined;
 		configuration.setState(createInstanceDefaultState(configuration));
 	}
 

@@ -190,6 +190,7 @@ test.each([true, false])('holds a selectable value of %s while force-selected', 
 
 	const choice = getWicState().lookupStates('choice')!;
 	expect(choice.selectable).toBe(initiallySelectable);
+	if (initiallySelectable) click('choice');
 	click('force');
 	expect(choice).toMatchObject({ selected: true, selectable: initiallySelectable, forceSelected: true });
 
@@ -204,8 +205,37 @@ test.each([true, false])('holds a selectable value of %s while force-selected', 
 	}
 
 	click('force');
-	expect(choice).toMatchObject({ selected: !initiallySelectable, selectable: !initiallySelectable, forceSelected: false });
+	expect(choice).toMatchObject({ selected: false, selectable: !initiallySelectable, forceSelected: false });
 	expect(element('choice').classList.contains('unselectable')).toBe(initiallySelectable);
+});
+
+test('restores each previous selection when force-selection ends after unfreezing', () => {
+	start(`
+		<template id="my-choice"></template>
+		<my-choice id="force" selectable></my-choice>
+		<my-choice id="freeze" selectable></my-choice>
+		<my-choice id="first" force-select="selected('force')" freeze="selected('freeze')" selected="gold += 2"></my-choice>
+		<my-choice id="second" force-select="selected('force')" freeze="selected('freeze')" selected="gold += 3"></my-choice>
+		<wic-counter id="total" expression="gold"></wic-counter>
+	`);
+
+	click('first');
+	click('force');
+	expect(element('first').matches('.selected.forceSelected')).toBe(true);
+	expect(element('second').matches('.selected.forceSelected')).toBe(true);
+	expect(element('total').textContent).toBe('5');
+
+	click('freeze');
+	click('force');
+	expect(element('first').matches('.selected.forceSelected.frozen')).toBe(true);
+	expect(element('second').matches('.selected.forceSelected.frozen')).toBe(true);
+	expect(element('total').textContent).toBe('5');
+
+	click('freeze');
+	const { lookupStates } = getWicState();
+	expect(lookupStates('first')).toMatchObject({ selected: true, forceSelected: false, frozen: false });
+	expect(lookupStates('second')).toMatchObject({ selected: false, forceSelected: false, frozen: false });
+	expect(element('total').textContent).toBe('2');
 });
 
 test('updates each contribution independently and commits automatic selection with its contributions', () => {
