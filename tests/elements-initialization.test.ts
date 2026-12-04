@@ -28,7 +28,8 @@ describe('initializeElements', () => {
 				<my-choice id="choice" hide="copy('rules', 'expression-cost')"
 					lock="[1]" selectable="" selected="invalid += [1]"></my-choice>
 				<wic-clipboard id="rules" scope expression-cost="@cost + 2" expression-bad="[1]">
-					<p id="@promoted" wic-dynamic="id">Rule notes</p>
+					<p id="@notes" wic-dynamic="id">Rule notes</p>
+					<my-choice id="discarded-choice" lock="[1]"></my-choice>
 				</wic-clipboard>
 				<wic-counter expression="@cost"></wic-counter>
 			</section>
@@ -37,7 +38,8 @@ describe('initializeElements', () => {
 		const section = document.querySelector('section')!;
 		const choice = document.getElementById('choice')!;
 		const clipboard = document.querySelector<HTMLElement>('wic-clipboard')!;
-		const child = document.getElementById('@promoted')!;
+		const notes = clipboard.querySelector('p')!;
+		const discardedChoice = clipboard.querySelector('my-choice')!;
 		const counter = document.querySelector('wic-counter')!;
 
 		const { wicElementsConfigurations, wicElementsWithTargets } = initializeElements(document);
@@ -70,11 +72,15 @@ describe('initializeElements', () => {
 			'expression-bad', 'lock', 'selected',
 		]);
 
-		// Clipboard cleanup preserves the child's scope substitution, identity and position.
-		expect(child.id).toBe('_rules_promoted');
+		expect(notes.id).toBe('@notes');
+		expect(notes.getAttribute('wic-dynamic')).toBe('id');
+		expect(notes.isConnected).toBe(false);
+		expect(discardedChoice.isConnected).toBe(false);
+		expect(wicElementsConfigurations.has(discardedChoice)).toBe(false);
+		expect(getWicState().sources.has('discarded-choice')).toBe(false);
+		expect(clipboard.childNodes).toHaveLength(0);
 		expect(clipboard.isConnected).toBe(keepConfigurations);
-		expect(child.parentElement).toBe(keepConfigurations ? clipboard : section);
-		expect(Array.from(section.children)).toEqual([choice, keepConfigurations ? clipboard : child, counter]);
+		expect(Array.from(section.children)).toEqual(keepConfigurations ? [choice, clipboard, counter] : [choice, counter]);
 	});
 
 	test('checks copy addresses during traversal and parses receiver expressions afterward', () => {
@@ -104,6 +110,58 @@ describe('initializeElements', () => {
 		}));
 		expect(instance).toMatchObject({ kind: 'instance', selectablePresent: true });
 		expect(instance.attributes.get('selectable')?.resolved).toBeNull();
+	});
+
+	test('uses a receiver index through nested copies while copy-only parameters leave the next value available', () => {
+		document.body.innerHTML = `
+			<template id="my-choice"></template>
+			<wic-clipboard id="bridge" expression-gate="copy('rules', 'expression-gate')"></wic-clipboard>
+			<section id="team$" scope>
+				<div index>
+					<my-choice id="copy-only" selectable="copy('bridge', 'expression-gate')"></my-choice>
+					<my-choice id="reader$" selectable="copy('bridge', 'expression-gate')"></my-choice>
+					<my-choice id="reader$" selectable="copy('bridge', 'expression-gate')"></my-choice>
+				</div>
+				<div index>
+					<my-choice id="@choice$" selectable></my-choice>
+					<my-choice id="@choice$" selectable></my-choice>
+				</div>
+			</section>
+			<wic-clipboard id="rules" expression-gate="selected('@choice$')"></wic-clipboard>
+		`;
+		initializeWicState(discoverTemplates(document, false), false);
+		const { wicElementsConfigurations } = initializeElements(document);
+		const choices = Array.from(document.querySelectorAll('my-choice'));
+		expect(choices.map(choice => choice.id)).toEqual(['copy-only', 'reader0', 'reader1', '_team$_choice0', '_team$_choice1']);
+		const resolved = choices.slice(0, 3)
+			.map(choice => wicElementsConfigurations.get(choice)?.attributes.get('selectable')?.resolvedValue);
+		expect(resolved)
+			.toEqual(["((selected('_team$_choice0')))", "((selected('_team$_choice0')))", "((selected('_team$_choice1')))"]);
+		expect(errorSpy).not.toHaveBeenCalled();
+	});
+
+	test('counts the decoded run in a local copy address and leaves unrelated scopes available', () => {
+		document.body.innerHTML = String.raw`
+			<template id="my-choice"></template>
+			<wic-clipboard id="gate0" expression-check="true"></wic-clipboard>
+			<div index>
+				<div index>
+					<my-choice id="receiver" hide="copy('gate$\u0024', 'expression-check')"></my-choice>
+					<my-choice id="inner$"></my-choice>
+				</div>
+				<my-choice id="fallback$$"></my-choice>
+				<my-choice id="outer$"></my-choice>
+			</div>
+		`;
+		initializeWicState(discoverTemplates(document, false), false);
+		const { wicElementsConfigurations } = initializeElements(document);
+		const choices = Array.from(document.querySelectorAll('my-choice'));
+		expect(choices.map(choice => choice.id)).toEqual(['receiver', 'inner0', 'fallback0', 'outer1']);
+		expect(wicElementsConfigurations.get(choices[0]!)?.attributes.get('hide')?.resolvedValue).toBe('(true)');
+		expect(errorSpy).toHaveBeenCalledTimes(1);
+		expect(errorSpy).toHaveBeenCalledWith(expect.objectContaining({
+			source: choices[2], attributeName: 'id', offendingPart: '$$', details: { requestedDepth: 2, availableDepth: 1 },
+		}));
 	});
 
 	test.each([false, true])('resolves forward controls with keepConfigurations=%j', keepConfigurations => {

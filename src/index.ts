@@ -4,10 +4,11 @@ import { initializeElements } from './elements-initialization';
 import { initializeClicks } from './clicks';
 import { initializeWicState } from './wic-state';
 
-// Startup waits for the shared runtime so native DOM readiness and initial debug processing finish first.
+// Startup waits for native DOM readiness and initial settings before discovering templates.
 runtime.then(context => {
-	const templates = discoverTemplates(context.document, context.debugSettings.keepConfigurations);
-	initializeWicState(templates, context.debugSettings.keepConfigurations);
+	const { document, parameters, debugSettings: { keepConfigurations } } = context;
+	const templates = discoverTemplates(document, keepConfigurations, parameters);
+	initializeWicState(templates, keepConfigurations, undefined, parameters);
 	initializeElements(context.document);
 	initializeClicks(context.document);
 });

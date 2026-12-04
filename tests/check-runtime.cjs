@@ -70,15 +70,22 @@ function fixture(name) {
 	<body>
 		<wic-debug data-fixture="first" keep-configurations=" t " state-change=" 1 "></wic-debug>
 		<wic-debug data-fixture="later" keep-configurations="false" state-change="false"></wic-debug>
+		<wic-configuration @="§" $="🔢"></wic-configuration>
+		<wic-configuration @="¤" $="🪙"></wic-configuration>
 		<template id="runtime-choice" data-default="template" data-own="template">
 			<h2><placeholder for="title">Default title</placeholder></h2>
 			<p><placeholder for="detail">Default detail</placeholder></p>
-			<span id="@label" wic-dynamic="id">Scoped label</span>
+			<span id="§label" wic-dynamic="id">Scoped label</span>
 		</template>
 		<runtime-choice id="runtime-instance" scope data-own="instance">
 			<replacement for="title"><strong>Authored title</strong></replacement>
 			<b data-fixture="authored-only">Authored only</b>
 		</runtime-choice>
+		<template id="indexed-choice" hide="10🔢 < 1"></template>
+		<div index id="numbered">
+			<indexed-choice id="choice🔢"></indexed-choice>
+			<indexed-choice id="choice🔢"></indexed-choice>
+		</div>
 		<template id="reset-choice"><span class="reset-pick">Pick</span><placeholder for="body"></placeholder></template>
 		<reset-choice id="reset-forced" force-select="true" selected="gold += 5" freeze="true"
 			colors="warm: gold >= 5"></reset-choice>
@@ -168,6 +175,10 @@ async function snapshot(page, references = null) {
 				keep: element.getAttribute('keep-configurations'),
 				state: element.getAttribute('state-change'),
 			})),
+			configuration: [...document.querySelectorAll('wic-configuration')]
+				.map(element => [element.getAttribute('@'), element.getAttribute('$')]),
+			numbered: [...document.querySelectorAll('#numbered > indexed-choice')]
+				.map(element => [element.id, element.getAttribute('hide')]),
 			instanceAttributes: Object.fromEntries([...instance.attributes].map(attribute => [attribute.name, attribute.value])),
 			template: {
 				id: instance.id, scope: instance.getAttribute('scope'),
@@ -334,6 +345,8 @@ async function checkCase(context, origin, name) {
 			syntheticEventsDoNotInitialize: !early || stillAuthored(result.afterSyntheticEvents),
 			lateFixtureStillAuthored: !result.beforeLateEntry || stillAuthored(result.beforeLateEntry),
 			initialDebugProcessed: isDeepStrictEqual(result.initialized.debug, initialized),
+			substitutionStringsReadBeforeTemplateDiscovery: isDeepStrictEqual(result.initialized.configuration, [['§', '🔢']])
+				&& isDeepStrictEqual(result.initialized.numbered, [['choice0', '100 < 1'], ['choice1', '101 < 1']]),
 			initialTemplateExpanded: isDeepStrictEqual(initialTemplate, {
 				id: 'runtime-instance', scope: '', default: 'template', own: 'instance', content: expandedContent,
 				sameInstance: authoredReferences ? true : null, sameFirstChild: authoredReferences ? false : null,

@@ -339,6 +339,7 @@ function expandEmptyMenu(state: WicState, picker: Picker): readonly Node[] {
 	// Expand display markup in its own preparation records. The visible result is a copy with no live behavior.
 	const preparation = traverseElements(root, {
 		...state, sources: new Map(state.sources), preparedElements: new WeakMap(), preparedScopeIds: new WeakMap(),
+		preparedIndexScopes: new WeakMap(),
 	});
 	if (!state.keepConfigurations) {
 		for (const [element, record] of preparation.wicElementsConfigurations) {

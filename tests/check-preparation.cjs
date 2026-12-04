@@ -68,7 +68,9 @@ function expansionMarkup(keep) {
 	<wic-reset id="@reset" mode="@mode"></wic-reset>
 	<div id="@target" wic-dynamic="id"></div>
 	<wic-clipboard id="@clipboard" expression-test="@points" selected-test="@points += 1"
-		exclusive-test="@club" colors-test="warm: @points > 0" mode="@mode"><b data-clipboard-child>Clipboard child</b></wic-clipboard>
+		exclusive-test="@club" colors-test="warm: @points > 0" mode="@mode">
+		Clipboard text<b data-clipboard-child>Clipboard child</b>
+	</wic-clipboard>
 	<wic-debug data-copied-debug id="@debug" keep-configurations="${keep ? 'false' : 'true'}"
 		scope wic-dynamic="id"></wic-debug>
 	<template data-native scope wic-dynamic="id">
@@ -95,10 +97,12 @@ function controlMarkup(keep) {
 <wic-debug keep-configurations="${keep}"></wic-debug>
 <section id="controls" scope>
 	<wic-cloner-remover data-source="paired-remover" for="@forward" order="first"></wic-cloner-remover>
-	<wic-cloner data-source="forward-cloner" id="@forward" location="#@target" template="@Clone-Choice"
+	<wic-cloner data-source="forward-cloner" id="@forward" location="#controls > #@target" template="@Clone-Choice"
 		limit=" 16 + @capacity " mode="sibling" order="before"></wic-cloner>
 	<wic-summary data-source="forward-summary" selector="#@target"></wic-summary>
-	<wic-cloner data-source="promoted-target-cloner" location="#controls > #@target" template="@Clone-Choice"></wic-cloner>
+	<wic-cloner data-source="clipboard-child-cloner" location="[data-clipboard-target]" template="@Clone-Choice"></wic-cloner>
+	<wic-cloner data-source="clipboard-wrapper-cloner" location="[data-reference-clipboard]"
+		template="@Clone-Choice"></wic-cloner>
 	<wic-cloner data-source="unmatched-cloner" location="#@no-match" template="@Clone-Choice"></wic-cloner>
 	<wic-cloner data-source="missing-location" template="@Clone-Choice"></wic-cloner>
 	<wic-cloner data-source="malformed-cloner" id="@malformed" location="#@target[" template="@Clone-Choice"></wic-cloner>
@@ -113,7 +117,10 @@ function controlMarkup(keep) {
 	<wic-summary data-source="ordinary-match-summary" selector="#@ordinary"></wic-summary>
 	<wic-summary data-source="malformed-summary" selector="["></wic-summary>
 	<wic-summary data-source="unconfigured-summary"></wic-summary>
-	<wic-clipboard><target-choice id="@target"></target-choice></wic-clipboard>
+	<wic-clipboard data-reference-clipboard>
+		<target-choice data-clipboard-target id="@discarded"></target-choice>
+	</wic-clipboard>
+	<target-choice id="@target"></target-choice>
 	<div id="@ordinary" wic-dynamic="id"></div>
 </section>
 <template id="_controls_Clone-Choice"></template>
@@ -531,8 +538,9 @@ async function observe(page, name) {
 					&& attr(clipboard, 'exclusive-test') === '@club'
 					&& attr(clipboard, 'colors-test') === 'warm: @points > 0'
 					&& attr(clipboard, 'mode') === '@mode'
-					&& clipboard.querySelector('[data-clipboard-child]')?.textContent === 'Clipboard child'
-					: !clipboard && instance.querySelector(':scope > [data-clipboard-child]')?.textContent === 'Clipboard child');
+					&& clipboard.childNodes.length === 0 : !clipboard);
+				check(`${outer}:clipboardChildrenDiscarded`, !instance.querySelector('[data-clipboard-child]')
+					&& !instance.textContent.includes('Clipboard text'));
 				check(`${outer}:providedFixedSettings`, retained(cloner, 'limit', '2', keep)
 					&& retained(cloner, 'mode', 'sibling', keep) && retained(cloner, 'order', 'before', keep)
 					&& retained(remover, 'order', 'first', keep));
@@ -580,13 +588,14 @@ async function observe(page, name) {
 				&& !isLocked('forward-cloner')
 				&& retained(source('paired-remover'), 'for', '_controls_forward', keep)
 				&& retained(source('forward-summary'), 'selector', '#_controls_target', keep));
-			check('referencesUseFinalClipboardPlacement', isLocked('promoted-target-cloner') === keep
-				&& target?.parentElement.localName === (keep ? 'wic-clipboard' : 'section'));
+			check('referencesResolveAfterClipboardCleanup', isLocked('clipboard-child-cloner')
+				&& isLocked('clipboard-wrapper-cloner') === !keep && !document.querySelector('[data-clipboard-target]')
+				&& Boolean(document.querySelector('[data-reference-clipboard]')) === keep);
 			check('referencesResolveBeforeLockClassesAreApplied', isLocked('malformed-cloner')
 				&& isLocked('lock-dependent-cloner')
 				&& retained(source('lock-dependent-cloner'), 'location', '#_controls_malformed.locked', keep));
 			check('acceptedSettingsFollowRetention', Object.entries({
-				location: '#_controls_target', template: '_controls_Clone-Choice', limit: '16 + _controls_capacity',
+				location: '#controls > #_controls_target', template: '_controls_Clone-Choice', limit: '16 + _controls_capacity',
 				mode: 'sibling', order: 'before',
 			}).every(([attribute, value]) => retained(forward, attribute, value, keep))
 				&& retained(source('paired-remover'), 'order', 'first', keep));
@@ -607,7 +616,7 @@ async function observe(page, name) {
 			check('unpairedRemoversAreLocked', ['wrong-target-remover', 'missing-target-remover', 'unconfigured-remover']
 				.every(marker => isLocked(marker) && !source(marker).hasAttribute('for') && !source(marker).hasAttribute('order')));
 			check('internalDefaultsAreNotPublished', ['limit', 'mode', 'order']
-				.every(attribute => !source('promoted-target-cloner').hasAttribute(attribute)));
+				.every(attribute => !source('clipboard-wrapper-cloner').hasAttribute(attribute)));
 		} else if (name === 'empty-configurations-cleanup' || name === 'empty-configurations-keep') {
 			const keep = name === 'empty-configurations-keep';
 			for (const variant of ['bare', 'empty', 'whitespace', 'separators']) {

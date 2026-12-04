@@ -481,6 +481,7 @@ export function removeElements(state: WicState, roots: Iterable<Element>): void 
 		const configuration = state.preparedElements.get(element);
 		state.preparedElements.delete(element);
 		state.preparedScopeIds.delete(element);
+		state.preparedIndexScopes.delete(element);
 		if (typeof configuration !== 'object') continue;
 		// Delete the saved ID only when it still points to this record. A later source may use the same ID.
 		const { id } = configuration;

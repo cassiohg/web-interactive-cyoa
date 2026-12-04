@@ -9,7 +9,7 @@ import {
 import { readConfigurationDefinition } from './configuration-reading';
 import { createTemplateNestingGuard } from './template-nesting';
 import type { SavedTemplate } from './template-discovery';
-import { extendScope, EMPTY_SCOPE, type ScopeCache, type ScopeContext } from './configuration-scopes';
+import { extendScope, EMPTY_SCOPE, type IndexScope, type ScopeCache, type ScopeContext } from './configuration-scopes';
 import { allocateId, type ReservedIds } from './id-allocator';
 import { isInDisplayCopy } from './display-copies';
 import type { PickerConfiguration } from './picker';
@@ -129,7 +129,7 @@ export function expandInstance(
  * Each instance expands before its own substitution; its resolved scope ID is available before visiting descendants.
  *
  * @param root Document, fragment or element to visit.
- * @param state Saved templates, sources and scope IDs shared across traversals.
+ * @param state Saved templates, sources and dynamic parameter scopes shared across traversals.
  * @param guard Active expansion limit, shared through nested detached picker sources.
  * @param preparePicker Optional callback for expanding a picker encountered in a detached source.
  * @returns Newly prepared configurations and the subset whose target references need resolution.
@@ -140,10 +140,12 @@ export function traverseElements(
 	preparePicker?: (configuration: PickerConfiguration) => void,
 ): PreparationBatch {
 	const {
-		templates, sources, preparedElements, preparedScopeIds, keepConfigurations,
+		templates, sources, preparedElements, preparedScopeIds, preparedIndexScopes, keepConfigurations, parameters,
 	} = state;
 	// Retain scope contexts through their configurations, so removing a clone releases its generated scope IDs.
 	const scopeCache: ScopeCache = new WeakMap();
+	const indexScopes: IndexScope[] = [];
+	const indexedContexts = new Map<ScopeContext, ScopeContext>();
 
 	/** Ensures a present scope has an ID and reports whether traversal must save and propagate its final identity. */
 	function prepareScope(element: Element): boolean {
@@ -179,7 +181,10 @@ export function traverseElements(
 	for (let ancestor = root.parentElement; ancestor; ancestor = ancestor.parentElement) {
 		const scopeId = preparedScopeIds.get(ancestor);
 		if (scopeId !== undefined) ancestorScopeIds.push(scopeId);
+		const indexScope = preparedIndexScopes.get(ancestor);
+		if (indexScope) indexScopes.push(indexScope);
 	}
+	indexScopes.reverse();
 	let ancestorScope = EMPTY_SCOPE;
 	for (let index = ancestorScopeIds.length - 1; index >= 0; index--) {
 		ancestorScope = extendScope(scopeCache, ancestorScope, ancestorScopeIds[index]!);
@@ -193,7 +198,10 @@ export function traverseElements(
 		if (isHtml && element.localName === 'template') return;
 		if (preparedElements.has(element)) {
 			const scopeId = preparedScopeIds.get(element);
-			return visitChildren(element, scopeId === undefined ? scope : extendScope(scopeCache, scope, scopeId));
+			return visitChildren(
+				element, scopeId === undefined ? scope : extendScope(scopeCache, scope, scopeId),
+				preparedIndexScopes.get(element),
+			);
 		}
 
 		// Ordinary and provided elements share the same scope-aware walk without creating instance records.
@@ -207,23 +215,41 @@ export function traverseElements(
 		});
 	}
 
-	function visitUnpreparedElement(element: Element, scope: ScopeContext, instance?: PreparedInstance): void {
+	function visitUnpreparedElement(element: Element, ancestorScope: ScopeContext, instance?: PreparedInstance): void {
 		// Prepare shared scope context before dispatching the work specific to this element's kind.
 		const scopePresent = prepareScope(element);
+		const indexValue = element.getAttribute('index');
+		const indexScope: IndexScope | undefined = indexValue === null ? undefined : { next: 0 };
+		if (indexValue !== null && indexValue !== '') {
+			diagnostics.warn({
+				source: element, attributeName: 'index', attributeValue: indexValue, reason: 'The index attribute ignores its value.',
+			});
+		}
+		const scope = scopeAtVisit(ancestorScope);
+		const indexDepths = scope.indexValues ? new Set<number>() : undefined;
+		const capture = { parameters, indexDepths };
 		let ordinaryDirective = false;
 		let configuration: PreparedElementConfiguration | undefined;
 		if (instance) {
-			captureInstanceConfiguration(element, scope, instance.attributes);
+			captureInstanceConfiguration(element, scope, instance.attributes, capture);
 			configuration = {
 				...instance, kind: 'instance', element, id: instance.attributes.get('id')?.resolvedValue ?? null,
 				scope, copyable: true, receiver: true,
 			};
 		} else if (element.namespaceURI === HTML_NAMESPACE_URI && PROVIDED_ATTRIBUTES[element.localName]) {
 			if (element.localName === 'wic-summary' || element.localName === 'wic-picker') allocateId(element, sources);
-			configuration = processProvidedConfiguration(element, scope, templates);
+			configuration = processProvidedConfiguration(element, scope, templates, capture);
 			if (configuration.kind !== 'provided') wicElementsWithTargets.set(element, configuration);
 		} else if (element.namespaceURI === HTML_NAMESPACE_URI && !element.localName.startsWith('wic-')) {
-			ordinaryDirective = processOrdinaryAttributes(element, scope);
+			ordinaryDirective = processOrdinaryAttributes(element, scope, capture);
+		}
+		// Consume each locally referenced index once before any descendant is prepared.
+		if (indexDepths?.size) {
+			for (const depth of indexDepths) {
+				const referenced = indexScopes[indexScopes.length - depth];
+				if (referenced) referenced.next++;
+			}
+			indexedContexts.clear();
 		}
 		const clipboard = configuration?.receiver === false;
 		if (configuration) {
@@ -234,7 +260,7 @@ export function traverseElements(
 			for (const [name, attribute] of configuration.attributes) {
 				if (!attribute.kind || attribute.definition !== undefined) continue;
 				attribute.definition = readConfigurationDefinition(
-					element, name, attribute.kind, attribute.originalValue, clipboard,
+					element, name, attribute.kind, attribute.originalValue, clipboard, parameters,
 				);
 			}
 		}
@@ -242,29 +268,56 @@ export function traverseElements(
 		// Preparation saves this element's final scope ID after its attributes resolve against ancestor scopes.
 		// Descendants and later subtree calls use this saved identity after directive removal or later ID edits.
 		if (scopePresent) preparedScopeIds.set(element, element.id);
+		if (indexScope) preparedIndexScopes.set(element, indexScope);
 
 		// Directive cleanup follows scope capture so descendants and later subtree calls retain the prepared identity.
 		if (!keepConfigurations) {
 			if (scopePresent) element.removeAttribute('scope');
+			if (indexScope) element.removeAttribute('index');
 			if (ordinaryDirective) element.removeAttribute('wic-dynamic');
 		}
 
 		// Preparation records this element before visiting its children so later calls cannot process it again.
 		preparedElements.set(element, configuration ?? 'other');
+		if (clipboard) {
+			// Keep the registered source, and discard its children without preparing them in either retention mode.
+			if (!keepConfigurations) element.remove();
+			element.replaceChildren();
+			return;
+		}
 		if (configuration?.kind === 'picker') preparePicker?.(configuration);
 		if (configuration?.kind === 'provided' && element.localName === 'wic-counter') {
 			element.replaceChildren();
 			return;
 		}
-		visitChildren(element, scopePresent ? extendScope(scopeCache, scope, element.id) : scope);
+		visitChildren(element, scopePresent ? extendScope(scopeCache, ancestorScope, element.id) : ancestorScope, indexScope);
+	}
 
-		// Children have used the clipboard's scope. The source registry keeps the saved definition after removal.
-		if (clipboard && !keepConfigurations) element.replaceWith(...Array.from(element.childNodes));
+	/** Shares the same saved values until a scope advances or the traversal changes ancestry. */
+	function scopeAtVisit(ancestorScope: ScopeContext): ScopeContext {
+		if (!indexScopes.length) return ancestorScope;
+		let scope = indexedContexts.get(ancestorScope);
+		if (!scope) {
+			scope = { ...ancestorScope, indexValues: indexScopes.map(indexScope => indexScope.next) };
+			indexedContexts.set(ancestorScope, scope);
+		}
+		return scope;
 	}
 
 	// Read children only after their parent's expansion has produced the content that will survive.
-	function visitChildren(parent: ParentNode, scope: ScopeContext): void {
-		Array.from(parent.children).forEach(child => visit(child, scope));
+	function visitChildren(parent: ParentNode, scope: ScopeContext, indexScope?: IndexScope): void {
+		if (indexScope) {
+			indexScopes.push(indexScope);
+			indexedContexts.clear();
+		}
+		try {
+			Array.from(parent.children).forEach(child => visit(child, scope));
+		} finally {
+			if (indexScope) {
+				indexScopes.pop();
+				indexedContexts.clear();
+			}
+		}
 	}
 
 	// Include an element root itself; documents and fragments supply their child elements.

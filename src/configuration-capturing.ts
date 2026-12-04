@@ -7,12 +7,22 @@ import {
 	type ConfigurationKind,
 	type WicElementConfiguration,
 } from './configuration-data';
+import { collectConfigurationIndexDepths } from './configuration-reading';
 import { readClonerRemoverSettings, readClonerSettings } from './cloning';
-import { substituteScopeValue, type ScopeContext } from './configuration-scopes';
+import {
+	collectIndexDepths, DEFAULT_DYNAMIC_PARAMETERS, substituteParameterValue, type DynamicParameters, type ScopeContext,
+} from './configuration-scopes';
 import { diagnostics } from './diagnostics';
 import { readPickerSettings } from './picker';
 import type { SavedTemplate } from './template-discovery';
 import type { WicElementWithTargets } from './wic-elements-with-targets';
+
+interface ParameterCapture {
+	readonly parameters: DynamicParameters;
+	readonly indexDepths?: Set<number>;
+}
+
+const DEFAULT_CAPTURE: ParameterCapture = { parameters: DEFAULT_DYNAMIC_PARAMETERS };
 
 /** Captures one present attribute in the element's saved attribute map. */
 function captureConfigurationAttribute(
@@ -22,11 +32,17 @@ function captureConfigurationAttribute(
 	dynamic: boolean,
 	scope: ScopeContext,
 	attributes: CapturedAttributes,
+	capture = DEFAULT_CAPTURE,
 ): void {
 	// Preserve the original before substitution so diagnostics and capture never need a temporary lookup or DOM reread.
 	const originalValue = source.value;
-	const resolvedValue = !kind && dynamic && originalValue.includes('@')
-		? substituteScopeValue(originalValue, scope, element, source.name)
+	const { parameters, indexDepths } = capture;
+	if (dynamic && indexDepths) {
+		if (kind) collectConfigurationIndexDepths(originalValue, parameters, indexDepths);
+		else collectIndexDepths(originalValue, parameters, indexDepths);
+	}
+	const resolvedValue = !kind && dynamic
+		? substituteParameterValue(originalValue, scope, element, source.name, originalValue, parameters)
 		: originalValue;
 	if (resolvedValue !== originalValue) source.value = resolvedValue;
 	const inherited = attributes.get(source.name);
@@ -40,17 +56,19 @@ function captureConfigurationAttribute(
  * @param element Expanded instance whose defaults and saved presence flags are already prepared.
  * @param scope Linked ancestor context excluding this instance.
  * @param attributes Existing attribute map in the instance's preparation record.
+ * @param capture Document substitution strings and index depths used by the element's own attributes.
  * @returns The function stores captured attributes in the instance's registered attribute map and returns void.
  */
 export function captureInstanceConfiguration(
 	element: Element,
 	scope: ScopeContext,
 	attributes: CapturedAttributes,
+	capture = DEFAULT_CAPTURE,
 ): void {
 	// Definitions put the ID first, independently of authored attribute order, and omit unsupported attributes.
 	for (const [name, kind, dynamic] of INSTANCE_ATTRIBUTES) {
 		const source = element.getAttributeNode(name);
-		if (source) captureConfigurationAttribute(element, source, kind, dynamic, scope, attributes);
+		if (source) captureConfigurationAttribute(element, source, kind, dynamic, scope, attributes, capture);
 	}
 }
 
@@ -59,12 +77,14 @@ export function captureInstanceConfiguration(
  * @param element Recognized provided HTML element selected by traversal.
  * @param scope Linked ancestor context excluding this element.
  * @param templates Saved definitions from initial template discovery.
+ * @param capture Document substitution strings and index depths used by the element's own attributes.
  * @returns The captured configuration and any validated settings and target fields for this element.
  */
 export function processProvidedConfiguration(
 	element: Element,
 	scope: ScopeContext,
 	templates: ReadonlyMap<string, SavedTemplate>,
+	capture = DEFAULT_CAPTURE,
 ): WicElementWithTargets | (WicElementConfiguration & { readonly kind: 'provided' }) {
 	// Process fixed attributes in definition order, starting with the ID.
 	const attributes: CapturedAttributes = new Map();
@@ -81,10 +101,10 @@ export function processProvidedConfiguration(
 			}
 			continue;
 		}
-		captureConfigurationAttribute(element, source, kind, dynamic, scope, attributes);
+		captureConfigurationAttribute(element, source, kind, dynamic, scope, attributes, capture);
 	}
 
-	// Clipboard suffixes are authored names; process each recognized attribute in place after the fixed ID.
+	// Clipboard definitions retain parameters for their eventual receivers, so only the ID can advance an index here.
 	const clipboard = element.localName === 'wic-clipboard';
 	if (clipboard) {
 		for (const source of element.attributes) {
@@ -115,26 +135,28 @@ function readProvidedElementSettings(
  * Substitutes existing attributes opted in by an ordinary HTML element's wic-dynamic list.
  * @param element Ordinary HTML element selected by traversal, excluding instances and WIC-provided elements.
  * @param scope Linked ancestor context excluding this element.
+ * @param capture Document substitution strings and index depths used by the element's own attributes.
  * @returns Whether wic-dynamic is present, identifying a directive for later cleanup in this visit.
  */
-export function processOrdinaryAttributes(element: Element, scope: ScopeContext): boolean {
+export function processOrdinaryAttributes(element: Element, scope: ScopeContext, capture = DEFAULT_CAPTURE): boolean {
 	// Snapshot the directive so substituting a listed attribute cannot alter this loop's selected names.
 	const configuredNames = element.getAttribute('wic-dynamic');
 	if (configuredNames === null) return false;
 	const processedAttributes = new Set<Attr>();
 
-	// Browser lookup resolves aliases; deduplication prevents inserted literal @ characters from being substituted again.
+	// Browser lookup resolves aliases; deduplication keeps inserted text literal when a name is listed twice.
+	const { parameters, indexDepths } = capture;
 	for (const entry of configuredNames.split(';')) {
 		const name = entry.trim();
 		if (name === '') continue;
 		const attribute = element.getAttributeNode(name);
 		if (!attribute || processedAttributes.has(attribute)) continue;
 		const originalValue = attribute.value;
-		if (!originalValue.includes('@')) continue;
 		processedAttributes.add(attribute);
 
 		// Ordinary attributes need no saved configuration record or expression parser.
-		const resolvedValue = substituteScopeValue(originalValue, scope, element, attribute.name);
+		if (indexDepths) collectIndexDepths(originalValue, parameters, indexDepths);
+		const resolvedValue = substituteParameterValue(originalValue, scope, element, attribute.name, originalValue, parameters);
 		if (resolvedValue !== originalValue) attribute.value = resolvedValue;
 	}
 	return true;

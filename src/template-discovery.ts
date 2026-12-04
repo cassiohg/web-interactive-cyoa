@@ -2,6 +2,7 @@ import { diagnostics } from './diagnostics';
 import { HTML_NAMESPACE_URI } from './constants';
 import { INSTANCE_ATTRIBUTES, type CapturedAttributes } from './configuration-data';
 import { readConfigurationDefinition } from './configuration-reading';
+import { DEFAULT_DYNAMIC_PARAMETERS } from './configuration-scopes';
 
 /** One initial template definition retained independently of its authored declaration. */
 export interface SavedTemplate {
@@ -41,11 +42,13 @@ export function findSavedTemplate(templates: ReadonlyMap<string, SavedTemplate>,
  *
  * @param document Initial document whose template declarations are captured before expansion.
  * @param keepConfigurations Whether saved declarations remain in the document for inspection.
+ * @param parameters Saved substitution strings for template source checks.
  * @returns Saved definitions keyed by browser-normalized HTML tag names, excluding reserved WIC names.
  */
 export function discoverTemplates(
 	document: Document,
 	keepConfigurations = true,
+	parameters = DEFAULT_DYNAMIC_PARAMETERS,
 ): ReadonlyMap<string, SavedTemplate> {
 	// Capture only the initial document query; native template content stays outside discovery.
 	const templates = new Map<string, SavedTemplate>();
@@ -76,7 +79,7 @@ export function discoverTemplates(
 		for (const [name, kind] of INSTANCE_ATTRIBUTES) {
 			const originalValue = attributes.get(name);
 			if (!kind || originalValue === undefined) continue;
-			const definition = readConfigurationDefinition(declaration, name, kind, originalValue);
+			const definition = readConfigurationDefinition(declaration, name, kind, originalValue, true, parameters);
 			configurations.set(name, { kind, originalValue, resolvedValue: definition?.text ?? '', definition });
 			if (definition) {
 				attributes.set(name, definition.text);
