@@ -3,7 +3,7 @@ import type {
 	CapturedAttribute, ConfigurationKind, ResolvedConfiguration, ResolvedListEntry, WicElementConfiguration,
 } from './configuration-data';
 import type { ConfigurationDefinition, CopyReference, ExpressionParts } from './configuration-reading';
-import { substituteScopeValue, type ScopeContext } from './configuration-scopes';
+import { DEFAULT_DYNAMIC_PARAMETERS, substituteParameterValue, type ScopeContext } from './configuration-scopes';
 import { diagnostics } from './diagnostics';
 import { parseListLabel } from './label-validation';
 import { parseConfigurationExpression } from './expression-parsing';
@@ -119,11 +119,13 @@ function cyclePath(from: ResolutionNode, target: ResolutionNode): ResolutionNode
  * The registry may retain earlier definitions; links, cyclic edges and completed results are fresh for every batch.
  * @param registry Saved configurations indexed by final HTML ID, including ineligible copy targets.
  * @param receivers Configurations whose local results are being initialized.
+ * @param parameters Saved substitution strings shared with this batch's traversal.
  * @returns A lookup of completed shared results by source attribute and receiving scope.
  */
 export function createCopyResolutionBatch(
 	registry: ReadonlyMap<string, WicElementConfiguration>,
 	receivers: readonly WicElementConfiguration[],
+	parameters = DEFAULT_DYNAMIC_PARAMETERS,
 ) {
 	const sources = new Map<CapturedAttribute, Source>();
 	const contexts = new Map<CapturedAttribute, Map<ScopeContext, ResolutionNode>>();
@@ -167,12 +169,14 @@ export function createCopyResolutionBatch(
 	}
 
 	function bind(text: string, node: ResolutionNode): string {
-		return substituteScopeValue(text, node.scope, node.source.configuration.element, node.source.name,
-			node.source.attribute.originalValue);
+		return substituteParameterValue(text, node.scope, node.source.configuration.element, node.source.name,
+			node.source.attribute.originalValue, parameters);
 	}
 
 	function link(reference: CopyReference, node: ResolutionNode): LinkedTarget {
-		const dynamic = reference.id.includes('@') || reference.attribute.includes('@');
+		const { scope, index } = parameters.strings;
+		const dynamic = reference.id.includes(scope) || reference.attribute.includes(scope)
+			|| reference.id.includes(index) || reference.attribute.includes(index);
 		const cache = fixedLinks;
 		if (dynamic) {
 			let byScope = scopedLinks.get(reference);
@@ -193,7 +197,7 @@ export function createCopyResolutionBatch(
 			!configuration.attributes.has(name) ? 'Copy target attribute is missing.' :
 			!source ? 'Copy target definition is invalid or is not a configuration.' :
 			source.definition.kind === 'expression' && !source.definition.parts
-				? 'A presence-only selectable setting supplies no expression to copy.' : undefined;
+				? 'The copy target supplies no expression.' : undefined;
 		const result = { id, name, source, reason };
 		if (dynamic) scopedLinks.get(reference)!.set(node.scope, result);
 		else cache.set(reference, result);

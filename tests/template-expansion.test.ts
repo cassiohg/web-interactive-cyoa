@@ -456,7 +456,7 @@ describe('traverseElements', () => {
 		expect(state.preparedScopeIds.get(authored)).toBe('');
 		expect(state.preparedScopeIds.get(generated)).toBe(`aside_${next + 1}`);
 		expect([bare, authored, generated].map(element => element.id)).toEqual([`section_${next}`, '', `aside_${next + 1}`]);
-		expect([bare, authored, generated].map(element => element.getAttribute('scope'))).toEqual(['', ' \t ', 'false']);
+		expect([bare, authored, generated].map(element => element.getAttribute('scope'))).toEqual(['', '', '']);
 		expect(warnings).toEqual([{
 			source: authored, attributeName: 'scope', attributeValue: ' \t ',
 			reason: 'The scope attribute ignores its value.',

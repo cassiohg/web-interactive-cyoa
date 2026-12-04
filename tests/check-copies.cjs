@@ -56,7 +56,7 @@ function fixture(keep, receiverFirst) {
 	<b data-kit>Kit</b>
 </template>
 <template id="unused-choice" hide="@gold + 1"></template>
-<wic-clipboard id="rules" selected-kit="gold += 2; @gold += 2"><span data-promoted>Rules</span></wic-clipboard>
+<wic-clipboard id="rules" selected-kit="gold += 2; @gold += 2"><span data-clipboard-child>Rules</span></wic-clipboard>
 ${receiverFirst ? blue + red : red + blue}
 <section id="kit-room" scope><kit-choice id="kit" hide="copy('unused-choice', 'hide')"></kit-choice></section>
 <my-choice id="outside" selected="copy('cycle-a', 'selected'); tail += 4"></my-choice>
@@ -103,7 +103,8 @@ async function checkCase(origin, name, keep) {
 				kitHide: attribute('kit', 'hide'), kitLock: attribute('kit', 'lock'),
 				kitSelected: selected('kit'), templateSelected: selected('kit-choice'),
 				clipboardSelected: attribute('rules', 'selected-kit'),
-				promotedParent: document.querySelector('[data-promoted]')?.parentElement?.localName,
+				clipboardChildCount: document.getElementById('rules')?.childNodes.length ?? null,
+				clipboardChildPresent: Boolean(document.querySelector('[data-clipboard-child]')),
 				kitExpanded: Boolean(document.querySelector('#kit > [data-kit]')),
 				templates: document.querySelectorAll('template[id]').length,
 				a: selected('cycle-a'), b: selected('cycle-b'), outside: selected('outside'),
@@ -126,7 +127,8 @@ async function checkCase(origin, name, keep) {
 			kitSelected: keep ? ['_kit_room_gold += 3', 'gold += 2'] : null,
 			templateSelected: keep ? ['@gold += 3', "copy('rules', 'SELECTED-KIT')", 'gold += 1'] : null,
 			clipboardSelected: keep ? 'gold += 2; @gold += 2' : null,
-			promotedParent: keep ? 'wic-clipboard' : 'body',
+			clipboardChildCount: keep ? 0 : null,
+			clipboardChildPresent: false,
 			kitExpanded: true, templates: keep ? 4 : 0,
 			a: keep ? ['alpha += 1'] : null, b: keep ? ['beta += 2'] : null,
 			outside: keep ? ['alpha += 1', 'tail += 4'] : null,

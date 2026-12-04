@@ -59,9 +59,13 @@ describe('cloning settings', () => {
 
 		expect(readClonerSettings(cloner, captureValues({ mode: 'sibling', order: 'before' }), templates))
 			.toMatchObject({ mode: 'sibling', order: 'before' });
+		expect(readClonerSettings(cloner, captureValues({ mode: '', order: ' \t ' }), templates))
+			.toMatchObject({ mode: 'child', order: 'after' });
 		expect(readClonerSettings(cloner, captureValues({ mode: ' sibling ', order: 'first' }), templates))
 			.toMatchObject({ mode: 'child', order: 'after' });
 		expect(readClonerRemoverSettings(remover, captureValues({})))
+			.toMatchObject({ order: 'last' });
+		expect(readClonerRemoverSettings(remover, captureValues({ order: ' \t ' })))
 			.toMatchObject({ order: 'last' });
 		expect(readClonerRemoverSettings(remover, captureValues({ order: 'first' })))
 			.toMatchObject({ order: 'first' });
@@ -146,6 +150,37 @@ describe('cloner clicks', () => {
 		expect(document.querySelector('my-choice')?.textContent).toBe('Created');
 	});
 
+	test('continues an enclosing index scope through clone insertion, removal and reset', () => {
+		start(`
+			<template id="my-choice"></template>
+			<template id="my-branch"><my-choice id="leaf$"></my-choice></template>
+			<template id="my-clone">
+				<my-branch id="branch$" $></my-branch>
+				<my-choice id="sibling$" $></my-choice>
+			</template>
+			<div id="slot" index><my-choice id="initial$" $></my-choice></div>
+			<wic-cloner id="create" template="my-clone" location="#initial0" mode="sibling" order="before"></wic-cloner>
+			<wic-cloner-remover id="remove" for="create"></wic-cloner-remover>
+			<wic-reset id="reset"></wic-reset>
+		`);
+		const slot = element('slot');
+		const instanceIds = () => Array.from(slot.querySelectorAll('my-branch, my-choice'), instance => instance.id);
+		expect(slot.hasAttribute('index')).toBe(false);
+		expect(instanceIds()).toEqual(['initial0']);
+
+		click('create');
+		expect(instanceIds()).toEqual(['branch1', 'leaf1', 'sibling2', 'initial0']);
+		click('remove');
+		expect(instanceIds()).toEqual(['initial0']);
+		click('create');
+		expect(instanceIds()).toEqual(['branch3', 'leaf3', 'sibling4', 'initial0']);
+		click('reset');
+		expect(instanceIds()).toEqual(['initial0']);
+		click('create');
+		expect(instanceIds()).toEqual(['branch5', 'leaf5', 'sibling6', 'initial0']);
+		expect(errors).not.toHaveBeenCalled();
+	});
+
 	test('keeps a connected location and retries the saved selector when it disappears', () => {
 		start(`
 			<template id="my-choice"></template>
@@ -187,10 +222,22 @@ describe('cloner clicks', () => {
 		expect(element('create').classList.contains('locked')).toBe(false);
 	});
 
+	test.each(['limit', 'limit=""', 'limit=" \t "'])('keeps %s and leaves the cloner uncapped', limitAttribute => {
+		start(`
+			<template id="my-choice"></template><div id="slot"></div>
+			<wic-cloner id="create" template="my-choice" location="#slot" ${limitAttribute}></wic-cloner>
+		`, true);
+		const cloner = element('create');
+		expect(cloner.getAttribute('limit')).toBe('');
+		expect(appliedLimit(cloner)).toBeNull();
+		click('create');
+		click('create');
+		expect(element('slot').children).toHaveLength(2);
+		expect(cloner.classList.contains('locked')).toBe(false);
+		expect(errors).not.toHaveBeenCalled();
+	});
+
 	test.each([
-		['bare attribute', 'limit', ''],
-		['empty attribute', 'limit=""', ''],
-		['whitespace', 'limit=" \t "', ' \t '],
 		['failed copy', `limit="copy('missing', 'expression-cap')"`, "copy('missing', 'expression-cap')"],
 		['syntax error', 'limit="1 +"', '1 +'],
 	])('reports and discards a limit with %s', (_, limitAttribute, authoredValue) => {

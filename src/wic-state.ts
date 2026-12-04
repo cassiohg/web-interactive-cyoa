@@ -1,6 +1,6 @@
 import { createStore, type StoreSetter } from '@solidjs/signals';
 import type { WicElementConfiguration } from './configuration-data';
-import { EMPTY_SCOPE } from './configuration-scopes';
+import { DEFAULT_DYNAMIC_PARAMETERS, EMPTY_SCOPE, type DynamicParameters, type IndexScope } from './configuration-scopes';
 import type { Clone, Cloner } from './cloning';
 import { diagnostics } from './diagnostics';
 import type { DisplayCopiesState } from './display-copies';
@@ -25,10 +25,12 @@ export interface WicState {
 	readonly templates: ReadonlyMap<string, SavedTemplate>;
 	readonly keepConfigurations: boolean;
 	readonly templateNestingLimit: number;
+	readonly parameters: DynamicParameters;
 	readonly sources: Map<string, WicElementConfiguration>;
 	/** Tracks visited elements and keeps their configurations even when they have no ID. */
 	readonly preparedElements: WeakMap<Element, PreparedElementConfiguration | 'other'>;
 	readonly preparedScopeIds: WeakMap<Element, string>;
+	readonly preparedIndexScopes: WeakMap<Element, IndexScope>;
 	readonly cloners: Map<Element, Cloner>;
 	readonly clones: Map<Element, Clone>;
 	/** Cloners whose caps must be checked once ordinary reactive updates have settled. */
@@ -56,11 +58,13 @@ let state: WicState | undefined;
  * @param templates Discovered definitions keyed by browser-normalized HTML tag names.
  * @param keepConfigurations Whether to retain accepted configuration in the HTML.
  * @param templateNestingLimit Maximum active template invocations during traversal.
+ * @param parameters Saved substitution strings for this WIC lifetime.
  */
 export function initializeWicState(
 	templates: ReadonlyMap<string, SavedTemplate>,
 	keepConfigurations: boolean,
 	templateNestingLimit = TEMPLATE_NESTING_LIMIT,
+	parameters = DEFAULT_DYNAMIC_PARAMETERS,
 ): void {
 	for (const observer of state?.displayCopies.observers.values() ?? []) observer.disconnect();
 	// Register saved definitions so copies can find them even after their declarations are removed.
@@ -83,8 +87,9 @@ export function initializeWicState(
 	const [counters, setCounters] = createStore<CounterTotals>({}, { name: 'counters' });
 	const readCounterTotal = (label: string) => counters[counterKey(label)] ?? 0;
 	state = {
-		templates, keepConfigurations, templateNestingLimit, sources,
-		preparedElements, preparedScopeIds: new WeakMap(), cloners: new Map(), clones: new Map(), hiddenStyles: new WeakMap(),
+		templates, keepConfigurations, templateNestingLimit, parameters, sources,
+		preparedElements, preparedScopeIds: new WeakMap(), preparedIndexScopes: new WeakMap(),
+		cloners: new Map(), clones: new Map(), hiddenStyles: new WeakMap(),
 		pendingClonerLimitChecks: new Set(), clonerLimitCheckScheduled: false,
 		summaries: {
 			entries: new Map(), mirrorRoots: new WeakSet(),

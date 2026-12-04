@@ -9,7 +9,7 @@ import { copyMirror, findDuplicateId } from './mirror-copying';
 import { findSavedTemplate, type SavedTemplate } from './template-discovery';
 import { traverseElements, type PreparationBatch, type PreparedInstanceConfiguration } from './template-expansion';
 import { createTemplateNestingGuard } from './template-nesting';
-import { querySavedSelector, rejectSavedAttribute } from './wic-elements-with-targets';
+import { getOptionalAttribute, querySavedSelector, rejectSavedAttribute } from './wic-elements-with-targets';
 import type { WicState } from './wic-state';
 
 interface PickerExpansion {
@@ -63,16 +63,16 @@ export interface PickerUpdate {
 export function readPickerSettings(
 	element: Element, attributes: CapturedAttributes, templates: ReadonlyMap<string, SavedTemplate>,
 ): PickerSettings {
-	const templateAttribute = attributes.get('template');
+	const templateAttribute = getOptionalAttribute(attributes, 'template');
 	const template = templateAttribute && findSavedTemplate(templates, templateAttribute.resolvedValue);
 	if (templateAttribute && !template) {
 		rejectSavedAttribute(element, 'template', templateAttribute, 'The wic-picker template must name a saved template.');
-	} else if (!templateAttribute && !attributes.has('selector')) {
+	} else if (!templateAttribute && !getOptionalAttribute(attributes, 'selector')) {
 		diagnostics.error({
-			source: element, reason: 'The wic-picker element requires a selector or template attribute.',
+			source: element, reason: 'The wic-picker element requires a nonempty selector or template.',
 		});
 	}
-	const emptyAttribute = attributes.get('menu-empty');
+	const emptyAttribute = getOptionalAttribute(attributes, 'menu-empty');
 	const menuEmpty = emptyAttribute && findSavedTemplate(templates, emptyAttribute.resolvedValue);
 	if (emptyAttribute && !menuEmpty) {
 		rejectSavedAttribute(element, 'menu-empty', emptyAttribute, 'The wic-picker menu-empty must name a saved template.');
@@ -98,7 +98,7 @@ export function preparePickerSources(state: WicState, preparation: PreparationBa
 
 		// Save shared identity before traversal so nested pickers can refer back to this expansion.
 		const fragment = element.ownerDocument.createDocumentFragment();
-		const selector = configuration.attributes.get('selector');
+		const selector = getOptionalAttribute(configuration.attributes, 'selector');
 		try {
 			if (selector) fragment.querySelectorAll(selector.resolvedValue);
 		} catch {
@@ -148,9 +148,9 @@ export function resolvePickerSources(
 	state: WicState, configuration: PickerConfiguration, newInstances?: ReadonlySet<Element>,
 ): Element[] {
 	const { element, attributes, expansion } = configuration;
-	const attribute = attributes.get('selector');
+	const attribute = getOptionalAttribute(attributes, 'selector');
 	if (attribute?.rejected) return [];
-	const root = attributes.has('template') ? expansion?.fragment : element.ownerDocument;
+	const root = getOptionalAttribute(attributes, 'template') ? expansion?.fragment : element.ownerDocument;
 	if (!root) {
 		if (attribute) querySavedSelector(element, 'selector', attribute,
 			selector => element.ownerDocument.createDocumentFragment().querySelectorAll(selector));
@@ -280,7 +280,7 @@ export function planPickerCopies(state: WicState): Map<Element, Element[]> {
 		}
 		const sources: Element[] = [];
 		if (isInDisplayTree(state, element)) {
-			if (picker.assigned && (!picker.configuration.attributes.has('selector') ||
+			if (picker.assigned && (!getOptionalAttribute(picker.configuration.attributes, 'selector') ||
 				!picker.assigned.contains(element)) && !isInDisplayCopy(picker.assigned, state.displayCopies.roots)) {
 				sources.push(picker.assigned);
 			}
@@ -339,6 +339,7 @@ function expandEmptyMenu(state: WicState, picker: Picker): readonly Node[] {
 	// Expand display markup in its own preparation records. The visible result is a copy with no live behavior.
 	const preparation = traverseElements(root, {
 		...state, sources: new Map(state.sources), preparedElements: new WeakMap(), preparedScopeIds: new WeakMap(),
+		preparedIndexScopes: new WeakMap(),
 	});
 	if (!state.keepConfigurations) {
 		for (const [element, record] of preparation.wicElementsConfigurations) {

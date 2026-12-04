@@ -225,7 +225,7 @@ describe('createCopyResolutionBatch', () => {
 			["missing += copy('rules', 'expression-missing')", 'Copy target attribute is missing.'],
 			["invalid += copy('rules', 'id')", 'Copy target definition is invalid or is not a configuration.'],
 			["ineligible += copy('counter', 'expression')", 'Copy target is not an eligible source.'],
-			["present += copy('presence', 'selectable')", 'A presence-only selectable setting supplies no expression to copy.'],
+			["present += copy('presence', 'selectable')", 'The copy target supplies no expression.'],
 		] as const;
 		rules.attributes.set('id', { kind: undefined, originalValue: 'rules', resolvedValue: 'rules' });
 		const value = ["gold += 1; copy('rules', 'selected-base')", ...cases.map(([item]) => item)].join('; ');

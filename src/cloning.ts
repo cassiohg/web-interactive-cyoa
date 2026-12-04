@@ -7,7 +7,7 @@ import { activateReactivity, pauseReactivity, settleReactivity } from './reactiv
 import { removeSummaryElements } from './summary';
 import { findSavedTemplate, type SavedTemplate } from './template-discovery';
 import type { PreparationBatch } from './template-expansion';
-import { querySavedSelector, rejectSavedAttribute } from './wic-elements-with-targets';
+import { getOptionalAttribute, querySavedSelector, rejectSavedAttribute } from './wic-elements-with-targets';
 import { getWicState, type WicState } from './wic-state';
 
 /** Expression-visible lock state for elements with a saved ID. */
@@ -96,7 +96,7 @@ export function readClonerRemoverSettings(element: Element, attributes: Captured
 function readAttributeChoice<T extends string>(
 	element: Element, attributes: CapturedAttributes, name: string, fallback: T, alternative: T,
 ): T {
-	const attribute = attributes.get(name);
+	const attribute = getOptionalAttribute(attributes, name);
 	if (!attribute || attribute.resolvedValue === fallback) return fallback;
 	if (attribute.resolvedValue === alternative) return alternative;
 	rejectSavedAttribute(element, name, attribute,
@@ -111,7 +111,7 @@ function readAttributeChoice<T extends string>(
  * @returns The matching element, or null when the location is missing or invalid.
  */
 export function findClonerLocation(state: WicState, configuration: ClonerConfiguration): Element | null {
-	const attribute = configuration.attributes.get('location');
+	const attribute = getOptionalAttribute(configuration.attributes, 'location');
 	if (!attribute || attribute.rejected) return null;
 	const { element } = configuration;
 	const matches = querySavedSelector(element, 'location', attribute,
@@ -136,7 +136,7 @@ export function resolveClonerRemoverTarget(configuration: ClonerRemoverConfigura
 	const target = sources.get(attribute.resolvedValue)?.element;
 	if (target?.localName === 'wic-cloner' && isInDocument(target, element.ownerDocument)) {
 		configuration.cloner = target;
-	} else {
+	} else if (attribute.resolvedValue.trim()) {
 		rejectSavedAttribute(element, 'for', attribute, 'The wic-cloner-remover for attribute must name a live wic-cloner.');
 	}
 }
@@ -481,6 +481,7 @@ export function removeElements(state: WicState, roots: Iterable<Element>): void 
 		const configuration = state.preparedElements.get(element);
 		state.preparedElements.delete(element);
 		state.preparedScopeIds.delete(element);
+		state.preparedIndexScopes.delete(element);
 		if (typeof configuration !== 'object') continue;
 		// Delete the saved ID only when it still points to this record. A later source may use the same ID.
 		const { id } = configuration;

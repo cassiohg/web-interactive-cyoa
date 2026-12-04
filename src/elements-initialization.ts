@@ -47,7 +47,7 @@ export function initializeElements(
 	}
 
 	// Build the batch after traversal so copies can refer to elements visited later.
-	const batch = createCopyResolutionBatch(state.sources, receivers);
+	const batch = createCopyResolutionBatch(state.sources, receivers, state.parameters);
 	const removeCounterChildren = (counter: Element) => removeElements(state, counter.children);
 	for (const { wicElementsConfigurations } of preparations) {
 		for (const configuration of wicElementsConfigurations.values()) {

@@ -68,7 +68,9 @@ function expansionMarkup(keep) {
 	<wic-reset id="@reset" mode="@mode"></wic-reset>
 	<div id="@target" wic-dynamic="id"></div>
 	<wic-clipboard id="@clipboard" expression-test="@points" selected-test="@points += 1"
-		exclusive-test="@club" colors-test="warm: @points > 0" mode="@mode"><b data-clipboard-child>Clipboard child</b></wic-clipboard>
+		exclusive-test="@club" colors-test="warm: @points > 0" mode="@mode">
+		Clipboard text<b data-clipboard-child>Clipboard child</b>
+	</wic-clipboard>
 	<wic-debug data-copied-debug id="@debug" keep-configurations="${keep ? 'false' : 'true'}"
 		scope wic-dynamic="id"></wic-debug>
 	<template data-native scope wic-dynamic="id">
@@ -95,10 +97,12 @@ function controlMarkup(keep) {
 <wic-debug keep-configurations="${keep}"></wic-debug>
 <section id="controls" scope>
 	<wic-cloner-remover data-source="paired-remover" for="@forward" order="first"></wic-cloner-remover>
-	<wic-cloner data-source="forward-cloner" id="@forward" location="#@target" template="@Clone-Choice"
+	<wic-cloner data-source="forward-cloner" id="@forward" location="#controls > #@target" template="@Clone-Choice"
 		limit=" 16 + @capacity " mode="sibling" order="before"></wic-cloner>
 	<wic-summary data-source="forward-summary" selector="#@target"></wic-summary>
-	<wic-cloner data-source="promoted-target-cloner" location="#controls > #@target" template="@Clone-Choice"></wic-cloner>
+	<wic-cloner data-source="clipboard-child-cloner" location="[data-clipboard-target]" template="@Clone-Choice"></wic-cloner>
+	<wic-cloner data-source="clipboard-wrapper-cloner" location="[data-reference-clipboard]"
+		template="@Clone-Choice"></wic-cloner>
 	<wic-cloner data-source="unmatched-cloner" location="#@no-match" template="@Clone-Choice"></wic-cloner>
 	<wic-cloner data-source="missing-location" template="@Clone-Choice"></wic-cloner>
 	<wic-cloner data-source="malformed-cloner" id="@malformed" location="#@target[" template="@Clone-Choice"></wic-cloner>
@@ -113,7 +117,10 @@ function controlMarkup(keep) {
 	<wic-summary data-source="ordinary-match-summary" selector="#@ordinary"></wic-summary>
 	<wic-summary data-source="malformed-summary" selector="["></wic-summary>
 	<wic-summary data-source="unconfigured-summary"></wic-summary>
-	<wic-clipboard><target-choice id="@target"></target-choice></wic-clipboard>
+	<wic-clipboard data-reference-clipboard>
+		<target-choice data-clipboard-target id="@discarded"></target-choice>
+	</wic-clipboard>
+	<target-choice id="@target"></target-choice>
 	<div id="@ordinary" wic-dynamic="id"></div>
 </section>
 <template id="_controls_Clone-Choice"></template>
@@ -252,19 +259,20 @@ function labelMarkup(keep) {
 </section>`;
 }
 
-/** Authored-empty lists remain errors on each supported owner, while empty selectable stays a presence flag. */
+/** Empty list spellings all supply zero entries, including when an instance has a template default. */
 const emptyVariants = [
-	{ name: 'bare', suffix: '', value: '' },
-	{ name: 'empty', suffix: '=""', value: '' },
-	{ name: 'whitespace', suffix: '=" \t "', value: ' \t ' },
-	{ name: 'separators', suffix: '=" ; \t ;; "', value: ' ; \t ;; ' },
+	{ name: 'bare', suffix: '' },
+	{ name: 'empty', suffix: '=""' },
+	{ name: 'whitespace', suffix: '=" \t "' },
+	{ name: 'separators', suffix: '=" ; \t ;; "' },
 ];
 function emptyConfigurationMarkup(keep) {
 	return `
 <wic-debug keep-configurations="${keep}"></wic-debug>
-<template id="empty-choice"><b>Expanded empty configuration</b>
-	<a data-empty-link href="#@target" wic-dynamic="href">Prepared after errors</a>
+<template id="empty-choice" colors="warm: true"><b>Expanded empty configuration</b>
+	<a data-empty-link href="#@target" wic-dynamic="href">Prepared link</a>
 </template>
+<template id="unconfigured-choice"></template>
 <section id="empty-area" scope>
 ${emptyVariants.map(({ name, suffix }) => `
 	<empty-choice data-source="empty-instance-${name}" id="@${name}"
@@ -272,7 +280,8 @@ ${emptyVariants.map(({ name, suffix }) => `
 	<wic-counter data-source="empty-counter-${name}" expression="0" colors${suffix}></wic-counter>
 	<wic-clipboard data-source="empty-clipboard-${name}"
 		selected-test${suffix} exclusive-test${suffix} colors-test${suffix}></wic-clipboard>`).join('')}
-	<empty-choice data-source="empty-missing-instance"></empty-choice>
+	<empty-choice data-source="inherited-color-instance"></empty-choice>
+	<unconfigured-choice data-source="empty-missing-instance"></unconfigured-choice>
 	<wic-counter data-source="empty-missing-counter"></wic-counter>
 	<wic-clipboard data-source="empty-missing-clipboard"></wic-clipboard>
 	<empty-choice data-source="empty-malformed-instance" selected="broken" exclusive=":" colors="broken"></empty-choice>
@@ -531,8 +540,9 @@ async function observe(page, name) {
 					&& attr(clipboard, 'exclusive-test') === '@club'
 					&& attr(clipboard, 'colors-test') === 'warm: @points > 0'
 					&& attr(clipboard, 'mode') === '@mode'
-					&& clipboard.querySelector('[data-clipboard-child]')?.textContent === 'Clipboard child'
-					: !clipboard && instance.querySelector(':scope > [data-clipboard-child]')?.textContent === 'Clipboard child');
+					&& clipboard.childNodes.length === 0 : !clipboard);
+				check(`${outer}:clipboardChildrenDiscarded`, !instance.querySelector('[data-clipboard-child]')
+					&& !instance.textContent.includes('Clipboard text'));
 				check(`${outer}:providedFixedSettings`, retained(cloner, 'limit', '2', keep)
 					&& retained(cloner, 'mode', 'sibling', keep) && retained(cloner, 'order', 'before', keep)
 					&& retained(remover, 'order', 'first', keep));
@@ -580,13 +590,14 @@ async function observe(page, name) {
 				&& !isLocked('forward-cloner')
 				&& retained(source('paired-remover'), 'for', '_controls_forward', keep)
 				&& retained(source('forward-summary'), 'selector', '#_controls_target', keep));
-			check('referencesUseFinalClipboardPlacement', isLocked('promoted-target-cloner') === keep
-				&& target?.parentElement.localName === (keep ? 'wic-clipboard' : 'section'));
+			check('referencesResolveAfterClipboardCleanup', isLocked('clipboard-child-cloner')
+				&& isLocked('clipboard-wrapper-cloner') === !keep && !document.querySelector('[data-clipboard-target]')
+				&& Boolean(document.querySelector('[data-reference-clipboard]')) === keep);
 			check('referencesResolveBeforeLockClassesAreApplied', isLocked('malformed-cloner')
 				&& isLocked('lock-dependent-cloner')
 				&& retained(source('lock-dependent-cloner'), 'location', '#_controls_malformed.locked', keep));
 			check('acceptedSettingsFollowRetention', Object.entries({
-				location: '#_controls_target', template: '_controls_Clone-Choice', limit: '16 + _controls_capacity',
+				location: '#controls > #_controls_target', template: '_controls_Clone-Choice', limit: '16 + _controls_capacity',
 				mode: 'sibling', order: 'before',
 			}).every(([attribute, value]) => retained(forward, attribute, value, keep))
 				&& retained(source('paired-remover'), 'order', 'first', keep));
@@ -607,7 +618,7 @@ async function observe(page, name) {
 			check('unpairedRemoversAreLocked', ['wrong-target-remover', 'missing-target-remover', 'unconfigured-remover']
 				.every(marker => isLocked(marker) && !source(marker).hasAttribute('for') && !source(marker).hasAttribute('order')));
 			check('internalDefaultsAreNotPublished', ['limit', 'mode', 'order']
-				.every(attribute => !source('promoted-target-cloner').hasAttribute(attribute)));
+				.every(attribute => !source('clipboard-wrapper-cloner').hasAttribute(attribute)));
 		} else if (name === 'empty-configurations-cleanup' || name === 'empty-configurations-keep') {
 			const keep = name === 'empty-configurations-keep';
 			for (const variant of ['bare', 'empty', 'whitespace', 'separators']) {
@@ -620,11 +631,15 @@ async function observe(page, name) {
 					&& retained(counter, 'colors', '', keep)
 					&& (keep ? ['selected-test', 'exclusive-test', 'colors-test']
 						.every(attribute => attr(clipboard, attribute) === '') : !clipboard));
+				check(`${variant}:emptyColorsOverrideDefault`, !instance.classList.contains('warm'));
 				check(`${variant}:preparationContinues`, instance.id === `_empty_area_${variant}`
 					&& instance.querySelector('b')?.textContent === 'Expanded empty configuration'
 					&& attr(instance.querySelector('[data-empty-link]'), 'href') === '#_empty_area_target'
 					&& instance.querySelector('[data-empty-link]').hasAttribute('wic-dynamic') === keep);
 			}
+			const inherited = document.querySelector('[data-source="inherited-color-instance"]');
+			check('absentColorsInheritDefault', inherited.classList.contains('warm')
+				&& retained(inherited, 'colors', 'warm: true', keep));
 			check('missingConfigurationsStayAbsent', all('[data-source^="empty-missing-"]').length === (keep ? 3 : 2)
 				&& all('[data-source^="empty-missing-"]').every(element =>
 					['selectable', 'lock', 'selected', 'exclusive', 'colors', 'expression',
@@ -838,9 +853,7 @@ function expectedDiagnostics(name) {
 	const listError = (selector, attributeName, attributeValue, reason) => ({
 		type: 'error', selector, payload: { attributeName, attributeValue, offendingPart: attributeValue, reason },
 	});
-	if (name === 'expansion-cleanup' || name === 'expansion-keep') return [
-		listError('section#first-area > sample-choice', 'selected', '', 'The selected list is empty.'),
-	];
+	if (name === 'expansion-cleanup' || name === 'expansion-keep') return [];
 	if (name === 'controls-cleanup' || name === 'controls-keep') {
 		const controlError = (marker, attributeName, attributeValue, reason, resolvedValue) => ({
 			type: 'error', selector: `[data-source="${marker}"]`, payload: {
@@ -879,16 +892,6 @@ function expectedDiagnostics(name) {
 			['counter', ['colors']],
 			['clipboard', ['selected-test', 'exclusive-test', 'colors-test']],
 		];
-		for (const { name: variant, value } of emptyVariants) {
-			for (const [owner, attributes] of owners) {
-				for (const attribute of attributes) {
-					const list = attribute.startsWith('selected') ? 'selected'
-						: attribute.startsWith('exclusive') ? 'mutual exclusion group' : 'colors';
-					expected.push(listError(`[data-source="empty-${owner}-${variant}"]`, attribute, value,
-						`The ${list} list is empty.`));
-				}
-			}
-		}
 		expected.push({
 			type: 'error', selector: '[data-source="empty-missing-counter"]', payload: {
 				attributeName: 'expression', attributeValue: null,

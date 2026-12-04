@@ -1,5 +1,5 @@
 import type { ClonerConfiguration, ClonerRemoverConfiguration } from './cloning';
-import type { CapturedAttribute } from './configuration-data';
+import type { CapturedAttribute, CapturedAttributes } from './configuration-data';
 import { diagnostics } from './diagnostics';
 import type { SummaryConfiguration } from './summary';
 import type { PickerConfiguration } from './picker';
@@ -7,6 +7,17 @@ import type { PickerConfiguration } from './picker';
 /** Complete configurations for the provided elements whose targets are resolved after traversal. */
 export type WicElementWithTargets = ClonerConfiguration | ClonerRemoverConfiguration | SummaryConfiguration
 	| PickerConfiguration;
+
+/**
+ * Reads an optional setting that needs a nonempty value to take effect.
+ * @param attributes The element's saved configuration attributes.
+ * @param name The optional setting to read.
+ * @returns The saved attribute when it has a nonempty value, otherwise undefined.
+ */
+export function getOptionalAttribute(attributes: CapturedAttributes, name: string): CapturedAttribute | undefined {
+	const attribute = attributes.get(name);
+	return attribute?.resolvedValue.trim() ? attribute : undefined;
+}
 
 /**
  * Marks a saved attribute as rejected and reports its authored and substituted values.

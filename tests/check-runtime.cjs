@@ -39,6 +39,15 @@ const editedContent = [
 	{ tag: 'h2', attributes: {}, children: ['Edited title'] },
 	...expandedContent.slice(1),
 ];
+const indexToken = '👩‍💻';
+const indexedMarkup = `
+		<template id="indexed-choice" ${indexToken}="template-marker" hide="10${indexToken} < 1">
+			<span id="label${indexToken}" wic-dynamic="id"></span>
+		</template>
+		<div index="9" id="numbered">
+			<indexed-choice id="choice${indexToken}"></indexed-choice>
+			<indexed-choice id="choice${indexToken}" ${indexToken}="old-marker"></indexed-choice>
+		</div>`;
 
 // Insert the unchanged artifact synchronously inside native DCL without exposing WIC internals.
 function installDuringDcl(source) {
@@ -70,15 +79,18 @@ function fixture(name) {
 	<body>
 		<wic-debug data-fixture="first" keep-configurations=" t " state-change=" 1 "></wic-debug>
 		<wic-debug data-fixture="later" keep-configurations="false" state-change="false"></wic-debug>
+		<wic-settings @="§" $="${indexToken}"></wic-settings>
+		<wic-settings @="¤" $="🪙"></wic-settings>
 		<template id="runtime-choice" data-default="template" data-own="template">
 			<h2><placeholder for="title">Default title</placeholder></h2>
 			<p><placeholder for="detail">Default detail</placeholder></p>
-			<span id="@label" wic-dynamic="id">Scoped label</span>
+			<span id="§label" wic-dynamic="id">Scoped label</span>
 		</template>
 		<runtime-choice id="runtime-instance" scope data-own="instance">
 			<replacement for="title"><strong>Authored title</strong></replacement>
 			<b data-fixture="authored-only">Authored only</b>
 		</runtime-choice>
+${indexedMarkup}
 		<template id="reset-choice"><span class="reset-pick">Pick</span><placeholder for="body"></placeholder></template>
 		<reset-choice id="reset-forced" force-select="true" selected="gold += 5" freeze="true"
 			colors="warm: gold >= 5"></reset-choice>
@@ -168,6 +180,8 @@ async function snapshot(page, references = null) {
 				keep: element.getAttribute('keep-configurations'),
 				state: element.getAttribute('state-change'),
 			})),
+			settings: [...document.querySelectorAll('wic-settings')]
+				.map(element => [element.getAttribute('@'), element.getAttribute('$')]),
 			instanceAttributes: Object.fromEntries([...instance.attributes].map(attribute => [attribute.name, attribute.value])),
 			template: {
 				id: instance.id, scope: instance.getAttribute('scope'),
@@ -179,6 +193,30 @@ async function snapshot(page, references = null) {
 			later: later ? { default: later.getAttribute('data-default'), content: content(later) } : null,
 		};
 	}, references);
+}
+
+function snapshotNumbered(token) {
+	const scope = document.getElementById('numbered');
+	return {
+		index: scope.getAttribute('index'),
+		templateMarker: document.getElementById('indexed-choice')?.getAttribute(token) ?? null,
+		groups: [...scope.children].map(element => ({
+			id: element.id, childId: element.firstElementChild?.id,
+			marker: element.getAttribute(token), hide: element.getAttribute('hide'),
+		})),
+	};
+}
+
+async function checkStrippedIndexMarkers(context) {
+	const page = await context.newPage();
+	try {
+		await page.setContent(`<!doctype html><wic-settings $="${indexToken}"></wic-settings>${indexedMarkup}`);
+		await page.addScriptTag({ content: bundle.toString() });
+		await page.waitForFunction(() => document.getElementById('label1') !== null);
+		report.strippedIndexMarkers = await page.evaluate(snapshotNumbered, indexToken);
+	} finally {
+		await page.close();
+	}
 }
 
 async function snapshotReset(page, references) {
@@ -259,6 +297,7 @@ async function checkCase(context, origin, name) {
 				&& instance.querySelector('p')?.textContent === 'Default detail';
 		});
 		result.initialized = await snapshot(page, authoredReferences);
+		result.numbered = await page.evaluate(snapshotNumbered, indexToken);
 		result.processedWithLoadHeld = !afterLoad && !gates.get(name).image.open;
 		const preparedReferences = await page.evaluateHandle(() => {
 			const instance = document.getElementById('runtime-instance');
@@ -334,6 +373,15 @@ async function checkCase(context, origin, name) {
 			syntheticEventsDoNotInitialize: !early || stillAuthored(result.afterSyntheticEvents),
 			lateFixtureStillAuthored: !result.beforeLateEntry || stillAuthored(result.beforeLateEntry),
 			initialDebugProcessed: isDeepStrictEqual(result.initialized.debug, initialized),
+			substitutionStringsReadBeforeTemplateDiscovery: isDeepStrictEqual(result.initialized.settings, [['§', indexToken]]),
+			retainsEmptyIndexMarkersAndNumbersGroups: isDeepStrictEqual(result.numbered, {
+				index: '',
+				templateMarker: '',
+				groups: [
+					{ id: 'choice0', childId: 'label0', marker: '', hide: '100 < 1' },
+					{ id: 'choice1', childId: 'label1', marker: '', hide: '101 < 1' },
+				],
+			}),
 			initialTemplateExpanded: isDeepStrictEqual(initialTemplate, {
 				id: 'runtime-instance', scope: '', default: 'template', own: 'instance', content: expandedContent,
 				sameInstance: authoredReferences ? true : null, sameFirstChild: authoredReferences ? false : null,
@@ -392,6 +440,7 @@ async function checkCase(context, origin, name) {
 		const context = await browser.newContext({ serviceWorkers: 'block' });
 		try {
 			for (const name of cases) await checkCase(context, origin, name);
+			await checkStrippedIndexMarkers(context);
 		} finally {
 			await context.close();
 		}
@@ -413,6 +462,14 @@ async function checkCase(context, origin, name) {
 			noExperimentalFlags: Boolean(report.commandLine) && !report.commandLine.some(argument =>
 				/^--(enable-features|enable-blink-features|js-flags|enable-experimental)/.test(argument)),
 			allCasesPassed: report.cases.length === cases.length && report.cases.every(item => item.passed),
+			stripsIndexMarkersAndNumbersGroups: isDeepStrictEqual(report.strippedIndexMarkers, {
+				index: null,
+				templateMarker: null,
+				groups: [
+					{ id: 'choice0', childId: 'label0', marker: null, hide: null },
+					{ id: 'choice1', childId: 'label1', marker: null, hide: null },
+				],
+			}),
 			unchangedBundle: report.finalBundleHash === expectedHash,
 			noHarnessOrCleanupErrors: !report.harnessError && report.cleanupErrors.length === 0,
 		};

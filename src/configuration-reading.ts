@@ -1,6 +1,9 @@
 import type { AnyExpression } from 'jse-eval';
-import type { CapturedAttribute, ConfigurationKind } from './configuration-data';
+import { PROVIDED_ATTRIBUTES, type CapturedAttribute, type ConfigurationKind } from './configuration-data';
 import { extractConfigurationAttribute } from './configuration-extraction';
+import {
+	collectIndexDepths, DEFAULT_DYNAMIC_PARAMETERS, maskParameters, type DynamicParameters,
+} from './configuration-scopes';
 import { INVALID_COPY_CALL, parseConfigurationExpression } from './expression-parsing';
 import { diagnostics } from './diagnostics';
 import { QUOTED_STRING_PATTERN, readListLabel, readQuotedString } from './label-validation';
@@ -38,7 +41,7 @@ export interface DefinitionCopy {
 export type ConfigurationDefinition =
 	| {
 		readonly kind: 'expression';
-		/** Null for a presence-only selectable setting. */
+		/** Null for an empty optional expression, including presence-only selectable. */
 		readonly parts: ExpressionParts | null;
 		readonly text: string;
 	}
@@ -58,22 +61,50 @@ const TOKENS = new RegExp([
 ].join('|'), 'gu');
 const INVALID_HTML_ATTRIBUTE_CHARACTER = /[ "'>/=\p{Cc}\p{Cs}\p{Noncharacter_Code_Point}]/u;
 
+/** Records locally authored index parameters, using decoded text for literal copy addresses. */
+export function collectConfigurationIndexDepths(value: string, parameters: DynamicParameters, depths: Set<number>): void {
+	// Without escapes, a quoted address contributes the same runs as the authored text.
+	if (!value.includes('\\') || !value.includes('copy')) {
+		collectIndexDepths(value, parameters, depths);
+		return;
+	}
+	let through = 0;
+	for (const match of value.matchAll(TOKENS)) {
+		const { id, attribute } = match.groups!;
+		if (id === undefined) continue;
+		let decodedId: string;
+		let decodedAttribute: string;
+		try {
+			decodedId = readQuotedString(id);
+			decodedAttribute = readQuotedString(attribute!);
+		} catch {
+			// An invalid string still contributes any authored runs; definition validation reports its error.
+			continue;
+		}
+		collectIndexDepths(value.slice(through, match.index), parameters, depths);
+		collectIndexDepths(decodedId, parameters, depths);
+		collectIndexDepths(decodedAttribute, parameters, depths);
+		through = match.index + match[0].length;
+	}
+	collectIndexDepths(value.slice(through), parameters, depths);
+}
+
 /** Reads the literal address without resolving any receiver's scopes or targets. */
-function readCopy(id: string, attribute: string, text: string): CopyReference {
+function readCopy(id: string, attribute: string, text: string, parameters: DynamicParameters): CopyReference {
 	try {
 		id = readQuotedString(id);
 		attribute = readQuotedString(attribute);
 	} catch {
 		throw new SyntaxError('Invalid quoted string in copy arguments.');
 	}
-	if (!attribute || INVALID_HTML_ATTRIBUTE_CHARACTER.test(attribute)) {
+	if (!attribute || INVALID_HTML_ATTRIBUTE_CHARACTER.test(maskParameters(attribute, parameters))) {
 		throw new SyntaxError('Invalid HTML attribute name in copy arguments.');
 	}
 	return { id, attribute, text };
 }
 
 /** Reads literal copy calls and optionally checks source syntax with placeholder identifiers for parameters. */
-function readExpressionParts(text: string, checkSyntax: boolean): ExpressionParts {
+function readExpressionParts(text: string, checkSyntax: boolean, parameters: DynamicParameters): ExpressionParts {
 	const segments: (string | CopyReference)[] = [];
 	let checkedText = '';
 	let checkedThrough = 0;
@@ -83,21 +114,21 @@ function readExpressionParts(text: string, checkSyntax: boolean): ExpressionPart
 		const { id, attribute, malformedCopy } = match.groups!;
 		if (malformedCopy) throw new SyntaxError(INVALID_COPY_CALL);
 		if (checkSyntax) {
-			checkedText += text.slice(checkedThrough, match.index).replaceAll('@', '_');
+			checkedText += maskParameters(text.slice(checkedThrough, match.index), parameters);
 			// Normalize copy spacing because jsep recognizes fewer whitespace characters than the copy scanner.
 			checkedText += id === undefined ? match[0] : `copy(${id}, ${attribute})`;
 			checkedThrough = match.index + match[0].length;
 		}
 		if (id === undefined) continue;
 		if (match.index > copiedThrough) segments.push(text.slice(copiedThrough, match.index));
-		segments.push(readCopy(id, attribute!, match[0]));
+		segments.push(readCopy(id, attribute!, match[0], parameters));
 		copiedThrough = match.index + match[0].length;
 		copyCount++;
 	}
 	if (copiedThrough < text.length) segments.push(text.slice(copiedThrough));
 	if (!checkSyntax) return { segments };
 
-	checkedText += text.slice(checkedThrough).replaceAll('@', '_');
+	checkedText += maskParameters(text.slice(checkedThrough), parameters);
 	const parsed = parseConfigurationExpression(checkedText, copyCount);
 	if ('reason' in parsed) throw new SyntaxError(parsed.reason);
 	return copyCount === 0 && checkedText === text ? { segments, checked: parsed.expression } : { segments };
@@ -106,10 +137,11 @@ function readExpressionParts(text: string, checkSyntax: boolean): ExpressionPart
 /**
  * Reads a reusable definition while preserving its authored parameters and copy addresses.
  * @param element Actual configuration owner retained for diagnostics.
- * @param name Attribute name, including the name used to recognize presence-only selectable.
+ * @param name Attribute name used for diagnostics and required-attribute checks.
  * @param kind Format that determines expression and list validation.
  * @param originalValue Complete attribute value before scope substitution.
  * @param checkSyntax Whether to validate the reusable source before any receiver uses it.
+ * @param parameters Document-wide substitution strings used for source validation.
  * @returns Accepted definition, including empty lists, or null for a rejected scalar.
  */
 export function readConfigurationDefinition(
@@ -118,6 +150,7 @@ export function readConfigurationDefinition(
 	kind: ConfigurationKind,
 	originalValue: string,
 	checkSyntax = true,
+	parameters = DEFAULT_DYNAMIC_PARAMETERS,
 ): ConfigurationDefinition | null {
 	const attribute: Exclude<CapturedAttribute, { kind: undefined }> = { kind, originalValue, resolvedValue: originalValue };
 	extractConfigurationAttribute(element, name, attribute);
@@ -129,9 +162,13 @@ export function readConfigurationDefinition(
 	};
 	if (attribute.kind === 'expression') {
 		const text = attribute.extracted!.expressionText;
-		if (name === 'selectable' && text === '') return { kind: 'expression', text, parts: null };
+		if (text === '') {
+			const required = PROVIDED_ATTRIBUTES[element.localName]?.some(([attributeName, , , rules]) =>
+				attributeName === name && rules?.required);
+			if (!required) return { kind: 'expression', text, parts: null };
+		}
 		try {
-			return { kind: 'expression', text, parts: readExpressionParts(text, checkSyntax) };
+			return { kind: 'expression', text, parts: readExpressionParts(text, checkSyntax, parameters) };
 		} catch (error) {
 			report(text, error);
 			return null;
@@ -147,17 +184,17 @@ export function readConfigurationDefinition(
 		try {
 			if (item.kind === 'copy') {
 				// Extraction already checked that any text around the call is grouping parentheses.
-				const reference = readExpressionParts(text, false).segments.find(part => typeof part !== 'string');
+				const reference = readExpressionParts(text, false, parameters).segments.find(part => typeof part !== 'string');
 				if (!reference) throw new SyntaxError(INVALID_COPY_CALL);
 				items.push({ kind: 'copy', reference });
 			} else {
 				const { labelText, expressionText } = item;
 				if (checkSyntax) {
 					const quoted = labelText[0] === '"' || labelText[0] === "'";
-					const label = readListLabel(attribute.kind, quoted ? labelText : labelText.replaceAll('@', '_'));
+					const label = readListLabel(attribute.kind, quoted ? labelText : maskParameters(labelText, parameters));
 					if ('reason' in label) throw new SyntaxError(label.reason);
 				}
-				const expression = expressionText === null ? null : readExpressionParts(expressionText, checkSyntax);
+				const expression = expressionText === null ? null : readExpressionParts(expressionText, checkSyntax, parameters);
 				items.push({ kind: 'entry', labelText, expressionText, expression });
 			}
 			acceptedText.push(text);
