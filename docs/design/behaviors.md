@@ -15,6 +15,12 @@ WIC uses the latest available versions of its dependencies compatible with the f
 
 Vite serves the root [index.html](../playground/index.html) as an exercise page and builds the library. That HTML is designer markup for exercising WIC, not consumer application code. Dependency and generated-file conventions belong to the [development guide](development.md#tooling-and-code-conventions).
 
+# Bare attributes
+
+For a WIC configuration attribute defined as bare, presence supplies the setting. WIC logs a warning for a nonempty value, reports the original value in the warning, and discards that value. With [`keep-configurations`](#keep-configurations) active, WIC keeps the attribute present with an empty value. Otherwise, WIC removes the attribute during preparation.
+
+For example, when WIC finds `index="1"`, it logs a warning and starts an [index scope](#index-parameters) at `0`. With `keep-configurations` active, WIC retains it as a bare `index` attribute. HTML serialization represents that empty value as `index=""`.
+
 # Template expansion
 
 Templates should be defined using HTML template tags with an "id" attribute. The id should be the tag name of elements that will become the template's instances. Ids should not start with `wic-` because this should be reserved for WIC provided HTML elements.
@@ -272,7 +278,7 @@ WIC substitutes dynamic IDs and other supported values needed during traversal w
 
 ## Scope parameters
 
-A `scope` attribute establishes a scope with the element's ID. WIC replaces each hyphen in that ID with an underscore, adds one underscore on each side, and uses the resulting prefix for every scope parameter that refers to that scope.
+`scope` is a [bare attribute](#bare-attributes) that establishes a scope with the element's ID. WIC replaces each hyphen in that ID with an underscore, adds one underscore on each side, and uses the resulting prefix for every scope parameter that refers to that scope.
 
 ```html
 <my-month id="month1" scope>
@@ -320,42 +326,46 @@ Each day now uses the month's prefix `_month1_` for its ID and its contribution 
 </my-month>
 ```
 
-An element with `scope` and no `id` attribute receives an [automatic ID](#automatic-id). WIC ignores the value of `scope` and logs a warning for a nonempty value. If the requested enclosing scope is missing, WIC logs an error and substitutes `__`, the result of using an empty scope ID.
+An element with `scope` and no `id` attribute receives an [automatic ID](#automatic-id). If the requested enclosing scope is missing, WIC logs an error and substitutes `__`, the result of using an empty scope ID.
 
 During [source validation](#source-validation-and-receiver-scope) of templates and inert clipboards, WIC treats each occurrence of the scope substitution string outside quoted strings as `_` for syntax checking.
 
 ## Index parameters
 
-An `index` attribute starts an index scope at `0`. Index parameters let a designer number a sequence of elements and reproduce those numbers in a separate index scope to refer to them.
+The [bare attribute](#bare-attributes) `index` starts an index scope at `0`. An index parameter reads an enclosing scope's current value. A matching bare attribute on the same element tells WIC to advance that scope after preparing the element's children. This lets a wrapper and its descendants share a number and lets a separate index scope reproduce the sequence.
 
 ```html
 <template id="my-choice"></template>
 
 <div index>
-	<my-choice id="choice$" selectable></my-choice>
-	<my-choice id="choice$" selectable></my-choice>
+	<div id="wrapper$" wic-dynamic="id" $>
+		<div><my-choice id="choice$" selectable></my-choice></div>
+	</div>
+	<div id="wrapper$" wic-dynamic="id" $>
+		<div><my-choice id="choice$" selectable></my-choice></div>
+	</div>
 </div>
 <div index>
-	<my-choice selectable='selected("choice$")'></my-choice>
-	<my-choice selectable='selected("choice$")'></my-choice>
+	<my-choice selectable='selected("choice$")' $></my-choice>
+	<my-choice selectable='selected("choice$")' $></my-choice>
 </div>
 ```
 
-The first scope gives its two choices IDs `choice0` and `choice1`. The second scope also starts at `0`, so its two choices test `selected("choice0")` and `selected("choice1")` in that order.
+WIC visits the first wrapper and its choice while the counter is `0`, producing `wrapper0` and `choice0`. The first wrapper advances the counter to `1` after its children, so the next pair is `wrapper1` and `choice1`. The second scope starts at `0` as well, so its two choices test `selected("choice0")` and `selected("choice1")` in that order.
 
-WIC assigns index values in preparation order, visiting each element before its children in the expanded markup. An index parameter uses the current value of its enclosing index scope when WIC visits the element. For copy resolution, WIC saves the value of each enclosing index scope at that visit. If the requested index scope is missing, WIC logs an error and substitutes `0`.
+WIC assigns index values in preparation order, visiting each element before its children in the expanded markup. An index parameter uses the current value of its enclosing index scope when WIC visits the element. For copy resolution, WIC saves the value of each enclosing index scope at that visit. When a parameter refers to a missing scope, WIC logs an error and substitutes `0`.
 
-WIC determines which scopes advance from the index parameters in the element's own eligible attributes after applying template defaults and before resolving copies or validating the receiver's configuration. Each existing scope referenced by those attributes advances by one before WIC visits the element's children. Multiple occurrences that refer to the same scope share one value and advance it once. An element using both `$` and `$$` advances each of the two scopes once when both exist.
+A name made up of one or more consecutive copies of the configured index substitution string is a [bare attribute](#bare-attributes) for index advancement. The name selects the same enclosing scope as an index parameter with that run. For example, `$$="1"` produces a warning and WIC treats it as bare `$$`.
 
-For example, suppose an element with `index` has children A1 and A2, and A1 has children A11 and A12. If all four descendants use `$` in an eligible attribute, WIC assigns `0` to A1, `1` to A11, `2` to A12, and `3` to A2.
+After applying template defaults and before resolving copies or validating the receiver's configuration, WIC determines which scopes advance. An existing scope qualifies when the element has both a local index parameter in an eligible attribute value and a bare attribute with the matching name. For example, an element with `id="outer$$-inner$"` and a bare `$$` reads both counters and advances only the second-nearest one.
+
+WIC advances each qualifying scope once when it finishes preparing the element and its children, even if the same index parameter occurs multiple times. When nested elements both qualify to advance the same scope, the inner element advances it first. Later children in the outer element then read the advanced value.
 
 An index parameter in a locally written `copy(...)` argument counts toward advancement after decoding the argument's escapes, even if the copy fails later. A parameter introduced through copied text, including a nested copy address, reads the value saved at the original receiver's visit.
 
 During [source validation](#source-validation-and-receiver-scope) of templates and inert clipboards, WIC treats each unquoted run of the index substitution string as `0` for syntax checking. It preserves the index parameters in the saved definition and validates the final receiver configuration after substituting the actual values.
 
-A clone prepared later uses the next values of its enclosing index scopes even if WIC inserts it before an already prepared element. Each surviving index scope keeps its next value through clone removal and [reset](#wic-reset).
-
-WIC ignores the value of `index` and logs a warning for a nonempty value. It saves the index scope on the element and removes the attribute when [`keep-configurations`](#keep-configurations) is inactive.
+WIC saves each index scope with its element. A clone prepared later uses the next values of its enclosing index scopes even if WIC inserts it before an already prepared element. Each surviving index scope keeps its next value through clone removal and [reset](#wic-reset).
 
 # Automatic ID
 
@@ -363,7 +373,7 @@ Automatic ID are in the format `<tag name>_<incrementalNumber>`, where increment
 
 # Provided elements
 
-All WIC defined attributes, plus the id, of each element are saved and any time WIC needs to access them they are read from their saved values. After saving, WIC configuration attributes are removed from the final HTML. The id attribute and other non-configuration attributes remain in the DOM. Modifications to the HTML during runtime don't change saved values. 
+All WIC defined attributes, plus the id, of each element are saved and any time WIC needs to access them they are read from their saved values. After saving, WIC removes configuration attributes from the final HTML when [`keep-configurations`](#keep-configurations) is inactive. The id attribute and other non-configuration attributes remain in the DOM. Modifications to the HTML during runtime don't change saved values.
 
 At initialization, WIC resolves saved `location`, `for`, and `selector` references after expansion, dynamic-parameter substitution, configuration publication, and clipboard cleanup. WIC resolves all these references before it removes rejected references from retained HTML, applies cloner and remover locks, or inserts mirrors.
 
@@ -379,6 +389,8 @@ An inert `wic-clipboard` stores reusable configurations for copy calls, one per 
 - `colors-`: hold a list of class/expression pairs like an instance's `colors` attribute.
 
 WIC validates each recognized attribute according to its type and discards a malformed expression or individual invalid list items under the [source validation rules](#source-validation-and-receiver-scope). It skips the clipboard's children during preparation. After saving the accepted configurations, WIC removes the clipboard and its children together when [`keep-configurations`](#keep-configurations) is inactive. When the setting is active, WIC discards the children and retains the clipboard with its accepted attributes. The saved definitions remain available for copy calls in either case.
+
+The clipboard's `id` is its only eligible attribute value for [index advancement](#index-parameters). When an element copies from a clipboard, WIC uses the [original receiver's saved values](#source-validation-and-receiver-scope) for the clipboard's copy addresses, labels, and expressions.
 
 ## wic-counter
  
@@ -529,8 +541,8 @@ For example, if `player-a` and `player-b` are templates for individual players, 
 
 The picker also accepts these optional attributes.
 
-- `repeatable` is a boolean attribute that lets the picker offer options already picked by other pickers using the same instances.
-- `independent` is a boolean attribute for pickers that specify `template`. WIC expands the template separately for each picker with this attribute.
+- `repeatable` is a [bare attribute](#bare-attributes) that lets the picker offer options already picked by other pickers using the same instances.
+- `independent` is a [bare attribute](#bare-attributes) for pickers that specify `template`. WIC expands the template separately for each picker with this attribute.
 - `freeze` is an [expression](#expressions) that prevents the player from filling or clearing this slot when it resolves to a truthy value. A missing or invalid expression defaults to false.
 - `menu-empty` names a saved template by ID. WIC displays its expanded content inside the open menu when there are zero available options. Omitting it leaves the open menu empty when there are zero available options.
 
@@ -608,7 +620,7 @@ When [`keep-configurations`](#keep-configurations) is active, WIC retains the ev
 
 ### `@` and `$` substitution
 
-The `@` attribute sets the substitution string for [scope parameters](#scope-parameters), and `$` sets it for [index parameters](#index-parameters). An absent attribute uses its default string. With `<wic-configuration $="👩‍💻"></wic-configuration>`, `👩‍💻` is the index substitution string.
+The `@` attribute sets the substitution string for [scope parameters](#scope-parameters), and `$` sets it for [index parameters](#index-parameters). The accepted index string also supplies the names of the bare attributes that control index advancement. An absent attribute uses its default string. With `<wic-configuration $="👩‍💻"></wic-configuration>`, `👩‍💻` is the index substitution string and a bare `👩‍💻👩‍💻` selects the second-nearest index scope.
 
 Each string must be nonempty and can contain multiple Unicode code points. WIC rejects a string containing any of these characters because they are part of expression or selector syntax.
 
