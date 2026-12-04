@@ -31,9 +31,9 @@ function readSubstitutionString(source: Element, attributeName: '@' | '$'): stri
 }
 
 /** Saves the initial substitution strings and keeps only accepted authored settings in the document. */
-export function initializeConfigurationSettings(document: Document, keepConfigurations: boolean): SubstitutionStrings {
-	const configurations = document.querySelectorAll('wic-configuration');
-	const first = configurations[0];
+export function initializeWicSettings(document: Document, keepConfigurations: boolean): SubstitutionStrings {
+	const elements = document.querySelectorAll('wic-settings');
+	const first = elements[0];
 	if (!first) return DEFAULT_SUBSTITUTION_STRINGS;
 
 	const authoredScope = readSubstitutionString(first, '@');
@@ -54,7 +54,7 @@ export function initializeConfigurationSettings(document: Document, keepConfigur
 		if (conflict || authoredScope === undefined) first.removeAttribute('@');
 		if (conflict || authoredIndex === undefined) first.removeAttribute('$');
 	}
-	configurations.forEach(element => {
+	elements.forEach(element => {
 		if (element !== first || !keepConfigurations) element.remove();
 	});
 

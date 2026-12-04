@@ -79,8 +79,8 @@ function fixture(name) {
 	<body>
 		<wic-debug data-fixture="first" keep-configurations=" t " state-change=" 1 "></wic-debug>
 		<wic-debug data-fixture="later" keep-configurations="false" state-change="false"></wic-debug>
-		<wic-configuration @="§" $="${indexToken}"></wic-configuration>
-		<wic-configuration @="¤" $="🪙"></wic-configuration>
+		<wic-settings @="§" $="${indexToken}"></wic-settings>
+		<wic-settings @="¤" $="🪙"></wic-settings>
 		<template id="runtime-choice" data-default="template" data-own="template">
 			<h2><placeholder for="title">Default title</placeholder></h2>
 			<p><placeholder for="detail">Default detail</placeholder></p>
@@ -180,7 +180,7 @@ async function snapshot(page, references = null) {
 				keep: element.getAttribute('keep-configurations'),
 				state: element.getAttribute('state-change'),
 			})),
-			configuration: [...document.querySelectorAll('wic-configuration')]
+			settings: [...document.querySelectorAll('wic-settings')]
 				.map(element => [element.getAttribute('@'), element.getAttribute('$')]),
 			instanceAttributes: Object.fromEntries([...instance.attributes].map(attribute => [attribute.name, attribute.value])),
 			template: {
@@ -210,7 +210,7 @@ function snapshotNumbered(token) {
 async function checkStrippedIndexMarkers(context) {
 	const page = await context.newPage();
 	try {
-		await page.setContent(`<!doctype html><wic-configuration $="${indexToken}"></wic-configuration>${indexedMarkup}`);
+		await page.setContent(`<!doctype html><wic-settings $="${indexToken}"></wic-settings>${indexedMarkup}`);
 		await page.addScriptTag({ content: bundle.toString() });
 		await page.waitForFunction(() => document.getElementById('label1') !== null);
 		report.strippedIndexMarkers = await page.evaluate(snapshotNumbered, indexToken);
@@ -373,7 +373,7 @@ async function checkCase(context, origin, name) {
 			syntheticEventsDoNotInitialize: !early || stillAuthored(result.afterSyntheticEvents),
 			lateFixtureStillAuthored: !result.beforeLateEntry || stillAuthored(result.beforeLateEntry),
 			initialDebugProcessed: isDeepStrictEqual(result.initialized.debug, initialized),
-			substitutionStringsReadBeforeTemplateDiscovery: isDeepStrictEqual(result.initialized.configuration, [['§', indexToken]]),
+			substitutionStringsReadBeforeTemplateDiscovery: isDeepStrictEqual(result.initialized.settings, [['§', indexToken]]),
 			retainsEmptyIndexMarkersAndNumbersGroups: isDeepStrictEqual(result.numbered, {
 				index: '',
 				templateMarker: '',

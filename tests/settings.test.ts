@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test, type Mock } from 'bun:test';
 import { Window } from 'happy-dom';
-import { initializeConfigurationSettings } from '../src/configuration-settings.ts';
+import { initializeWicSettings } from '../src/settings.ts';
 import { diagnostics } from '../src/diagnostics.ts';
 
-describe('initializeConfigurationSettings', () => {
+describe('initializeWicSettings', () => {
 	let window: Window;
 	let document: Document;
 	let errorSpy: Mock<typeof diagnostics.error>;
@@ -20,7 +20,7 @@ describe('initializeConfigurationSettings', () => {
 	});
 
 	function appendConfiguration(scope?: string, index?: string): Element {
-		const element = document.createElement('wic-configuration');
+		const element = document.createElement('wic-settings');
 		if (scope !== undefined) element.setAttribute('@', scope);
 		if (index !== undefined) element.setAttribute('$', index);
 		document.body.append(element);
@@ -28,20 +28,20 @@ describe('initializeConfigurationSettings', () => {
 	}
 
 	test('uses defaults when no configuration element exists', () => {
-		expect(initializeConfigurationSettings(document, true)).toEqual({ scope: '@', index: '$' });
+		expect(initializeWicSettings(document, true)).toEqual({ scope: '@', index: '$' });
 		expect(errorSpy).not.toHaveBeenCalled();
 	});
 
 	test('ignores later settings even when the first element supplies none', () => {
 		document.body.innerHTML = `
-			<wic-configuration id="first"></wic-configuration>
-			<section><wic-configuration @="§" $="invalid"></wic-configuration></section>
+			<wic-settings id="first"></wic-settings>
+			<section><wic-settings @="§" $="invalid"></wic-settings></section>
 		`;
 		const first = document.getElementById('first');
 
-		expect(initializeConfigurationSettings(document, true)).toEqual({ scope: '@', index: '$' });
-		expect(document.querySelectorAll('wic-configuration')).toHaveLength(1);
-		expect(document.querySelector('wic-configuration')).toBe(first);
+		expect(initializeWicSettings(document, true)).toEqual({ scope: '@', index: '$' });
+		expect(document.querySelectorAll('wic-settings')).toHaveLength(1);
+		expect(document.querySelector('wic-settings')).toBe(first);
 		expect(first?.hasAttribute('@')).toBe(false);
 		expect(first?.hasAttribute('$')).toBe(false);
 		expect(errorSpy).not.toHaveBeenCalled();
@@ -49,11 +49,11 @@ describe('initializeConfigurationSettings', () => {
 
 	test.each([true, false])('saves literal Unicode strings with retention set to %j', keepConfigurations => {
 		document.body.innerHTML = `
-			<wic-configuration @="é§" $="👩‍💻"></wic-configuration>
-			<wic-configuration @="invalid"></wic-configuration>
+			<wic-settings @="é§" $="👩‍💻"></wic-settings>
+			<wic-settings @="invalid"></wic-settings>
 		`;
-		const [first, second] = document.querySelectorAll('wic-configuration');
-		const settings = initializeConfigurationSettings(document, keepConfigurations);
+		const [first, second] = document.querySelectorAll('wic-settings');
+		const settings = initializeWicSettings(document, keepConfigurations);
 
 		expect(settings).toEqual({ scope: 'é§', index: '👩‍💻' });
 		expect(first?.isConnected).toBe(keepConfigurations);
@@ -70,24 +70,24 @@ describe('initializeConfigurationSettings', () => {
 		const index = '\u03a9';
 		appendConfiguration(scope, index);
 
-		expect(initializeConfigurationSettings(document, true)).toEqual({ scope, index });
+		expect(initializeWicSettings(document, true)).toEqual({ scope, index });
 		expect(errorSpy).not.toHaveBeenCalled();
 	});
 
 	test('keeps an explicitly authored default without writing the other default', () => {
 		const source = appendConfiguration('@');
 
-		expect(initializeConfigurationSettings(document, true)).toEqual({ scope: '@', index: '$' });
+		expect(initializeWicSettings(document, true)).toEqual({ scope: '@', index: '$' });
 		expect(source.getAttribute('@')).toBe('@');
 		expect(source.hasAttribute('$')).toBe(false);
 		expect(errorSpy).not.toHaveBeenCalled();
 	});
 
 	test('uses defaults for bare and whitespace-only substitution settings and retains empty values', () => {
-		document.body.innerHTML = '<wic-configuration @ $="  "></wic-configuration>';
-		const source = document.querySelector('wic-configuration');
+		document.body.innerHTML = '<wic-settings @ $="  "></wic-settings>';
+		const source = document.querySelector('wic-settings');
 
-		expect(initializeConfigurationSettings(document, true)).toEqual({ scope: '@', index: '$' });
+		expect(initializeWicSettings(document, true)).toEqual({ scope: '@', index: '$' });
 		expect(source?.getAttribute('@')).toBe('');
 		expect(source?.getAttribute('$')).toBe('');
 		expect(errorSpy).not.toHaveBeenCalled();
@@ -100,7 +100,7 @@ describe('initializeConfigurationSettings', () => {
 	])('rejects invalid scope substitution %j while accepting index substitution', scope => {
 		const source = appendConfiguration(scope, '§');
 
-		expect(initializeConfigurationSettings(document, true)).toEqual({ scope: '@', index: '§' });
+		expect(initializeWicSettings(document, true)).toEqual({ scope: '@', index: '§' });
 		expect(source.hasAttribute('@')).toBe(false);
 		expect(source.getAttribute('$')).toBe('§');
 		expect(errorSpy).toHaveBeenCalledTimes(1);
@@ -110,7 +110,7 @@ describe('initializeConfigurationSettings', () => {
 	test('rejects an invalid index setting independently', () => {
 		const source = appendConfiguration('§', '~');
 
-		expect(initializeConfigurationSettings(document, true)).toEqual({ scope: '§', index: '$' });
+		expect(initializeWicSettings(document, true)).toEqual({ scope: '§', index: '$' });
 		expect(source.getAttribute('@')).toBe('§');
 		expect(source.hasAttribute('$')).toBe(false);
 		expect(errorSpy).toHaveBeenCalledTimes(1);
@@ -120,7 +120,7 @@ describe('initializeConfigurationSettings', () => {
 	test('reports each invalid setting with its authored value', () => {
 		const source = appendConfiguration('§,', '\\');
 
-		expect(initializeConfigurationSettings(document, true)).toEqual({ scope: '@', index: '$' });
+		expect(initializeWicSettings(document, true)).toEqual({ scope: '@', index: '$' });
 		expect(source.hasAttribute('@')).toBe(false);
 		expect(source.hasAttribute('$')).toBe(false);
 		expect(errorSpy.mock.calls.map(([diagnostic]) => diagnostic)).toMatchObject([
@@ -136,7 +136,7 @@ describe('initializeConfigurationSettings', () => {
 	])('rejects both authored settings for a conflicting pair $scope and $index', ({ scope, index }) => {
 		const source = appendConfiguration(scope, index);
 
-		expect(initializeConfigurationSettings(document, true)).toEqual({ scope: '@', index: '$' });
+		expect(initializeWicSettings(document, true)).toEqual({ scope: '@', index: '$' });
 		expect(source.hasAttribute('@')).toBe(false);
 		expect(source.hasAttribute('$')).toBe(false);
 		expect(errorSpy).toHaveBeenCalledTimes(1);
@@ -146,7 +146,7 @@ describe('initializeConfigurationSettings', () => {
 	test('checks a pair with a default from an absent setting', () => {
 		const source = appendConfiguration('$§');
 
-		expect(initializeConfigurationSettings(document, true)).toEqual({ scope: '@', index: '$' });
+		expect(initializeWicSettings(document, true)).toEqual({ scope: '@', index: '$' });
 		expect(source.hasAttribute('@')).toBe(false);
 		expect(source.hasAttribute('$')).toBe(false);
 		expect(errorSpy).toHaveBeenCalledTimes(1);
@@ -156,7 +156,7 @@ describe('initializeConfigurationSettings', () => {
 	test('checks a pair with a default from a rejected setting', () => {
 		const source = appendConfiguration('invalid', '@§');
 
-		expect(initializeConfigurationSettings(document, true)).toEqual({ scope: '@', index: '$' });
+		expect(initializeWicSettings(document, true)).toEqual({ scope: '@', index: '$' });
 		expect(source.hasAttribute('@')).toBe(false);
 		expect(source.hasAttribute('$')).toBe(false);
 		expect(errorSpy.mock.calls.map(([diagnostic]) => diagnostic)).toMatchObject([

@@ -1,5 +1,5 @@
 import { diagnostics } from './diagnostics';
-import { DEFAULT_SUBSTITUTION_STRINGS, type SubstitutionStrings } from './configuration-settings';
+import { DEFAULT_SUBSTITUTION_STRINGS, type SubstitutionStrings } from './settings';
 
 /** Shared ancestor chain with the normalized dynamic prefix prepared once when traversal establishes a scope. */
 export interface ScopeContext {

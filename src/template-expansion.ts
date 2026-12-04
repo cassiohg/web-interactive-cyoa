@@ -287,7 +287,7 @@ export function traverseElements(
 	/** Accepts each bare index attribute and saves its depth for cleanup and advancement on exit. */
 	function prepareIndexAttributes(element: Element): Set<number> | undefined {
 		const { localName } = element;
-		if (element.namespaceURI === HTML_NAMESPACE_URI && (localName === 'wic-debug' || localName === 'wic-configuration')) {
+		if (element.namespaceURI === HTML_NAMESPACE_URI && (localName === 'wic-debug' || localName === 'wic-settings')) {
 			return;
 		}
 

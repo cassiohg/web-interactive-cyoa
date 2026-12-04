@@ -276,9 +276,9 @@ State functions validate their target whenever they run. A target appearing or b
 
 Dynamic parameters let designers reuse attribute values by resolving parts of them at the element's location. [Scope parameters](#scope-parameters) use an ancestor's ID, and [index parameters](#index-parameters) number elements within an enclosing index scope. An attribute value can use both independently. With the default substitution strings, `id="@choice$"` resolves to `_red_choice0` when the nearest `scope` has ID `red` and the current value of the nearest `index` scope is `0`.
 
-`@` is the default substitution string for scope parameters and `$` is the default for index parameters. The designer can set other strings with [`wic-configuration`](#wic-configuration). One occurrence refers to the nearest ancestor that establishes the corresponding kind of scope. A run of consecutive copies of the same string refers to the ancestor at that depth, so two copies refer to the second-nearest matching ancestor. The element's own attributes use its ancestors' scopes. WIC matches runs from left to right and treats replacement text as literal.
+`@` is the default substitution string for scope parameters and `$` is the default for index parameters. The designer can set other strings with [`wic-settings`](#wic-settings). One occurrence refers to the nearest ancestor that establishes the corresponding kind of scope. A run of consecutive copies of the same string refers to the ancestor at that depth, so two copies refer to the second-nearest matching ancestor. The element's own attributes use its ancestors' scopes. WIC matches runs from left to right and treats replacement text as literal.
 
-Both kinds of dynamic parameter apply to supported attributes, including IDs on instances and provided elements. An ordinary HTML element opts in with `wic-dynamic`, a list of attribute names separated by `;`. WIC excludes `wic-debug`, `wic-configuration`, and attributes that expect a WIC-defined set of values from dynamic-parameter substitution.
+Both kinds of dynamic parameter apply to supported attributes, including IDs on instances and provided elements. An ordinary HTML element opts in with `wic-dynamic`, a list of attribute names separated by `;`. WIC excludes `wic-debug`, `wic-settings`, and attributes that expect a WIC-defined set of values from dynamic-parameter substitution.
 
 WIC substitutes dynamic IDs and other supported values needed during traversal when it visits the element. It preserves dynamic parameters in reusable expression and list definitions. After traversal, WIC uses the original receiver's saved values during [copy resolution](#source-validation-and-receiver-scope), before parsing the final expressions. Designers choose scope IDs, parameter names, and ID patterns that avoid unintended collisions after substitution.
 
@@ -618,15 +618,15 @@ Discarding an expression that occupies an entire attribute removes that attribut
 
 When active, when a instance state changes, logs instance id, the state that changed and the new value it has assumed.
 
-## wic-configuration
+## wic-settings
 
-`wic-configuration` supplies document-wide WIC settings. WIC evaluates only the first `wic-configuration` in document order at startup, after evaluating [`wic-debug`](#wic-debug) and before discovering templates.
+`wic-settings` supplies document-wide WIC settings. WIC evaluates only the first `wic-settings` in document order at startup, after evaluating [`wic-debug`](#wic-debug) and before discovering templates.
 
-When [`keep-configurations`](#keep-configurations) is active, WIC retains the evaluated element and removes all other `wic-configuration` elements. When the setting is inactive, WIC removes every `wic-configuration` element.
+When [`keep-configurations`](#keep-configurations) is active, WIC retains the evaluated element and removes all other `wic-settings` elements. When the setting is inactive, WIC removes every `wic-settings` element.
 
 ### `@` and `$` substitution
 
-The `@` attribute sets the substitution string for [scope parameters](#scope-parameters), and `$` sets it for [index parameters](#index-parameters). The accepted index string also supplies the names of the bare attributes that control index advancement. An absent or empty attribute uses its default string. With `<wic-configuration $="👩‍💻"></wic-configuration>`, `👩‍💻` is the index substitution string and a bare `👩‍💻👩‍💻` selects the second-nearest index scope.
+The `@` attribute sets the substitution string for [scope parameters](#scope-parameters), and `$` sets it for [index parameters](#index-parameters). The accepted index string also supplies the names of the bare attributes that control index advancement. An absent or empty attribute uses its default string. With `<wic-settings $="👩‍💻"></wic-settings>`, `👩‍💻` is the index substitution string and a bare `👩‍💻👩‍💻` selects the second-nearest index scope.
 
 Each substitution string can contain multiple Unicode code points. WIC rejects a nonempty setting containing any of these characters because they are part of expression or selector syntax.
 
