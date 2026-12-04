@@ -10,17 +10,20 @@ export const DEFAULT_SUBSTITUTION_STRINGS: SubstitutionStrings = { scope: '@', i
 const RESERVED_SUBSTITUTION_CHARACTERS = /[a-zA-Z0-9_.+*/^%?!&=|><(),;:'"\\#\[\]~\s\p{White_Space}-]/u;
 
 function readSubstitutionString(source: Element, attributeName: '@' | '$'): string | undefined {
-	const attributeValue = source.getAttribute(attributeName);
-	if (attributeValue === null) return undefined;
+	const attribute = source.getAttributeNode(attributeName);
+	if (!attribute) return undefined;
+	const attributeValue = attribute.value;
+	if (attributeValue.trim() === '') {
+		if (attributeValue !== '') attribute.value = '';
+		return '';
+	}
 
-	if (attributeValue === '' || RESERVED_SUBSTITUTION_CHARACTERS.test(attributeValue)) {
+	if (RESERVED_SUBSTITUTION_CHARACTERS.test(attributeValue)) {
 		diagnostics.error({
 			source,
 			attributeName,
 			attributeValue,
-			reason: attributeValue === ''
-				? 'Expected a nonempty substitution string.'
-				: 'The substitution string contains a reserved character.',
+			reason: 'The substitution string contains a reserved character.',
 		});
 		return undefined;
 	}
@@ -35,8 +38,8 @@ export function initializeConfigurationSettings(document: Document, keepConfigur
 
 	const authoredScope = readSubstitutionString(first, '@');
 	const authoredIndex = readSubstitutionString(first, '$');
-	const scope = authoredScope ?? DEFAULT_SUBSTITUTION_STRINGS.scope;
-	const index = authoredIndex ?? DEFAULT_SUBSTITUTION_STRINGS.index;
+	const scope = authoredScope || DEFAULT_SUBSTITUTION_STRINGS.scope;
+	const index = authoredIndex || DEFAULT_SUBSTITUTION_STRINGS.index;
 	const conflict = scope.startsWith(index) || index.startsWith(scope);
 
 	if (conflict) {

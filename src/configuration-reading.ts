@@ -1,5 +1,5 @@
 import type { AnyExpression } from 'jse-eval';
-import type { CapturedAttribute, ConfigurationKind } from './configuration-data';
+import { PROVIDED_ATTRIBUTES, type CapturedAttribute, type ConfigurationKind } from './configuration-data';
 import { extractConfigurationAttribute } from './configuration-extraction';
 import {
 	collectIndexDepths, DEFAULT_DYNAMIC_PARAMETERS, maskParameters, type DynamicParameters,
@@ -41,7 +41,7 @@ export interface DefinitionCopy {
 export type ConfigurationDefinition =
 	| {
 		readonly kind: 'expression';
-		/** Null for a presence-only selectable setting. */
+		/** Null for an empty optional expression, including presence-only selectable. */
 		readonly parts: ExpressionParts | null;
 		readonly text: string;
 	}
@@ -137,7 +137,7 @@ function readExpressionParts(text: string, checkSyntax: boolean, parameters: Dyn
 /**
  * Reads a reusable definition while preserving its authored parameters and copy addresses.
  * @param element Actual configuration owner retained for diagnostics.
- * @param name Attribute name, including the name used to recognize presence-only selectable.
+ * @param name Attribute name used for diagnostics and required-attribute checks.
  * @param kind Format that determines expression and list validation.
  * @param originalValue Complete attribute value before scope substitution.
  * @param checkSyntax Whether to validate the reusable source before any receiver uses it.
@@ -162,7 +162,11 @@ export function readConfigurationDefinition(
 	};
 	if (attribute.kind === 'expression') {
 		const text = attribute.extracted!.expressionText;
-		if (name === 'selectable' && text === '') return { kind: 'expression', text, parts: null };
+		if (text === '') {
+			const required = PROVIDED_ATTRIBUTES[element.localName]?.some(([attributeName, , , rules]) =>
+				attributeName === name && rules?.required);
+			if (!required) return { kind: 'expression', text, parts: null };
+		}
 		try {
 			return { kind: 'expression', text, parts: readExpressionParts(text, checkSyntax, parameters) };
 		} catch (error) {

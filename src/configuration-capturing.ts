@@ -7,6 +7,7 @@ import {
 	type ConfigurationKind,
 	type WicElementConfiguration,
 } from './configuration-data';
+import { discardBareAttributeValue } from './bare-attributes';
 import { collectConfigurationIndexDepths } from './configuration-reading';
 import { readClonerRemoverSettings, readClonerSettings } from './cloning';
 import {
@@ -88,10 +89,10 @@ export function processProvidedConfiguration(
 ): WicElementWithTargets | (WicElementConfiguration & { readonly kind: 'provided' }) {
 	// Process fixed attributes in definition order, starting with the ID.
 	const attributes: CapturedAttributes = new Map();
-	for (const [name, kind, dynamic, required] of PROVIDED_ATTRIBUTES[element.localName]!) {
+	for (const [name, kind, dynamic, rules] of PROVIDED_ATTRIBUTES[element.localName]!) {
 		const source = element.getAttributeNode(name);
 		if (!source) {
-			if (required) {
+			if (rules?.required) {
 				diagnostics.error({
 					source: element,
 					attributeName: name,
@@ -99,6 +100,12 @@ export function processProvidedConfiguration(
 					reason: `The ${element.localName} element requires the ${name} attribute.`,
 				});
 			}
+			continue;
+		}
+		if (rules?.bare) {
+			const originalValue = source.value;
+			discardBareAttributeValue(source);
+			attributes.set(name, { kind: undefined, originalValue, resolvedValue: '' });
 			continue;
 		}
 		captureConfigurationAttribute(element, source, kind, dynamic, scope, attributes, capture);

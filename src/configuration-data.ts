@@ -86,12 +86,12 @@ export interface WicElementConfiguration {
 	readonly receiver: boolean;
 }
 
-/** One supported attribute's name, saved format, dynamic substitution permission, and optional requirement. */
+/** One supported attribute's name, saved format, dynamic substitution permission, and optional rules. */
 export type ConfigurationAttributeDefinition = readonly [
 	name: string,
 	kind: ConfigurationKind | undefined,
 	dynamic: boolean,
-	required?: true,
+	rules?: { readonly required?: true; readonly bare?: true },
 ];
 
 /** Shared WIC function names and arities for expression calls and counter-label reservations. */
@@ -120,17 +120,19 @@ export const INSTANCE_ATTRIBUTES: readonly ConfigurationAttributeDefinition[] = 
 export const PROVIDED_ATTRIBUTES = {
 	__proto__: null,
 	'wic-clipboard': [['id', undefined, true]],
-	'wic-counter': [['id', undefined, true], ['expression', 'expression', true, true], ['colors', 'colors', true]],
+	'wic-counter': [
+		['id', undefined, true], ['expression', 'expression', true, { required: true }], ['colors', 'colors', true],
+	],
 	'wic-cloner': [
-		['id', undefined, true], ['location', undefined, true], ['template', undefined, true, true],
+		['id', undefined, true], ['location', undefined, true], ['template', undefined, true, { required: true }],
 		['limit', 'expression', true], ['freeze', 'expression', true], ['mode', undefined, false], ['order', undefined, false],
 	],
 	'wic-cloner-remover': [['id', undefined, true], ['for', undefined, true], ['order', undefined, false]],
-	'wic-summary': [['id', undefined, true], ['selector', undefined, true, true]],
+	'wic-summary': [['id', undefined, true], ['selector', undefined, true, { required: true }]],
 	'wic-picker': [
 		['id', undefined, true], ['selector', undefined, true], ['template', undefined, true],
-		['menu-empty', undefined, true], ['repeatable', undefined, false], ['independent', undefined, false],
-		['freeze', 'expression', true],
+		['menu-empty', undefined, true], ['repeatable', undefined, false, { bare: true }],
+		['independent', undefined, false, { bare: true }], ['freeze', 'expression', true],
 	],
 	'wic-reset': [['id', undefined, true]],
 } satisfies Record<string, readonly ConfigurationAttributeDefinition[] | null> as unknown as

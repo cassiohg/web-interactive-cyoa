@@ -197,7 +197,7 @@ export function createCopyResolutionBatch(
 			!configuration.attributes.has(name) ? 'Copy target attribute is missing.' :
 			!source ? 'Copy target definition is invalid or is not a configuration.' :
 			source.definition.kind === 'expression' && !source.definition.parts
-				? 'A presence-only selectable setting supplies no expression to copy.' : undefined;
+				? 'The copy target supplies no expression.' : undefined;
 		const result = { id, name, source, reason };
 		if (dynamic) scopedLinks.get(reference)!.set(node.scope, result);
 		else cache.set(reference, result);

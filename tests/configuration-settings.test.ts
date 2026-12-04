@@ -83,8 +83,18 @@ describe('initializeConfigurationSettings', () => {
 		expect(errorSpy).not.toHaveBeenCalled();
 	});
 
+	test('uses defaults for bare and whitespace-only substitution settings and retains empty values', () => {
+		document.body.innerHTML = '<wic-configuration @ $="  "></wic-configuration>';
+		const source = document.querySelector('wic-configuration');
+
+		expect(initializeConfigurationSettings(document, true)).toEqual({ scope: '@', index: '$' });
+		expect(source?.getAttribute('@')).toBe('');
+		expect(source?.getAttribute('$')).toBe('');
+		expect(errorSpy).not.toHaveBeenCalled();
+	});
+
 	test.each([
-		'', '§a', '§Z', '§0', '§9', '§_', '§.', '§-', '§+', '§*', '§/', '§^', '§%',
+		'§a', '§Z', '§0', '§9', '§_', '§.', '§-', '§+', '§*', '§/', '§^', '§%',
 		'§?', '§!', '§&', '§=', '§|', '§>', '§<', '§(', '§)', '§,', '§;', '§:', '§\'', '§"',
 		'§\\', '§#', '§[', '§]', '§~', ' §', '§\t§', '§\n', '§\u0085', '§\u00a0',
 	])('rejects invalid scope substitution %j while accepting index substitution', scope => {

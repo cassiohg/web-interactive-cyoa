@@ -21,6 +21,12 @@ For a WIC configuration attribute defined as bare, presence supplies the setting
 
 For example, when WIC finds `index="1"`, it logs a warning and starts an [index scope](#index-parameters) at `0`. With `keep-configurations` active, WIC retains it as a bare `index` attribute. HTML serialization represents that empty value as `index=""`.
 
+# Optional attributes
+
+WIC accepts bare, empty, and whitespace-only values on optional configuration attributes without an error. An empty value supplies an empty list or uses the setting's default where applicable. A present empty attribute on an instance overrides the matching template default. With [`keep-configurations`](#keep-configurations) active, WIC retains the accepted empty attribute.
+
+For example, `<my-choice colors></my-choice>` and `<my-choice colors=""></my-choice>` both replace the template's `colors` setting with an empty list.
+
 # Template expansion
 
 Templates should be defined using HTML template tags with an "id" attribute. The id should be the tag name of elements that will become the template's instances. Ids should not start with `wic-` because this should be reserved for WIC provided HTML elements.
@@ -79,7 +85,7 @@ A state function evaluates its target ID argument and converts the result using 
 
 WIC checks the target whenever the function is evaluated. If the target is missing or does not provide the requested state, WIC logs the function, its resolved target ID, and the reason for failure. The containing expression is invalid for that evaluation, and the configuration applies its defined invalid-expression behavior.
 
-WIC strictly validates the receiver's complete expression after resolving all its copies and substituting dynamic parameters. It parses the complete text once and may reuse an already validated tree when the source check parsed the exact same text. If a required copy fails, WIC discards the expression before parsing it. WIC saves each accepted expression tree for evaluation against the receiver's game-state context.
+An empty optional expression uses the setting's default. WIC strictly validates a receiver's required or nonempty expression after resolving all its copies and substituting dynamic parameters. It parses the complete text once and may reuse an already validated tree when the source check parsed the exact same text. If a required copy fails, WIC discards the expression before parsing it. WIC saves each accepted expression tree for evaluation against the receiver's game-state context.
 
 jse-eval comes with several operators that WIC doesn't need. These are turned off:
 - binary: `&`, `|`, `^`, `??`, `<<`, `>>`, `>>>`
@@ -139,7 +145,7 @@ WIC saves the instance's accepted definitions for [copying](#copying) and its lo
 ## List attributes
 
 These attributes contain items separated by semicolons. Each item is either a local entry in one of the formats below or a [standalone list copy](#copying-lists) of the same type. WIC discards invalid items individually.
-A present list attribute which is bare or whose value is empty string or contains only whitespace or semicolons is empty. Log an error saying that the selected list, mutual exclusion group list or colors list is empty, according to its format. Absent list attributes produce no empty-list error. Empty segments within a list containing items are ignored.
+WIC accepts a bare list attribute or one containing only whitespace or semicolons as an empty list. When copied, an empty list inserts zero entries. WIC ignores empty segments between items.
 If a quoted string is not closed before the end of the attribute value, the current list item—including all remaining text—is invalid and discarded, and an error is logged. Semicolons within that unterminated string are not list separators. Previously completed valid list items are preserved.
 
 ### Selected
@@ -248,7 +254,7 @@ A missing target, a missing or incompatible attribute, or a cycle makes the affe
 
 ## Copying expressions
 
-An expression copy requires an expression attribute on an instance or template, or an `expression-*` clipboard attribute. A built-in state default or a presence-only `selectable` supplies no expression to copy. Before parsing the receiver's expression for evaluation, WIC replaces each call with the target expression grouped as one operand. If the target defines `gold + bonus`, then `2 * copy('rules', 'expression-cost')` resolves to `2 * (gold + bonus)`.
+An expression copy requires a nonempty expression attribute on an instance or template, or a nonempty `expression-*` clipboard attribute. Before parsing the receiver's expression for evaluation, WIC replaces each call with the target expression grouped as one operand. If the target defines `gold + bonus`, then `2 * copy('rules', 'expression-cost')` resolves to `2 * (gold + bonus)`.
 
 If a copy fails, or its target expression is invalid when resolved for this receiver, the containing expression is invalid. This propagates through every expression that depends on that failed copy in the chain. WIC discards the affected expression attribute or, for an expression within a list, only its list item.
 
@@ -405,7 +411,7 @@ During [template expansion](#template-expansion), WIC clears the contents of eac
 
 A `wic-cloner` creates instances from a saved template when clicked. It accepts the following attributes.
 
-- `location` receives a CSS selector for the clone's destination. WIC chooses the first eligible match in document order. A selector with no eligible match leaves the location invalid.
+- `location` receives a CSS selector for the clone's destination. WIC chooses the first eligible match in document order. An omitted or empty `location` leaves the cloner without a destination. A selector with no eligible match leaves the location invalid.
 - `template` that should target a saved template, by id. If it doesn't target one it is considered invalid.
 - `limit` is an optional [expression](#expressions) that reactively sets how many of this cloner's clones can exist in the document at once. See [Evaluating the clone limit](#evaluating-the-clone-limit).
 - `freeze` is an optional [expression](#expressions) that holds the current cap and prevents the player from creating or removing this cloner's clones while truthy. A missing or invalid expression defaults to false. See [Freezing a cloner](#freezing-a-cloner).
@@ -426,9 +432,9 @@ Clone initialization does not reevaluate debug settings.
 
 For example, `limit="3 + gold"` allows five clones while a separate selected instance contributes two to `gold`. If deselecting that instance brings `gold` to zero, an unfrozen cloner with five clones in the document removes its two newest clones and stays locked at three.
 
-During preparation, WIC resolves `copy(...)` and substitutes dynamic parameters for the cloner before validating `limit` under the [normal expression rules](#expressions). A bare, empty, or whitespace-only `limit` is invalid. WIC logs configuration errors and discards a rejected expression. With [`keep-configurations`](#keep-configurations) active, WIC retains the final accepted expression text.
+During preparation, WIC resolves `copy(...)` and substitutes dynamic parameters for the cloner before validating a nonempty `limit` under the [normal expression rules](#expressions). WIC logs configuration errors and discards a rejected expression. With [`keep-configurations`](#keep-configurations) active, WIC retains the final accepted expression text.
 
-A cloner starts uncapped. A missing or discarded `limit` leaves it uncapped. WIC evaluates an accepted `limit` reactively using the current counter totals and states. Changes to the cap can change the cloner's `locked` state and trigger reevaluation of expressions that read it. During initialization, limits, locks, and any resulting removals settle with the other reactive effects before WIC enables freeze evaluation.
+A cloner starts uncapped. A missing, empty, or discarded `limit` leaves it uncapped. WIC evaluates an accepted `limit` expression reactively using the current counter totals and states. Changes to the cap can change the cloner's `locked` state and trigger reevaluation of expressions that read it. During initialization, limits, locks, and any resulting removals settle with the other reactive effects before WIC enables freeze evaluation.
 
 The result must be an integer that passes `Number.isInteger()` directly. For example, `3` supplies a cap of three and `"3"` is an invalid string result. If evaluation fails or the result is invalid, WIC logs the source cloner, the authored `limit`, and the reason, and keeps the previous cap. A cloner stays uncapped until its first valid result. WIC keeps the accepted expression for reevaluation and applies the next valid result.
 
@@ -450,7 +456,7 @@ Saved wic-clipboard configurations created inside a clone belong to that clone. 
 
 ## wic-cloner-remover
 
-The `for` attribute names a `wic-cloner` by its saved ID. WIC resolves the target when initializing the remover. A missing target or a target of another kind leaves the remover unpaired. A surviving remover becomes unpaired when WIC removes its cloner.
+The `for` attribute names a `wic-cloner` by its saved ID. WIC resolves the target when initializing the remover. A missing target or a target of another kind leaves the remover unpaired. A blank `for` with no matching cloner leaves the remover unpaired without an error. A surviving remover becomes unpaired when WIC removes its cloner.
 
 The `order` attribute chooses the `first` or `last` retained clone in creation order when the remover is clicked. An absent or invalid `order` defaults to `last`.
 
@@ -512,7 +518,7 @@ Clicking the first slot opens its menu of available selected goalkeepers. Pickin
 
 ### Sources and configuration
 
-Each picker requires `selector`, `template`, or both. The presence of `template` determines how picking affects the source instance.
+Each picker requires a nonempty `selector`, a nonempty `template`, or both. A nonempty `template` determines how picking affects the source instance.
 
 - `selector` on its own is a CSS selector for existing WIC instances. WIC resolves it using the [document selector rules for provided elements](#provided-elements). The picker offers selected matches in document order. Picking an option or clearing the slot by clicking changes only the slot assignment. The source instance continues to determine selection and [counter contributions](#selected). Removing the picker follows the [removal rules](#removal-and-reset).
 - `template` names a saved template by ID. WIC expands an instance of that template in a detached document fragment and prepares the resulting options, including options produced by nested template expansion. An accompanying `selector` matches instances within that expansion. Omitting `selector` includes every option in the expansion. The picker offers options in their expanded order. By default, it offers unselected instances that can be selected. Picking one selects the instance through the normal [selection rules](#instance-states) and fills the slot. A picker with `repeatable` can fill its slot using an option's existing selection as described below. The [click rules](#display-and-clicks) determine when clearing the slot attempts to deselect the instance.
@@ -620,9 +626,9 @@ When [`keep-configurations`](#keep-configurations) is active, WIC retains the ev
 
 ### `@` and `$` substitution
 
-The `@` attribute sets the substitution string for [scope parameters](#scope-parameters), and `$` sets it for [index parameters](#index-parameters). The accepted index string also supplies the names of the bare attributes that control index advancement. An absent attribute uses its default string. With `<wic-configuration $="👩‍💻"></wic-configuration>`, `👩‍💻` is the index substitution string and a bare `👩‍💻👩‍💻` selects the second-nearest index scope.
+The `@` attribute sets the substitution string for [scope parameters](#scope-parameters), and `$` sets it for [index parameters](#index-parameters). The accepted index string also supplies the names of the bare attributes that control index advancement. An absent or empty attribute uses its default string. With `<wic-configuration $="👩‍💻"></wic-configuration>`, `👩‍💻` is the index substitution string and a bare `👩‍💻👩‍💻` selects the second-nearest index scope.
 
-Each string must be nonempty and can contain multiple Unicode code points. WIC rejects a string containing any of these characters because they are part of expression or selector syntax.
+Each substitution string can contain multiple Unicode code points. WIC rejects a nonempty setting containing any of these characters because they are part of expression or selector syntax.
 
 - ASCII letters (`a`–`z` and `A`–`Z`), ASCII digits (`0`–`9`), and `_` form identifiers such as counter labels. Digits and `.` form numeric literals, and `.` also introduces CSS class selectors.
 - `-`, `+`, `*`, `/`, `^`, and `%` are used in arithmetic operators. `?`, `!`, `&`, `=`, `|`, `>`, and `<` are used in conditional, logical, or comparison operators.

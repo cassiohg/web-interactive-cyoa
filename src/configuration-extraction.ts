@@ -118,15 +118,6 @@ export function extractConfigurationAttribute(
 	}
 
 	const items: (ExtractedList['items'][number])[] = [];
-	// Diagnose authored-empty input before item rejection can turn a nonempty malformed list into an empty result.
-	if (/^[;\s]*$/.test(resolvedValue)) {
-		const listName = kind === 'contributions' ? 'selected' :
-		                 kind === 'groups' ? 'mutual exclusion group' : 'colors';
-		reportItemError(element, attributeName, attribute, resolvedValue, `The ${listName} list is empty.`);
-		attribute.extracted = { items };
-		return;
-	}
-
 	// Preserve item order and duplicate labels so later validation can apply the specified precedence.
 	const separator = kind === 'contributions' ? '+=' : ':';
 	for (const rawValue of splitListItems(resolvedValue, element, attributeName, attribute)) {

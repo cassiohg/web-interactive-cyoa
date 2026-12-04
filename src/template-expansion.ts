@@ -1,4 +1,4 @@
-import { diagnostics } from './diagnostics';
+import { discardBareAttributeValue, indexAttributeDepth } from './bare-attributes';
 import { HTML_NAMESPACE_URI } from './constants';
 import {
 	INSTANCE_ATTRIBUTES, PROVIDED_ATTRIBUTES, type CapturedAttributes, type WicElementConfiguration,
@@ -84,6 +84,11 @@ export function expandInstance(
 	const attributes: CapturedAttributes = new Map();
 	template.attributes.forEach((value, name) => {
 		if (name === 'id' || element.hasAttribute(name)) return;
+		const indexAttribute = template.indexAttributes?.get(name);
+		if (indexAttribute) {
+			element.setAttributeNode(indexAttribute.cloneNode() as Attr);
+			return;
+		}
 		element.setAttribute(name, value);
 		const configuration = template.configurations.get(name);
 		if (configuration) {
@@ -142,32 +147,11 @@ export function traverseElements(
 	const {
 		templates, sources, preparedElements, preparedScopeIds, preparedIndexScopes, keepConfigurations, parameters,
 	} = state;
+	const index = parameters.strings.index;
 	// Retain scope contexts through their configurations, so removing a clone releases its generated scope IDs.
 	const scopeCache: ScopeCache = new WeakMap();
 	const indexScopes: IndexScope[] = [];
 	const indexedContexts = new Map<ScopeContext, ScopeContext>();
-
-	/** Ensures a present scope has an ID and reports whether traversal must save and propagate its final identity. */
-	function prepareScope(element: Element): boolean {
-		// Attribute presence establishes a scope; unrelated elements need no ID or diagnostics.
-		const scopeValue = element.getAttribute('scope');
-		if (scopeValue === null) return false;
-
-		// Share allocation with expansion while preserving authored IDs, including empty and dynamic values.
-		allocateId(element, sources);
-		if (scopeValue !== '') {
-			// Report the original ignored value before this element's attribute path can change it.
-			diagnostics.warn({
-				source: element,
-				attributeName: 'scope',
-				attributeValue: scopeValue,
-				reason: 'The scope attribute ignores its value.',
-			});
-		}
-
-		// Scope presence remains true even for an empty ID; traversal saves the final ID after substitution.
-		return true;
-	}
 
 	// Keep records for this preparation separate from all earlier instances and provided elements.
 	const wicElementsConfigurations = new Map<Element, PreparedElementConfiguration>();
@@ -216,17 +200,20 @@ export function traverseElements(
 	}
 
 	function visitUnpreparedElement(element: Element, ancestorScope: ScopeContext, instance?: PreparedInstance): void {
-		// Prepare shared scope context before dispatching the work specific to this element's kind.
-		const scopePresent = prepareScope(element);
-		const indexValue = element.getAttribute('index');
-		const indexScope: IndexScope | undefined = indexValue === null ? undefined : { next: 0 };
-		if (indexValue !== null && indexValue !== '') {
-			diagnostics.warn({
-				source: element, attributeName: 'index', attributeValue: indexValue, reason: 'The index attribute ignores its value.',
-			});
+		// Bare attributes establish scopes by presence. Clear ignored values before ordinary attribute substitution.
+		const scopeAttribute = element.getAttributeNode('scope');
+		if (scopeAttribute) {
+			allocateId(element, sources);
+			discardBareAttributeValue(scopeAttribute);
 		}
+		const indexScopeAttribute = element.getAttributeNode('index');
+		const indexScope: IndexScope | undefined = indexScopeAttribute ? { next: 0 } : undefined;
+		if (indexScopeAttribute) discardBareAttributeValue(indexScopeAttribute);
+		const indexAttributeDepths = prepareIndexAttributes(element);
+
+		// Snapshot the enclosing values on entry. Only elements with bare index attributes can advance a counter.
 		const scope = scopeAtVisit(ancestorScope);
-		const indexDepths = scope.indexValues ? new Set<number>() : undefined;
+		const indexDepths = scope.indexValues && indexAttributeDepths ? new Set<number>() : undefined;
 		const capture = { parameters, indexDepths };
 		let ordinaryDirective = false;
 		let configuration: PreparedElementConfiguration | undefined;
@@ -242,14 +229,6 @@ export function traverseElements(
 			if (configuration.kind !== 'provided') wicElementsWithTargets.set(element, configuration);
 		} else if (element.namespaceURI === HTML_NAMESPACE_URI && !element.localName.startsWith('wic-')) {
 			ordinaryDirective = processOrdinaryAttributes(element, scope, capture);
-		}
-		// Consume each locally referenced index once before any descendant is prepared.
-		if (indexDepths?.size) {
-			for (const depth of indexDepths) {
-				const referenced = indexScopes[indexScopes.length - depth];
-				if (referenced) referenced.next++;
-			}
-			indexedContexts.clear();
 		}
 		const clipboard = configuration?.receiver === false;
 		if (configuration) {
@@ -267,30 +246,59 @@ export function traverseElements(
 
 		// Preparation saves this element's final scope ID after its attributes resolve against ancestor scopes.
 		// Descendants and later subtree calls use this saved identity after directive removal or later ID edits.
-		if (scopePresent) preparedScopeIds.set(element, element.id);
+		if (scopeAttribute) preparedScopeIds.set(element, element.id);
 		if (indexScope) preparedIndexScopes.set(element, indexScope);
 
 		// Directive cleanup follows scope capture so descendants and later subtree calls retain the prepared identity.
 		if (!keepConfigurations) {
-			if (scopePresent) element.removeAttribute('scope');
+			if (scopeAttribute) element.removeAttribute('scope');
 			if (indexScope) element.removeAttribute('index');
+			if (indexAttributeDepths) {
+				for (const depth of indexAttributeDepths) element.removeAttribute(index.repeat(depth));
+			}
 			if (ordinaryDirective) element.removeAttribute('wic-dynamic');
 		}
 
 		// Preparation records this element before visiting its children so later calls cannot process it again.
 		preparedElements.set(element, configuration ?? 'other');
-		if (clipboard) {
-			// Keep the registered source, and discard its children without preparing them in either retention mode.
-			if (!keepConfigurations) element.remove();
+		const counter = configuration?.kind === 'provided' && element.localName === 'wic-counter';
+		if (clipboard || counter) {
+			// Discard authored children in either retention mode and keep the registered clipboard source.
+			if (clipboard && !keepConfigurations) element.remove();
 			element.replaceChildren();
+		} else {
+			if (configuration?.kind === 'picker') preparePicker?.(configuration);
+			const childScope = scopeAttribute ? extendScope(scopeCache, ancestorScope, element.id) : ancestorScope;
+			visitChildren(element, childScope, indexScope);
+		}
+
+		// The child visit restores the enclosing stack. Advance once per locally used depth with a matching attribute.
+		if (indexDepths && indexAttributeDepths) {
+			for (const depth of indexDepths) {
+				if (!indexAttributeDepths.has(depth)) continue;
+				const referenced = indexScopes[indexScopes.length - depth];
+				if (!referenced) continue;
+				referenced.next++;
+				indexedContexts.clear();
+			}
+		}
+	}
+
+	/** Accepts each bare index attribute and saves its depth for cleanup and advancement on exit. */
+	function prepareIndexAttributes(element: Element): Set<number> | undefined {
+		const { localName } = element;
+		if (element.namespaceURI === HTML_NAMESPACE_URI && (localName === 'wic-debug' || localName === 'wic-configuration')) {
 			return;
 		}
-		if (configuration?.kind === 'picker') preparePicker?.(configuration);
-		if (configuration?.kind === 'provided' && element.localName === 'wic-counter') {
-			element.replaceChildren();
-			return;
+
+		let depths: Set<number> | undefined;
+		for (const attribute of element.attributes) {
+			const depth = indexAttributeDepth(attribute.name, index);
+			if (!depth) continue;
+			discardBareAttributeValue(attribute);
+			(depths ??= new Set()).add(depth);
 		}
-		visitChildren(element, scopePresent ? extendScope(scopeCache, ancestorScope, element.id) : ancestorScope, indexScope);
+		return depths;
 	}
 
 	/** Shares the same saved values until a scope advances or the traversal changes ancestry. */

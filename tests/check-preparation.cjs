@@ -259,19 +259,20 @@ function labelMarkup(keep) {
 </section>`;
 }
 
-/** Authored-empty lists remain errors on each supported owner, while empty selectable stays a presence flag. */
+/** Empty list spellings all supply zero entries, including when an instance has a template default. */
 const emptyVariants = [
-	{ name: 'bare', suffix: '', value: '' },
-	{ name: 'empty', suffix: '=""', value: '' },
-	{ name: 'whitespace', suffix: '=" \t "', value: ' \t ' },
-	{ name: 'separators', suffix: '=" ; \t ;; "', value: ' ; \t ;; ' },
+	{ name: 'bare', suffix: '' },
+	{ name: 'empty', suffix: '=""' },
+	{ name: 'whitespace', suffix: '=" \t "' },
+	{ name: 'separators', suffix: '=" ; \t ;; "' },
 ];
 function emptyConfigurationMarkup(keep) {
 	return `
 <wic-debug keep-configurations="${keep}"></wic-debug>
-<template id="empty-choice"><b>Expanded empty configuration</b>
-	<a data-empty-link href="#@target" wic-dynamic="href">Prepared after errors</a>
+<template id="empty-choice" colors="warm: true"><b>Expanded empty configuration</b>
+	<a data-empty-link href="#@target" wic-dynamic="href">Prepared link</a>
 </template>
+<template id="unconfigured-choice"></template>
 <section id="empty-area" scope>
 ${emptyVariants.map(({ name, suffix }) => `
 	<empty-choice data-source="empty-instance-${name}" id="@${name}"
@@ -279,7 +280,8 @@ ${emptyVariants.map(({ name, suffix }) => `
 	<wic-counter data-source="empty-counter-${name}" expression="0" colors${suffix}></wic-counter>
 	<wic-clipboard data-source="empty-clipboard-${name}"
 		selected-test${suffix} exclusive-test${suffix} colors-test${suffix}></wic-clipboard>`).join('')}
-	<empty-choice data-source="empty-missing-instance"></empty-choice>
+	<empty-choice data-source="inherited-color-instance"></empty-choice>
+	<unconfigured-choice data-source="empty-missing-instance"></unconfigured-choice>
 	<wic-counter data-source="empty-missing-counter"></wic-counter>
 	<wic-clipboard data-source="empty-missing-clipboard"></wic-clipboard>
 	<empty-choice data-source="empty-malformed-instance" selected="broken" exclusive=":" colors="broken"></empty-choice>
@@ -629,11 +631,15 @@ async function observe(page, name) {
 					&& retained(counter, 'colors', '', keep)
 					&& (keep ? ['selected-test', 'exclusive-test', 'colors-test']
 						.every(attribute => attr(clipboard, attribute) === '') : !clipboard));
+				check(`${variant}:emptyColorsOverrideDefault`, !instance.classList.contains('warm'));
 				check(`${variant}:preparationContinues`, instance.id === `_empty_area_${variant}`
 					&& instance.querySelector('b')?.textContent === 'Expanded empty configuration'
 					&& attr(instance.querySelector('[data-empty-link]'), 'href') === '#_empty_area_target'
 					&& instance.querySelector('[data-empty-link]').hasAttribute('wic-dynamic') === keep);
 			}
+			const inherited = document.querySelector('[data-source="inherited-color-instance"]');
+			check('absentColorsInheritDefault', inherited.classList.contains('warm')
+				&& retained(inherited, 'colors', 'warm: true', keep));
 			check('missingConfigurationsStayAbsent', all('[data-source^="empty-missing-"]').length === (keep ? 3 : 2)
 				&& all('[data-source^="empty-missing-"]').every(element =>
 					['selectable', 'lock', 'selected', 'exclusive', 'colors', 'expression',
@@ -847,9 +853,7 @@ function expectedDiagnostics(name) {
 	const listError = (selector, attributeName, attributeValue, reason) => ({
 		type: 'error', selector, payload: { attributeName, attributeValue, offendingPart: attributeValue, reason },
 	});
-	if (name === 'expansion-cleanup' || name === 'expansion-keep') return [
-		listError('section#first-area > sample-choice', 'selected', '', 'The selected list is empty.'),
-	];
+	if (name === 'expansion-cleanup' || name === 'expansion-keep') return [];
 	if (name === 'controls-cleanup' || name === 'controls-keep') {
 		const controlError = (marker, attributeName, attributeValue, reason, resolvedValue) => ({
 			type: 'error', selector: `[data-source="${marker}"]`, payload: {
@@ -888,16 +892,6 @@ function expectedDiagnostics(name) {
 			['counter', ['colors']],
 			['clipboard', ['selected-test', 'exclusive-test', 'colors-test']],
 		];
-		for (const { name: variant, value } of emptyVariants) {
-			for (const [owner, attributes] of owners) {
-				for (const attribute of attributes) {
-					const list = attribute.startsWith('selected') ? 'selected'
-						: attribute.startsWith('exclusive') ? 'mutual exclusion group' : 'colors';
-					expected.push(listError(`[data-source="empty-${owner}-${variant}"]`, attribute, value,
-						`The ${list} list is empty.`));
-				}
-			}
-		}
 		expected.push({
 			type: 'error', selector: '[data-source="empty-missing-counter"]', payload: {
 				attributeName: 'expression', attributeValue: null,

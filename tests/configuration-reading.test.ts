@@ -201,12 +201,14 @@ describe('reusable configuration definitions', () => {
 		expect(errors.map(error => error.offendingPart)).toEqual(['bad-group', 'selected: false']);
 	});
 
-	test('separates presence-only selectable, rejected scalar and empty or fully rejected lists', () => {
+	test('accepts empty definitions and diagnoses malformed expressions and list items', () => {
 		expect(read('  ', 'expression', 'selectable')).toEqual({ kind: 'expression', text: '', parts: null });
-		expect(read('  ')).toBeNull();
+		expect(read('  ', 'expression', 'expression-empty')).toEqual({ kind: 'expression', text: '', parts: null });
 		expect(read(' ; ; ', 'groups')).toEqual({ kind: 'groups', text: '', items: [] });
+		expect(errors).toEqual([]);
+
+		expect(read('[1]')).toBeNull();
 		expect(read('round += 3; bad +=', 'contributions')).toEqual({ kind: 'contributions', text: '', items: [] });
-		expect(errors).toHaveLength(4);
-		expect(errors[1]?.reason).toBe('The mutual exclusion group list is empty.');
+		expect(errors.map(error => error.offendingPart).sort()).toEqual(['[1]', 'bad +=', 'round += 3']);
 	});
 });
