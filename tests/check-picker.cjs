@@ -15,7 +15,7 @@ const fixture = `<!doctype html>
   wic-picker > div { display: flex !important }
 </style>
 <script defer src="/wic.min.js"></script>
-<template id="roster-player" class="player" selectable force-select="true" selected="roster_count += 1">
+<template id="roster-player" class="player" selectable force-select="true" contributions="roster_count += 1">
   <span class="name"><placeholder for="name">New player</placeholder></span>
 </template>
 <template id="match-player" selectable>
@@ -25,7 +25,7 @@ const fixture = `<!doctype html>
 </template>
 <template id="lineup" scope>
   <lineup-options><replacement for="player">
-    <match-player id="@original" selected="lineup_count += 1" freeze="selected('protect')"></match-player>
+    <match-player id="@original" contributions="lineup_count += 1" freeze="selected('protect')"></match-player>
   </replacement></lineup-options>
 </template>
 <template id="lineup-options"><placeholder for="player"></placeholder></template>
@@ -33,7 +33,7 @@ const fixture = `<!doctype html>
 <template id="empty-message"><span class="message">No players</span></template>
 <template id="private-slot"><wic-picker id="clone-picker" template="lineup" independent>None</wic-picker></template>
 <template id="retained-source">
-  <retained-player freeze="selected('protect')" selected="retained_count += 1"></retained-player>
+  <retained-player freeze="selected('protect')" contributions="retained_count += 1"></retained-player>
 </template>
 <template id="retained-player"><span>Retained player</span></template>
 <template id="retained-slot"><wic-picker id="retained-picker" template="retained-source">None</wic-picker></template>

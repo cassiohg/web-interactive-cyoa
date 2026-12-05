@@ -49,7 +49,7 @@ function expansionMarkup(keep) {
 <template id="__first_area_choice_template"></template>
 <template id="__second_area_choice_template"></template>
 <template id="sample-choice" class="default" title="Default" data-default="saved" scope
-	selected="@points += 2" exclusive="@club" colors="warm: @points > 0" selectable="@ready"
+	contributions="@points += 2" exclusive="@club" colors="warm: @points > 0" selectable="@ready"
 	lock="@lock" force-select="@force" freeze="@freeze" hide="@hide">
 	<header>
 		<placeholder for="title"><b>First default</b></placeholder>
@@ -67,7 +67,7 @@ function expansionMarkup(keep) {
 	<wic-summary id="@summary" selector="#@target" mode="@mode"></wic-summary>
 	<wic-reset id="@reset" mode="@mode"></wic-reset>
 	<div id="@target" wic-dynamic="id"></div>
-	<wic-clipboard id="@clipboard" expression-test="@points" selected-test="@points += 1"
+	<wic-clipboard id="@clipboard" expression-test="@points" contributions-test="@points += 1"
 		exclusive-test="@club" colors-test="warm: @points > 0" mode="@mode">
 		Clipboard text<b data-clipboard-child>Clipboard child</b>
 	</wic-clipboard>
@@ -80,7 +80,7 @@ function expansionMarkup(keep) {
 	</template>
 </template>
 <section id="first-area" scope>
-	<sample-choice id="@choice" class="authored" title="" selected="" data-literal="@unchanged">
+	<sample-choice id="@choice" class="authored" title="" contributions="" data-literal="@unchanged">
 		<replacement for="title"><b>Earlier source</b></replacement>
 		<div><replacement for="title">Nested ignored source</replacement></div>
 		<replacement for="title"><b data-copy="original">Supplied</b></replacement>
@@ -132,7 +132,7 @@ function parsingMarkup(keep) {
 	return `
 <wic-debug keep-configurations="${keep}"></wic-debug>
 <template id="parsing-choice" data-source="parsing-template" selectable="true" lock="unknown(@bad)" freeze="1 +"
-	selected="before += 1; bad_points += unknown(@bad); after += round(2.5); copy('other')"
+	contributions="before += 1; bad_points += unknown(@bad); after += round(2.5); copy('other')"
 	exclusive="club; gated: [1]; later: true; copy('other', 'exclusive-groups')"
 	colors="warm: @points > 0; broken: @points.value; cool: false">
 	<wic-counter data-source="counter" expression="@points.value" colors="warm: true"></wic-counter>
@@ -141,9 +141,9 @@ function parsingMarkup(keep) {
 <section id="parse-area" scope>
 	<parsing-choice data-source="parsing-instance" id="@choice"></parsing-choice>
 	<wic-clipboard data-source="clipboard" expression-valid="2 ^ 3 ^ 2"
-		expression-bad="unknown(@bad)" selected-bad="clipboard_points += unknown(@bad)"
+		expression-bad="unknown(@bad)" contributions-bad="clipboard_points += unknown(@bad)"
 		exclusive-bad="club; gated: [1]" colors-bad="broken: @points.value"
-		selected-valid="points += copy('other', 'selected')" exclusive-valid="club; gated: true"
+		contributions-valid="points += copy('other', 'contributions')" exclusive-valid="club; gated: true"
 		colors-valid="warm: selected('other') &amp; true"></wic-clipboard>
 	<wic-counter data-parsing-later expression="copy('other', 'expression-value') + ceil(2.5)"></wic-counter>
 	<wic-clipboard id="other" expression-value="@points" exclusive-groups="imported"></wic-clipboard>
@@ -152,18 +152,18 @@ function parsingMarkup(keep) {
 
 /** Both standalone copies and copies in expressions require literal addresses. */
 function listCopyValue(attribute) {
-	const separator = attribute.startsWith('selected') ? '+=' : ':';
-	const target = attribute.startsWith('selected') ? 'selected-list'
+	const separator = attribute.startsWith('contributions') ? '+=' : ':';
+	const target = attribute.startsWith('contributions') ? 'contributions-list'
 		: attribute.startsWith('exclusive') ? 'exclusive-list' : 'colors-list';
-	return `before ${separator} 1; (copy(@target, selected)); copy('other', attribute + suffix); `
-		+ `copy(1, selected); copy('other', false ? a : b); (copy('@rules', '${target}')); `
+	return `before ${separator} 1; (copy(@target, contributions)); copy('other', attribute + suffix); `
+		+ `copy(1, contributions); copy('other', false ? a : b); (copy('@rules', '${target}')); `
 		+ `dynamic ${separator} copy(@target, @attribute); after ${separator} true`;
 }
 
 const listCopyOwners = [
-	['copy-template', ['selected', 'exclusive', 'colors']],
+	['copy-template', ['contributions', 'exclusive', 'colors']],
 	['copy-counter', ['colors']],
-	['copy-clipboard', ['selected-test', 'exclusive-test', 'colors-test']],
+	['copy-clipboard', ['contributions-test', 'exclusive-test', 'colors-test']],
 ];
 const listCopyGeneric = "copy(1 +); copy(1); copy(@target, unknown(1)); after += 1";
 function listCopyMarkup(keep) {
@@ -179,10 +179,10 @@ function listCopyMarkup(keep) {
 <section id="copy-area" scope>
 	<copy-choice data-source="copy-instance" id="@choice"></copy-choice>
 	<wic-clipboard data-source="copy-clipboard" expression-test="copy(@target, @attribute)"
-		${attributes(listCopyOwners[2][1])} selected-errors="${listCopyGeneric}"></wic-clipboard>
+		${attributes(listCopyOwners[2][1])} contributions-errors="${listCopyGeneric}"></wic-clipboard>
 	<wic-counter data-copy-later expression="copy('@rules', 'expression-value')"></wic-counter>
 	<wic-clipboard id="@rules" expression-value="@points"
-		selected-list="before += 2; imported += 3" exclusive-list="before: false; imported"
+		contributions-list="before += 2; imported += 3" exclusive-list="before: false; imported"
 		colors-list="before: false; imported: true"></wic-clipboard>
 </section>`;
 }
@@ -191,9 +191,9 @@ const wicFunctionLabels = [
 	'selected', 'selectable', 'locked', 'forceSelected', 'frozen', 'hidden', 'copy', 'round', 'floor', 'ceil',
 ];
 const labelOwners = [
-	['label-instance', [['selected', 'contributions'], ['exclusive', 'groups'], ['colors', 'colors']]],
+	['label-instance', [['contributions', 'contributions'], ['exclusive', 'groups'], ['colors', 'colors']]],
 	['label-counter', [['colors', 'colors']]],
-	['label-clipboard', [['selected-test', 'contributions'], ['exclusive-test', 'groups'], ['colors-test', 'colors']]],
+	['label-clipboard', [['contributions-test', 'contributions'], ['exclusive-test', 'groups'], ['colors-test', 'colors']]],
 ];
 
 /** Shared authored cases keep exact public diagnostics aligned with each supported owner and list format. */
@@ -276,18 +276,18 @@ function emptyConfigurationMarkup(keep) {
 <section id="empty-area" scope>
 ${emptyVariants.map(({ name, suffix }) => `
 	<empty-choice data-source="empty-instance-${name}" id="@${name}"
-		selectable${name === 'separators' ? '=" "' : suffix} selected${suffix} exclusive${suffix} colors${suffix}></empty-choice>
+		selectable${name === 'separators' ? '=" "' : suffix} contributions${suffix} exclusive${suffix} colors${suffix}></empty-choice>
 	<wic-counter data-source="empty-counter-${name}" expression="0" colors${suffix}></wic-counter>
 	<wic-clipboard data-source="empty-clipboard-${name}"
-		selected-test${suffix} exclusive-test${suffix} colors-test${suffix}></wic-clipboard>`).join('')}
+		contributions-test${suffix} exclusive-test${suffix} colors-test${suffix}></wic-clipboard>`).join('')}
 	<empty-choice data-source="inherited-color-instance"></empty-choice>
 	<unconfigured-choice data-source="empty-missing-instance"></unconfigured-choice>
 	<wic-counter data-source="empty-missing-counter"></wic-counter>
 	<wic-clipboard data-source="empty-missing-clipboard"></wic-clipboard>
-	<empty-choice data-source="empty-malformed-instance" selected="broken" exclusive=":" colors="broken"></empty-choice>
+	<empty-choice data-source="empty-malformed-instance" contributions="broken" exclusive=":" colors="broken"></empty-choice>
 	<wic-counter data-source="empty-malformed-counter" expression="0" colors="broken"></wic-counter>
 	<wic-clipboard data-source="empty-malformed-clipboard"
-		selected-test="broken" exclusive-test=":" colors-test="broken"></wic-clipboard>
+		contributions-test="broken" exclusive-test=":" colors-test="broken"></wic-clipboard>
 </section>`;
 }
 
@@ -348,7 +348,7 @@ const fixtures = [
 <rescued-choice id="rescued-after"></rescued-choice>
 <template data-native-container>
 	<template id="native-only" title="Never discovered"><b>Native declaration</b></template>
-	<unused-cycle scope selected="@@inert"></unused-cycle>
+	<unused-cycle scope contributions="@@inert"></unused-cycle>
 	<a href="#@inert" wic-dynamic="href">Inert link</a>
 </template>`,
 	},
@@ -372,7 +372,7 @@ ${suppliedChain('finite-choice', 99, 'finite', '')}`,
 		markup: `<wic-debug keep-configurations></wic-debug><step-1></step-1>\n` + Array.from({ length: 101 }, (_, index) => {
 			const depth = 101 - index;
 			const child = depth === 100 ? `
-	<step-101 scope selected="@untouched">
+	<step-101 scope contributions="@untouched">
 		<wic-counter expression="@untouched" scope></wic-counter>
 		<a href="#@untouched" wic-dynamic="href">Untouched</a>
 	</step-101>` : depth < 101 ? `\n\t<step-${depth + 1}></step-${depth + 1}>` : '\n\t<b>Finite end</b>';
@@ -385,7 +385,7 @@ ${suppliedChain('finite-choice', 99, 'finite', '')}`,
 <wic-debug keep-configurations></wic-debug>
 <template id="direct-choice" selectable="true">
 	<p>Started</p>
-	<direct-choice selected="points += 1"><b>Authored refusal content</b></direct-choice>
+	<direct-choice contributions="points += 1"><b>Authored refusal content</b></direct-choice>
 </template>
 <template id="growing-choice" selectable="true">
 	<growing-choice>
@@ -406,7 +406,7 @@ ${suppliedChain('finite-choice', 99, 'finite', '')}`,
 	<h2>A</h2>
 	<choice-b class="authored"><b>Unexpanded</b></choice-b>
 </template>
-<template id="choice-b" selected="points += 1">
+<template id="choice-b" contributions="points += 1">
 	<h3>B</h3>
 	<choice-a class="authored"><b>Unexpanded</b></choice-a>
 </template>
@@ -432,7 +432,7 @@ ${suppliedChain('branch-choice', 100, 'later')}`,
 	{
 		name: 'scope-diagnostics',
 		markup: `
-<template id="diagnostic-choice" selected="@tokens += 1"><b>Expanded despite errors</b></template>
+<template id="diagnostic-choice" contributions="@tokens += 1"><b>Expanded despite errors</b></template>
 <a data-source="ordinary" id="original-link" scope=" ignored " href="#@@missing/@also"
 	wic-dynamic="href;HREF;missing">Original link</a>
 <diagnostic-choice data-source="instance" id="@choice"></diagnostic-choice>
@@ -494,9 +494,9 @@ async function observe(page, name) {
 			const second = document.querySelector('section#second-area > sample-choice');
 			check('resolvedInstanceIds', first.id === '_first_area_choice' && second.id === '_second_area_choice');
 			check('defaultsAndEmptyOverrides', attr(first, 'class') === 'authored unselectable' && attr(first, 'title') === ''
-				&& retained(first, 'selected', '', keep) && attr(first, 'data-default') === 'saved'
+				&& retained(first, 'contributions', '', keep) && attr(first, 'data-default') === 'saved'
 				&& attr(second, 'class') === 'default unselectable' && attr(second, 'title') === 'Default'
-				&& retained(second, 'selected', '_second_area_points += 2', keep));
+				&& retained(second, 'contributions', '_second_area_points += 2', keep));
 			check('directLastReplacementWins', first.querySelector('header b')?.textContent === 'Supplied'
 				&& first.querySelector('footer b')?.textContent === 'Supplied');
 			check('distinctDefaultsAndEmptySource', second.querySelector('header b')?.textContent === 'First default'
@@ -536,7 +536,7 @@ async function observe(page, name) {
 					&& retained(summary, 'selector', `#${instancePrefix}target`, keep));
 				check(`${outer}:clipboardPresentation`, keep ? clipboard?.id === `${instancePrefix}clipboard`
 					&& attr(clipboard, 'expression-test') === '@points'
-					&& attr(clipboard, 'selected-test') === '@points += 1'
+					&& attr(clipboard, 'contributions-test') === '@points += 1'
 					&& attr(clipboard, 'exclusive-test') === '@club'
 					&& attr(clipboard, 'colors-test') === 'warm: @points > 0'
 					&& attr(clipboard, 'mode') === '@mode'
@@ -574,7 +574,7 @@ async function observe(page, name) {
 				&& attr(first.querySelector('footer b'), 'data-copy') === 'original'
 				&& second.querySelector('header b')?.textContent === 'First default'
 				&& (!keep || declaration?.content.querySelector('header placeholder b')?.textContent === 'First default'));
-			check('savedDeclarationPresentation', keep ? attr(declaration, 'selected') === '@points += 2'
+			check('savedDeclarationPresentation', keep ? attr(declaration, 'contributions') === '@points += 2'
 				&& declaration.content.querySelector('article').id === '@inner'
 				&& attr(declaration.content.querySelector('article a'), 'href') === '#@target/@@target/@@@target'
 				: declaration === null);
@@ -615,8 +615,9 @@ async function observe(page, name) {
 				&& retained(source('rejected-cloner'), 'location', '#_controls_target', keep)
 				&& ['template', 'mode', 'order'].every(attribute => !source('rejected-cloner').hasAttribute(attribute)));
 			check('invalidLimitResultRetainsAcceptedExpression', retained(source('rejected-cloner'), 'limit', "'2'", keep));
-			check('unpairedRemoversAreLocked', ['wrong-target-remover', 'missing-target-remover', 'unconfigured-remover']
-				.every(marker => isLocked(marker) && !source(marker).hasAttribute('for') && !source(marker).hasAttribute('order')));
+			check('pairedRemoverWithNoClonesIsLocked', isLocked('paired-remover'));
+			check('unpairedRemoversAreUnlocked', ['wrong-target-remover', 'missing-target-remover', 'unconfigured-remover']
+				.every(marker => !isLocked(marker) && !source(marker).hasAttribute('for') && !source(marker).hasAttribute('order')));
 			check('internalDefaultsAreNotPublished', ['limit', 'mode', 'order']
 				.every(attribute => !source('clipboard-wrapper-cloner').hasAttribute(attribute)));
 		} else if (name === 'empty-configurations-cleanup' || name === 'empty-configurations-keep') {
@@ -626,10 +627,10 @@ async function observe(page, name) {
 				const counter = document.querySelector(`[data-source="empty-counter-${variant}"]`);
 				const clipboard = document.querySelector(`[data-source="empty-clipboard-${variant}"]`);
 				check(`${variant}:presenceOnlySelectablePresentation`, retained(instance, 'selectable', '', keep));
-				check(`${variant}:emptyListPresentation`, ['selected', 'exclusive', 'colors']
+				check(`${variant}:emptyListPresentation`, ['contributions', 'exclusive', 'colors']
 					.every(attribute => retained(instance, attribute, '', keep))
 					&& retained(counter, 'colors', '', keep)
-					&& (keep ? ['selected-test', 'exclusive-test', 'colors-test']
+					&& (keep ? ['contributions-test', 'exclusive-test', 'colors-test']
 						.every(attribute => attr(clipboard, attribute) === '') : !clipboard));
 				check(`${variant}:emptyColorsOverrideDefault`, !instance.classList.contains('warm'));
 				check(`${variant}:preparationContinues`, instance.id === `_empty_area_${variant}`
@@ -642,8 +643,8 @@ async function observe(page, name) {
 				&& retained(inherited, 'colors', 'warm: true', keep));
 			check('missingConfigurationsStayAbsent', all('[data-source^="empty-missing-"]').length === (keep ? 3 : 2)
 				&& all('[data-source^="empty-missing-"]').every(element =>
-					['selectable', 'lock', 'selected', 'exclusive', 'colors', 'expression',
-						'selected-test', 'exclusive-test', 'colors-test']
+					['selectable', 'lock', 'contributions', 'exclusive', 'colors', 'expression',
+						'contributions-test', 'exclusive-test', 'colors-test']
 						.every(attribute => !element.hasAttribute(attribute))));
 			check('savedDebugPolicyStillApplies', document.getElementById('empty-area').hasAttribute('scope') === keep
 				&& document.querySelectorAll('wic-debug').length === Number(keep));
@@ -673,14 +674,14 @@ async function observe(page, name) {
 			check('invalidScalarCopiesRemoved', !instance.hasAttribute('selectable') && !counter.hasAttribute('expression')
 				&& (keep ? !clipboard.hasAttribute('expression-test') : !clipboard));
 			for (const [attribute, expected] of [
-				['selected', 'before += 2; imported += 3; after += true'],
+				['contributions', 'before += 2; imported += 3; after += true'],
 				['exclusive', 'before: false; imported; after: true'],
 				['colors', 'before: false; imported: true; after: true'],
 			]) check(`receiver:${attribute}:copyResolved`, retained(instance, attribute, expected, keep));
 			check('counterListCopyResolved', retained(counter, 'colors', 'before: false; imported: true; after: true', keep));
 			if (keep) {
-				check('clipboardListCopiesRemainReusable', attr(clipboard, 'selected-test') ===
-					"before += 1; (copy('@rules', 'selected-list')); after += true"
+				check('clipboardListCopiesRemainReusable', attr(clipboard, 'contributions-test') ===
+					"before += 1; (copy('@rules', 'contributions-list')); after += true"
 					&& attr(clipboard, 'exclusive-test') === "before: 1; (copy('@rules', 'exclusive-list')); after: true"
 					&& attr(clipboard, 'colors-test') === "before: 1; (copy('@rules', 'colors-list')); after: true");
 			}
@@ -697,15 +698,15 @@ async function observe(page, name) {
 			const link = instance.querySelector('[data-parsing-link]');
 			check('onlyAcceptedConfigurationsRemain', instance.id === '_parse_area_choice'
 				&& !instance.hasAttribute('lock') && !instance.hasAttribute('freeze')
-				&& retained(instance, 'selected', 'before += 1; after += round(2.5)', keep)
+				&& retained(instance, 'contributions', 'before += 1; after += round(2.5)', keep)
 				&& retained(instance, 'exclusive', 'club; later: true; imported', keep)
 				&& retained(instance, 'colors', 'warm: _parse_area_points > 0; cool: false', keep));
 			check('descendantsPreparedAfterOwnerErrors', !counter.hasAttribute('expression')
 				&& attr(link, 'href') === '#_parse_area_target' && link.hasAttribute('wic-dynamic') === keep);
 			check('clipboardShowsOnlyReusableSource', keep ? !clipboard.hasAttribute('expression-bad')
-				&& attr(clipboard, 'selected-bad') === '' && attr(clipboard, 'exclusive-bad') === 'club'
+				&& attr(clipboard, 'contributions-bad') === '' && attr(clipboard, 'exclusive-bad') === 'club'
 				&& attr(clipboard, 'colors-bad') === '' && attr(clipboard, 'expression-valid') === '2 ^ 3 ^ 2'
-				&& attr(clipboard, 'selected-valid') === "points += copy('other', 'selected')"
+				&& attr(clipboard, 'contributions-valid') === "points += copy('other', 'contributions')"
 				&& attr(clipboard, 'exclusive-valid') === 'club; gated: true'
 				&& attr(clipboard, 'colors-valid') === "warm: selected('other') & true" : !clipboard);
 			check('validConfigurationsAndLaterOwnersRemain', retained(instance, 'selectable', 'true', keep)
@@ -741,7 +742,7 @@ async function observe(page, name) {
 				&& native.content.querySelector('template#native-only').content.querySelector('b')?.textContent
 					=== 'Native declaration');
 			check('nativeInstancesAndDirectivesInert', !cyclic.hasAttribute('id') && cyclic.hasAttribute('scope')
-				&& attr(cyclic, 'selected') === '@@inert'
+				&& attr(cyclic, 'contributions') === '@@inert'
 				&& attr(native.content.querySelector('a'), 'href') === '#@inert'
 				&& native.content.querySelector('a').hasAttribute('wic-dynamic'));
 		} else if (name === 'finite-depth-100') {
@@ -760,7 +761,7 @@ async function observe(page, name) {
 			const refused = document.querySelector('step-101');
 			check('refusalPrecedesAllPreparation', !refused.hasAttribute('id') && !refused.hasAttribute('title')
 				&& !refused.hasAttribute('selectable') && refused.hasAttribute('scope')
-				&& attr(refused, 'selected') === '@untouched'
+				&& attr(refused, 'contributions') === '@untouched'
 				&& attr(refused.querySelector('wic-counter'), 'expression') === '@untouched'
 				&& refused.querySelector('wic-counter').hasAttribute('scope')
 				&& attr(refused.querySelector('a'), 'href') === '#@untouched'
@@ -773,7 +774,7 @@ async function observe(page, name) {
 					&& instances.slice(0, 100).every(element => element.hasAttribute('id') && element.hasAttribute('selectable')));
 				check(`${tag}:refusedUntouched`, refused && !refused.hasAttribute('id') && !refused.hasAttribute('selectable'));
 				if (tag === 'direct-choice') {
-					check('directAuthoredRefusalPreserved', attr(refused, 'selected') === 'points += 1'
+					check('directAuthoredRefusalPreserved', attr(refused, 'contributions') === 'points += 1'
 						&& refused.querySelector('b')?.textContent === 'Authored refusal content'
 						&& instances.slice(0, 100).every(element => element.firstElementChild?.textContent === 'Started'));
 				} else {
@@ -814,7 +815,7 @@ async function observe(page, name) {
 			check('scopeAndOrdinaryDirectivesRemoved', !ordinary.hasAttribute('scope')
 				&& !ordinary.hasAttribute('wic-dynamic') && !valued.hasAttribute('scope'));
 			check('missingDepthUsesEmptyPrefix', attr(ordinary, 'href') === '#__missing/__also'
-				&& instance.id === '__choice' && !instance.hasAttribute('selected'));
+				&& instance.id === '__choice' && !instance.hasAttribute('contributions'));
 			check('valuedScopeStillAllocatesId', /^section_\d+$/.test(valued.id));
 			check('unrelatedValidMarkupPrepared',
 				document.getElementById('_valid_area_valid')?.querySelector('b')?.textContent
@@ -888,9 +889,9 @@ function expectedDiagnostics(name) {
 	if (name === 'empty-configurations-cleanup' || name === 'empty-configurations-keep') {
 		const expected = [];
 		const owners = [
-			['instance', ['selected', 'exclusive', 'colors']],
+			['instance', ['contributions', 'exclusive', 'colors']],
 			['counter', ['colors']],
-			['clipboard', ['selected-test', 'exclusive-test', 'colors-test']],
+			['clipboard', ['contributions-test', 'exclusive-test', 'colors-test']],
 		];
 		expected.push({
 			type: 'error', selector: '[data-source="empty-missing-counter"]', payload: {
@@ -901,7 +902,7 @@ function expectedDiagnostics(name) {
 		for (const [owner, attributes] of owners) {
 			for (const attribute of attributes) {
 				const group = attribute.startsWith('exclusive');
-				const separator = attribute.startsWith('selected') ? '+=' : ':';
+				const separator = attribute.startsWith('contributions') ? '+=' : ':';
 				const reason = group ? 'Expected a nonempty label and expression on either side of the list separator.'
 					: `Expected a label followed by ${separator} and an expression, or a standalone copy call.`;
 				expected.push(listError(`[data-source="empty-malformed-${owner}"]`, attribute, group ? ':' : 'broken',
@@ -935,15 +936,15 @@ function expectedDiagnostics(name) {
 		for (const [index, [owner, attributes]] of listCopyOwners.entries()) {
 			expected.push(syntaxError(owner, scalarAttributes[index], invalidExpression, invalidExpression, invalidCopy));
 			for (const attribute of attributes) {
-				const separator = attribute.startsWith('selected') ? ' += ' : ': ';
+				const separator = attribute.startsWith('contributions') ? ' += ' : ': ';
 				for (const part of [
-					'(copy(@target, selected))', "copy('other', attribute + suffix)", 'copy(1, selected)',
+					'(copy(@target, contributions))', "copy('other', attribute + suffix)", 'copy(1, contributions)',
 					"copy('other', false ? a : b)", 'dynamic' + separator + invalidExpression,
 				]) expected.push(syntaxError(owner, attribute, listCopyValue(attribute), part, invalidCopy));
 			}
 		}
 		for (const part of ['copy(1 +)', 'copy(1)', 'copy(@target, unknown(1))']) {
-			expected.push(syntaxError('copy-clipboard', 'selected-errors', listCopyGeneric, part, invalidCopy));
+			expected.push(syntaxError('copy-clipboard', 'contributions-errors', listCopyGeneric, part, invalidCopy));
 		}
 		return expected;
 	}
@@ -955,10 +956,10 @@ function expectedDiagnostics(name) {
 			syntaxError('parsing-template', 'lock', 'unknown(@bad)', 'unknown(@bad)', unknown),
 			syntaxError('parsing-template', 'freeze', '1 +', '1 +',
 				'Unable to parse expression: Expected expression after + at character 3'),
-			syntaxError('parsing-template', 'selected',
+			syntaxError('parsing-template', 'contributions',
 				"before += 1; bad_points += unknown(@bad); after += round(2.5); copy('other')",
 				'bad_points += unknown(@bad)', unknown),
-			syntaxError('parsing-template', 'selected',
+			syntaxError('parsing-template', 'contributions',
 				"before += 1; bad_points += unknown(@bad); after += round(2.5); copy('other')",
 				"copy('other')", invalidCopy),
 			syntaxError('parsing-template', 'exclusive', "club; gated: [1]; later: true; copy('other', 'exclusive-groups')",
@@ -966,7 +967,7 @@ function expectedDiagnostics(name) {
 			syntaxError('parsing-template', 'colors', 'warm: @points > 0; broken: @points.value; cool: false',
 				'broken: @points.value', member),
 			syntaxError('clipboard', 'expression-bad', 'unknown(@bad)', 'unknown(@bad)', unknown),
-			syntaxError('clipboard', 'selected-bad', 'clipboard_points += unknown(@bad)',
+			syntaxError('clipboard', 'contributions-bad', 'clipboard_points += unknown(@bad)',
 				'clipboard_points += unknown(@bad)', unknown),
 			syntaxError('clipboard', 'exclusive-bad', 'club; gated: [1]', 'gated: [1]', array),
 			syntaxError('clipboard', 'colors-bad', 'broken: @points.value', 'broken: @points.value', member),
@@ -997,7 +998,7 @@ function expectedDiagnostics(name) {
 		{ type: 'warning', selector: '[data-source="valued"]', payload: {
 			attributeName: 'scope', attributeValue: ' ', reason: 'The scope attribute ignores its value.',
 		} },
-		depth('[data-source="instance"]', 'selected', '@tokens += 1', '@', 1),
+		depth('[data-source="instance"]', 'contributions', '@tokens += 1', '@', 1),
 	];
 }
 
@@ -1092,7 +1093,7 @@ async function checkCase(origin, fixture) {
 					element.id = 'deliberately-edited';
 					element.setAttribute('scope', 'edited');
 					element.setAttribute('href', 'edited');
-					element.setAttribute('selected', 'edited');
+					element.setAttribute('contributions', 'edited');
 					for (const attribute of [...element.attributes]) element.setAttribute(attribute.name, 'edited');
 					element.remove();
 				}
@@ -1111,7 +1112,7 @@ async function checkCase(origin, fixture) {
 				const later = document.createElement('sample-choice');
 				later.setAttribute('data-later', '');
 				later.setAttribute('scope', '');
-				later.setAttribute('selected', '@later');
+				later.setAttribute('contributions', '@later');
 				later.innerHTML = '<replacement for="title"><b>Later authored content</b></replacement>';
 				document.getElementById('first-area').append(later);
 			});
@@ -1127,7 +1128,7 @@ async function checkCase(origin, fixture) {
 			result.checks.laterLookalikeStaysUninitialized = await page.evaluate(() => {
 				const later = document.querySelector('[data-later]');
 				return !later.hasAttribute('id') && !later.hasAttribute('class') && later.hasAttribute('scope')
-					&& later.getAttribute('selected') === '@later'
+					&& later.getAttribute('contributions') === '@later'
 					&& later.querySelector('replacement b')?.textContent === 'Later authored content';
 			});
 		}

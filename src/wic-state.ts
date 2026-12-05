@@ -1,12 +1,13 @@
 import { createStore, type StoreSetter } from '@solidjs/signals';
 import type { WicElementConfiguration } from './configuration-data';
 import { DEFAULT_DYNAMIC_PARAMETERS, EMPTY_SCOPE, type DynamicParameters, type IndexScope } from './configuration-scopes';
-import type { Clone, Cloner } from './cloning';
+import type { Clone, Cloner, ClonerConfiguration } from './cloning';
 import { diagnostics } from './diagnostics';
 import type { DisplayCopiesState } from './display-copies';
 import { createExpressionContext, type InstanceStateName } from './expression-evaluation';
 import { createExpressionReaders } from './expression-readers';
 import type { HiddenStyles } from './hidden';
+import type { Increment, IncrementConfiguration } from './increments';
 import type { PickerState } from './picker';
 import type { SavedTemplate } from './template-discovery';
 import type { PreparedElementConfiguration } from './template-expansion';
@@ -34,9 +35,10 @@ export interface WicState {
 	readonly preparedIndexScopes: WeakMap<Element, IndexScope>;
 	readonly cloners: Map<Element, Cloner>;
 	readonly clones: Map<Element, Clone>;
-	/** Cloners whose caps must be checked once ordinary reactive updates have settled. */
-	readonly pendingClonerLimitChecks: Set<Cloner>;
-	clonerLimitCheckScheduled: boolean;
+	readonly increments: Map<Element, Increment>;
+	/** Cloners and increments whose caps must be checked after reactive updates settle. */
+	readonly pendingLimitChecks: Set<ClonerConfiguration | IncrementConfiguration>;
+	limitCheckScheduled: boolean;
 	readonly hiddenStyles: HiddenStyles;
 	readonly summaries: SummaryState;
 	readonly pickers: PickerState;
@@ -84,15 +86,16 @@ export function initializeWicState(
 	const lookupStates: WicState['lookupStates'] = id => {
 		const configuration = sources.get(id) as PreparedElementConfiguration | undefined;
 		if (configuration?.kind === 'instance') return configuration.reactive ? configuration.state : STATIC_INSTANCE_STATES;
-		if (configuration?.kind === 'cloner' || configuration?.kind === 'cloner-remover') return configuration.state;
+		if (configuration?.kind === 'cloner' || configuration?.kind === 'cloner-remover' ||
+			configuration?.kind === 'increment' || configuration?.kind === 'decrement') return configuration.state;
 	};
 	const [counters, setCounters] = createStore<CounterTotals>({}, { name: 'counters' });
 	const readCounterTotal = (label: string) => counters[counterKey(label)] ?? 0;
 	state = {
 		templates, keepConfigurations, templateNestingLimit, parameters, sources,
 		preparedElements, preparedScopeIds: new WeakMap(), preparedIndexScopes: new WeakMap(),
-		cloners: new Map(), clones: new Map(), hiddenStyles: new WeakMap(),
-		pendingClonerLimitChecks: new Set(), clonerLimitCheckScheduled: false,
+		cloners: new Map(), clones: new Map(), increments: new Map(), hiddenStyles: new WeakMap(),
+		pendingLimitChecks: new Set(), limitCheckScheduled: false,
 		summaries: {
 			entries: new Map(), mirrorRoots: new WeakSet(),
 			excluded: new WeakSet(), pending: new Set(),
@@ -110,9 +113,9 @@ export function initializeWicState(
 }
 
 /**
- * Replaces one instance's contribution and stages the affected counter total.
+ * Replaces one element's contribution and stages the affected counter total.
  * @param wic Shared counters and active contributions for this WIC lifetime.
- * @param configuration The instance whose saved configuration supplies diagnostic context.
+ * @param configuration The element whose saved configuration supplies diagnostic context.
  * @param label Resolved label of the counter receiving the contribution.
  * @param amount Current contribution. Omit to withdraw it.
  */
@@ -135,8 +138,8 @@ export function updateCounterContribution(
 		const total = (draft[key] ?? 0) + difference;
 		if (!Number.isFinite(total) && draft[key] !== total) {
 			diagnostics.error({
-				source: element, attributeName: 'selected',
-				attributeValue: configuration.attributes.get('selected')?.originalValue ?? null,
+				source: element, attributeName: 'contributions',
+				attributeValue: configuration.attributes.get('contributions')?.originalValue ?? null,
 				reason: `Counter "${label}" overflowed.`, details: { label, total },
 			});
 		}

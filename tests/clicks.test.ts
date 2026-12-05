@@ -34,7 +34,7 @@ describe('initializeClicks', () => {
 	test('handles reset descendants inside a choice and installs only one listener', () => {
 		start(`
 			<template id="my-choice"><placeholder for="body"></placeholder></template>
-			<my-choice id="choice" selected="gold += 5">
+			<my-choice id="choice" contributions="gold += 5">
 				<replacement for="body"><wic-reset><span id="reset-target">Reset</span></wic-reset></replacement>
 			</my-choice>
 			<wic-counter id="total" expression="gold"></wic-counter>
@@ -56,7 +56,7 @@ describe('initializeClicks', () => {
 	test('a locked eligible choice prevents a click from reaching its reset ancestor', () => {
 		start(`
 			<template id="my-choice"></template>
-			<my-choice id="choice" selected="gold += 5"></my-choice>
+			<my-choice id="choice" contributions="gold += 5"></my-choice>
 			<wic-reset><my-choice id="locked" selectable lock="true"></my-choice></wic-reset>
 			<wic-counter id="total" expression="gold"></wic-counter>
 		`);
@@ -71,7 +71,7 @@ describe('initializeClicks', () => {
 	test('pausing blocks reset and choice clicks until activation completes', () => {
 		start(`
 			<template id="my-choice"></template>
-			<my-choice id="choice" selected="gold += 5"></my-choice>
+			<my-choice id="choice" contributions="gold += 5"></my-choice>
 			<wic-reset id="reset"></wic-reset>
 			<wic-counter id="total" expression="gold"></wic-counter>
 		`);

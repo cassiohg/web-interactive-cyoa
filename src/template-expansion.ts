@@ -12,6 +12,7 @@ import type { SavedTemplate } from './template-discovery';
 import { extendScope, EMPTY_SCOPE, type IndexScope, type ScopeCache, type ScopeContext } from './configuration-scopes';
 import { allocateId, type ReservedIds } from './id-allocator';
 import { isInDisplayCopy } from './display-copies';
+import type { IncrementConfiguration } from './increments';
 import type { PickerConfiguration } from './picker';
 import type { WicElementWithTargets } from './wic-elements-with-targets';
 import type { WicState } from './wic-state';
@@ -24,7 +25,7 @@ export interface PreparedInstance {
 	/** Captured after template defaults, before later validation or attribute removal. */
 	readonly selectablePresent: boolean;
 	/** Captured after template defaults, before later validation or attribute removal. */
-	readonly selectedPresent: boolean;
+	readonly contributionsPresent: boolean;
 	/** Behavior configuration was present after defaults and before instance validation. */
 	readonly reactive: boolean;
 }
@@ -43,7 +44,7 @@ export type PreparedInstanceConfiguration = WicElementConfiguration & PreparedIn
 };
 
 /** Complete configuration for an element prepared by traversal. */
-export type PreparedElementConfiguration = (WicElementWithTargets
+export type PreparedElementConfiguration = (WicElementWithTargets | IncrementConfiguration
 	| (WicElementConfiguration & { readonly kind: 'provided' })
 	| PreparedInstanceConfiguration) & { disposeReactivity?: () => void };
 
@@ -99,12 +100,12 @@ export function expandInstance(
 	});
 	// Keep the instance's attribute storage and saved presence together before later validation or cleanup.
 	const selectablePresent = element.hasAttribute('selectable') || template.configurations.has('selectable');
-	const selectedPresent = element.hasAttribute('selected');
-	const reactive = selectablePresent || selectedPresent ||
+	const contributionsPresent = element.hasAttribute('contributions');
+	const reactive = selectablePresent || contributionsPresent ||
 		INSTANCE_ATTRIBUTES.some(([name, kind]) => kind !== undefined && element.hasAttribute(name));
 	if (reactive || element.hasAttribute('scope')) allocateId(element, reservedIds);
 	const record: PreparedInstance = {
-		attributes, template, selectablePresent, selectedPresent, reactive,
+		attributes, template, selectablePresent, contributionsPresent, reactive,
 	};
 
 	// Capture only original placeholders, including forwarding layers but excluding native template content.
@@ -226,7 +227,9 @@ export function traverseElements(
 		} else if (element.namespaceURI === HTML_NAMESPACE_URI && PROVIDED_ATTRIBUTES[element.localName]) {
 			if (element.localName === 'wic-summary' || element.localName === 'wic-picker') allocateId(element, sources);
 			configuration = processProvidedConfiguration(element, scope, templates, capture);
-			if (configuration.kind !== 'provided') wicElementsWithTargets.set(element, configuration);
+			if (configuration.kind !== 'provided' && configuration.kind !== 'increment') {
+				wicElementsWithTargets.set(element, configuration);
+			}
 		} else if (element.namespaceURI === HTML_NAMESPACE_URI && !element.localName.startsWith('wic-')) {
 			ordinaryDirective = processOrdinaryAttributes(element, scope, capture);
 		}

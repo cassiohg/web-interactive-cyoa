@@ -29,7 +29,7 @@ describe('initializeElements', () => {
 			<template id="my-choice"></template>
 			<section id="trip" scope>
 				<my-choice id="choice" hide="copy('rules', 'expression-cost')"
-					lock="[1]" selectable="" selected="invalid += [1]"></my-choice>
+					lock="[1]" selectable="" contributions="invalid += [1]"></my-choice>
 				<wic-clipboard id="rules" scope expression-cost="@cost + 2" expression-bad="[1]">
 					<p id="@notes" wic-dynamic="id">Rule notes</p>
 					<my-choice id="discarded-choice" lock="[1]"></my-choice>
@@ -55,7 +55,7 @@ describe('initializeElements', () => {
 		});
 		expect(instance.attributes.get('lock')?.resolved).toBeNull();
 		expect(instance.attributes.get('selectable')?.resolved).toBeNull();
-		expect(instance.attributes.get('selected')?.resolvedValue).toBe('');
+		expect(instance.attributes.get('contributions')?.resolvedValue).toBe('');
 		expect(source.get('expression-cost')).toMatchObject({
 			originalValue: '@cost + 2', resolvedValue: '@cost + 2',
 		});
@@ -65,14 +65,14 @@ describe('initializeElements', () => {
 		expect(choice.getAttribute('hide')).toBe(keepConfigurations ? '(_trip_cost + 2)' : null);
 		expect(choice.getAttribute('lock')).toBeNull();
 		expect(choice.getAttribute('selectable')).toBe(keepConfigurations ? '' : null);
-		expect(choice.getAttribute('selected')).toBe(keepConfigurations ? '' : null);
+		expect(choice.getAttribute('contributions')).toBe(keepConfigurations ? '' : null);
 		expect(choice.hasAttribute('freeze')).toBe(false);
 		expect(choice.id).toBe('choice');
 		expect(clipboard.getAttribute('expression-cost')).toBe(keepConfigurations ? '@cost + 2' : null);
 		expect(clipboard.hasAttribute('expression-bad')).toBe(false);
 		expect(counter.getAttribute('expression')).toBe(keepConfigurations ? '_trip_cost' : null);
 		expect(errorSpy.mock.calls.map(([diagnostic]) => diagnostic.attributeName).sort()).toEqual([
-			'expression-bad', 'lock', 'selected',
+			'contributions', 'expression-bad', 'lock',
 		]);
 
 		expect(notes.id).toBe('@notes');
@@ -124,7 +124,7 @@ describe('initializeElements', () => {
 			<template id="my-choice"></template>
 			<my-choice id="on-page"></my-choice>
 			<wic-cloner template="my-choice" location=" " mode order=""></wic-cloner>
-			<wic-cloner-remover for="" order=" "></wic-cloner-remover>
+			<wic-cloner-remover id="blank-remover" for="" order=" " class="locked"></wic-cloner-remover>
 			<wic-picker id="page-picker" template selector="#on-page" menu-empty=" "></wic-picker>
 			<wic-picker id="template-picker" template="my-choice" selector=" "></wic-picker>
 			<wic-picker id="sourceless-picker" template="" selector></wic-picker>
@@ -140,7 +140,8 @@ describe('initializeElements', () => {
 		expect(wicElementsWithTargets.get(cloner)).toMatchObject({ locationTarget: null, mode: 'child', order: 'after' });
 		expect(cloner.classList.contains('locked')).toBe(true);
 		expect(wicElementsWithTargets.get(remover)).toMatchObject({ cloner: null, order: 'last' });
-		expect(remover.classList.contains('locked')).toBe(true);
+		expect(remover.classList.contains('locked')).toBe(false);
+		expect(getWicState().lookupStates('blank-remover')).toMatchObject({ locked: false });
 		expect(wicElementsWithTargets.get(pagePicker)).toMatchObject({ template: null, menuEmpty: null });
 		const { entries } = getWicState().pickers;
 		expect(Array.from(entries.get(pagePicker)!.matches)).toEqual([document.getElementById('on-page')!]);
@@ -279,11 +280,11 @@ describe('initializeElements', () => {
 			<div index>
 				<my-choice id="start$" $></my-choice>
 				<wic-clipboard id="rules" $ expression-check="copy('named$', 'expression-check')"
-					selected-reward="reward$ += $">
+					contributions-reward="reward$ += $">
 					<my-choice id="discarded$" $></my-choice>
 				</wic-clipboard>
 				<my-choice id="receiver$" $ hide="copy('rules', 'expression-check')" force-select="true"
-					selected="copy('rules', 'selected-reward')"></my-choice>
+					contributions="copy('rules', 'contributions-reward')"></my-choice>
 				<wic-clipboard id="named$" $ expression-check="false"></wic-clipboard>
 				<my-choice id="end$"></my-choice>
 				<wic-counter expression="reward1"></wic-counter>
@@ -346,7 +347,7 @@ describe('initializeElements', () => {
 					limit="selected('@card') ? copy('@rules', 'expression-cap') : 0"
 					freeze="@capacity >= 0"></wic-cloner>
 				<wic-summary selector="choice-card"></wic-summary>
-				<choice-card id="@card" force-select="true" selected="@capacity += 2"></choice-card>
+				<choice-card id="@card" force-select="true" contributions="@capacity += 2"></choice-card>
 				<wic-clipboard id="@rules" scope expression-cap="@capacity"></wic-clipboard>
 				<wic-counter expression="@capacity"></wic-counter>
 			</section>`;
@@ -430,7 +431,10 @@ describe('initializeElements', () => {
 		const unmatched = document.getElementById('unmatched')!;
 		expect(matched?.kind === 'cloner' && matched.locationTarget).toBe(summary);
 		expect(summary.hasAttribute('selector')).toBe(false);
-		expect(document.getElementById('remover')?.hasAttribute('for')).toBe(false);
+		const remover = document.getElementById('remover')!;
+		expect(remover.hasAttribute('for')).toBe(false);
+		expect(remover.classList.contains('locked')).toBe(false);
+		expect(getWicState().lookupStates('remover')).toMatchObject({ locked: false });
 		expect(wicElementsWithTargets.get(unmatched)).toMatchObject({ kind: 'cloner', locationTarget: null });
 		expect(unmatched.getAttribute('location')).toBe('#missing');
 		expect(errorSpy.mock.calls.map(([diagnostic]) => [
@@ -483,11 +487,13 @@ describe('initializeElements', () => {
 
 		creator.remove();
 		const unpaired = document.createElement('wic-cloner-remover');
+		unpaired.id = 'unpaired';
 		unpaired.setAttribute('for', 'creator');
 		document.body.append(unpaired);
 		expect(initializeElements(unpaired).wicElementsWithTargets.get(unpaired))
 			.toMatchObject({ kind: 'cloner-remover', cloner: null });
-		expect(unpaired.classList.contains('locked')).toBe(true);
+		expect(unpaired.classList.contains('locked')).toBe(false);
+		expect(getWicState().lookupStates('unpaired')).toMatchObject({ locked: false });
 		expect(errorSpy).toHaveBeenCalledWith(expect.objectContaining({
 			source: unpaired, attributeName: 'for', attributeValue: 'creator',
 		}));

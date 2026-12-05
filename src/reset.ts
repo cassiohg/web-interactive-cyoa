@@ -1,6 +1,7 @@
 import { activateReactivity, createInstanceDefaultState, pauseReactivity } from './reactivity';
 import { getWicState } from './wic-state';
 import { removeElements, resetCloners } from './cloning';
+import { resetIncrements } from './increments';
 import { resetPickers } from './picker';
 
 /** Restores the remaining instances to defaults and settles their saved configurations before accepting clicks. */
@@ -9,7 +10,9 @@ export function reset(): void {
 	pauseReactivity();
 	removeElements(wic, wic.clones.keys());
 	resetPickers(wic);
+	wic.pendingLimitChecks.clear();
 	resetCloners(wic);
+	resetIncrements(wic);
 
 	// Reset every stored total, including totals left after all contributions were withdrawn, before rebuilding amounts.
 	wic.setCounters(draft => {

@@ -4,7 +4,7 @@ import { clipboardConfigurationKind } from '../src/configuration-data.ts';
 test.each([
 	['expression-cost', 'expression'],
 	['expression-', 'expression'],
-	['selected-choice', 'contributions'],
+	['contributions-choice', 'contributions'],
 	['exclusive-hands', 'groups'],
 	['colors-look', 'colors'],
 	['expression', undefined],

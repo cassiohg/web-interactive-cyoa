@@ -13,8 +13,8 @@ const fixture = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>WIC cloning check</title>
 <link rel="icon" href="data:,"><script defer src="/wic.min.js"></script>
 <style>wic-cloner,wic-cloner-remover,wic-reset{display:block;padding:8px}</style></head><body>
-<template id="clone-choice" force-select="true" selected="gold += 1">
-  <nested-choice force-select="true" selected="gold += 2"></nested-choice>
+<template id="clone-choice" force-select="true" contributions="gold += 1">
+  <nested-choice force-select="true" contributions="gold += 2"></nested-choice>
   <wic-counter expression="gold"><missing-choice></missing-choice><wic-cloner template="missing"></wic-cloner></wic-counter>
 </template>
 <template id="nested-choice"><span>Nested choice</span></template>
@@ -32,8 +32,8 @@ const fixture = `<!doctype html>
 <template id="guard-source-choice"><div id="mirrored-placement"></div></template>
 <guard-source-choice id="guard-source" force-select="true"></guard-source-choice>
 <template id="live-control"><placeholder for="label"></placeholder></template>
-<template id="live-choice" force-select="true" selected="liveClones += 1"><span>Live clone</span></template>
-<live-control id="raise-limit" selected="extraCapacity += 2">
+<template id="live-choice" force-select="true" contributions="liveClones += 1"><span>Live clone</span></template>
+<live-control id="raise-limit" contributions="extraCapacity += 2">
   <replacement for="label">Raise limit</replacement>
 </live-control>
 <live-control id="freeze-live" selectable><replacement for="label">Freeze cloner</replacement></live-control>

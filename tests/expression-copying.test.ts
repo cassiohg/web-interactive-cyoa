@@ -114,7 +114,7 @@ describe('createCopyResolutionBatch', () => {
 		const bridge = owner('bridge', [['hide', 'expression', "copy('source', 'hide') + 2"]], { scope: invalid });
 		const receiver = owner('receiver', [
 			['hide', 'expression', "copy('bridge', 'hide')"],
-			['selected', 'contributions', "safe += 1; broken += copy('bridge', 'hide')"],
+			['contributions', 'contributions', "safe += 1; broken += copy('bridge', 'hide')"],
 		], { scope: invalid });
 		const other = owner('other', [['hide', 'expression', "copy('bridge', 'hide')"]], { scope: valid });
 		const receivers = [receiver, other, source, bridge];
@@ -124,7 +124,7 @@ describe('createCopyResolutionBatch', () => {
 		expect(materializeConfiguration(batch.get(other, 'hide'))).toMatchObject({
 			expressionText: `((_inner_head + ("It's") + _blue_tail) + 2)`,
 		});
-		expect(materializeConfiguration(batch.get(receiver, 'selected'))).toMatchObject({
+		expect(materializeConfiguration(batch.get(receiver, 'contributions'))).toMatchObject({
 			kind: 'contributions', items: [{ label: 'safe', expressionText: '1' }],
 		});
 		expect(errors).toHaveLength(4);
@@ -132,8 +132,8 @@ describe('createCopyResolutionBatch', () => {
 			source: source.element, attributeName: 'hide', reason: expect.stringContaining('Unable to parse expression'),
 		}));
 		expect(errors).toContainEqual(expect.objectContaining({
-			source: receiver.element, attributeName: 'selected',
-			reason: expect.stringContaining('receiver.selected -> bridge.hide -> source.hide'),
+			source: receiver.element, attributeName: 'contributions',
+			reason: expect.stringContaining('receiver.contributions -> bridge.hide -> source.hide'),
 		}));
 	});
 
@@ -141,16 +141,16 @@ describe('createCopyResolutionBatch', () => {
 		const red = extendScope(scopes, EMPTY_SCOPE, 'red');
 		const blue = extendScope(scopes, EMPTY_SCOPE, 'blue');
 		const base = owner('base', [
-			['selected', 'contributions', '@gold += 1; _red_gold += 2'],
+			['contributions', 'contributions', '@gold += 1; _red_gold += 2'],
 			['exclusive', 'groups', '@kit; bonus: @gate'],
 			['colors', 'colors', '@warm: false; _red_warm: true'],
 		], { scope: red });
 		const middle = owner('middle', [
-			['selected', 'contributions', "copy('base', 'selected')"],
+			['contributions', 'contributions', "copy('base', 'contributions')"],
 			['colors', 'colors', "copy('base', 'colors')"],
 		], { scope: red });
 		const receiver = owner('receiver', [
-			['selected', 'contributions', "_red_gold += 0; copy('middle', 'selected'); @gold += 3; @gold += 9 +"],
+			['contributions', 'contributions', "_red_gold += 0; copy('middle', 'contributions'); @gold += 3; @gold += 9 +"],
 			['exclusive', 'groups', "copy('base', 'exclusive')"],
 			['colors', 'colors', "_red_warm: false; copy('middle', 'colors')"],
 		], { scope: blue });
@@ -162,9 +162,9 @@ describe('createCopyResolutionBatch', () => {
 			return Object.fromEntries(result.items.map(item => [item.label, item]));
 		}
 
-		expect(items(middle, 'selected')).toEqual({ _red_gold: expect.objectContaining({ expressionText: '2' }) });
+		expect(items(middle, 'contributions')).toEqual({ _red_gold: expect.objectContaining({ expressionText: '2' }) });
 		expect(Object.keys(items(middle, 'colors'))).toEqual(['_red_warm']);
-		expect(items(receiver, 'selected')).toEqual({
+		expect(items(receiver, 'contributions')).toEqual({
 			_blue_gold: expect.objectContaining({ expressionText: '3', expression: { type: 'Literal', value: 3, raw: '3' } }),
 			_red_gold: expect.objectContaining({ expressionText: '2' }),
 		});
@@ -179,22 +179,22 @@ describe('createCopyResolutionBatch', () => {
 			_red_warm: expect.objectContaining({ expressionText: 'true' }),
 		});
 		expect(errors).toEqual([expect.objectContaining({
-			source: receiver.element, attributeName: 'selected', offendingPart: '@gold += 9 +',
+			source: receiver.element, attributeName: 'contributions', offendingPart: '@gold += 9 +',
 		})]);
 	});
 
 	test('invalidates every cyclic call and leaves independent list entries available to outside callers', () => {
 		const a = owner('a', [
 			['hide', 'expression', "copy('b', 'hide')"],
-			['selected', 'contributions', "alpha += 1; copy('b', 'selected'); end += 2"],
+			['contributions', 'contributions', "alpha += 1; copy('b', 'contributions'); end += 2"],
 		]);
 		const b = owner('b', [
 			['hide', 'expression', "copy('a', 'hide')"],
-			['selected', 'contributions', "beta += 3; copy('a', 'selected')"],
+			['contributions', 'contributions', "beta += 3; copy('a', 'contributions')"],
 		]);
 		const outside = owner('outside', [
 			['hide', 'expression', "copy('a', 'hide')"],
-			['selected', 'contributions', "copy('a', 'selected'); safe += 4; safe += copy('a', 'hide'); next += 5"],
+			['contributions', 'contributions', "copy('a', 'contributions'); safe += 4; safe += copy('a', 'hide'); next += 5"],
 		]);
 		const batch = createCopyResolutionBatch(registry(a, b, outside), [outside, a, b]);
 
@@ -202,20 +202,20 @@ describe('createCopyResolutionBatch', () => {
 		for (const [source, winners] of [
 			[a, { alpha: '1', end: '2' }], [b, { beta: '3' }], [outside, { alpha: '1', end: '2', next: '5', safe: '4' }],
 		] as const) {
-			const result = materializeConfiguration(batch.get(source, 'selected'));
+			const result = materializeConfiguration(batch.get(source, 'contributions'));
 			expect(result?.kind === 'contributions' &&
 				Object.fromEntries(result.items.map(({ label, expressionText }) => [label, expressionText]))).toEqual(winners);
 		}
 		expect(errors.filter(error => error.reason.startsWith('Copy cycle:')).map(error => error.reason).sort()).toEqual([
+			'Copy cycle: a.contributions -> b.contributions -> a.contributions',
 			'Copy cycle: a.hide -> b.hide -> a.hide',
-			'Copy cycle: a.selected -> b.selected -> a.selected',
+			'Copy cycle: b.contributions -> a.contributions -> b.contributions',
 			'Copy cycle: b.hide -> a.hide -> b.hide',
-			'Copy cycle: b.selected -> a.selected -> b.selected',
 		]);
 	});
 
 	test('reports incompatible and unavailable copy targets while retaining valid list items', () => {
-		const rules = owner('rules', [['selected-base', 'contributions', 'gold += 8'], ['colors-base', 'colors', 'rich: true']], {
+		const rules = owner('rules', [['contributions-base', 'contributions', 'gold += 8'], ['colors-base', 'colors', 'rich: true']], {
 			tag: 'wic-clipboard', receiver: false,
 		});
 		const presence = owner('presence', [['selectable', 'expression', '']]);
@@ -228,17 +228,17 @@ describe('createCopyResolutionBatch', () => {
 			["present += copy('presence', 'selectable')", 'The copy target supplies no expression.'],
 		] as const;
 		rules.attributes.set('id', { kind: undefined, originalValue: 'rules', resolvedValue: 'rules' });
-		const value = ["gold += 1; copy('rules', 'selected-base')", ...cases.map(([item]) => item)].join('; ');
-		const receiver = owner('receiver', [['selected', 'contributions', value]]);
+		const value = ["gold += 1; copy('rules', 'contributions-base')", ...cases.map(([item]) => item)].join('; ');
+		const receiver = owner('receiver', [['contributions', 'contributions', value]]);
 		const batch = createCopyResolutionBatch(registry(rules, presence, counter, receiver), [receiver]);
 
-		expect(materializeConfiguration(batch.get(receiver, 'selected'))).toMatchObject({
+		expect(materializeConfiguration(batch.get(receiver, 'contributions'))).toMatchObject({
 			kind: 'contributions', items: [{ label: 'gold', expressionText: '8' }],
 		});
 		expect(errors).toHaveLength(cases.length);
 		for (const [item, reason] of cases) {
 			expect(errors).toContainEqual(expect.objectContaining({
-				source: receiver.element, attributeName: 'selected', attributeValue: value,
+				source: receiver.element, attributeName: 'contributions', attributeValue: value,
 				offendingPart: item.slice(item.indexOf('copy(')), reason: expect.stringContaining(reason),
 			}));
 		}
