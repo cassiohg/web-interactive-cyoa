@@ -3,9 +3,8 @@ import type { WicElementConfiguration } from './configuration-data';
 import { observeDisplayCopies } from './display-copies';
 import { createCopyResolutionBatch, materializeConfiguration, serializeConfiguration } from './expression-copying';
 import { initializeIncrementsAndDecrements, type DecrementConfiguration, type IncrementConfiguration } from './increments';
-import {
-	activateReactivity, applyConstantInstanceStates, initializeInstanceState, pauseReactivity, setupReactivity,
-} from './reactivity';
+import { applyConstantInstanceStates, initializeInstanceState } from './reactivity-instance';
+import { activateReactivity, pauseReactivity, setupReactivity } from './reactivity';
 import { preparePickerSources, registerPickers, resolvePickerSources, type PickerConfiguration } from './picker';
 import { registerSummaries, resolveSummarySources, type SummaryConfiguration } from './summary';
 import { getWicState, type WicState } from './wic-state';

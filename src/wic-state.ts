@@ -8,10 +8,11 @@ import { createExpressionContext, type InstanceStateName } from './expression-ev
 import { createExpressionReaders } from './expression-readers';
 import type { HiddenStyles } from './hidden';
 import type { Increment, IncrementConfiguration } from './increments';
+import type { ExclusiveGroupMember } from './reactivity-instance';
 import type { PickerState } from './picker';
 import type { SavedTemplate } from './template-discovery';
 import type { PreparedElementConfiguration } from './template-expansion';
-import type { ExclusiveGroupMember, ReactivityControls } from './reactivity';
+import type { ReactivityControls } from './reactivity';
 import type { SummaryState } from './summary';
 import { TEMPLATE_NESTING_LIMIT } from './template-nesting';
 

@@ -1,3 +1,5 @@
+import type { WicElementConfiguration } from './configuration-data';
+
 /** A detected problem paired with its actual source element and captured attribute context. */
 export interface ConfigurationDiagnostic {
 	/** Element retained by reference, including after edits or removal from the document. */
@@ -9,6 +11,17 @@ export interface ConfigurationDiagnostic {
 	readonly reason: string;
 	readonly offendingPart?: string;
 	readonly details?: unknown;
+}
+
+/**
+ * Identifies an operation and its receiver in Solid diagnostics.
+ * @param configuration The element and its saved ID.
+ * @param operation The operation being named.
+ * @returns The operation and the receiver's saved ID or element tag.
+ */
+export function debugName(configuration: WicElementConfiguration, operation: string): string {
+	const receiver = configuration.id ? `#${configuration.id}` : `<${configuration.element.localName}>`;
+	return `${operation} (${receiver})`;
 }
 
 let stateChangeEnabled = false;

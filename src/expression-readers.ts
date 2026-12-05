@@ -1,6 +1,7 @@
 import { createEffect, createMemo, createRoot, onCleanup, runWithOwner } from '@solidjs/signals';
 import type { AnyExpression } from 'jse-eval';
-import { diagnostics, type ConfigurationDiagnostic } from './diagnostics';
+import type { WicElementConfiguration } from './configuration-data';
+import { debugName, diagnostics, type ConfigurationDiagnostic } from './diagnostics';
 import {
 	createExpressionContext, evaluateExpressionResult, getConstantExpressionValue,
 	type ExpressionFailure, type ExpressionResult, type ExpressionValue,
@@ -166,6 +167,71 @@ export function createExpressionValueReader(
 			reportFailure(result, source.diagnostic, label);
 		}
 	};
+}
+
+/**
+ * Gets a resolved scalar expression and the saved details for reporting errors.
+ * @param configuration The element's saved configuration.
+ * @param name The attribute name in the saved configuration.
+ * @returns The accepted expression and its diagnostic details, if present.
+ */
+export function getExpressionSource(configuration: WicElementConfiguration, name: string): ExpressionSource | undefined {
+	const attribute = configuration.attributes.get(name);
+	if (attribute?.resolved?.kind !== 'expression') return;
+	const { expression, expressionText } = attribute.resolved;
+	const diagnostic = {
+		source: configuration.element, attributeName: name, attributeValue: attribute.originalValue,
+		offendingPart: expressionText,
+	};
+	return { expression, expressionText, diagnostic };
+}
+
+/**
+ * Creates a reader for a resolved scalar expression using the current game state.
+ * @param configuration The element's saved configuration.
+ * @param name The attribute name in the saved configuration.
+ * @param wic The WIC lifetime that owns the expression context and readers.
+ * @returns A reader for the accepted expression, if present.
+ */
+export function createExpressionReader(configuration: WicElementConfiguration, name: string, wic: WicState) {
+	const source = getExpressionSource(configuration, name);
+	return source && createExpressionValueReader(
+		wic, source, wic.expressionContext, debugName(configuration, `Evaluate ${name} attribute`),
+	);
+}
+
+/**
+ * Creates reusable amount readers for the resolved contributions on an instance or increment.
+ * @param configuration The element's saved configuration.
+ * @param wic The WIC lifetime that owns the expression context and readers.
+ * @returns Amount readers by resolved counter label. A reader returns zero for an invalid amount.
+ */
+export function createContributionReaders(configuration: WicElementConfiguration, wic: WicState) {
+	const attribute = configuration.attributes.get('contributions');
+	const contributions = new Map<string, () => number>();
+	if (attribute?.resolved?.kind !== 'contributions') return contributions;
+
+	for (const { label, expression, expressionText } of attribute.resolved.items) {
+		if (!expression || expressionText === null) continue;
+		const constant = getConstantExpressionValue(expression);
+		if (typeof constant === 'number' && Number.isFinite(constant)) {
+			contributions.set(label, () => constant);
+			continue;
+		}
+		const diagnostic = {
+			source: configuration.element, attributeName: 'contributions', attributeValue: attribute.originalValue,
+			offendingPart: `${label} += ${expressionText}`, details: { label },
+		};
+		const read = createExpressionValueReader(
+			wic, { expression, expressionText, diagnostic }, wic.expressionContext,
+			debugName(configuration, `Evaluate contribution to ${label}`), { contributionLabel: label },
+		);
+		contributions.set(label, () => {
+			const value = read();
+			return typeof value === 'number' ? value : 0;
+		});
+	}
+	return contributions;
 }
 
 /**

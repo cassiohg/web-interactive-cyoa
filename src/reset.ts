@@ -1,4 +1,5 @@
-import { activateReactivity, createInstanceDefaultState, pauseReactivity } from './reactivity';
+import { createInstanceDefaultState } from './reactivity-instance';
+import { activateReactivity, pauseReactivity } from './reactivity';
 import { getWicState } from './wic-state';
 import { removeElements, resetCloners } from './cloning';
 import { resetIncrements } from './increments';
