@@ -94,7 +94,7 @@ describe('reusable configuration definitions', () => {
 	test.each([true, false])('rejects a bare copy attribute with source syntax checking set to %s', checkSyntax => {
 		const text = "copy('rules', expression-cost)";
 		expect(readConfigurationDefinition(source, 'expression-test', 'expression', text, checkSyntax)).toBeNull();
-		expect(readConfigurationDefinition(source, 'selected', 'contributions', text, checkSyntax)).toMatchObject({
+		expect(readConfigurationDefinition(source, 'contributions', 'contributions', text, checkSyntax)).toMatchObject({
 			items: [],
 		});
 		expect(errors.map(error => error.offendingPart)).toEqual([text, text]);
@@ -153,11 +153,11 @@ describe('reusable configuration definitions', () => {
 	});
 
 	test('isolates malformed contributions and retains accepted duplicate labels in authored order', () => {
-		const listCopy = "copy('rules', 'selected-@list', )";
+		const listCopy = "copy('rules', 'contributions-@list', )";
 		const value = `  @score += copy('rules', 'expression-value') * 2; (( ${listCopy} ));` +
-			" invalid-label += 3; copy(dynamic, 'selected'); copy('rules', 'selected',,); @score += unsupported(1);" +
+			" invalid-label += 3; copy(dynamic, 'contributions'); copy('rules', 'contributions',,); @score += unsupported(1);" +
 			" @score += @@base; other += 'unfinished ; lost += 1";
-		expect(read(value, 'contributions', 'selected')).toEqual({
+		expect(read(value, 'contributions', 'contributions')).toEqual({
 			kind: 'contributions',
 			text: `@score += copy('rules', 'expression-value') * 2; (( ${listCopy} )); @score += @@base`,
 			items: [
@@ -169,18 +169,18 @@ describe('reusable configuration definitions', () => {
 				},
 				{
 					kind: 'copy',
-					reference: { id: 'rules', attribute: 'selected-@list', text: listCopy },
+					reference: { id: 'rules', attribute: 'contributions-@list', text: listCopy },
 				},
 				{ kind: 'entry', labelText: '@score', expressionText: '@@base', expression: { segments: ['@@base'] } },
 			],
 		});
 		expect(errors).toHaveLength(5);
 		expect(new Set(errors.map(error => error.offendingPart))).toEqual(new Set([
-			'invalid-label += 3', "copy(dynamic, 'selected')", "copy('rules', 'selected',,)", '@score += unsupported(1)',
+			'invalid-label += 3', "copy(dynamic, 'contributions')", "copy('rules', 'contributions',,)", '@score += unsupported(1)',
 			"other += 'unfinished ; lost += 1",
 		]));
 		expect(errors.every(error => error.source === source && error.attributeValue === value &&
-			error.attributeName === 'selected')).toBe(true);
+			error.attributeName === 'contributions')).toBe(true);
 	});
 
 	test('keeps optional group conditions and quoted group/color names in their source spelling', () => {

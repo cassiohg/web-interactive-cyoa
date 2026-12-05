@@ -1,12 +1,39 @@
 import type { ClonerConfiguration, ClonerRemoverConfiguration } from './cloning';
-import type { CapturedAttribute, CapturedAttributes } from './configuration-data';
+import type { CapturedAttribute, CapturedAttributes, WicElementConfiguration } from './configuration-data';
 import { diagnostics } from './diagnostics';
+import type { DecrementConfiguration } from './increments';
 import type { SummaryConfiguration } from './summary';
 import type { PickerConfiguration } from './picker';
 
 /** Complete configurations for the provided elements whose targets are resolved after traversal. */
 export type WicElementWithTargets = ClonerConfiguration | ClonerRemoverConfiguration | SummaryConfiguration
-	| PickerConfiguration;
+	| PickerConfiguration | DecrementConfiguration;
+
+/** Checks both attachment and document identity because an element can be adopted by another document. */
+export function isInDocument(element: Element, document: Document): boolean {
+	return element.isConnected && element.ownerDocument === document;
+}
+
+/**
+ * Resolves a saved `for` value to an element of the expected kind in the same document.
+ * @param element The element that supplied the reference.
+ * @param attribute The saved reference after dynamic parameter substitution, if present.
+ * @param sources The saved configurations by ID.
+ * @param targetName The expected tag name.
+ * @returns The live target, or null for an unpaired element.
+ */
+export function resolveForTarget(
+	element: Element, attribute: CapturedAttribute | undefined, sources: ReadonlyMap<string, WicElementConfiguration>,
+	targetName: 'wic-cloner' | 'wic-increment',
+): Element | null {
+	if (!attribute) return null;
+	const target = sources.get(attribute.resolvedValue)?.element;
+	if (target?.localName === targetName && isInDocument(target, element.ownerDocument)) return target;
+	if (attribute.resolvedValue.trim()) {
+		rejectSavedAttribute(element, 'for', attribute, `The ${element.localName} for attribute must name a live ${targetName}.`);
+	}
+	return null;
+}
 
 /**
  * Reads an optional setting that needs a nonempty value to take effect.

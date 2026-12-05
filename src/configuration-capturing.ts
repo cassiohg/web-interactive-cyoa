@@ -14,6 +14,7 @@ import {
 	collectIndexDepths, DEFAULT_DYNAMIC_PARAMETERS, substituteParameterValue, type DynamicParameters, type ScopeContext,
 } from './configuration-scopes';
 import { diagnostics } from './diagnostics';
+import type { IncrementConfiguration } from './increments';
 import { readPickerSettings } from './picker';
 import type { SavedTemplate } from './template-discovery';
 import type { WicElementWithTargets } from './wic-elements-with-targets';
@@ -86,7 +87,7 @@ export function processProvidedConfiguration(
 	scope: ScopeContext,
 	templates: ReadonlyMap<string, SavedTemplate>,
 	capture = DEFAULT_CAPTURE,
-): WicElementWithTargets | (WicElementConfiguration & { readonly kind: 'provided' }) {
+): WicElementWithTargets | IncrementConfiguration | (WicElementConfiguration & { readonly kind: 'provided' }) {
 	// Process fixed attributes in definition order, starting with the ID.
 	const attributes: CapturedAttributes = new Map();
 	for (const [name, kind, dynamic, rules] of PROVIDED_ATTRIBUTES[element.localName]!) {
@@ -122,7 +123,8 @@ export function processProvidedConfiguration(
 	const settings = readProvidedElementSettings(element, attributes, templates);
 	return {
 		element, id: attributes.get('id')?.resolvedValue ?? null, attributes, scope,
-		copyable: clipboard, receiver: !clipboard, ...(settings ?? { kind: 'provided' as const }),
+		copyable: clipboard || settings?.kind === 'increment', receiver: !clipboard,
+		...(settings ?? { kind: 'provided' as const }),
 	};
 }
 
@@ -133,6 +135,8 @@ function readProvidedElementSettings(
 	switch (element.localName) {
 		case 'wic-cloner': return readClonerSettings(element, attributes, templates);
 		case 'wic-cloner-remover': return readClonerRemoverSettings(element, attributes);
+		case 'wic-increment': return { kind: 'increment' as const, limit: null };
+		case 'wic-decrement': return { kind: 'decrement' as const, increment: null };
 		case 'wic-summary': return { kind: 'summary' as const, sources: [] };
 		case 'wic-picker': return readPickerSettings(element, attributes, templates);
 	}

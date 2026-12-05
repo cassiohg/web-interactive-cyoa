@@ -22,7 +22,7 @@ const fixture = `<!doctype html>
     <plain-choice id="authored-choice" class="pick" force-select="true"></plain-choice>
   </wic-summary>
 </template>
-<summary-owner-choice id="summary-owner" selected="ownerClicks += 1"></summary-owner-choice>
+<summary-owner-choice id="summary-owner" contributions="ownerClicks += 1"></summary-owner-choice>
 <wic-counter id="owner-count" expression="ownerClicks"></wic-counter>
 <div class="pick">Ordinary HTML is not an instance</div>
 <div id="runtime-slot"></div>
@@ -53,7 +53,7 @@ const fixture = `<!doctype html>
 </template>
 <template id="pick-child"><button id="child-toggle">Pick child</button></template>
 <template id="plain-choice"><span>Plain choice</span></template>
-<pick-choice id="first-source" class="pick" selected="gold += 1" colors="paint: gold > 0"></pick-choice>
+<pick-choice id="first-source" class="pick" contributions="gold += 1" colors="paint: gold > 0"></pick-choice>
 <plain-choice id="second-source" class="pick" force-select="true"></plain-choice>
 <plain-choice id="hide-gate" selectable></plain-choice>
 <plain-choice id="stylesheet-hidden" hide="!selected('hide-gate')"></plain-choice>
@@ -378,7 +378,7 @@ async function checkResetAndPreparation(page, checks) {
 			connectedCallback() {
 				const mirror = document.querySelector('#main > #main__second-source');
 				mirror.setAttribute('force-select', 'true');
-				mirror.setAttribute('selected', 'leak += 8');
+				mirror.setAttribute('contributions', 'leak += 8');
 				const counter = document.createElement('wic-counter');
 				counter.setAttribute('expression', 'leak + 10');
 				counter.textContent = 'Unprepared counter';
@@ -391,7 +391,7 @@ async function checkResetAndPreparation(page, checks) {
 	await page.locator('#prepare').click();
 	checks.mirrorsSkipPreparation = await page.evaluate(() => {
 		const mirror = document.querySelector('#preparation-slot mirror-preparation-hook')?.movedMirror;
-		return mirror?.firstElementChild.textContent === 'Updated plain choice' && mirror.getAttribute('selected') === 'leak += 8' &&
+		return mirror?.firstElementChild.textContent === 'Updated plain choice' && mirror.getAttribute('contributions') === 'leak += 8' &&
 			mirror.querySelector('wic-counter')?.textContent === 'Unprepared counter' &&
 			document.getElementById('leak-count').textContent === '0';
 	});

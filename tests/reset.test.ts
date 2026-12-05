@@ -54,8 +54,8 @@ function add(markup: string): void {
 test('repeated resets clear player selections and reapply unchanged forced contributions once', () => {
 	start(`
 		<template id="my-choice"></template>
-		<my-choice id="fixed" force-select="true" selected="gold += 5"></my-choice>
-		<my-choice id="player" selected="gold += 3"></my-choice>
+		<my-choice id="fixed" force-select="true" contributions="gold += 5"></my-choice>
+		<my-choice id="player" contributions="gold += 3"></my-choice>
 		<wic-counter id="total" expression="gold" colors="rich: gold > 5"></wic-counter>
 	`);
 
@@ -77,7 +77,7 @@ test('reset discards the selection saved at the start of force-selection', () =>
 	start(`
 		<template id="my-choice"></template>
 		<my-choice id="force" selectable></my-choice>
-		<my-choice id="choice" force-select="selected('force')" selected="gold += 3"></my-choice>
+		<my-choice id="choice" force-select="selected('force')" contributions="gold += 3"></my-choice>
 		<wic-counter id="total" expression="gold"></wic-counter>
 	`);
 
@@ -94,10 +94,10 @@ test('recalculates frozen states and colors using sources introduced by later in
 	start(`
 		<template id="my-choice"></template>
 		<my-choice id="held" force-select="bonus == 0" lock="bonus > 0" freeze="true"
-			hide="bonus > 0" selected="gold += bonus + 1" colors="warm: bonus == 0"></my-choice>
+			hide="bonus > 0" contributions="gold += bonus + 1" colors="warm: bonus == 0"></my-choice>
 		<wic-counter id="total" expression="gold"></wic-counter>
 	`);
-	add('<my-choice id="later" force-select="true" selected="bonus += 1" freeze="true"></my-choice>');
+	add('<my-choice id="later" force-select="true" contributions="bonus += 1" freeze="true"></my-choice>');
 
 	expect(element('held').classList.contains('selected')).toBe(true);
 	expect(element('held').classList.contains('warm')).toBe(true);
@@ -125,19 +125,19 @@ test.each([false, true])('uses saved configuration despite edited attributes (re
 	start(`
 		<template id="my-choice"></template>
 		<my-choice id="present" selectable></my-choice>
-		<my-choice id="contributing" selected="gold += 2"></my-choice>
+		<my-choice id="contributing" contributions="gold += 2"></my-choice>
 		<my-choice id="absent"></my-choice>
-		<my-choice id="saved" force-select="true" selected="gold += 5" freeze="true"
+		<my-choice id="saved" force-select="true" contributions="gold += 5" freeze="true"
 			hide="true" colors="warm: true"></my-choice>
 		<wic-counter id="total" expression="gold"></wic-counter>
 	`, keepConfigurations);
 	click('present');
 	click('contributing');
 	element('present').removeAttribute('selectable');
-	element('contributing').removeAttribute('selected');
+	element('contributing').removeAttribute('contributions');
 	element('absent').setAttribute('selectable', 'true');
 	element('saved').setAttribute('force-select', 'false');
-	element('saved').setAttribute('selected', 'gold += 100');
+	element('saved').setAttribute('contributions', 'gold += 100');
 	element('saved').setAttribute('freeze', 'false');
 	element('saved').setAttribute('hide', 'false');
 	element('saved').setAttribute('colors', 'cold: true');
@@ -170,8 +170,8 @@ test('zeros overflowed totals after all previous contributions have been withdra
 	try {
 		start(`
 			<template id="my-choice"></template>
-			<my-choice id="first" selected="gold += 1e308; __proto__ += 1e308"></my-choice>
-			<my-choice id="second" selected="gold += 1e308; __proto__ += 1e308"></my-choice>
+			<my-choice id="first" contributions="gold += 1e308; __proto__ += 1e308"></my-choice>
+			<my-choice id="second" contributions="gold += 1e308; __proto__ += 1e308"></my-choice>
 			<wic-counter id="total" expression="gold + ':' + __proto__"></wic-counter>
 		`);
 		click('first');
@@ -194,12 +194,12 @@ test('zeros overflowed totals after all previous contributions have been withdra
 test('restores defaults for instances prepared in later batches', () => {
 	start(`
 		<template id="my-choice"></template>
-		<my-choice id="initial" selected="gold += 2"></my-choice>
+		<my-choice id="initial" contributions="gold += 2"></my-choice>
 		<wic-counter id="total" expression="gold"></wic-counter>
 	`);
 	add(`
-		<my-choice id="later-player" selected="gold += 3"></my-choice>
-		<my-choice id="later-fixed" force-select="true" selected="gold += 7"></my-choice>
+		<my-choice id="later-player" contributions="gold += 3"></my-choice>
+		<my-choice id="later-fixed" force-select="true" contributions="gold += 7"></my-choice>
 	`);
 	click('initial');
 	click('later-player');

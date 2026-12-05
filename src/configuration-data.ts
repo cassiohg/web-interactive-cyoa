@@ -110,7 +110,7 @@ export const INSTANCE_ATTRIBUTES: readonly ConfigurationAttributeDefinition[] = 
 	['force-select', 'expression', true],
 	['freeze', 'expression', true],
 	['hide', 'expression', true],
-	['selected', 'contributions', true],
+	['contributions', 'contributions', true],
 	['exclusive', 'groups', true],
 	['colors', 'colors', true],
 ];
@@ -128,6 +128,11 @@ export const PROVIDED_ATTRIBUTES = {
 		['limit', 'expression', true], ['freeze', 'expression', true], ['mode', undefined, false], ['order', undefined, false],
 	],
 	'wic-cloner-remover': [['id', undefined, true], ['for', undefined, true], ['order', undefined, false]],
+	'wic-increment': [
+		['id', undefined, true], ['contributions', 'contributions', true], ['colors', 'colors', true],
+		['lock', 'expression', true], ['freeze', 'expression', true], ['limit', 'expression', true],
+	],
+	'wic-decrement': [['id', undefined, true], ['for', undefined, true]],
 	'wic-summary': [['id', undefined, true], ['selector', undefined, true, { required: true }]],
 	'wic-picker': [
 		['id', undefined, true], ['selector', undefined, true], ['template', undefined, true],
@@ -145,7 +150,7 @@ export const PROVIDED_ATTRIBUTES = {
  */
 export function clipboardConfigurationKind(attributeName: string): ConfigurationKind | undefined {
 	if (attributeName.startsWith('expression-')) return 'expression';
-	if (attributeName.startsWith('selected-')) return 'contributions';
+	if (attributeName.startsWith('contributions-')) return 'contributions';
 	if (attributeName.startsWith('exclusive-')) return 'groups';
 	if (attributeName.startsWith('colors-')) return 'colors';
 	return undefined;

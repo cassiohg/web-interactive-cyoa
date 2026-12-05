@@ -1,5 +1,6 @@
 import { handleClonerClick, handleClonerRemoverClick, observeClonerLocks } from './cloning';
 import { initializeElements } from './elements-initialization';
+import { handleDecrementClick, handleIncrementClick } from './increments';
 import { handlePickerClick, handlePickerOptionClick } from './picker';
 import { reset } from './reset';
 import { getWicState } from './wic-state';
@@ -33,6 +34,10 @@ export function initializeClicks(document: Document): void {
 					return handleClonerClick(wic, configuration, initializeElements);
 				case 'cloner-remover':
 					return handleClonerRemoverClick(wic, configuration);
+				case 'increment':
+					return handleIncrementClick(wic, configuration);
+				case 'decrement':
+					return handleDecrementClick(wic, configuration);
 				case 'picker':
 					return handlePickerClick(wic, configuration);
 				case 'provided':

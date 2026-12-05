@@ -92,13 +92,18 @@ function fixture(name) {
 		</runtime-choice>
 ${indexedMarkup}
 		<template id="reset-choice"><span class="reset-pick">Pick</span><placeholder for="body"></placeholder></template>
-		<reset-choice id="reset-forced" force-select="true" selected="gold += 5" freeze="true"
+		<reset-choice id="reset-forced" force-select="true" contributions="gold += 5" freeze="true"
 			colors="warm: gold >= 5"></reset-choice>
-		<reset-choice id="reset-player" selected="gold += 3" exclusive="equipment">
+		<reset-choice id="reset-player" contributions="gold += 3" exclusive="equipment">
 			<replacement for="body"><wic-reset><span id="reset-target">Reset</span></wic-reset></replacement>
 		</reset-choice>
-		<reset-choice id="reset-alternate" selected="gold += 7" exclusive="equipment"></reset-choice>
+		<reset-choice id="reset-alternate" contributions="gold += 7" exclusive="equipment"></reset-choice>
 		<wic-counter id="reset-total" expression="gold" colors="rich: gold > 5"></wic-counter>
+		<wic-decrement id="runtime-decrement" for="runtime-increment"><button type="button">Remove</button></wic-decrement>
+		<wic-increment id="runtime-increment" limit="2" contributions="quantity += 1">
+			<button type="button">Add</button>
+		</wic-increment>
+		<wic-counter id="runtime-quantity" expression="quantity"></wic-counter>
 ${scripts}
 		<img src="/image-gate.png?case=${name}" alt="" />
 	</body>
@@ -230,6 +235,8 @@ async function snapshotReset(page, references) {
 			alternateSelected: alternate.classList.contains('selected'),
 			forcedSelected: forced.classList.contains('selected'), forcedFrozen: forced.classList.contains('frozen'),
 			forcedWarm: forced.classList.contains('warm'), counterRich: total.classList.contains('rich'),
+			quantity: document.getElementById('runtime-quantity').textContent,
+			decrementLocked: document.getElementById('runtime-decrement').classList.contains('locked'),
 			sameContent: player === references.player && player.firstElementChild === references.firstChild,
 		};
 	}, references);
@@ -333,6 +340,17 @@ async function checkCase(context, origin, name) {
 		}));
 		result.afterEditsAndLoad = await snapshot(page, preparedReferences);
 
+		// Check the paired elements through native button clicks and through the reset below.
+		const plus = page.locator('#runtime-increment button');
+		const minus = page.locator('#runtime-decrement button');
+		result.decrementInitiallyLocked = await page.locator('#runtime-decrement.locked').count() === 1;
+		for (let count = 0; count < 3; count++) await plus.click();
+		await page.waitForFunction(() => document.getElementById('runtime-quantity').textContent === '2');
+		result.incrementAtCap = await page.locator('#runtime-increment.locked').count() === 1;
+		await minus.click();
+		await page.waitForFunction(() => document.getElementById('runtime-quantity').textContent === '1');
+		result.incrementAfterDecrementUnlocked = await page.locator('#runtime-increment.locked').count() === 0;
+
 		// Exercise delegated reset clicks through the built bundle after startup and runtime attribute edits.
 		const resetReferences = await page.evaluateHandle(() => {
 			const player = document.getElementById('reset-player');
@@ -342,7 +360,7 @@ async function checkCase(context, origin, name) {
 		await page.waitForFunction(() => document.getElementById('reset-total').textContent === '8');
 		await page.evaluate(() => {
 			document.getElementById('reset-forced').setAttribute('force-select', 'false');
-			document.getElementById('reset-forced').setAttribute('selected', 'gold += 100');
+			document.getElementById('reset-forced').setAttribute('contributions', 'gold += 100');
 			document.getElementById('reset-total').setAttribute('expression', '100');
 		});
 		await page.locator('#reset-target').click();
@@ -357,7 +375,7 @@ async function checkCase(context, origin, name) {
 		result.afterExclusiveSwap = await snapshotReset(page, resetReferences);
 		const resetState = {
 			total: '5', playerSelected: false, alternateSelected: false, forcedSelected: true, forcedFrozen: true,
-			forcedWarm: true, counterRich: false, sameContent: true,
+			forcedWarm: true, counterRich: false, quantity: '0', decrementLocked: true, sameContent: true,
 		};
 		// Each case checks the same authored, expanded and edited DOM contracts at its existing checkpoints.
 		const stillAuthored = value => isDeepStrictEqual(value.debug, authored)
@@ -396,6 +414,8 @@ async function checkCase(context, origin, name) {
 					{ tag: 'strong', attributes: {}, children: ['Later authored title'] },
 				] }],
 			}),
+			incrementPairCountsClicks: result.decrementInitiallyLocked && result.incrementAtCap &&
+				result.incrementAfterDecrementUnlocked,
 			resetUsesSavedConfigurations: isDeepStrictEqual(result.afterReset, resetState),
 			repeatedResetRebuildsContributions: isDeepStrictEqual(result.afterRepeatedReset, resetState),
 			clicksResumeAfterReset: isDeepStrictEqual(result.afterResetAndSelection, {

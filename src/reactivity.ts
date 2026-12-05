@@ -1,18 +1,22 @@
 import {
 	createEffect, createMemo, createRoot, createSignal, createStore, flush, onCleanup, runWithOwner, untrack,
 } from '@solidjs/signals';
-import { applyClonerFrozen, applyClonerLimit, settleClonerLimits, type ClonerConfiguration } from './cloning';
+import { applyClonerFrozen, applyClonerLimit, enforceClonerLimit, type ClonerConfiguration } from './cloning';
 import type { WicElementConfiguration } from './configuration-data';
 import { diagnostics } from './diagnostics';
 import { requestDisplayUpdate, synchronizeDisplayCopies } from './display-copies';
 import {
-	createExpressionContext, getConstantExpressionValue, INSTANCE_STATE_NAMES, type InstanceStateName,
+	createExpressionContext, getConstantExpressionValue, INSTANCE_STATE_NAMES, type ExpressionValue, type InstanceStateName,
 } from './expression-evaluation';
 import { readsSavedState } from './expression-parsing';
 import {
 	createExpressionValueReader, registerExpressionEffect, registerProspectiveContext, type ExpressionSource,
 } from './expression-readers';
 import { setHidden } from './hidden';
+import {
+	applyIncrementColor, applyIncrementFrozen, applyIncrementLimit, applyIncrementLocks, enforceIncrementLimit,
+	type IncrementConfiguration,
+} from './increments';
 import { setPickerFrozen } from './picker';
 import type { PreparedElementConfiguration, PreparedInstanceConfiguration } from './template-expansion';
 import { getWicState, STATIC_INSTANCE_STATES, updateCounterContribution, type WicState } from './wic-state';
@@ -28,6 +32,26 @@ export interface ReactivityControls {
 	readonly freezeEnabled: () => boolean;
 	readonly enableEvaluation: (enabled: boolean) => void;
 	readonly enableFreeze: (enabled: boolean) => void;
+}
+
+/** The readable lock state and its publisher for a named provided element. */
+export interface LockState {
+	state?: { readonly locked: boolean };
+	setLocked?: (locked: boolean) => void;
+}
+
+/** Makes a provided element's initial lock readable by saved ID. */
+export function initializeLockedState(configuration: WicElementConfiguration & LockState, locked: boolean): void {
+	if (configuration.id === null) return;
+	const [readLocked, setLocked] = createSignal(locked, { name: `locked (#${configuration.id})` });
+	configuration.state = { get locked() { return readLocked(); } };
+	configuration.setLocked = setLocked;
+}
+
+/** Publishes a provided element's lock to expressions and to its DOM class. */
+export function applyLockedState(configuration: WicElementConfiguration & LockState, locked: boolean): void {
+	configuration.setLocked?.(locked);
+	configuration.element.classList.toggle('locked', locked);
 }
 
 /** One instance's selection operations shared by all of its exclusive groups. */
@@ -59,16 +83,42 @@ export function pauseReactivity(): void {
 }
 
 /**
- * Settles reactive updates and any pending clone removals before restoring click handling.
+ * Queues a cap check for the current document after Solid applies its pending updates.
+ * @param state The shared document state that owns pending checks.
+ * @param configuration The cloner or increment whose count may exceed its cap.
+ */
+export function queueLimitCheck(state: WicState, configuration: ClonerConfiguration | IncrementConfiguration): void {
+	state.pendingLimitChecks.add(configuration);
+	if (state.limitCheckScheduled) return;
+	state.limitCheckScheduled = true;
+	queueMicrotask(() => {
+		try {
+			if (getWicState() === state && state.pendingLimitChecks.size) settleReactivity(state);
+		} finally {
+			state.limitCheckScheduled = false;
+		}
+	});
+}
+
+/**
+ * Settles reactive updates and any pending limit reductions before restoring click handling.
  * @param state The WIC lifetime whose updates are settling.
  */
 export function settleReactivity(state: WicState): void {
-	// Reactive DOM changes and clone removal can invoke authored callbacks. Hold WIC clicks until both settle.
+	// Reactive DOM changes can invoke authored callbacks. Hold WIC clicks until updates and reductions settle.
 	const { clicksEnabled } = state;
 	state.clicksEnabled = false;
 	try {
 		flush();
-		if (untrack(() => state.reactivity?.evaluationEnabled())) settleClonerLimits(state);
+		if (untrack(() => state.reactivity?.evaluationEnabled())) {
+			// A batch can change either kind of cap. Flush before considering the next queued check.
+			for (const configuration of state.pendingLimitChecks) {
+				state.pendingLimitChecks.delete(configuration);
+				const changed = configuration.kind === 'cloner'
+					? enforceClonerLimit(state, configuration) : enforceIncrementLimit(state, configuration);
+				if (changed) flush();
+			}
+		}
 	} finally {
 		state.clicksEnabled = clicksEnabled;
 		if (clicksEnabled && (state.displayCopies.pending || state.summaries.pending.size)) requestDisplayUpdate(state);
@@ -102,7 +152,8 @@ export function setupReactivity(
 		configuration.attributes.get('limit')?.resolved?.kind === 'expression' ||
 		configuration.attributes.get('freeze')?.resolved?.kind === 'expression');
 	const reactive = configuration.kind === 'instance' ? configuration.reactive :
-		reactiveCloner || configuration.kind === 'picker' || configuration.element.localName === 'wic-counter';
+		reactiveCloner || configuration.kind === 'increment' || configuration.kind === 'picker' ||
+		configuration.element.localName === 'wic-counter';
 	if (!reactive) return;
 	const { evaluationEnabled, freezeEnabled } = getReactivityControls(state);
 
@@ -116,7 +167,7 @@ export function setupReactivity(
 				configuration.state = undefined;
 				configuration.mutableStates = undefined;
 				configuration.setState = undefined;
-			} else if (configuration.kind === 'cloner') {
+			} else if (configuration.kind === 'cloner' || configuration.kind === 'increment') {
 				configuration.frozenSignal = undefined;
 			}
 		});
@@ -124,6 +175,8 @@ export function setupReactivity(
 			setupInstanceReactivity(configuration, state, evaluationEnabled, freezeEnabled);
 		} else if (configuration.kind === 'cloner') {
 			setupClonerReactivity(configuration, state, evaluationEnabled, freezeEnabled);
+		} else if (configuration.kind === 'increment') {
+			setupIncrementReactivity(configuration, state, evaluationEnabled, freezeEnabled);
 		} else if (configuration.kind === 'picker') {
 			const readFreeze = createExpressionReader(configuration, 'freeze', state);
 			createEffect(() => freezeEnabled() ? Boolean(readFreeze?.()) : undefined, frozen => {
@@ -159,20 +212,88 @@ function setupClonerReactivity(
 
 	// A paused, frozen, or invalid expression leaves the previous cap in effect.
 	if (readLimit) {
-		const { originalValue, resolvedValue } = configuration.attributes.get('limit')!;
 		createEffect(() => evaluationEnabled() && !configuration.frozenSignal?.[0]() ? readLimit() : undefined, limit => {
 			if (limit === undefined) return;
 			const cloner = state.cloners.get(element);
 			if (!cloner || cloner.frozen) return;
-			if (typeof limit !== 'number' || !Number.isInteger(limit)) {
-				diagnostics.error({ source: element, attributeName: 'limit', attributeValue: originalValue,
-					offendingPart: resolvedValue, reason: 'The wic-cloner limit expression must return an integer.',
-					details: { value: limit } });
-				return;
-			}
-			applyClonerLimit(state, cloner, limit);
+			if (validLimit(configuration, limit)) applyClonerLimit(state, cloner, limit);
 		}, { name: debugName(configuration, 'Apply cloner limit') });
 	}
+}
+
+/** Checks the cap without coercion and reports an invalid result at its saved attribute. */
+function validLimit(configuration: ClonerConfiguration | IncrementConfiguration, limit: ExpressionValue): limit is number {
+	if (typeof limit === 'number' && Number.isInteger(limit)) return true;
+	const { element } = configuration;
+	const { originalValue, resolvedValue } = configuration.attributes.get('limit')!;
+	diagnostics.error({ source: element, attributeName: 'limit', attributeValue: originalValue,
+		offendingPart: resolvedValue, reason: `The ${element.localName} limit expression must return an integer.`,
+		details: { value: limit } });
+	return false;
+}
+
+/** Registers increment expressions in the same readers as instances and cloners. */
+function setupIncrementReactivity(
+	configuration: IncrementConfiguration, state: WicState,
+	evaluationEnabled: () => boolean, freezeEnabled: () => boolean,
+): void {
+	const { element } = configuration;
+	const readFreeze = createExpressionReader(configuration, 'freeze', state);
+	const readLimit = createExpressionReader(configuration, 'limit', state);
+	const readLock = createExpressionReader(configuration, 'lock', state);
+	let isFrozen: (() => boolean) | undefined;
+
+	// The expression prevents pending updates when freeze begins. The applied state holds them until thawing finishes.
+	if (readFreeze) {
+		const frozenSignal = createSignal(false, { name: debugName(configuration, 'frozen') });
+		configuration.frozenSignal = frozenSignal;
+		isFrozen = () => frozenSignal[0]() || (freezeEnabled() && Boolean(readFreeze()));
+		createEffect(() => freezeEnabled() ? Boolean(readFreeze()) : undefined, frozen => {
+			const increment = state.increments.get(element);
+			if (increment && frozen !== undefined) applyIncrementFrozen(state, increment, frozen);
+		}, { name: debugName(configuration, 'Apply increment freeze') });
+	}
+	if (readLimit) {
+		createEffect(() => evaluationEnabled() && !isFrozen?.() ? readLimit() : undefined, limit => {
+			const increment = state.increments.get(element);
+			if (!increment || increment.frozen || limit === undefined) return;
+			if (validLimit(configuration, limit)) applyIncrementLimit(state, increment, limit);
+		}, { name: debugName(configuration, 'Apply increment limit') });
+	}
+
+	// Count changes update both lock states. Freeze keeps the last states applied to the paired elements.
+	createEffect(() => {
+		if (!evaluationEnabled() || isFrozen?.()) return;
+		const increment = state.increments.get(element);
+		if (increment) return { count: increment.readCount(), lockedByExpression: Boolean(readLock?.()) };
+	}, lock => {
+		const increment = state.increments.get(element);
+		if (increment && lock) applyIncrementLocks(increment, lock.count, lock.lockedByExpression);
+	}, { name: debugName(configuration, 'Apply increment locks') });
+
+	// Share each per-click reader, then stage all amounts for this count in the same counter update phase.
+	const contributions = [...createContributionReaders(configuration, state)];
+	if (contributions.length) {
+		createEffect(() => {
+			if (!evaluationEnabled()) return;
+			const count = state.increments.get(element)?.readCount();
+			if (count === undefined) return;
+			return count === 0 ? null : contributions.map(([, read]) => count * read());
+		}, amounts => {
+			if (amounts === undefined || state.increments.get(element)?.configuration !== configuration) return;
+			for (const [index, [label]] of contributions.entries()) {
+				updateCounterContribution(state, configuration, label, amounts?.[index]);
+			}
+		}, { name: debugName(configuration, 'Apply increment contributions') });
+		onCleanup(() => runWithOwner(null, () => {
+			for (const [label] of contributions) updateCounterContribution(state, configuration, label);
+		}));
+	}
+
+	setupColors(configuration, state, evaluationEnabled, isFrozen, (label, active) => {
+		const increment = state.increments.get(element);
+		if (increment) applyIncrementColor(increment, label, active);
+	});
 }
 
 /** Identifies the operation and its receiver in Solid diagnostics. */
@@ -203,7 +324,7 @@ function createExpressionReader(configuration: WicElementConfiguration, name: st
 
 /** Shares each contribution reader between selection and prospective counter totals. */
 function createContributionReaders(configuration: WicElementConfiguration, wic: WicState) {
-	const attribute = configuration.attributes.get('selected');
+	const attribute = configuration.attributes.get('contributions');
 	const contributions = new Map<string, () => number>();
 	if (attribute?.resolved?.kind !== 'contributions') return contributions;
 
@@ -215,7 +336,7 @@ function createContributionReaders(configuration: WicElementConfiguration, wic: 
 			continue;
 		}
 		const diagnostic = {
-			source: configuration.element, attributeName: 'selected', attributeValue: attribute.originalValue,
+			source: configuration.element, attributeName: 'contributions', attributeValue: attribute.originalValue,
 			offendingPart: `${label} += ${expressionText}`, details: { label },
 		};
 		const read = createExpressionValueReader(
@@ -232,10 +353,10 @@ function createContributionReaders(configuration: WicElementConfiguration, wic: 
 
 /** Gets the proposed contributions if every accepted amount is a finite constant. */
 function getConstantContributions(configuration: WicElementConfiguration): Map<string, number> | undefined {
-	const selected = configuration.attributes.get('selected')?.resolved;
-	if (selected?.kind !== 'contributions') return;
+	const contributions = configuration.attributes.get('contributions')?.resolved;
+	if (contributions?.kind !== 'contributions') return;
 	const amounts = new Map<string, number>();
-	for (const { label, expression } of selected.items) {
+	for (const { label, expression } of contributions.items) {
 		if (!expression) continue;
 		const value = getConstantExpressionValue(expression);
 		if (typeof value !== 'number' || !Number.isFinite(value)) return;
@@ -282,7 +403,7 @@ function createSelectableReader(
  * @returns All instance states before saved expressions are evaluated.
  */
 export function createInstanceDefaultState(configuration: PreparedInstanceConfiguration): InstanceStates {
-	return { ...STATIC_INSTANCE_STATES, selectable: configuration.selectablePresent || configuration.selectedPresent };
+	return { ...STATIC_INSTANCE_STATES, selectable: configuration.selectablePresent || configuration.contributionsPresent };
 }
 
 /**
@@ -328,7 +449,7 @@ function createInstanceStateSetter(
 export function applyConstantInstanceStates(configuration: PreparedInstanceConfiguration, wic: WicState): void {
 	const { element, mutableStates } = configuration;
 	const state = configuration.state ?? STATIC_INSTANCE_STATES;
-	const eligibleForClicks = configuration.selectablePresent || configuration.selectedPresent;
+	const eligibleForClicks = configuration.selectablePresent || configuration.contributionsPresent;
 	if (!mutableStates?.hidden) setHidden(element, state.hidden, wic.hiddenStyles);
 	for (const name of CLASS_STATES) {
 		if (!mutableStates?.[name]) applyInstanceStateClass(element, name, state[name], eligibleForClicks);
@@ -407,7 +528,7 @@ function setupInstanceReactivity(
 	evaluationEnabled: () => boolean, freezeEnabled: () => boolean,
 ): void {
 	const { element } = configuration;
-	const eligibleForClicks = configuration.selectablePresent || configuration.selectedPresent;
+	const eligibleForClicks = configuration.selectablePresent || configuration.contributionsPresent;
 	const state = configuration.state!;
 
 	const contributions = createContributionReaders(configuration, wic);
@@ -599,6 +720,7 @@ function setupCounterElementReactivity(
 function setupColors(
 	configuration: WicElementConfiguration, wic: WicState,
 	evaluationEnabled: () => boolean, isFrozen?: () => boolean,
+	applyColor?: (label: string, active: boolean) => void,
 ): void {
 	const attribute = configuration.attributes.get('colors');
 	if (attribute?.resolved?.kind !== 'colors') return;
@@ -611,7 +733,10 @@ function setupColors(
 			offendingPart: `${label}: ${expressionText}`,
 		};
 		const source = { expression, expressionText, diagnostic };
-		const apply = (active: boolean) => { configuration.element.classList.toggle(label, active); };
+		const apply = (active: boolean) => {
+			if (applyColor) applyColor(label, active);
+			else configuration.element.classList.toggle(label, active);
+		};
 		const name = debugName(configuration, `Apply color class ${label}`);
 		if (!isFrozen) {
 			registerExpressionEffect(wic, wic.expressionReaders.colors, source, evaluationEnabled, Boolean, apply, name);

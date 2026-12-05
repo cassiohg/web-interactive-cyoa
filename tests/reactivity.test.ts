@@ -49,7 +49,7 @@ test('settles forward instance references and contributions before enabling free
 	start(`
 		<template id="my-choice"></template>
 		<my-choice id="observer" hide="selected('source')" selectable="!frozen('source')"></my-choice>
-		<my-choice id="source" force-select="true" selected="gold += 5" freeze="gold == 5"
+		<my-choice id="source" force-select="true" contributions="gold += 5" freeze="gold == 5"
 			colors="warm: gold == 5"></my-choice>
 		<wic-counter id="total" expression="gold" colors="warm: gold == 5"></wic-counter>
 	`);
@@ -69,7 +69,7 @@ test('reuses constant expression values across pause, activation and reset', () 
 		start(`
 			<template id="my-choice"></template>
 			<my-choice id="held" force-select="round(40.25)" freeze="round(40.25)"
-				selected="gold += round(40.25)" colors="warm: round(40.25)"></my-choice>
+				contributions="gold += round(40.25)" colors="warm: round(40.25)"></my-choice>
 			<my-choice id="first" selectable="round(40.25)" exclusive="hand: round(40.25)"></my-choice>
 			<my-choice id="second" selectable exclusive="hand"></my-choice>
 			<wic-picker id="picker" selector="#first" freeze="round(40.25)"></wic-picker>
@@ -112,14 +112,14 @@ test('reports a cached invalid contribution when selection reads it', () => {
 		const contribution = "gold += round(31.25) + 'gold'";
 		start(`
 			<template id="my-choice"></template>
-			<my-choice id="choice" selected="${contribution}"></my-choice>
+			<my-choice id="choice" contributions="${contribution}"></my-choice>
 			<wic-counter id="total" expression="gold"></wic-counter>
 			<wic-reset id="reset"></wic-reset>
 		`);
 		expect(errors).not.toHaveBeenCalled();
 		click('choice');
 		expect(errors).toHaveBeenCalledWith(expect.objectContaining({
-			source: element('choice'), attributeName: 'selected', attributeValue: contribution,
+			source: element('choice'), attributeName: 'contributions', attributeValue: contribution,
 			reason: 'Expected a finite counter contribution.', details: { label: 'gold', value: '31gold' },
 		}));
 		expect(element('total').textContent).toBe('0');
@@ -136,8 +136,8 @@ test('reports a cached invalid contribution when selection reads it', () => {
 test('uses prospective contributions for selectable and keeps exact-budget selections stable', () => {
 	start(`
 		<template id="my-choice"></template>
-		<my-choice id="source" selected="gold += 5; __proto__ += 4"></my-choice>
-		<my-choice id="spend" selectable="gold >= 0" selected="gold += -5"></my-choice>
+		<my-choice id="source" contributions="gold += 5; __proto__ += 4"></my-choice>
+		<my-choice id="spend" selectable="gold >= 0" contributions="gold += -5"></my-choice>
 		<wic-counter id="total" expression="gold + ':' + __proto__"></wic-counter>
 	`);
 
@@ -159,10 +159,10 @@ test('shares selectable evaluations by current and prospective totals', () => {
 	const selectable = 'round(points + 34.25) <= 39';
 	start(`
 		<template id="my-choice"></template>
-		<my-choice id="grant" selected="points += 3"></my-choice>
-		<my-choice id="a" selectable="${selectable}" selected="points += 1; tags += 2"></my-choice>
-		<my-choice id="b" selectable="${selectable}" selected="tags += 2; points += 1"></my-choice>
-		<my-choice id="c" selectable="${selectable}" selected="points += 3"></my-choice>
+		<my-choice id="grant" contributions="points += 3"></my-choice>
+		<my-choice id="a" selectable="${selectable}" contributions="points += 1; tags += 2"></my-choice>
+		<my-choice id="b" selectable="${selectable}" contributions="tags += 2; points += 1"></my-choice>
+		<my-choice id="c" selectable="${selectable}" contributions="points += 3"></my-choice>
 	`);
 
 	rounding.mockClear();
@@ -188,11 +188,11 @@ test('shares contribution amounts across labels and reports errors for the activ
 	const amount = "invalid ? round('bad') : 20 / units";
 	start(`
 		<template id="my-choice"></template>
-		<my-choice id="a" selected="gold += ${amount}"></my-choice>
-		<my-choice id="b" selected="wood += ${amount}"></my-choice>
-		<my-choice id="inactive" selected="stone += ${amount}"></my-choice>
-		<my-choice id="unit" selected="units += 1"></my-choice>
-		<my-choice id="bad" selected="invalid += 1"></my-choice>
+		<my-choice id="a" contributions="gold += ${amount}"></my-choice>
+		<my-choice id="b" contributions="wood += ${amount}"></my-choice>
+		<my-choice id="inactive" contributions="stone += ${amount}"></my-choice>
+		<my-choice id="unit" contributions="units += 1"></my-choice>
+		<my-choice id="bad" contributions="invalid += 1"></my-choice>
 		<wic-counter id="raw" expression="${amount}"></wic-counter>
 		<wic-counter id="totals" expression="gold + ':' + wood + ':' + stone"></wic-counter>
 	`);
@@ -217,10 +217,10 @@ test('shares contribution amounts across labels and reports errors for the activ
 test('holds frozen states and classes while updating hidden and selected contributions', () => {
 	start(`
 		<template id="my-choice"></template>
-		<my-choice id="toggle" selected="bonus += 3"></my-choice>
-		<my-choice id="release" selected="released += 1"></my-choice>
+		<my-choice id="toggle" contributions="bonus += 3"></my-choice>
+		<my-choice id="release" contributions="released += 1"></my-choice>
 		<my-choice id="held" force-select="bonus == 0" lock="bonus > 0" selectable
-			freeze="released == 0" hide="bonus > 0" selected="gold += bonus + 1" colors="warm: bonus == 0"></my-choice>
+			freeze="released == 0" hide="bonus > 0" contributions="gold += bonus + 1" colors="warm: bonus == 0"></my-choice>
 		<my-choice id="held-selectable" selectable freeze="released == 0"></my-choice>
 		<wic-counter id="total" expression="gold + ':' + selectable('held-selectable')"></wic-counter>
 	`);
@@ -245,7 +245,7 @@ test.each([true, false])('holds a selectable value of %s while force-selected', 
 		<template id="my-choice"></template>
 		<my-choice id="force" selectable></my-choice>
 		<my-choice id="availability" selectable></my-choice>
-		<my-choice id="choice" force-select="selected('force')" selected="gold += 1"
+		<my-choice id="choice" force-select="selected('force')" contributions="gold += 1"
 			selectable="${initiallySelectable ? '!' : ''}selected('availability')"></my-choice>
 	`);
 
@@ -275,8 +275,8 @@ test('restores each previous selection when force-selection ends after unfreezin
 		<template id="my-choice"></template>
 		<my-choice id="force" selectable></my-choice>
 		<my-choice id="freeze" selectable></my-choice>
-		<my-choice id="first" force-select="selected('force')" freeze="selected('freeze')" selected="gold += 2"></my-choice>
-		<my-choice id="second" force-select="selected('force')" freeze="selected('freeze')" selected="gold += 3"></my-choice>
+		<my-choice id="first" force-select="selected('force')" freeze="selected('freeze')" contributions="gold += 2"></my-choice>
+		<my-choice id="second" force-select="selected('force')" freeze="selected('freeze')" contributions="gold += 3"></my-choice>
 		<wic-counter id="total" expression="gold"></wic-counter>
 	`);
 
@@ -304,11 +304,11 @@ test('updates each contribution independently and commits automatic selection wi
 	try {
 		start(`
 			<template id="my-choice"></template>
-			<my-choice id="gate" selected="enabled += 1"></my-choice>
-			<my-choice id="visibility" selected="invisible += 1"></my-choice>
-			<my-choice id="bonus" selected="bonus += 1"></my-choice>
+			<my-choice id="gate" contributions="enabled += 1"></my-choice>
+			<my-choice id="visibility" contributions="invisible += 1"></my-choice>
+			<my-choice id="bonus" contributions="bonus += 1"></my-choice>
 			<my-choice id="choice" force-select="enabled > 0" lock="enabled == 0" hide="invisible > 0"
-				selected="gold += 2 + bonus; wood += 3"></my-choice>
+				contributions="gold += 2 + bonus; wood += 3"></my-choice>
 			<wic-counter id="observer" expression="selected('choice') == (wood == 3) ? gold : selected('missing')"></wic-counter>
 		`);
 		const setCounters = spyOn(getWicState(), 'setCounters');
@@ -342,12 +342,12 @@ test('a click replaces peers in resolved exclusive groups in one reactive update
 		<template id="my-choice"></template>
 		<wic-clipboard id="rules" exclusive-kit="@hand; @weapon; @armor"></wic-clipboard>
 		<section id="first" scope>
-			<my-choice id="bow" exclusive="'@hand'; @weapon" selected="gold += 2"></my-choice>
-			<my-choice id="shield" exclusive="@armor" selected="gold += 4"></my-choice>
-			<my-choice id="sword" exclusive="copy('rules', 'exclusive-kit')" selected="gold += 8"></my-choice>
+			<my-choice id="bow" exclusive="'@hand'; @weapon" contributions="gold += 2"></my-choice>
+			<my-choice id="shield" exclusive="@armor" contributions="gold += 4"></my-choice>
+			<my-choice id="sword" exclusive="copy('rules', 'exclusive-kit')" contributions="gold += 8"></my-choice>
 		</section>
 		<section id="second" scope>
-			<my-choice id="other" exclusive="@hand" selected="gold += 16"></my-choice>
+			<my-choice id="other" exclusive="@hand" contributions="gold += 16"></my-choice>
 		</section>
 	`);
 	click('bow');
@@ -406,8 +406,8 @@ test('exclusive clicks in the same turn use the preceding selection', () => {
 	start(`
 		<template id="my-choice"></template>
 		<my-choice id="gate" selectable></my-choice>
-		<my-choice id="bow" exclusive="weapon: selected('gate')" selected="gold += 2"></my-choice>
-		<my-choice id="sword" exclusive="weapon: selected('gate')" selected="gold += 4"></my-choice>
+		<my-choice id="bow" exclusive="weapon: selected('gate')" contributions="gold += 2"></my-choice>
+		<my-choice id="sword" exclusive="weapon: selected('gate')" contributions="gold += 4"></my-choice>
 		<wic-counter id="total" expression="gold"></wic-counter>
 	`);
 
@@ -422,15 +422,15 @@ test('exclusive clicks in the same turn use the preceding selection', () => {
 
 test.each([false, true])('force-selection replaces only unprotected peers (incoming first: %s)', incomingFirst => {
 	const incoming = `<my-choice id="incoming" exclusive="weapon: selected('normal')"
-		force-select="selected('enable')" selected="gold += 11"></my-choice>`;
+		force-select="selected('enable')" contributions="gold += 11"></my-choice>`;
 	start(`
 		<template id="my-choice"></template>
 		<my-choice id="enable" selectable></my-choice>
-		<my-choice id="forced" exclusive="weapon" force-select="true" selected="gold += 3"></my-choice>
+		<my-choice id="forced" exclusive="weapon" force-select="true" contributions="gold += 3"></my-choice>
 		<my-choice id="frozen" exclusive="weapon: selected('enable')" freeze="selected('enable')"
-			selected="gold += 5"></my-choice>
+			contributions="gold += 5"></my-choice>
 		${incomingFirst ? incoming : ''}
-		<my-choice id="normal" exclusive="weapon" selected="gold += selected('enable') ? 100 : 2"></my-choice>
+		<my-choice id="normal" exclusive="weapon" contributions="gold += selected('enable') ? 100 : 2"></my-choice>
 		${incomingFirst ? '' : incoming}
 		<wic-counter id="total" expression="gold"></wic-counter>
 	`);
@@ -499,7 +499,7 @@ test('uses runtime fallbacks and evaluates only the branches an expression reads
 test('keeps the previous color when a counter changes the color and freezes the instance together', () => {
 	start(`
 		<template id="my-choice"></template>
-		<my-choice id="toggle" selected="gold += 1"></my-choice>
+		<my-choice id="toggle" contributions="gold += 1"></my-choice>
 		<my-choice id="held" freeze="gold > 0" colors="warm: gold == 0"></my-choice>
 	`);
 	expect(element('held').classList.contains('warm')).toBe(true);
@@ -516,8 +516,8 @@ test('shares a display and instance condition while applying colors under each f
 		<my-choice id="a" hide="${condition}" colors="cheap: ${condition}; ready: ${condition}"></my-choice>
 		<my-choice id="b" hide="${condition}" colors="warning: ${condition}"></my-choice>
 		<my-choice id="c" freeze="hold > 0" colors="dim: ${condition}"></my-choice>
-		<my-choice id="fund" selected="gold += 5"></my-choice>
-		<my-choice id="hold" selected="hold += 1"></my-choice>
+		<my-choice id="fund" contributions="gold += 5"></my-choice>
+		<my-choice id="hold" contributions="hold += 1"></my-choice>
 		<wic-counter id="display" expression="${condition}"></wic-counter>
 	`);
 	expect(element('a').matches('[hidden].cheap.ready')).toBe(true);
@@ -561,7 +561,7 @@ test('looks up a removed saved ID anew when a color resumes independently', () =
 		<my-choice id="target" force-select="true"></my-choice>
 		<my-choice id="watch" hide="selected('target')"></my-choice>
 		<my-choice id="color" colors="live: selected('target')" freeze="hold > 0"></my-choice>
-		<my-choice id="hold" selected="hold += 1"></my-choice>
+		<my-choice id="hold" contributions="hold += 1"></my-choice>
 	`);
 	click('hold');
 	removeElements(getWicState(), [element('target')]);
@@ -667,12 +667,12 @@ test('routes descendant clicks past ineligible instances and stops at locked eli
 	using warnings = spyOn(console, 'warn');
 	start(`
 		<template id="my-choice"><placeholder for="body"></placeholder></template>
-		<my-choice id="parent" selected="gold += 1">
+		<my-choice id="parent" contributions="gold += 1">
 			<replacement for="body">
 				<my-choice id="wrapper">
 					<replacement for="body"><span id="wrapper-target"></span></replacement>
 				</my-choice>
-				<my-choice id="inner" selected="gold += 2" lock="true">
+				<my-choice id="inner" contributions="gold += 2" lock="true">
 					<replacement for="body"><span id="locked-target"></span></replacement>
 				</my-choice>
 			</replacement>
@@ -695,12 +695,12 @@ test('a later batch shares counter totals and disposal withdraws contributions',
 	try {
 		start(`
 			<template id="my-choice"></template>
-			<my-choice id="first" force-select="true" selected="gold += 5"></my-choice>
+			<my-choice id="first" force-select="true" contributions="gold += 5"></my-choice>
 			<wic-counter id="total" expression="gold"></wic-counter>
 		`);
 		const later = document.createElement('my-choice');
 		later.setAttribute('force-select', "selected('first')");
-		later.setAttribute('selected', 'gold += 3');
+		later.setAttribute('contributions', 'gold += 3');
 		document.body.append(later);
 		const batch = initializeElements(later);
 		batches.push(batch);
@@ -722,7 +722,7 @@ test('a later batch shares counter totals and disposal withdraws contributions',
 test('pausing preserves selected contributions, stored states and DOM until activation', () => {
 	start(`
 		<template id="my-choice"></template>
-		<my-choice id="selected" selected="gold += bonus + 5"></my-choice>
+		<my-choice id="selected" contributions="gold += bonus + 5"></my-choice>
 		<my-choice id="held" freeze="true" colors="warm: bonus == 0"></my-choice>
 		<wic-counter id="total" expression="gold" colors="warm: bonus == 0"></wic-counter>
 	`);
@@ -760,7 +760,7 @@ test('paused choice clicks neither select nor evaluate a contribution', () => {
 	try {
 		start(`
 			<template id="my-choice"></template>
-			<my-choice id="choice" selected="gold += bonus == 0 ? 5 : round(1, -1)"></my-choice>
+			<my-choice id="choice" contributions="gold += bonus == 0 ? 5 : round(1, -1)"></my-choice>
 			<wic-counter id="total" expression="gold"></wic-counter>
 		`);
 		const wic = getWicState();
@@ -788,7 +788,7 @@ test('paused choice clicks neither select nor evaluate a contribution', () => {
 test('one pause and activation controls both earlier and later initialization batches', () => {
 	start(`
 		<template id="my-choice"></template>
-		<my-choice id="source" selected="bonus += 1"></my-choice>
+		<my-choice id="source" contributions="bonus += 1"></my-choice>
 		<wic-counter id="first" expression="gold"></wic-counter>
 	`);
 	const later = document.createElement('wic-counter');
@@ -836,7 +836,7 @@ test('resuming unchanged instance states produces no state-change messages', () 
 test('activation blocks choice and reset clicks during both settling phases', () => {
 	start(`
 		<template id="my-choice"></template>
-		<my-choice id="choice" selected="gold += 5"></my-choice>
+		<my-choice id="choice" contributions="gold += 5"></my-choice>
 		<wic-reset id="reset"></wic-reset>
 		<wic-counter id="total" expression="gold"></wic-counter>
 	`);
@@ -873,7 +873,7 @@ test('activation blocks choice and reset clicks during both settling phases', ()
 test('a fresh WIC lifetime has independent reactivity controls', () => {
 	start(`
 		<template id="my-choice"></template>
-		<my-choice id="old-source" selected="bonus += 1"></my-choice>
+		<my-choice id="old-source" contributions="bonus += 1"></my-choice>
 		<wic-counter id="old-total" expression="gold"></wic-counter>
 	`);
 	const oldWic = getWicState();
@@ -881,7 +881,7 @@ test('a fresh WIC lifetime has independent reactivity controls', () => {
 	const oldTotal = element('old-total');
 	start(`
 		<template id="my-choice"></template>
-		<my-choice id="new-source" selected="bonus += 1"></my-choice>
+		<my-choice id="new-source" contributions="bonus += 1"></my-choice>
 		<wic-counter id="new-total" expression="gold"></wic-counter>
 	`);
 	const newWic = getWicState();
@@ -901,12 +901,12 @@ test('later initialization preserves existing frozen values and colors while new
 	start(`
 		<template id="my-choice"></template>
 		<my-choice id="held" force-select="bonus == 0" lock="bonus > 0" freeze="true"
-			hide="bonus > 0" selected="gold += bonus + 1" colors="warm: bonus == 0"></my-choice>
+			hide="bonus > 0" contributions="gold += bonus + 1" colors="warm: bonus == 0"></my-choice>
 		<wic-counter id="total" expression="gold"></wic-counter>
 	`);
 	const later = document.createElement('section');
 	later.innerHTML = `
-		<my-choice id="new-source" force-select="true" selected="bonus += 1" freeze="true" colors="warm: bonus > 0"></my-choice>
+		<my-choice id="new-source" force-select="true" contributions="bonus += 1" freeze="true" colors="warm: bonus > 0"></my-choice>
 	`;
 	document.body.append(later);
 	batches.push(initializeElements(later));

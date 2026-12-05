@@ -41,7 +41,7 @@ function processProvided(element: Element, scope = EMPTY_SCOPE, templates = disc
 describe('captureInstanceConfiguration', () => {
 	test('captures supported values as authored except the bound ID', () => {
 		const instance = elementFrom(
-			'<gear-choice selectable="" selected=" @gold += 1 " title="@title" wic-dynamic="title" id="@choice">'
+			'<gear-choice selectable="" contributions=" @gold += 1 " title="@title" wic-dynamic="title" id="@choice">'
 			+ '<span title="@child">@body</span></gear-choice>',
 		);
 		const attributes: CapturedAttributes = new Map();
@@ -53,10 +53,10 @@ describe('captureInstanceConfiguration', () => {
 		expect([...attributes]).toEqual([
 			['id', capture(undefined, '@choice', '_trip_a_choice')],
 			['selectable', capture('expression', '')],
-			['selected', capture('contributions', ' @gold += 1 ')],
+			['contributions', capture('contributions', ' @gold += 1 ')],
 		]);
 		expect(instance.id).toBe('_trip_a_choice');
-		expect(instance.getAttribute('selected')).toBe(' @gold += 1 ');
+		expect(instance.getAttribute('contributions')).toBe(' @gold += 1 ');
 		expect(instance.getAttribute('title')).toBe('@title');
 		expect(instance.innerHTML).toBe(content);
 		expect(errorSpy).not.toHaveBeenCalled();
@@ -108,7 +108,7 @@ describe('processProvidedConfiguration', () => {
 
 	test('saves the clipboard’s full authored names and keeps its stored text after DOM changes', () => {
 		const clipboard = elementFrom(
-			'<wic-clipboard expression-total=" @gold + @@silver " id="@rules" selected-gear="" expression-="0"'
+			'<wic-clipboard expression-total=" @gold + @@silver " id="@rules" contributions-gear="" expression-="0"'
 			+ ' expression="@ordinary" title="@title"></wic-clipboard>',
 		);
 		const scope = extendScope(children, EMPTY_SCOPE, 'trip-a');
@@ -124,7 +124,7 @@ describe('processProvidedConfiguration', () => {
 		expect([...configuration.attributes]).toEqual([
 			['id', capture(undefined, '@rules', '_trip_a_rules')],
 			['expression-total', capture('expression', ' @gold + @@silver ')],
-			['selected-gear', capture('contributions', '')],
+			['contributions-gear', capture('contributions', '')],
 			['expression-', capture('expression', '0')],
 		]);
 		expect(errorSpy).not.toHaveBeenCalled();

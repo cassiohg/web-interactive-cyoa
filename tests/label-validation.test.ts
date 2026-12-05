@@ -110,7 +110,7 @@ describe('parseListLabel', () => {
 	});
 
 	test.each([
-		{ kind: 'contributions', name: 'selected', expression: '1', part: 'bad-label += 1' },
+		{ kind: 'contributions', name: 'contributions', expression: '1', part: 'bad-label += 1' },
 		{ kind: 'groups', name: 'exclusive', expression: '1', part: 'bad-label : 1' },
 		{ kind: 'groups', name: 'exclusive', expression: null, part: 'bad-label' },
 	] as const)('reports the rejected part $part in its original attribute', ({ kind, name, expression, part }) => {

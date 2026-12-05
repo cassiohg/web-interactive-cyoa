@@ -87,7 +87,7 @@ describe('expression evaluation', () => {
 		const context = createExpressionContext(() => 0, id => targetExists && id === '7' ? state : undefined);
 		const tree = parse('selected(3 + 4) ? 5 : 2');
 		const diagnostic = {
-			source, attributeName: 'selected', attributeValue: 'gold += selected(3 + 4) ? 5 : 2; wood += 1',
+			source, attributeName: 'contributions', attributeValue: 'gold += selected(3 + 4) ? 5 : 2; wood += 1',
 			offendingPart: 'gold += selected(3 + 4) ? 5 : 2', details: { label: 'gold' },
 		};
 

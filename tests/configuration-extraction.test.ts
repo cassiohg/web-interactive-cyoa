@@ -60,7 +60,7 @@ describe('configuration extraction', () => {
 			['limit', { kind: undefined, originalValue: '4', resolvedValue: '4' }],
 			['empty-expression', { kind: 'expression', originalValue: '', resolvedValue: '' }],
 			['expression', { kind: 'expression', originalValue: ' \t ', resolvedValue: ' \t ' }],
-			['selected', { kind: 'contributions', originalValue: '', resolvedValue: '' }],
+			['contributions', { kind: 'contributions', originalValue: '', resolvedValue: '' }],
 			['exclusive', { kind: 'groups', originalValue: ' ; ; ', resolvedValue: ' ; ; ' }],
 			['colors', { kind: 'colors', originalValue: '  ', resolvedValue: '  ' }],
 		]);
@@ -73,14 +73,14 @@ describe('configuration extraction', () => {
 		}
 		expect(attributes.get('empty-expression')?.extracted).toEqual({ expressionText: '' });
 		expect(attributes.get('expression')?.extracted).toEqual({ expressionText: '' });
-		expect(attributes.get('selected')?.extracted).toEqual({ items: [] });
+		expect(attributes.get('contributions')?.extracted).toEqual({ items: [] });
 		expect(attributes.get('exclusive')?.extracted).toEqual({ items: [] });
 		expect(attributes.get('colors')?.extracted).toEqual({ items: [] });
 		expect(errors).toEqual([]);
 	});
 
 	test.each([
-		{ kind: 'contributions', name: 'selected', invalid: 'missing; gold +=' },
+		{ kind: 'contributions', name: 'contributions', invalid: 'missing; gold +=' },
 		{ kind: 'groups', name: 'exclusive', invalid: ': true; group:' },
 		{ kind: 'colors', name: 'colors', invalid: 'missing; dark:' },
 	] as const)('accepts empty $name lists and reports each malformed item', fixture => {
@@ -173,7 +173,7 @@ describe('configuration extraction', () => {
 	test.each(['contributions', 'groups', 'colors'] as const)(
 		'retains standalone %s copies without validating their arguments or resolving targets', kind => {
 			const value = `copy('missing', 'attribute'); (( copy(dynamic) )); copy(); copy('a', 'b', 'c');
-				copy('rules;)', 'colors-look'); copy(flag ? 'a' : 'b', 'selected')`;
+				copy('rules;)', 'colors-look'); copy(flag ? 'a' : 'b', 'contributions')`;
 			const attribute = extract(kind, value);
 
 			// Extraction distinguishes standalone calls from local pairs without imposing later copy contracts.
@@ -184,7 +184,7 @@ describe('configuration extraction', () => {
 				{ kind: 'copy', expressionText: 'copy()' },
 				{ kind: 'copy', expressionText: "copy('a', 'b', 'c')" },
 				{ kind: 'copy', expressionText: "copy('rules;)', 'colors-look')" },
-				{ kind: 'copy', expressionText: "copy(flag ? 'a' : 'b', 'selected')" },
+				{ kind: 'copy', expressionText: "copy(flag ? 'a' : 'b', 'contributions')" },
 			] });
 			expect(errors).toEqual([]);
 		},
@@ -207,7 +207,7 @@ describe('configuration extraction', () => {
 		'isolates malformed $kind items and reports their captured attribute context', ({ kind, valid, invalid, entry }) => {
 			const resolved = [valid, ...invalid, valid].join('; ');
 			const original = `authored @value for ${kind}`;
-			const attribute = extract(kind, resolved, 'selected-rules', original);
+			const attribute = extract(kind, resolved, 'contributions-rules', original);
 
 			// Only malformed items disappear; each error retains the actual source and the complete original attribute.
 			expect(attribute.kind).toBe(kind);
@@ -216,7 +216,7 @@ describe('configuration extraction', () => {
 			expect(errors.map(error => error.offendingPart)).toEqual([...invalid]);
 			for (const error of errors) {
 				expect(error.source).toBe(source);
-				expect(error.attributeName).toBe('selected-rules');
+				expect(error.attributeName).toBe('contributions-rules');
 				expect(error.attributeValue).toBe(original);
 				expect(error.reason.length).toBeGreaterThan(0);
 			}
@@ -249,12 +249,12 @@ describe('configuration extraction', () => {
 	);
 
 	test('reads captured strings even after the owner is edited and detached', () => {
-		source.setAttribute('selected', 'gold += 99');
+		source.setAttribute('contributions', 'gold += 99');
 		const attribute: CapturedAttribute = {
 			kind: 'contributions', originalValue: '@gold += 2', resolvedValue: '_trip_gold += 2',
 		};
-		const attributes: CapturedAttributes = new Map([['selected', attribute]]);
-		source.removeAttribute('selected');
+		const attributes: CapturedAttributes = new Map([['contributions', attribute]]);
+		source.removeAttribute('contributions');
 		source.remove();
 
 		for (const [name, attribute] of attributes) {

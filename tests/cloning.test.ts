@@ -310,10 +310,10 @@ describe('cloner clicks', () => {
 	test('enforces only the settled limit and removes the newest in-document clones', async () => {
 		start(`
 			<template id="my-choice"></template>
-			<template id="my-clone" force-select="true" selected="tokens += 1"></template>
-			<my-choice id="dip" selected="demand += 2"></my-choice>
+			<template id="my-clone" force-select="true" contributions="tokens += 1"></template>
+			<my-choice id="dip" contributions="demand += 2"></my-choice>
 			<my-choice id="relief" force-select="demand > 0 && !selected('cut')"
-				lock="selected('cut')" selected="relief += 2"></my-choice>
+				lock="selected('cut')" contributions="relief += 2"></my-choice>
 			<my-choice id="cut" selectable></my-choice>
 			<div id="slot"></div>
 			<wic-cloner id="create" template="my-clone" location="#slot" limit="5 - demand + relief" order="before"></wic-cloner>
@@ -370,7 +370,7 @@ describe('cloner clicks', () => {
 	test('removes one excess batch before rechecking the cap from its withdrawn contributions', async () => {
 		start(`
 			<template id="my-choice"></template>
-			<template id="my-clone" force-select="true" selected="tokens += 1"></template>
+			<template id="my-clone" force-select="true" contributions="tokens += 1"></template>
 			<my-choice id="cut" selectable></my-choice>
 			<div id="slot"></div>
 			<wic-cloner id="create" template="my-clone" location="#slot"
@@ -397,7 +397,7 @@ describe('cloner clicks', () => {
 		start(`
 			<template id="my-choice"></template>
 			<my-choice id="hold" selectable></my-choice>
-			<my-choice id="budget" selected="capacity += 2"></my-choice>
+			<my-choice id="budget" contributions="capacity += 2"></my-choice>
 			<div id="slot"></div>
 			<wic-cloner id="create" template="my-choice" location="#slot" limit="3 + capacity"
 				freeze="selected('hold')"></wic-cloner>
@@ -489,25 +489,31 @@ describe('cloner clicks', () => {
 	test('locked reads the cloner and remover by their saved IDs', () => {
 		start(`
 			<template id="my-choice"></template>
-			<wic-counter id="locks" expression="locked('create') + ':' + locked('remove')"></wic-counter>
+			<wic-counter id="locks"
+				expression="locked('create') + ':' + locked('remove') + ':' + locked('unpaired')"></wic-counter>
 			<div id="slot"></div>
 			<wic-cloner id="create" template="my-choice" location="#slot" limit="1"></wic-cloner>
 			<wic-cloner-remover id="remove" for="create"></wic-cloner-remover>
+			<wic-cloner-remover id="unpaired"></wic-cloner-remover>
 		`);
 		const locks = element('locks');
-		expect(locks.textContent).toBe('false:true');
+		expect(locks.textContent).toBe('false:true:false');
+		expect(element('remove').classList.contains('locked')).toBe(true);
+		expect(element('unpaired').classList.contains('locked')).toBe(false);
 		element('create').id = 'edited-create';
 		element('remove').id = 'edited-remove';
 		click('edited-create');
-		expect(locks.textContent).toBe('true:false');
+		expect(locks.textContent).toBe('true:false:false');
+		click('unpaired');
+		expect(element('slot').children).toHaveLength(1);
 		click('edited-remove');
-		expect(locks.textContent).toBe('false:true');
+		expect(locks.textContent).toBe('false:true:false');
 		expect(errors).not.toHaveBeenCalled();
 	});
 
 	test.each(['first', 'last'])('removes one retained clone in %s creation order even when detached', order => {
 		start(`
-			<template id="my-choice" force-select="true" selected="gold += 1"></template>
+			<template id="my-choice" force-select="true" contributions="gold += 1"></template>
 			<div id="slot"></div>
 			<wic-cloner id="create" template="my-choice" location="#slot" limit="2" order="before"></wic-cloner>
 			<wic-cloner-remover id="remove" for="create" order="${order}"></wic-cloner-remover>
@@ -566,10 +572,10 @@ describe('cloner clicks', () => {
 		try {
 			start(`
 				<template id="my-bonus"></template>
-				<template id="my-choice" force-select="true" selected="gold += round(bonus + 40.25)">
+				<template id="my-choice" force-select="true" contributions="gold += round(bonus + 40.25)">
 					<wic-counter expression="round(bonus + 40.25)"></wic-counter>
 				</template>
-				<my-bonus id="bonus-choice" selected="bonus += 2"></my-bonus>
+				<my-bonus id="bonus-choice" contributions="bonus += 2"></my-bonus>
 				<div id="slot"></div>
 				<wic-cloner id="create" template="my-choice" location="#slot"></wic-cloner>
 				<wic-cloner-remover id="remove" for="create"></wic-cloner-remover>
@@ -609,8 +615,8 @@ describe('cloner clicks', () => {
 
 	test.each(['remove', 'reset'])('recreated clones join the same mutual exclusion group after %s', cleanup => {
 		start(`
-			<template id="my-choice" exclusive="hand" selected="gold += 2"></template>
-			<my-choice id="existing" exclusive="hand" selected="gold += 1"></my-choice>
+			<template id="my-choice" exclusive="hand" contributions="gold += 2"></template>
+			<my-choice id="existing" exclusive="hand" contributions="gold += 1"></my-choice>
 			<div id="slot"></div>
 			<wic-cloner id="create" template="my-choice" location="#slot" limit="1"></wic-cloner>
 			<wic-cloner-remover id="remove" for="create"></wic-cloner-remover>
@@ -648,10 +654,10 @@ describe('cloner clicks', () => {
 	test('cleans nested contributions and clone-owned clipboards while existing receivers keep their copies', () => {
 		start(`
 			<template id="my-child"></template>
-			<template id="my-root" scope force-select="true" selected="gold += 1">
-				<wic-clipboard id="@rules" selected-values="gold += 7"></wic-clipboard>
-				<my-child force-select="true" selected="gold += 3; @local += 2"></my-child>
-				<my-child force-select="true" selected="copy('@rules', 'selected-values')"></my-child>
+			<template id="my-root" scope force-select="true" contributions="gold += 1">
+				<wic-clipboard id="@rules" contributions-values="gold += 7"></wic-clipboard>
+				<my-child force-select="true" contributions="gold += 3; @local += 2"></my-child>
+				<my-child force-select="true" contributions="copy('@rules', 'contributions-values')"></my-child>
 				<wic-counter class="local" expression="@local"></wic-counter>
 			</template>
 			<div id="slot"></div>
@@ -665,12 +671,12 @@ describe('cloner clicks', () => {
 		expect(root.querySelector('.local')?.textContent).toBe('2');
 		expect(root.querySelector('wic-clipboard')).toBeNull();
 		expect(element('total').textContent).toBe('11');
-		add(`<my-child id="existing" force-select="true" selected="copy('${rulesId}', 'selected-values')"></my-child>`);
+		add(`<my-child id="existing" force-select="true" contributions="copy('${rulesId}', 'contributions-values')"></my-child>`);
 		expect(element('total').textContent).toBe('18');
 		click('remove');
 		expect(element('slot').children).toHaveLength(0);
 		expect(element('total').textContent).toBe('7');
-		add(`<my-child id="later" force-select="true" selected="copy('${rulesId}', 'selected-values')"></my-child>`);
+		add(`<my-child id="later" force-select="true" contributions="copy('${rulesId}', 'contributions-values')"></my-child>`);
 		expect(element('total').textContent).toBe('7');
 		expect(errors).toHaveBeenCalled();
 		click('create');
@@ -679,13 +685,13 @@ describe('cloner clicks', () => {
 
 	test('a nested cloner reads settled clone state and its clones are removed with the outer clone', () => {
 		start(`
-			<template id="my-leaf" force-select="true" selected="gold += 4"></template>
+			<template id="my-leaf" force-select="true" contributions="gold += 4"></template>
 			<template id="my-root">
 				<wic-cloner id="nested" template="my-leaf" location="#elsewhere"
 					limit="selected('seed') && selected('later') ? capacity : 0"></wic-cloner>
-				<my-leaf id="later" selected="gold += 3; capacity += 2"></my-leaf>
+				<my-leaf id="later" contributions="gold += 3; capacity += 2"></my-leaf>
 			</template>
-			<my-leaf id="seed" selected="gold += 2"></my-leaf>
+			<my-leaf id="seed" contributions="gold += 2"></my-leaf>
 			<div id="slot"></div><div id="elsewhere"></div>
 			<wic-cloner id="create" template="my-root" location="#slot"></wic-cloner>
 			<wic-cloner-remover id="remove" for="create"></wic-cloner-remover>
@@ -696,6 +702,12 @@ describe('cloner clicks', () => {
 		expect(element('later').classList.contains('selected')).toBe(true);
 		expect(element('total').textContent).toBe('5');
 		expect(appliedLimit(element('nested'))).toBe(2);
+		add(`
+			<wic-cloner-remover id="remove-nested" for="nested"></wic-cloner-remover>
+			<wic-counter id="nested-remover-lock" expression="locked('remove-nested')"></wic-counter>
+		`);
+		expect(element('remove-nested').classList.contains('locked')).toBe(true);
+		expect(element('nested-remover-lock').textContent).toBe('true');
 		click('nested');
 		click('nested');
 		click('nested');
@@ -706,13 +718,17 @@ describe('cloner clicks', () => {
 		expect(element('slot').children).toHaveLength(0);
 		expect(element('elsewhere').children).toHaveLength(0);
 		expect(element('total').textContent).toBe('2');
+		expect(element('remove-nested').classList.contains('locked')).toBe(false);
+		expect(element('nested-remover-lock').textContent).toBe('false');
+		click('remove-nested');
+		expect(element('total').textContent).toBe('2');
 		expect(errors).not.toHaveBeenCalled();
 	});
 
 	test('reset removes retained clones, reevaluates a frozen limit and continues automatic IDs', () => {
 		start(`
-			<template id="my-choice" force-select="true" selected="gold += 2"></template>
-			<my-choice id="budget" force-select="false" selected="capacity += 1"></my-choice>
+			<template id="my-choice" force-select="true" contributions="gold += 2"></template>
+			<my-choice id="budget" force-select="false" contributions="capacity += 1"></my-choice>
 			<my-choice id="hold" force-select="false" selectable></my-choice>
 			<div id="slot"></div>
 			<wic-reset id="reset"></wic-reset><wic-counter id="total" expression="gold"></wic-counter>
@@ -758,8 +774,8 @@ describe('cloner clicks', () => {
 	test('counter replacement cleans a clone moved into its runtime contents', () => {
 		start(`
 			<template id="my-choice"></template>
-			<template id="my-leaf" force-select="true" selected="tokens += 4"></template>
-			<my-choice id="change" selected="gold += 1"></my-choice>
+			<template id="my-leaf" force-select="true" contributions="tokens += 4"></template>
+			<my-choice id="change" contributions="gold += 1"></my-choice>
 			<div id="staging"></div>
 			<wic-counter id="slot" expression="gold"></wic-counter>
 			<wic-counter id="total" expression="tokens"></wic-counter>
@@ -780,7 +796,7 @@ describe('cloner clicks', () => {
 
 	test('counter contents stay inert at startup and during cloning', () => {
 		start(`
-			<template id="my-choice" force-select="true" selected="gold += 10"></template>
+			<template id="my-choice" force-select="true" contributions="gold += 10"></template>
 			<template id="my-root">
 				<wic-counter expression="gold">
 					<my-choice></my-choice><wic-cloner template="missing"></wic-cloner>

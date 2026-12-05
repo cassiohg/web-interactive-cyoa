@@ -2,6 +2,7 @@ import { traverseElements, type PreparationBatch } from './template-expansion';
 import type { WicElementConfiguration } from './configuration-data';
 import { observeDisplayCopies } from './display-copies';
 import { createCopyResolutionBatch, materializeConfiguration, serializeConfiguration } from './expression-copying';
+import { initializeIncrementsAndDecrements, type DecrementConfiguration, type IncrementConfiguration } from './increments';
 import {
 	activateReactivity, applyConstantInstanceStates, initializeInstanceState, pauseReactivity, setupReactivity,
 } from './reactivity';
@@ -9,12 +10,13 @@ import { preparePickerSources, registerPickers, resolvePickerSources, type Picke
 import { registerSummaries, resolveSummarySources, type SummaryConfiguration } from './summary';
 import { getWicState, type WicState } from './wic-state';
 import {
-	findClonerLocation, initializeClonersAndRemovers, removeElements, resolveClonerRemoverTarget,
+	findClonerLocation, initializeClonersAndRemovers, removeElements,
 	type ClonerConfiguration, type ClonerRemoverConfiguration,
 } from './cloning';
+import { getOptionalAttribute, resolveForTarget } from './wic-elements-with-targets';
 
 const referenceAttributes = {
-	cloner: 'location', 'cloner-remover': 'for', summary: 'selector', picker: 'selector',
+	cloner: 'location', 'cloner-remover': 'for', decrement: 'for', summary: 'selector', picker: 'selector',
 } as const;
 
 /**
@@ -33,14 +35,17 @@ export function initializeElements(
 	const preparation = traverseElements(root, state);
 	const preparations = preparePickerSources(state, preparation);
 
-	// Prepare instance defaults and collect the receivers before resolving their configurations.
+	// Prepare instance defaults and collect receivers and increments before resolving configurations.
 	const receivers: WicElementConfiguration[] = [];
+	const increments: IncrementConfiguration[] = [];
 	const newInstances = state.summaries.entries.size || state.pickers.entries.size ? new Set<Element>() : undefined;
 	for (const { wicElementsConfigurations } of preparations) {
 		for (const configuration of wicElementsConfigurations.values()) {
 			if (configuration.kind === 'instance') {
 				if (configuration.reactive) initializeInstanceState(configuration);
 				newInstances?.add(configuration.element);
+			} else if (configuration.kind === 'increment') {
+				increments.push(configuration);
 			}
 			if (configuration.receiver) receivers.push(configuration);
 		}
@@ -57,8 +62,10 @@ export function initializeElements(
 		}
 	}
 
-	const { cloners, removers, summaries, pickers } = resolveProvidedElementsReferences(preparations, state, newInstances);
+	const { cloners, removers, decrements, summaries, pickers } =
+		resolveProvidedElementsReferences(preparations, state, newInstances);
 	initializeClonersAndRemovers(state, cloners, removers);
+	initializeIncrementsAndDecrements(state, increments, decrements);
 	registerSummaries(state, summaries);
 	registerPickers(state, pickers);
 	if (summaries.size || pickers.size) {
@@ -85,13 +92,14 @@ function resolveProvidedElementsReferences(
 ) {
 	const cloners: ClonerConfiguration[] = [];
 	const removers: ClonerRemoverConfiguration[] = [];
+	const decrements: DecrementConfiguration[] = [];
 	const summaries = new Map<SummaryConfiguration, Element[]>();
 	const pickers = new Map<PickerConfiguration, Element[]>();
 	const rejectedReferences: [Element, string][] = [];
 
 	for (const { wicElementsWithTargets } of preparations) {
 		for (const configuration of wicElementsWithTargets.values()) {
-			// Cloners and removers with missing references still need to be registered and locked.
+			// Cloners, removers, and decrements are initialized even when their references are missing.
 			switch (configuration.kind) {
 				case 'cloner':
 					cloners.push(configuration);
@@ -99,7 +107,16 @@ function resolveProvidedElementsReferences(
 					break;
 				case 'cloner-remover':
 					removers.push(configuration);
-					resolveClonerRemoverTarget(configuration, state.sources);
+					configuration.cloner = resolveForTarget(
+						configuration.element, configuration.attributes.get('for'), state.sources, 'wic-cloner',
+					);
+					break;
+				case 'decrement':
+					decrements.push(configuration);
+					configuration.increment = resolveForTarget(
+						configuration.element, getOptionalAttribute(configuration.attributes, 'for'), state.sources,
+						'wic-increment',
+					);
 					break;
 				case 'summary':
 					summaries.set(configuration, resolveSummarySources(state, configuration));
@@ -129,7 +146,7 @@ function resolveProvidedElementsReferences(
 
 	// Remove rejected attributes after every selector has queried the same document.
 	for (const [element, name] of rejectedReferences) element.removeAttribute(name);
-	return { cloners, removers, summaries, pickers };
+	return { cloners, removers, decrements, summaries, pickers };
 }
 
 /**

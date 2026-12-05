@@ -29,11 +29,11 @@ describe('expandInstance', () => {
 		// Give the declaration defaults that exercise ordinary HTML and WIC configuration alike.
 		document.body.innerHTML = `
 			<template id="my-choice" class="default" title="Default" data-note="note"
-				selectable="ready" selected="gold += 2" hidden>
+				selectable="ready" contributions="gold += 2" hidden>
 				<p>Saved content</p>
 			</template>
 			<my-choice></my-choice>
-			<my-choice class="authored" title="" data-note="" selectable="" selected="(" hidden=""></my-choice>
+			<my-choice class="authored" title="" data-note="" selectable="" contributions="(" hidden=""></my-choice>
 		`;
 		const saved = discoverTemplates(document).get('my-choice')!;
 		const [inherited, overridden] = Array.from(document.querySelectorAll('my-choice'));
@@ -48,14 +48,14 @@ describe('expandInstance', () => {
 		expect(overridden!.getAttribute('title')).toBe('');
 		expect(overridden!.getAttribute('data-note')).toBe('');
 		expect(overridden!.getAttribute('selectable')).toBe('');
-		expect(overridden!.getAttribute('selected')).toBe('(');
+		expect(overridden!.getAttribute('contributions')).toBe('(');
 		expect(overridden!.getAttribute('hidden')).toBe('');
 		expect(inherited!.textContent?.trim()).toBe('Saved content');
-		expect(inheritedRecord.attributes.get('selected')).toMatchObject({
+		expect(inheritedRecord.attributes.get('contributions')).toMatchObject({
 			kind: 'contributions', originalValue: 'gold += 2', resolvedValue: 'gold += 2',
 		});
-		expect(inheritedRecord.attributes.get('selected')).not.toBe(saved.configurations.get('selected'));
-		expect(inheritedRecord.attributes.get('selected')?.definition).toBe(saved.configurations.get('selected')?.definition);
+		expect(inheritedRecord.attributes.get('contributions')).not.toBe(saved.configurations.get('contributions'));
+		expect(inheritedRecord.attributes.get('contributions')?.definition).toBe(saved.configurations.get('contributions')?.definition);
 		expect(overrideRecord.attributes.size).toBe(0);
 	});
 
@@ -85,15 +85,15 @@ describe('expandInstance', () => {
 	});
 
 	test.each([
-		{ name: 'no behavior', defaults: '', attributes: '', selectable: false, selected: false },
-		{ name: 'rejected template lock', defaults: 'lock="("', attributes: '', selectable: false, selected: false },
-		{ name: 'rejected template selectable', defaults: 'selectable="("', attributes: '', selectable: true, selected: false },
-		{ name: 'bare template selectable', defaults: 'selectable', attributes: '', selectable: true, selected: false },
-		{ name: 'rejected instance selectable', defaults: '', attributes: 'selectable="("', selectable: true, selected: false },
-		{ name: 'empty instance selected', defaults: '', attributes: 'selected=""', selectable: false, selected: true },
+		{ name: 'no behavior', defaults: '', attributes: '', selectable: false, contributions: false },
+		{ name: 'rejected template lock', defaults: 'lock="("', attributes: '', selectable: false, contributions: false },
+		{ name: 'rejected template selectable', defaults: 'selectable="("', attributes: '', selectable: true, contributions: false },
+		{ name: 'bare template selectable', defaults: 'selectable', attributes: '', selectable: true, contributions: false },
+		{ name: 'rejected instance selectable', defaults: '', attributes: 'selectable="("', selectable: true, contributions: false },
+		{ name: 'empty instance contributions', defaults: '', attributes: 'contributions=""', selectable: false, contributions: true },
 		{
-			name: 'template selected and instance selectable',
-			defaults: 'selected="invalid expression"', attributes: 'selectable=""', selectable: true, selected: true,
+			name: 'template contributions and instance selectable',
+			defaults: 'contributions="invalid expression"', attributes: 'selectable=""', selectable: true, contributions: true,
 		},
 	])('retains post-default presence and assigns IDs based on it for $name', scenario => {
 		// Discovery checks defaults before expansion records the resulting presence.
@@ -105,18 +105,18 @@ describe('expandInstance', () => {
 		const instance = document.querySelector('my-choice')!;
 		const record = expandInstance(instance, saved);
 
-		if (scenario.selectable || scenario.selected) expect(instance.id).toMatch(/^my-choice_\d+$/);
+		if (scenario.selectable || scenario.contributions) expect(instance.id).toMatch(/^my-choice_\d+$/);
 		else expect(instance.hasAttribute('id')).toBe(false);
 
 		// Both removals and later additions leave the lifetime configuration presence unchanged.
 		instance.removeAttribute('selectable');
-		instance.removeAttribute('selected');
+		instance.removeAttribute('contributions');
 		expect(record.selectablePresent).toBe(scenario.selectable);
-		expect(record.selectedPresent).toBe(scenario.selected);
+		expect(record.contributionsPresent).toBe(scenario.contributions);
 		instance.setAttribute('selectable', 'later');
-		instance.setAttribute('selected', 'later');
+		instance.setAttribute('contributions', 'later');
 		expect(record.selectablePresent).toBe(scenario.selectable);
-		expect(record.selectedPresent).toBe(scenario.selected);
+		expect(record.contributionsPresent).toBe(scenario.contributions);
 		expect(record.template).toBe(saved);
 	});
 
@@ -522,7 +522,7 @@ describe('traverseElements', () => {
 
 	test('uses the expanded scope identity for supplied descendants and leaves expressions for later resolution', () => {
 		document.body.innerHTML = `
-			<template id="my-week" scope selected="@tokens += 1">
+			<template id="my-week" scope contributions="@tokens += 1">
 				<wic-counter id="@display" expression="@tokens"></wic-counter>
 				<placeholder for="link"><a href="#@default">Default</a></placeholder>
 			</template>
@@ -547,7 +547,7 @@ describe('traverseElements', () => {
 		expect(link.getAttribute('href')).toBe('#__year_a_week_tokens-_year_a_goal');
 		expect([section, week].every(element => !element.hasAttribute('scope'))).toBe(true);
 		expect(link.hasAttribute('wic-dynamic')).toBe(false);
-		expect(wicElementsConfigurations.get(week)?.attributes.get('selected')?.resolvedValue).toBe('@tokens += 1');
+		expect(wicElementsConfigurations.get(week)?.attributes.get('contributions')?.resolvedValue).toBe('@tokens += 1');
 		expect(wicElementsConfigurations.get(counter)?.attributes.get('expression')?.resolvedValue).toBe('@tokens');
 		expect(Array.from(wicElementsConfigurations.keys())).toEqual([week, counter]);
 		expect(state.sources.get(week.id)).toBe(wicElementsConfigurations.get(week));
@@ -557,7 +557,7 @@ describe('traverseElements', () => {
 
 	test('preserves the captured parent source when a descendant visit edits its DOM attributes', () => {
 		document.body.innerHTML = `
-			<template id="my-choice" selected="gold += 1">
+			<template id="my-choice" contributions="gold += 1">
 				<section scope="ignored"><wic-clipboard id="rules"></wic-clipboard><wic-reset></wic-reset></section>
 			</template>
 			<my-choice id="rope"></my-choice>
@@ -565,7 +565,7 @@ describe('traverseElements', () => {
 		const choice = document.querySelector('my-choice')!;
 		warnSpy.mockImplementation(() => {
 			choice.id = 'edited';
-			choice.setAttribute('selected', 'gold += 99');
+			choice.setAttribute('contributions', 'gold += 99');
 		});
 		const state = createState();
 		const { wicElementsConfigurations } = traverseElements(choice, state);
@@ -575,8 +575,8 @@ describe('traverseElements', () => {
 
 		expect(warnSpy).toHaveBeenCalledTimes(1);
 		expect(choice.id).toBe('edited');
-		expect(choice.getAttribute('selected')).toBe('gold += 99');
-		expect(instance.attributes.get('selected')?.originalValue).toBe('gold += 1');
+		expect(choice.getAttribute('contributions')).toBe('gold += 99');
+		expect(instance.attributes.get('contributions')?.originalValue).toBe('gold += 1');
 		expect(Array.from(wicElementsConfigurations.values(), ({ element, id, copyable, receiver }) =>
 			[element, id, copyable, receiver])).toEqual([
 			[choice, 'rope', true, true],
@@ -759,7 +759,7 @@ describe('traverseElements', () => {
 			<template id="Child-Choice" selectable="true"><p>Expanded</p></template>
 			<my-panel>
 				<replacement for="body">
-					<child-choice scope selected="@tokens += 1">
+					<child-choice scope contributions="@tokens += 1">
 						<wic-counter id="@display" expression="@tokens"></wic-counter>
 						<a href="#@tokens" wic-dynamic="href">Untouched</a>
 					</child-choice>

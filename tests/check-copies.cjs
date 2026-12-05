@@ -52,16 +52,16 @@ function fixture(keep, receiverFirst) {
 <template id="my-choice"><placeholder for="body"></placeholder></template>
 <template id="my-choice_1" hide="7"></template>
 <my-choice data-generated hide="copy('my-choice_1', 'hide')"></my-choice>
-<template id="kit-choice" lock="1 +" selected="gold += 1; bad += 1 +; copy('rules', 'SELECTED-KIT'); @gold += 3">
+<template id="kit-choice" lock="1 +" contributions="gold += 1; bad += 1 +; copy('rules', 'CONTRIBUTIONS-KIT'); @gold += 3">
 	<b data-kit>Kit</b>
 </template>
 <template id="unused-choice" hide="@gold + 1"></template>
-<wic-clipboard id="rules" selected-kit="gold += 2; @gold += 2"><span data-clipboard-child>Rules</span></wic-clipboard>
+<wic-clipboard id="rules" contributions-kit="gold += 2; @gold += 2"><span data-clipboard-child>Rules</span></wic-clipboard>
 ${receiverFirst ? blue + red : red + blue}
 <section id="kit-room" scope><kit-choice id="kit" hide="copy('unused-choice', 'hide')"></kit-choice></section>
-<my-choice id="outside" selected="copy('cycle-a', 'selected'); tail += 4"></my-choice>
-<my-choice id="cycle-a" selected="alpha += 1; copy('cycle-b', 'selected')"></my-choice>
-<my-choice id="cycle-b" selected="beta += 2; copy('cycle-a', 'selected')"></my-choice>
+<my-choice id="outside" contributions="copy('cycle-a', 'contributions'); tail += 4"></my-choice>
+<my-choice id="cycle-a" contributions="alpha += 1; copy('cycle-b', 'contributions')"></my-choice>
+<my-choice id="cycle-b" contributions="beta += 2; copy('cycle-a', 'contributions')"></my-choice>
 <section id="completion-scope" scope><span data-completion data-ready="@done" wic-dynamic="data-ready"></span></section>
 </body></html>`;
 }
@@ -93,7 +93,7 @@ async function checkCase(origin, name, keep) {
 		result.servedBundleHash = hash(await response.body());
 		result.observed = await page.evaluate(() => {
 			const attribute = (id, name) => document.getElementById(id)?.getAttribute(name) ?? null;
-			const selected = id => attribute(id, 'selected')?.split(';').map(item => item.trim()).sort() ?? null;
+			const contributions = id => attribute(id, 'contributions')?.split(';').map(item => item.trim()).sort() ?? null;
 			return {
 				generatedId: document.querySelector('[data-generated]')?.id,
 				generatedHide: document.querySelector('[data-generated]')?.getAttribute('hide') ?? null,
@@ -101,13 +101,13 @@ async function checkCase(origin, name, keep) {
 				panelHref: document.querySelector('#_blue_panel a')?.getAttribute('href'),
 				directive: attribute('_blue_panel', 'wic-dynamic'),
 				kitHide: attribute('kit', 'hide'), kitLock: attribute('kit', 'lock'),
-				kitSelected: selected('kit'), templateSelected: selected('kit-choice'),
-				clipboardSelected: attribute('rules', 'selected-kit'),
+				kitContributions: contributions('kit'), templateContributions: contributions('kit-choice'),
+				clipboardContributions: attribute('rules', 'contributions-kit'),
 				clipboardChildCount: document.getElementById('rules')?.childNodes.length ?? null,
 				clipboardChildPresent: Boolean(document.querySelector('[data-clipboard-child]')),
 				kitExpanded: Boolean(document.querySelector('#kit > [data-kit]')),
 				templates: document.querySelectorAll('template[id]').length,
-				a: selected('cycle-a'), b: selected('cycle-b'), outside: selected('outside'),
+				a: contributions('cycle-a'), b: contributions('cycle-b'), outside: contributions('outside'),
 			};
 		});
 		for (const message of messages) {
@@ -124,9 +124,9 @@ async function checkCase(origin, name, keep) {
 			redHide: null, blueHide: keep ? '((_blue_gold < 1) && _blue_wood < 1)' : null,
 			panelHref: '#__blue_panel_gate', directive: keep ? 'id' : null,
 			kitHide: keep ? '(_kit_room_gold + 1)' : null, kitLock: null,
-			kitSelected: keep ? ['_kit_room_gold += 3', 'gold += 2'] : null,
-			templateSelected: keep ? ['@gold += 3', "copy('rules', 'SELECTED-KIT')", 'gold += 1'] : null,
-			clipboardSelected: keep ? 'gold += 2; @gold += 2' : null,
+			kitContributions: keep ? ['_kit_room_gold += 3', 'gold += 2'] : null,
+			templateContributions: keep ? ['@gold += 3', "copy('rules', 'CONTRIBUTIONS-KIT')", 'gold += 1'] : null,
+			clipboardContributions: keep ? 'gold += 2; @gold += 2' : null,
 			clipboardChildCount: keep ? 0 : null,
 			clipboardChildPresent: false,
 			kitExpanded: true, templates: keep ? 4 : 0,
@@ -141,8 +141,8 @@ async function checkCase(origin, name, keep) {
 			exactServedBundle: response.ok() && result.servedBundleHash === report.bundleHash,
 			redFailure: matchingDiagnostic('_red_choice', 'hide', '_red_gate'),
 			noBlueFailure: result.diagnostics.every(item => item.id !== '_blue_choice'),
-			listCycle: result.diagnostics.some(item => item.attributeName === 'selected' && /cycl/i.test(item.reason)),
-			badTemplateDefaults: matchingDiagnostic('kit-choice', 'lock') && matchingDiagnostic('kit-choice', 'selected'),
+			listCycle: result.diagnostics.some(item => item.attributeName === 'contributions' && /cycl/i.test(item.reason)),
+			badTemplateDefaults: matchingDiagnostic('kit-choice', 'lock') && matchingDiagnostic('kit-choice', 'contributions'),
 			noUnexpectedErrors: [result.pageErrors, result.failedRequests, result.externalRequests]
 				.every(items => items.length === 0)
 				&& result.diagnostics.every(item => item.prefix === '[WIC] Configuration error:'

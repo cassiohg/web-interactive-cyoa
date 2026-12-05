@@ -24,11 +24,11 @@ describe('WIC state', () => {
 		await window.happyDOM.close();
 	});
 
-	function configuration(selected = 'gold += 1'): WicElementConfiguration {
+	function configuration(contributions = 'gold += 1'): WicElementConfiguration {
 		return {
 			element: document.createElement('my-choice'), id: null, scope: EMPTY_SCOPE,
-			attributes: new Map([['selected', {
-				kind: 'contributions', originalValue: selected, resolvedValue: selected,
+			attributes: new Map([['contributions', {
+				kind: 'contributions', originalValue: contributions, resolvedValue: contributions,
 			}]]),
 			copyable: true, receiver: true,
 		};
@@ -90,7 +90,7 @@ describe('WIC state', () => {
 		expect(state.readCounterTotal('gold')).toBe(sign * Infinity);
 		expect(errorSpy).toHaveBeenCalledTimes(1);
 		expect(errorSpy.mock.calls[0]?.[0]).toMatchObject({
-			source: second.element, attributeName: 'selected', attributeValue: `gold += ${amount}`,
+			source: second.element, attributeName: 'contributions', attributeValue: `gold += ${amount}`,
 			details: { label: 'gold', total: sign * Infinity },
 		});
 

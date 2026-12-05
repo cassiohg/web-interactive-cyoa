@@ -137,7 +137,7 @@ describe('discoverTemplates', () => {
 	test('preserves saved attributes and content after declaration mutation and removal', () => {
 		// Save authored values, including empty attribute presence, dynamic parameters, and unexpanded markup.
 		document.body.innerHTML = `
-			<template id="gear-choice" selected="@gold += -2" selectable class="default" data-note="  authored  ">
+			<template id="gear-choice" contributions="@gold += -2" selectable class="default" data-note="  authored  ">
 				<p>Original <b>content</b></p>
 				<placeholder for="title">Default title</placeholder>
 				<inner-choice></inner-choice>
@@ -149,7 +149,7 @@ describe('discoverTemplates', () => {
 
 		// Replace or remove every relevant authored surface after the initial read.
 		declaration.id = 'changed-choice';
-		declaration.setAttribute('selected', 'different += 99');
+		declaration.setAttribute('contributions', 'different += 99');
 		declaration.removeAttribute('selectable');
 		declaration.setAttribute('class', 'changed');
 		declaration.removeAttribute('data-note');
@@ -161,7 +161,7 @@ describe('discoverTemplates', () => {
 		expect(saved.element).toBe(declaration);
 		expect(saved.id).toBe('gear-choice');
 		expect(saved.attributes.get('id')).toBe('gear-choice');
-		expect(saved.attributes.get('selected')).toBe('@gold += -2');
+		expect(saved.attributes.get('contributions')).toBe('@gold += -2');
 		expect(saved.attributes.has('selectable')).toBe(true);
 		expect(saved.attributes.get('selectable')).toBe('');
 		expect(saved.attributes.get('class')).toBe('default');
@@ -177,28 +177,28 @@ describe('discoverTemplates', () => {
 
 	test.each([true, false])('saves accepted defaults and source context with retention %j', keep => {
 		document.body.innerHTML = `
-			<template id="gear-choice" selectable="(" selected=" gold += 2; invalid expression "></template>
+			<template id="gear-choice" selectable="(" contributions=" gold += 2; invalid expression "></template>
 		`;
 		const declaration = document.querySelector('template')!;
 		const saved = discoverTemplates(document, keep).get('gear-choice')!;
 
 		expect(saved.element).toBe(declaration);
 		expect(saved.attributes.has('selectable')).toBe(false);
-		expect(saved.attributes.get('selected')).toBe('gold += 2');
+		expect(saved.attributes.get('contributions')).toBe('gold += 2');
 		expect(saved.configurations.get('selectable')).toEqual({
 			kind: 'expression', originalValue: '(', resolvedValue: '', definition: null,
 		});
-		expect(saved.configurations.get('selected')).toMatchObject({
+		expect(saved.configurations.get('contributions')).toMatchObject({
 			kind: 'contributions', originalValue: ' gold += 2; invalid expression ',
 			resolvedValue: 'gold += 2', definition: { text: 'gold += 2' },
 		});
 		expect(declaration.isConnected).toBe(keep);
 		if (keep) {
 			expect(declaration.hasAttribute('selectable')).toBe(false);
-			expect(declaration.getAttribute('selected')).toBe('gold += 2');
+			expect(declaration.getAttribute('contributions')).toBe('gold += 2');
 		}
 		expect(errors.map(error => [error.attributeName, error.attributeValue])).toEqual([
-			['selectable', '('], ['selected', ' gold += 2; invalid expression '],
+			['selectable', '('], ['contributions', ' gold += 2; invalid expression '],
 		]);
 		for (const error of errors) expect(error.source).toBe(declaration);
 	});
