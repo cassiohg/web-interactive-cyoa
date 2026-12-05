@@ -1,0 +1,305 @@
+# WIC Authoring Guide
+
+Web Interactive CYOA (WIC) adds interactivity to designer-authored HTML for choose-your-own-adventure games. A **template** defines reusable HTML. An **instance** is an occurrence of that template on the page, such as a choice the player can select. A **counter** totals contributions from selected instances and other controls. Choices can read those totals and each other's states to decide what the player can see and select.
+
+Use this guide with a game's rules and any existing HTML and CSS. The designer controls the text, images, layout, and styling. The `wic.min.js` bundle supplies the behavior, and the designer expresses the game rules in HTML attributes.
+
+## Start with a playable page
+
+Put `wic.min.js` next to your HTML file. If you have a WIC checkout, run `bun install` and `bun run build` from its root, then copy `dist/wic.min.js` to your game folder. Save this example as `index.html` and open it in Chrome 132 or later. For offline play, keep the bundle and any local images or stylesheets with the HTML and use relative paths.
+
+```html
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Pack a bag</title>
+  <script defer src="wic.min.js"></script>
+  <style>
+    .gear-option.selected button {
+      background: #24543c;
+      color: white;
+    }
+    .gear-option.unselectable button {
+      opacity: 0.55;
+    }
+  </style>
+</head>
+<body>
+  <template id="gear-choice" class="gear-option" selectable="weight &lt;= 3">
+    <button type="button"><placeholder for="name">Unnamed gear</placeholder></button>
+  </template>
+
+  <main>
+    <h1>Pack a bag</h1>
+    <p>Weight <wic-counter expression="weight"></wic-counter> / 3</p>
+    <section id="gear" aria-label="Available gear">
+      <gear-choice id="rope" contributions="weight += 2">
+        <replacement for="name">Rope (2)</replacement>
+      </gear-choice>
+      <gear-choice id="lantern" contributions="weight += 2">
+        <replacement for="name">Lantern (2)</replacement>
+      </gear-choice>
+    </section>
+    <wic-reset><button type="button">Start over</button></wic-reset>
+  </main>
+</body>
+</html>
+```
+
+1. Each `gear-choice` instance uses the template's button and supplies its own text through a `replacement` whose `for` matches the `placeholder`.
+2. The counter starts at `0`. Selecting Rope adds `2` to `weight` and gives the Rope instance the `selected` class.
+3. Lantern would raise the total to `4`, so WIC gives Lantern the `unselectable` class and ignores a click on it. Each unselected choice's `selectable` expression already sees the total that would result from adding its own contribution.
+4. Clicking Rope again withdraws its contribution and makes Lantern available. Start over clears the selection and returns the total to `0`.
+
+## Translate game rules into WIC features
+
+| Game rule | What to author |
+| --- | --- |
+| Let the player mark or unmark an option | A template instance with bare `selectable` |
+| Choose one route or character class from a group | Give each choice the same `exclusive` group |
+| Track a budget, score, or total number of choices | Add `contributions` to choices, display the total with `wic-counter`, and use it in `selectable` when it limits choices |
+| Require another choice, reveal a section, or commit a decision | Read a choice's state by ID in `selectable`, `lock`, `hide`, `force-select`, or `freeze` |
+| Add and remove quantities of an item | Pair `wic-increment` and `wic-decrement` |
+| Add and remove whole entries, each with its own choices | Pair `wic-cloner` and `wic-cloner-remover` |
+| Show the player's selections or let them fill a slot | Use `wic-summary` for a display and `wic-picker` for a slot |
+
+For each prerequisite, decide what happens to a choice that was already selected when the prerequisite stops holding. A selection gate can withdraw the choice and its contribution. A visibility rule alone leaves the selection in place.
+
+## Reuse HTML with templates
+
+Declare each template with `<template id="…">` and use its ID as the instance tag name. Use lowercase, hyphenated names such as `gear-choice` and leave the `wic-` prefix for WIC's provided elements. You can declare templates before or after their instances. Place each declaration outside the contents of any other `template` so WIC can find it when the page starts.
+
+An instance receives the template's content. Put instance-specific content inside direct `<replacement for="name">…</replacement>` children. Every matching `<placeholder for="name">…</placeholder>` receives that content. When the replacement is absent, WIC uses the placeholder's children as fallback content. If several direct replacements use the same name, the last wins. Give repeated HTML unique IDs or use [dynamic parameters](#reuse-sections-with-dynamic-parameters).
+
+Templates can contain instances of other templates. To pass content from a parent to a nested instance, place the parent's placeholder inside a direct replacement on the nested instance. The parent fills its placeholder first, then the nested instance uses the resulting replacement. WIC allows up to 100 template invocations along one nesting path.
+
+Template attributes other than `id` supply defaults. An attribute on an instance replaces the entire matching attribute from the template, including `class` or an entire contribution list. An empty optional attribute overrides the template value too. For example, bare `selectable` on a `gear-choice` drops the inherited budget test and uses the selectable default. Bare `contributions` clears an inherited list.
+
+Use WIC cloners for new instances during play. Inserting an instance tag into the page yourself after startup leaves that tag as ordinary HTML.
+
+## Configure choices
+
+A template instance can receive WIC selection clicks when it has `selectable` or `contributions`, including an inherited or bare attribute. The default `selectable` state is true when either attribute is present and false when both are absent. All other states default to false before the instance's rules take effect.
+
+| Attribute | What happens when the expression is truthy |
+| --- | --- |
+| `selectable` | A click can toggle selection. When the expression is falsy, the choice is unavailable and any existing selection is withdrawn. While deselected, the expression reads each counter with this choice's contribution included. |
+| `lock` | The choice is unavailable and deselected. WIC applies `.locked`. |
+| `force-select` | The choice is selected and clicks leave it selected. WIC applies `.forceSelected` and retains the last applied `selectable` value. When force-selection ends, WIC restores the previous selection subject to the current `lock` and `selectable` rules. |
+| `freeze` | Clicks leave the choice as it is. Selection, lock, force-selection, and their classes hold their applied values, as do classes from `colors`. WIC applies `.frozen` and `selectable(id)` reads false. Active contribution amounts can still update. When freeze ends, the other rules resume. |
+| `hide` | The instance is hidden and takes up no space. Visibility follows its own rule, so a hidden selection can still contribute. Use `hide="true"` for an instance that should always be hidden. |
+
+For selection, the precedence is freeze, force-selection, lock, then selectability. WIC settles the other rules before first applying freeze. Missing, blank, or invalid state expressions use the state defaults. For `selectable`, that can mean a choice with an invalid expression remains clickable, so check the console when a gate behaves unexpectedly.
+
+For a shortcut the player can see only after taking Rope, use `hide="!selected('rope')"` on the shortcut. Add `selectable="selected('rope')"` if removing Rope should also deselect the shortcut.
+
+WIC applies `.selected` to a selected instance. It applies `.unselectable` to an unfrozen, click-eligible instance whose selectability is false. Use these classes for styling. A click goes to the closest eligible WIC action up the HTML tree, even when that action is currently blocked. A button inside a choice can therefore trigger that choice, and a nested choice can handle its own clicks.
+
+### Choose one from a group
+
+```html
+<template id="route-choice" selectable>
+  <button type="button"><placeholder for="name">Unnamed route</placeholder></button>
+</template>
+
+<route-choice id="trail" exclusive="route">
+  <replacement for="name">Take the trail</replacement>
+</route-choice>
+<route-choice id="river" exclusive="route">
+  <replacement for="name">Follow the river</replacement>
+</route-choice>
+```
+
+Selecting the river after the trail is selected swaps the two selections in one change. A frozen or force-selected peer can stay selected. Use semicolons for multiple groups, as in `exclusive="route; departure"`. A group can have a condition such as `exclusive="route: !selected('take-both')"`. A condition controls whether that instance participates in the group at the time of a new selection. It takes effect on both sides of the selection, and changing it alone leaves existing selections as they are. Use identifier names or quote names with spaces.
+
+If exclusive choices also spend from a budget, test switching at the cap. WIC checks the prospective total before deselecting a peer, so that check still includes the peer's contribution.
+
+## Read counters and states in expressions
+
+- Read a counter by its unquoted label, as in `weight` or `travel_budget`. Counter labels follow JavaScript identifier character rules and reserve the WIC function names and boolean literals. A counter reads as zero until something contributes to it.
+- Configure thresholds with arithmetic, comparisons, boolean logic, or a conditional such as `gold >= 2 ? 'Ready' : 'Need gold'`. WIC accepts `+`, `-`, `*`, `/`, `%`, and `**` or `^` for powers. It supports `==`, `!=`, `===`, `!==`, and the order comparisons. `=` is an alias for `==`, `&` for `&&`, and `|` for `||`. Use `!` to negate a condition. Expressions can use numbers, booleans, strings, parentheses, and WIC's functions.
+- Read a choice's state with `selected('rope')`, `selectable('rope')`, `locked('rope')`, `forceSelected('rope')`, `frozen('rope')`, or `hidden('rope')`. `locked()` also works on cloners, cloner removers, increments, and decrements. Give elements you refer to explicit IDs. A missing target makes the expression invalid when the call runs. Use the ID alone for a state or `for` reference. Use CSS syntax such as `#gear > .gear-option` for `selector` and `location`.
+- Put expressions in quoted HTML attributes. For example, `selectable="selected('rope') &amp;&amp; weight &lt;= 3"` requires Rope as well as room in the bag. Use `&lt;` for `<` and `&amp;` for `&` in markup.
+- Use `round(value, places)`, `floor(value, places)`, or `ceil(value, places)` for rounding. The optional precision is a nonnegative integer and defaults to zero. For example, `round(gold / 3, 2)` rounds to two decimal places.
+
+### Contribute, display, and style
+
+Write contributions as `label += expression`. For example, `contributions="gold += -2; weight += 1 + bonus"` spends gold and adds weight while the instance is selected. Amounts must be finite numbers. An invalid amount at play time contributes zero. Amounts can change with the game state while the choice stays selected. Outside the prospective check in `selectable`, expressions see the current totals.
+
+Use `<wic-counter expression="gold"></wic-counter>` to display a total or any expression result as text. Put surrounding labels and markup outside the element, since WIC replaces all its contents. A missing or invalid expression displays blank text.
+
+Use `colors="low-stock: gold &lt; 2; ready: selected('rope')"` on an instance, a `wic-counter`, or a `wic-increment` to apply CSS classes while their conditions hold. Define the look of those classes in CSS. Quote a class name that contains a colon, semicolon, or quotation mark. Use class names other than the state classes `selected`, `unselectable`, `locked`, `forceSelected`, and `frozen`.
+
+For `contributions`, `exclusive`, and `colors`, semicolons separate list items outside quoted strings. WIC keeps valid items when it encounters a bad item. If the same label occurs more than once, the last valid item wins.
+
+## Reuse rules with a clipboard
+
+An inert `wic-clipboard` can hold named expressions and lists for other elements to use. Its supported attribute prefixes are `expression-`, `contributions-`, `exclusive-`, and `colors-`. The following snippet adds a canteen to the gear example and displays its item count.
+
+```html
+<wic-clipboard id="bag-rules"
+  expression-fits="weight &lt;= 3"
+  contributions-basic="weight += 1; items += 1"></wic-clipboard>
+
+<gear-choice id="canteen"
+  selectable="copy('bag-rules', 'expression-fits')"
+  contributions="copy('bag-rules', 'contributions-basic'); weight += 2">
+  <replacement for="name">Canteen (2)</replacement>
+</gear-choice>
+<p>Items <wic-counter expression="items"></wic-counter></p>
+```
+
+`copy('id', 'attribute')` takes two quoted strings. An expression copy acts as one grouped expression. A standalone copy in a list inserts entries of the same type at that position. The canteen adds `1` to `items` and `2` to `weight`, because its local weight entry comes after the copied one.
+
+An instance, a template itself, or an increment can also supply compatible configurations by ID. A copy reuses the definition and evaluates it for the receiving element. This includes substituting that element's scope and index values throughout nested copies. WIC reports missing, incompatible, or circular references in the console and discards the affected expression or list item.
+
+## Reuse sections with dynamic parameters
+
+Use bare `scope` on an element to give its descendants a local prefix. In supported attributes, `@` uses the nearest enclosing scope's ID, with hyphens changed to underscores and an underscore added at either end. Here the gear choice uses `_camp_west_tent` as its ID and contributes to `_camp_west_weight`. Repeat the section with `id="camp-east"` to get a separate counter and budget.
+
+```html
+<section id="camp-west" scope>
+  <gear-choice id="@tent" selectable="@weight &lt;= 3" contributions="@weight += 2">
+    <replacement for="name">Tent (2)</replacement>
+  </gear-choice>
+  <p>Camp weight <wic-counter expression="@weight"></wic-counter></p>
+</section>
+```
+
+Use bare `index` to start numbering at `0`. A `$` in an attribute value reads that number. Put a matching bare `$` on an element that also uses the parameter in one of its eligible attribute values to advance after that element and its children. On ordinary HTML, `wic-dynamic` opts existing attributes into substitution. List several as in `wic-dynamic="id; for"`.
+
+```html
+<div index>
+  <div id="slot$" wic-dynamic="id" $>
+    <label for="note$" wic-dynamic="for">First note</label>
+    <input id="note$" wic-dynamic="id">
+  </div>
+  <div id="slot$" wic-dynamic="id" $>
+    <label for="note$" wic-dynamic="for">Second note</label>
+    <input id="note$" wic-dynamic="id">
+  </div>
+</div>
+```
+
+The first wrapper and its children use `0`, and the second uses `1`. Each new index scope starts its own sequence. Use `@@` or `$$` to reach the second-nearest scope of that kind, and add another marker for each further level. An element's own attribute values use its ancestors' scopes. WIC logs a missing-scope error and substitutes `__` for a missing scope prefix or `0` for a missing index.
+
+WIC substitutes parameters in instance and provided-element IDs, expressions, lists, and references such as `selector`, `location`, `template`, and `for`. Give reusable sections distinct scope IDs. For repeated template content, a bare `scope` on the template lets each instance use its own ID as the basis for its descendants' prefix. WIC assigns an ID when you leave it out.
+
+To change the markers for the whole page, use the first `wic-settings` in the document at startup. For example, `<wic-settings $="§"></wic-settings>` makes `§` both the index marker and the bare attribute for advancement. Use symbols outside expression and selector syntax. Blank or invalid settings use their defaults. If one effective marker is equal to or begins with the other, WIC restores both defaults.
+
+## Add quantities or create new entries
+
+### Count repeated actions
+
+Use an increment and a paired decrement when only the quantity needs to change.
+
+```html
+<wic-increment id="add-ration" contributions="rations += 1" limit="4">
+  <button type="button">Add ration</button>
+</wic-increment>
+<wic-decrement for="add-ration">
+  <button type="button">Remove ration</button>
+</wic-decrement>
+<p>Rations <wic-counter expression="rations"></wic-counter></p>
+```
+
+Each click accepted by the increment adds one to its count. The decrement takes one away and locks at zero. WIC multiplies each contribution amount by the current count, so adding `gold += -price` charges the current price for every accumulated ration. If the price changes, the whole contribution changes with it.
+
+The increment locks at its `limit` or while its `lock` expression is truthy. A paired decrement can still lower a positive count. Lowering the limit lowers the count as needed. A truthy `freeze` blocks both controls and holds their applied cap, lock, and color states while contributions can still update. Paired decrements also receive the increment's `colors` classes. When the controls thaw, WIC enforces the current cap.
+
+### Clone a template into the page
+
+Use a cloner for a row or card that contains its own HTML and choices. This example uses the gear template from the opening page inside a crate template.
+
+```html
+<template id="cargo-crate" scope>
+  <gear-choice id="@contents" selectable contributions="cargo += 1">
+    <replacement for="name">Pack this crate</replacement>
+  </gear-choice>
+</template>
+
+<wic-cloner id="add-crate" template="cargo-crate" location="#crates" limit="3">
+  <button type="button">Add crate</button>
+</wic-cloner>
+<wic-cloner-remover for="add-crate">
+  <button type="button">Remove newest crate</button>
+</wic-cloner-remover>
+<div id="crates"></div>
+<p>Packed crates <wic-counter expression="cargo"></wic-counter></p>
+```
+
+Each successful cloner click creates one instance of the named template. Use the exact template ID and a CSS `location` selector. The cloner uses the first eligible match and keeps it while it's in the document. A click retries the selector if the destination is missing. The default `mode="child"` and `order="after"` append the clone as the last child. With child mode, use `order="before"` for the first child. With `mode="sibling"`, `order` places the clone immediately before or after the location. The cloner locks when placement is unavailable or its limit is reached.
+
+The remover's `for` is the cloner's ID. It locks when its cloner has zero clones. Its `order` is `last` by default or `first` to remove the oldest clone, using creation order. Removing a clone withdraws its contributions and those of its contents. A cloner's `limit` counts clone roots in the document. When it falls, WIC removes excess clones newest first. A truthy `freeze` holds the cap and pauses removal and both click actions until the cloner thaws.
+
+Cloner and increment limits can read game state. A missing, blank, or discarded `limit` starts uncapped. An accepted limit must evaluate to an integer number. Zero or a negative number allows zero. If evaluation fails during play, WIC keeps the previous cap until a valid result arrives. WIC applies `.locked` and `.frozen` to the relevant controls.
+
+## Show choices and fill slots
+
+### Show selections in a summary
+
+Add this after the gear choices.
+
+```html
+<wic-summary id="packed" selector="#gear > .gear-option">
+  <h2>Packed gear</h2>
+</wic-summary>
+```
+
+A summary requires a CSS `selector` to find its source instances. It appends live copies, called mirrors, after its authored content in source document order. It shows a mirror while its original instance is selected. Only the outermost match gets its own mirror if matching instances are nested. A mirror follows the source markup, including WIC-managed additions and removals. WIC ignores clicks inside mirrors.
+
+Mirror roots use the source's ordinary styling without its WIC state classes or source hide state. For styling both originals and mirrors, use classes that match in both locations. WIC prefixes IDs inside a mirror with its summary ID and `__`, such as `packed__rope`, and adjusts references to copied IDs within the same mirror. WIC reports an ID collision and skips the affected copy.
+
+### Fill slots from existing selections
+
+A picker needs a `selector`, a `template`, or both. Add a picker anywhere the player should assign one of their selected gear choices.
+
+```html
+<wic-picker id="left-hand" selector="#gear > .gear-option">Empty hand</wic-picker>
+<wic-picker id="right-hand" selector="#gear > .gear-option">Empty hand</wic-picker>
+```
+
+A picker with only a `selector` offers already-selected matching instances on the page. Select Rope, then click Empty hand to open a menu and assign Rope. By default, the other picker omits Rope while that slot holds it. Clicking a filled slot releases it and reopens the menu. In this mode, assigning or releasing a slot leaves the source choice selected and its contribution intact.
+
+### Fill slots by selecting new options
+
+A picker with `template` set to an exact template ID offers choices from an expansion of that template. It can use a `selector` to include particular instances in the expansion. This example uses the `route-choice` template from the exclusive group example.
+
+```html
+<template id="travel-options">
+  <route-choice contributions="speed += 2">
+    <replacement for="name">Take the trail</replacement>
+  </route-choice>
+  <route-choice contributions="speed += 1">
+    <replacement for="name">Follow the river</replacement>
+  </route-choice>
+</template>
+<template id="no-travel-options">
+  <p>No routes are available.</p>
+</template>
+
+<wic-picker template="travel-options" selector="route-choice" menu-empty="no-travel-options">
+  Choose a route
+</wic-picker>
+<p>Speed <wic-counter expression="speed"></wic-counter></p>
+```
+
+Template-backed pickers normally offer unselected choices that can be selected. Picking the trail selects its source instance and adds `2` to `speed`. Clearing the slot normally attempts to deselect that instance. The instance's selection rules still apply.
+
+- Pickers using the same template ID share the same choices by default. Add bare `independent` for a separate expansion with its own choices and contributions.
+- Bare `repeatable` lets a picker offer choices held by other slots using the same instances. A source contributes once even when several slots hold it. When clearing a shared, template-backed `repeatable` slot, WIC keeps the choice selected while another slot holds it.
+- The picker's authored content is the empty slot display. An open menu is a direct `wic-picker-options` child. Use `menu-empty` with a template ID to supply content when the open menu has no available choices.
+- Opening a picker closes other menus. Picking an option fills the slot and closes its menu. A truthy `freeze` closes the menu and blocks player clicks. If a source becomes deselected or WIC removes it, affected slots clear and close even while frozen. When WIC removes a filled picker, it also attempts to deselect its assigned choice.
+
+Use stable IDs and classes for summary and picker selectors. WIC matches existing sources during preparation and considers new instances as WIC creates them. Selection then controls what is shown or offered. Keep summary and picker copies out of their own source paths. If displays would copy one another recursively, WIC reports the cycle and omits the copies that would perpetuate it.
+
+## Reset and check the game in play
+
+`wic-reset` clears player selections, picker assignments and menus, clones, and increment counts. It restores and reevaluates the original rules on surviving elements. A choice that starts force-selected and its contributions can therefore reappear. Automatic IDs and surviving index scopes continue their sequences. Player progress lives in the current page. Reloading starts a fresh game.
+
+For a page under development, put `<wic-debug keep-configurations state-change></wic-debug>` in the body. WIC reads the first debug element at startup. Each flag is enabled by a bare or blank value or by `true`, `t`, or `1`. `keep-configurations` shows accepted authored attributes in the page inspector, with resolved parameters and copies on the elements that use them. Without it, WIC removes processed configuration attributes from the page. `state-change` logs the instance ID, state, and new value as states change.
+
+Read configuration errors in the browser console. They identify the source element and, where applicable, the original attribute and the rejected value. Edit the source HTML and reload to try a changed rule. WIC uses the settings it read at startup through the rest of play, including reset.
+
+Try every rule in both directions. Select and deselect its choices, change prerequisites while a dependent choice is selected, test the last allowed item, and reset from a populated game. Check that rules settle after each action. A choice that force-selects itself at `gold == 0` while contributing `gold += 1`, for example, can repeatedly select and deselect itself.
