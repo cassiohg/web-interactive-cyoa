@@ -1,45 +1,43 @@
 /** Independent native lifecycle signals shared by one document's runtime. */
 export interface Readiness {
-	/** Resolves when DOMContentLoaded starts, after HTML parsing and deferred script execution. */
-	readonly domContentLoaded: Promise<void>;
+	/** Resolves when HTML parsing finishes or the document is already parsed. */
+	readonly parsed: Promise<void>;
 	/** Resolves when window load starts, after load-blocking resources like stylesheets and eager images finish. */
 	readonly loaded: Promise<void>;
 }
 
-/** Waits for a future trusted lifecycle event and removes its listener on completion. */
-function waitForEvent(target: EventTarget, eventName: string): Promise<void> {
+/** Waits for a trusted lifecycle event that satisfies the readiness condition. */
+function waitForEvent(target: EventTarget, eventName: string, ready?: () => boolean): Promise<void> {
 	return new Promise(resolve => {
-		// Ignore synthetic dispatches and remove the listener when the native event arrives.
+		// Remove the listener once the native event confirms readiness.
 		const listener = (event: Event): void => {
-			if (!event.isTrusted) return;
+			if (!event.isTrusted || (ready && !ready())) return;
 			target.removeEventListener(eventName, listener);
 			resolve();
 		};
 
-		// Listen until the required native lifecycle event arrives.
 		target.addEventListener(eventName, listener);
 	});
 }
 
 /**
  * Creates independent readiness signals for the parsed document and its load-blocking resources.
- * WIC prepares the game and enables clicks at DOMContentLoaded while resources can still be loading.
- * The separate window load signal exposes resource readiness.
- * Create when the bundle executes and retain the result for the document's runtime.
+ * WIC prepares the game as soon as parsing finishes, while resources can still be loading.
  *
- * @param document Page document whose DOMContentLoaded event gates initial setup.
+ * @param document Page document whose ready state indicates whether HTML parsing has finished.
  * @param view The document's window, which dispatches the native load event.
- * @returns Independent promises that also resolve when their native event has already started.
+ * @returns Independent promises for completed parsing and the start of window load.
  */
 export function createReadiness(document: Document, view: Window): Readiness {
-	// Navigation event starts identify dispatch even inside an existing handler, before its end is recorded.
+	// Navigation timing also recognizes a load event still being dispatched.
 	const navigation = view.performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
+	const isParsed = () => document.readyState !== 'loading';
 
-	// Keep signals independent; native events cannot interrupt each history check and synchronous subscription.
+	// Check each signal and subscribe synchronously before the browser can dispatch another native event.
 	return {
-		domContentLoaded: (navigation?.domContentLoadedEventStart ?? 0) > 0
+		parsed: isParsed()
 			? Promise.resolve()
-			: waitForEvent(document, 'DOMContentLoaded'),
+			: waitForEvent(document, 'readystatechange', isParsed),
 		loaded: (navigation?.loadEventStart ?? 0) > 0
 			? Promise.resolve()
 			: waitForEvent(view, 'load'),

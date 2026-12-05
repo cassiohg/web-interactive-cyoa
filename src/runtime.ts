@@ -15,8 +15,8 @@ export interface RuntimeContext {
 // Establish both native lifecycle signals when this module is first evaluated.
 const readiness = createReadiness(document, window);
 
-/** Shared promise that prepares this page's runtime once after DOMContentLoaded. */
-export const runtime: Promise<RuntimeContext> = readiness.domContentLoaded.then(() => {
+/** Shared promise that prepares this page's runtime once HTML parsing has finished. */
+export const runtime: Promise<RuntimeContext> = readiness.parsed.then(() => {
 	// Save and apply the initial debug settings before preparing consumers of those settings.
 	const debugSettings = initializeDebugSettings(document);
 	setStateChangeLogging(debugSettings.stateChange);

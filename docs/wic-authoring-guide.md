@@ -8,13 +8,15 @@ Use this guide with a game's rules and any existing HTML and CSS. The designer c
 
 Put `wic.min.js` next to your HTML file. If you have a WIC checkout, run `bun install` and `bun run build` from its root, then copy `dist/wic.min.js` to your game folder. Save this example as `index.html` and open it in Chrome 132 or later. For offline play, keep the bundle and any local images or stylesheets with the HTML and use relative paths.
 
+Put the script tag in `<head>` as shown. The combination of `async` and `blocking="render"` lets the browser parse the HTML and holds back the first paint until WIC has initialized the game. WIC starts once the HTML is parsed and the bundle can run. If a separate script inserts markup after that point, the markup misses initial setup. Other script tags, including a plain `defer` tag, also start WIC and may display the page before it finishes expanding.
+
 ```html
 <!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <title>Pack a bag</title>
-  <script defer src="wic.min.js"></script>
+  <script async blocking="render" src="wic.min.js"></script>
   <style>
     .gear-option.selected button {
       background: #24543c;

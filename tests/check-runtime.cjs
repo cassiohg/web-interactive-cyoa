@@ -14,7 +14,8 @@ const bundlePath = join(repo, 'dist/wic.min.js');
 const bundle = readFileSync(bundlePath);
 const hash = value => createHash('sha256').update(value).digest('hex');
 const expectedHash = hash(bundle);
-const cases = ['parser', 'deferred', 'during-dcl', 'after-dcl', 'after-load'];
+const cases = ['parser', 'deferred', 'render-blocking-head', 'during-dcl', 'after-dcl', 'after-load'];
+const closingMarkup = '\n\t</body>\n</html>';
 const authored = [
 	{ element: 'first', keep: ' t ', state: ' 1 ' },
 	{ element: 'later', keep: 'false', state: 'false' },
@@ -58,23 +59,46 @@ function installDuringDcl(source) {
 	}, { once: true });
 }
 
+function observeHeadStartup() {
+	document.addEventListener('load', event => {
+		if (event.target.getAttribute?.('src') === '/wic.min.js') event.target.dataset.wicLoaded = 'true';
+	}, true);
+	const observer = new MutationObserver(() => {
+		if (document.querySelector('#runtime-instance h2 strong')?.textContent !== 'Authored title'
+			|| document.getElementById('reset-total')?.textContent !== '5') return;
+		performance.mark('wic-fixture-initialized');
+		observer.disconnect();
+	});
+	observer.observe(document.documentElement, { subtree: true, childList: true, characterData: true });
+}
+
 function fixture(name) {
+	const renderBlocking = name === 'render-blocking-head';
+	const headScripts = renderBlocking ? `
+		<script>(${observeHeadStartup.toString()})();</script>
+		<script async blocking="render" src="/wic.min.js"></script>
+		<link rel="stylesheet" href="/style-gate.css?case=${name}" />
+		<script defer src="/script-gate.js?case=${name}"></script>` : '';
 	let scripts = '';
 	if (name === 'parser' || name === 'deferred') {
 		const defer = name === 'deferred' ? ' defer' : '';
+		const references = defer ? `		<script>
+			const fixtureInstance = document.getElementById('runtime-instance');
+			const fixtureFirstChild = fixtureInstance.firstElementChild;
+		</script>\n` : '';
 		// The load marker belongs to the fixture. The following blocked script keeps native DCL pending.
-		scripts = `		<script${defer} src="/wic.min.js" onload="document.body.dataset.wicLoaded='true'"></script>
+		scripts = `${references}		<script${defer} src="/wic.min.js" onload="document.body.dataset.wicLoaded='true'"></script>
 		<script${defer} src="/script-gate.js?case=${name}"></script>`;
 	} else if (name === 'during-dcl') {
 		const code = JSON.stringify(bundle.toString()).replace(/</g, '\\u003c');
 		scripts = `		<script>(${installDuringDcl.toString()})(${code});</script>`;
 	}
 	return `<!doctype html>
-<html lang="en">
+<html lang="en"${renderBlocking ? ' style="color: black; display: block !important"' : ''}>
 	<head>
 		<meta charset="utf-8" />
 		<link rel="icon" href="data:," />
-		<title>WIC initialization: ${name}</title>
+		<title>WIC initialization: ${name}</title>${headScripts}
 	</head>
 	<body>
 		<wic-debug data-fixture="first" keep-configurations=" t " state-change=" 1 "></wic-debug>
@@ -105,22 +129,30 @@ ${indexedMarkup}
 		</wic-increment>
 		<wic-counter id="runtime-quantity" expression="quantity"></wic-counter>
 ${scripts}
-		<img src="/image-gate.png?case=${name}" alt="" />
-	</body>
-</html>`;
+		<img src="/image-gate.png?case=${name}" alt="" />${closingMarkup}`;
 }
 
 const image = Buffer.from(
 	'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=',
 	'base64',
 );
+const gateResources = {
+	script: { path: '/script-gate.js', type: 'application/javascript', body: '/* fixture parser/defer gate */' },
+	style: { path: '/style-gate.css', type: 'text/css', body: 'html { background: white; }' },
+	image: { path: '/image-gate.png', type: 'image/png', body: image },
+};
 const gates = new Map();
 const sendGate = (response, kind) => {
+	if (kind === 'html') {
+		response.end(closingMarkup);
+		return;
+	}
+	const { type, body } = gateResources[kind];
 	response.writeHead(200, {
-		'Content-Type': kind === 'script' ? 'application/javascript' : 'image/png',
+		'Content-Type': type,
 		'Cache-Control': 'no-store',
 	});
-	response.end(kind === 'script' ? '/* fixture parser/defer gate */' : image);
+	response.end(body);
 };
 const release = (name, kind) => {
 	const gate = gates.get(name)[kind];
@@ -134,8 +166,7 @@ const serverRequests = [];
 const server = createServer((request, response) => {
 	const url = new URL(request.url, 'http://fixture');
 	serverRequests.push(url.pathname + url.search);
-	const kind = url.pathname === '/script-gate.js' ? 'script'
-		: url.pathname === '/image-gate.png' ? 'image' : null;
+	const kind = Object.keys(gateResources).find(kind => gateResources[kind].path === url.pathname);
 	if (kind) {
 		const gate = gates.get(url.searchParams.get('case'))?.[kind];
 		if (gate?.open) sendGate(response, kind);
@@ -149,7 +180,13 @@ const server = createServer((request, response) => {
 		'Content-Type': name ? 'text/html; charset=utf-8' : 'application/javascript; charset=utf-8',
 		'Cache-Control': 'no-store',
 	});
-	response.end(body ?? 'Not found');
+	if (name === 'render-blocking-head') {
+		// Leave the response open after streaming the authored body so the async head script runs during parsing.
+		response.write(body.slice(0, -closingMarkup.length));
+		gates.get(name).html.responses.push(response);
+	} else {
+		response.end(body ?? 'Not found');
+	}
 });
 
 const launchArgs = [
@@ -242,6 +279,25 @@ async function snapshotReset(page, references) {
 	}, references);
 }
 
+async function snapshotStartup(page) {
+	return page.evaluate(() => {
+		const root = document.documentElement;
+		const stylesheet = document.querySelector('link[rel="stylesheet"]');
+		return {
+			readyState: document.readyState,
+			nativeDclStarted: performance.getEntriesByType('navigation')[0].domContentLoadedEventStart > 0,
+			hidden: root.hasAttribute('hidden'),
+			display: root.style.getPropertyValue('display'),
+			displayPriority: root.style.getPropertyPriority('display'),
+			color: root.style.color,
+			computedDisplay: getComputedStyle(root).display,
+			stylesheetPending: stylesheet !== null && stylesheet.sheet === null,
+			total: document.getElementById('reset-total').textContent,
+			firstContentfulPaint: performance.getEntriesByName('first-contentful-paint', 'paint')[0]?.startTime ?? null,
+		};
+	});
+}
+
 async function checkCase(context, origin, name) {
 	const page = await context.newPage();
 	page.setDefaultTimeout(10000);
@@ -256,32 +312,45 @@ async function checkCase(context, origin, name) {
 		return route.abort();
 	});
 	gates.set(name, {
+		html: { open: false, responses: [] },
 		script: { open: false, responses: [] },
+		style: { open: false, responses: [] },
 		image: { open: name === 'after-load', responses: [] },
 	});
 	try {
-		const early = name === 'parser' || name === 'deferred';
+		const parser = name === 'parser';
+		const deferred = name === 'deferred';
+		const renderBlocking = name === 'render-blocking-head';
+		const stillParsing = parser || renderBlocking;
+		const beforeNativeDcl = deferred || renderBlocking;
 		const afterLoad = name === 'after-load';
 		let authoredReferences;
 		await page.goto(`${origin}/${name}.html`, {
-			waitUntil: early ? 'commit' : afterLoad ? 'load' : 'domcontentloaded',
+			waitUntil: parser || beforeNativeDcl ? 'commit' : afterLoad ? 'load' : 'domcontentloaded',
 		});
-		if (early) {
-			// WIC has executed, but the next blocked script prevents native DCL from occurring yet.
-			await page.waitForFunction(() => document.body?.dataset.wicLoaded === 'true');
+		if (stillParsing) {
+			// WIC has executed while the next parser script or the end of the HTML is held.
+			await page.waitForFunction(renderBlocking => renderBlocking
+				? document.querySelector('script[data-wic-loaded]') && document.getElementById('reset-total')
+				: document.body?.dataset.wicLoaded === 'true', renderBlocking);
 			authoredReferences = await page.evaluateHandle(() => {
 				const instance = document.getElementById('runtime-instance');
 				return { instance, firstChild: instance.firstElementChild };
 			});
-			result.beforeDcl = await snapshot(page, authoredReferences);
+			result.beforeParseCompletion = await snapshot(page, authoredReferences);
+			result.whileParsing = await snapshotStartup(page);
 			await page.evaluate(async () => {
+				document.dispatchEvent(new Event('readystatechange'));
 				document.dispatchEvent(new Event('DOMContentLoaded', { bubbles: true }));
 				window.dispatchEvent(new Event('load'));
 				await Promise.resolve();
 			});
 			result.afterSyntheticEvents = await snapshot(page, authoredReferences);
-			release(name, 'script');
-			await page.waitForLoadState('domcontentloaded');
+			release(name, renderBlocking ? 'html' : 'script');
+			if (parser) await page.waitForLoadState('domcontentloaded');
+		} else if (deferred) {
+			await page.waitForFunction(() => document.body?.dataset.wicLoaded === 'true');
+			authoredReferences = await page.evaluateHandle(() => ({ instance: fixtureInstance, firstChild: fixtureFirstChild }));
 		} else if (name !== 'during-dcl') {
 			// This document's real DCL has already happened; adding WIC must not wait for it again.
 			authoredReferences = await page.evaluateHandle(() => {
@@ -306,12 +375,32 @@ async function checkCase(context, origin, name) {
 		result.initialized = await snapshot(page, authoredReferences);
 		result.numbered = await page.evaluate(snapshotNumbered, indexToken);
 		result.processedWithLoadHeld = !afterLoad && !gates.get(name).image.open;
+		if (beforeNativeDcl) result.startupBeforeDcl = await snapshotStartup(page);
+		if (renderBlocking) {
+			result.stylesheetRequestHeld = serverRequests.includes(`${gateResources.style.path}?case=${name}`)
+				&& !gates.get(name).style.open;
+			// Let each click's reactive updates settle while the stylesheet and deferred script are still held.
+			const quantity = page.locator('#runtime-quantity');
+			result.countsBeforeDcl = [await quantity.textContent()];
+			for (const [selector, expected] of [['#runtime-increment button', '1'], ['#runtime-decrement button', '0']]) {
+				await page.locator(selector).evaluate(button => button.click());
+				await page.waitForFunction(value => document.getElementById('runtime-quantity').textContent === value,
+					expected, { polling: 20 });
+				result.countsBeforeDcl.push(await quantity.textContent());
+			}
+			release(name, 'style');
+			await page.waitForFunction(() => performance.getEntriesByName('first-contentful-paint', 'paint').length > 0);
+			result.paint = await page.evaluate(() => ({
+				initialized: performance.getEntriesByName('wic-fixture-initialized', 'mark')[0]?.startTime ?? null,
+				firstContentful: performance.getEntriesByName('first-contentful-paint', 'paint')[0].startTime,
+			}));
+		}
 		const preparedReferences = await page.evaluateHandle(() => {
 			const instance = document.getElementById('runtime-instance');
 			return { instance, firstChild: instance.firstElementChild };
 		});
 
-		// Later authored changes must survive both the window load and a subsequent task checkpoint.
+		// Later authored changes must survive the pending native events and a subsequent task checkpoint.
 		await page.evaluate(() => {
 			const first = document.querySelector('wic-debug');
 			first.setAttribute('keep-configurations', 'false');
@@ -327,6 +416,7 @@ async function checkCase(context, origin, name) {
 			later.innerHTML = '<replacement for="title"><strong>Later authored title</strong></replacement>';
 			document.body.append(later);
 		});
+		if (beforeNativeDcl) release(name, 'script');
 		release(name, 'image');
 		await page.waitForLoadState('load');
 		await page.evaluate(() => new Promise(resolve => {
@@ -387,8 +477,36 @@ async function checkCase(context, origin, name) {
 		const initialTemplate = result.initialized.template;
 		const finalTemplate = result.afterEditsAndLoad.template;
 		result.checks = {
-			unchangedBeforeNativeDcl: !early || stillAuthored(result.beforeDcl),
-			syntheticEventsDoNotInitialize: !early || stillAuthored(result.afterSyntheticEvents),
+			unchangedWhileParsing: !stillParsing || (
+				result.whileParsing.readyState === 'loading' && stillAuthored(result.beforeParseCompletion)
+			),
+			syntheticEventsDoNotInitialize: !stillParsing || stillAuthored(result.afterSyntheticEvents),
+			initializedBeforeNativeDcl: !beforeNativeDcl || (
+				result.startupBeforeDcl.readyState === 'interactive' && !result.startupBeforeDcl.nativeDclStarted
+				&& result.startupBeforeDcl.total === '5'
+			),
+			ordinaryStartupLeavesPageVisible: (!parser || (
+				!result.whileParsing.hidden && result.whileParsing.computedDisplay !== 'none'
+			)) && (!deferred || (
+				!result.startupBeforeDcl.hidden && result.startupBeforeDcl.computedDisplay !== 'none'
+			)),
+			renderBlockingHeadHidesWhileParsing: !renderBlocking || (
+				result.whileParsing.hidden && result.whileParsing.display === 'none'
+				&& result.whileParsing.displayPriority === 'important' && result.whileParsing.computedDisplay === 'none'
+				&& result.whileParsing.firstContentfulPaint === null
+			),
+			renderBlockingHeadRestoresAuthoredRoot: !renderBlocking || (
+				!result.startupBeforeDcl.hidden && result.startupBeforeDcl.display === 'block'
+				&& result.startupBeforeDcl.displayPriority === 'important'
+				&& result.startupBeforeDcl.computedDisplay === 'block' && result.startupBeforeDcl.color === 'black'
+			),
+			initializesAndWiresClicksWithStylesheetPending: !renderBlocking || (
+				result.stylesheetRequestHeld && result.startupBeforeDcl.stylesheetPending
+				&& isDeepStrictEqual(result.countsBeforeDcl, ['0', '1', '0'])
+			),
+			firstContentfulPaintFollowsInitialization: !renderBlocking || (
+				result.paint.initialized !== null && result.paint.firstContentful >= result.paint.initialized
+			),
 			lateFixtureStillAuthored: !result.beforeLateEntry || stillAuthored(result.beforeLateEntry),
 			initialDebugProcessed: isDeepStrictEqual(result.initialized.debug, initialized),
 			substitutionStringsReadBeforeTemplateDiscovery: isDeepStrictEqual(result.initialized.settings, [['§', indexToken]]),
@@ -432,8 +550,7 @@ async function checkCase(context, origin, name) {
 		result.error = { message: error.message, stack: error.stack };
 		result.passed = false;
 	} finally {
-		release(name, 'script');
-		release(name, 'image');
+		for (const kind of Object.keys(gates.get(name))) release(name, kind);
 		await page.close();
 	}
 }
