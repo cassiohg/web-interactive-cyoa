@@ -4,7 +4,14 @@ import { diagnostics, type ConfigurationDiagnostic } from './diagnostics';
 /** Instance states available to expressions through functions of the same names. */
 export const INSTANCE_STATE_NAMES = ['selected', 'selectable', 'locked', 'forceSelected', 'hidden', 'frozen'] as const;
 export type InstanceStateName = typeof INSTANCE_STATE_NAMES[number];
-type ExpressionValue = number | string | boolean;
+export type ExpressionValue = number | string | boolean;
+
+/** A runtime error before it is attributed to a receiver. */
+export interface ExpressionFailure {
+	readonly reason: string;
+}
+
+export type ExpressionResult = ExpressionValue | ExpressionFailure;
 
 /**
  * Creates a context that reads the current counter values and element states as expressions need them.
@@ -87,6 +94,23 @@ function isExpressionValue(value: unknown): value is ExpressionValue {
 }
 
 /**
+ * Evaluates a validated tree before attributing errors to a configuration.
+ * @param tree The validated expression to evaluate.
+ * @param context The current counter and element state context.
+ * @returns The expression value or its runtime error reason.
+ */
+export function evaluateExpressionResult(tree: AnyExpression, context: Record<string, unknown>): ExpressionResult {
+	try {
+		const result: unknown = evaluate(tree, context);
+		// Each receiver applies its own rules to the supported types, including non-finite numbers.
+		if (isExpressionValue(result)) return result;
+		return { reason: 'Expected the expression to return a number, string or boolean.' };
+	} catch (error) {
+		return { reason: error instanceof Error ? error.message : String(error) };
+	}
+}
+
+/**
  * Evaluates a saved expression tree and reports any invalid result with its configuration context.
  * @param tree The expression tree validated during initialization.
  * @param context The current counter and element state context.
@@ -98,16 +122,7 @@ export function evaluateExpression(
 	context: Record<string, unknown>,
 	diagnostic: Omit<ConfigurationDiagnostic, 'reason'>,
 ): ExpressionValue | undefined {
-	let result: unknown;
-	try {
-		result = evaluate(tree, context);
-	} catch (error) {
-		diagnostics.error({ ...diagnostic, reason: error instanceof Error ? error.message : String(error) });
-		return undefined;
-	}
-
-	// Each configuration applies its own rules to supported result types, including non-finite numbers.
-	if (isExpressionValue(result)) return result;
-	diagnostics.error({ ...diagnostic, reason: 'Expected the expression to return a number, string or boolean.' });
-	return undefined;
+	const result = evaluateExpressionResult(tree, context);
+	if (typeof result !== 'object') return result;
+	diagnostics.error({ ...diagnostic, reason: result.reason });
 }

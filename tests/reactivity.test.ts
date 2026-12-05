@@ -3,6 +3,7 @@ import { createEffect, createRoot, flush } from '@solidjs/signals';
 import { Window } from 'happy-dom';
 import { diagnostics } from '../src/diagnostics.ts';
 import { initializeClicks } from '../src/clicks.ts';
+import { removeElements } from '../src/cloning.ts';
 import { initializeElements } from '../src/elements-initialization.ts';
 import { discoverTemplates } from '../src/template-discovery.ts';
 import type { PreparationBatch } from '../src/template-expansion.ts';
@@ -151,6 +152,66 @@ test('uses prospective contributions for selectable and keeps exact-budget selec
 	click('source');
 	expect(element('spend').classList.contains('selected')).toBe(false);
 	expect(element('total').textContent).toBe('0:0');
+});
+
+test('shares selectable evaluations by current and prospective totals', () => {
+	using rounding = spyOn(Math, 'round');
+	const selectable = 'round(points + 34.25) <= 39';
+	start(`
+		<template id="my-choice"></template>
+		<my-choice id="grant" selected="points += 3"></my-choice>
+		<my-choice id="a" selectable="${selectable}" selected="points += 1; tags += 2"></my-choice>
+		<my-choice id="b" selectable="${selectable}" selected="tags += 2; points += 1"></my-choice>
+		<my-choice id="c" selectable="${selectable}" selected="points += 3"></my-choice>
+	`);
+
+	rounding.mockClear();
+	click('grant');
+	expect(rounding.mock.calls.filter(([amount]) => amount === 38.25)).toHaveLength(1);
+	expect(rounding.mock.calls.filter(([amount]) => amount === 40.25)).toHaveLength(1);
+	expect(element('c').classList.contains('unselectable')).toBe(true);
+	click('a');
+	click('b');
+	expect(element('a').classList.contains('selected')).toBe(true);
+	expect(element('b').classList.contains('selected')).toBe(true);
+
+	rounding.mockClear();
+	click('grant');
+	expect(rounding.mock.calls.filter(([amount]) => amount === 36.25)).toHaveLength(1);
+	expect(rounding.mock.calls.filter(([amount]) => amount === 37.25)).toHaveLength(0);
+	expect(rounding.mock.calls.filter(([amount]) => amount === 39.25)).toHaveLength(1);
+	expect(element('c').classList.contains('unselectable')).toBe(false);
+});
+
+test('shares contribution amounts across labels and reports errors for the active receivers', () => {
+	using errors = spyOn(diagnostics, 'error').mockImplementation(() => {});
+	const amount = "invalid ? round('bad') : 20 / units";
+	start(`
+		<template id="my-choice"></template>
+		<my-choice id="a" selected="gold += ${amount}"></my-choice>
+		<my-choice id="b" selected="wood += ${amount}"></my-choice>
+		<my-choice id="inactive" selected="stone += ${amount}"></my-choice>
+		<my-choice id="unit" selected="units += 1"></my-choice>
+		<my-choice id="bad" selected="invalid += 1"></my-choice>
+		<wic-counter id="raw" expression="${amount}"></wic-counter>
+		<wic-counter id="totals" expression="gold + ':' + wood + ':' + stone"></wic-counter>
+	`);
+	expect(element('raw').textContent).toBe('Infinity');
+	expect(errors).not.toHaveBeenCalled();
+	click('a');
+	click('b');
+	expect(errors.mock.calls.map(([error]) => [error.source.id, error.details])).toEqual([
+		['a', { label: 'gold', value: Infinity }], ['b', { label: 'wood', value: Infinity }],
+	]);
+	click('unit');
+	expect(element('totals').textContent).toBe('20:20:0');
+
+	errors.mockClear();
+	click('bad');
+	expect(element('raw').textContent).toBe('');
+	expect(element('totals').textContent).toBe('0:0:0');
+	expect(errors.mock.calls.map(([error]) => error.source.id).sort()).toEqual(['a', 'b', 'raw']);
+	for (const [error] of errors.mock.calls) expect(error.reason).toContain('round expects a number');
 });
 
 test('holds frozen states and classes while updating hidden and selected contributions', () => {
@@ -445,6 +506,75 @@ test('keeps the previous color when a counter changes the color and freezes the 
 	click('toggle');
 	expect(element('held').classList.contains('frozen')).toBe(true);
 	expect(element('held').classList.contains('warm')).toBe(true);
+});
+
+test('shares a display and instance condition while applying colors under each freeze gate', () => {
+	using rounding = spyOn(Math, 'round');
+	const condition = 'round(gold + 61.25) < 65';
+	start(`
+		<template id="my-choice"></template>
+		<my-choice id="a" hide="${condition}" colors="cheap: ${condition}; ready: ${condition}"></my-choice>
+		<my-choice id="b" hide="${condition}" colors="warning: ${condition}"></my-choice>
+		<my-choice id="c" freeze="hold > 0" colors="dim: ${condition}"></my-choice>
+		<my-choice id="fund" selected="gold += 5"></my-choice>
+		<my-choice id="hold" selected="hold += 1"></my-choice>
+		<wic-counter id="display" expression="${condition}"></wic-counter>
+	`);
+	expect(element('a').matches('[hidden].cheap.ready')).toBe(true);
+	expect(element('b').matches('[hidden].warning')).toBe(true);
+	expect(element('c').classList.contains('dim')).toBe(true);
+	expect(element('display').textContent).toBe('true');
+	click('hold');
+	rounding.mockClear();
+
+	click('fund');
+	expect(rounding.mock.calls.filter(([value]) => value === 66.25)).toHaveLength(1);
+	expect(element('a').matches('[hidden],.cheap,.ready')).toBe(false);
+	expect(element('b').matches('[hidden],.warning')).toBe(false);
+	expect(element('c').matches('.frozen.dim')).toBe(true);
+	expect(element('display').textContent).toBe('false');
+
+	rounding.mockClear();
+	click('hold');
+	expect(element('c').matches('.frozen,.dim')).toBe(false);
+	expect(rounding.mock.calls.filter(([value]) => value === 66.25)).toHaveLength(0);
+
+	removeElements(getWicState(), ['a', 'b', 'c', 'display'].map(element));
+	flush();
+	rounding.mockClear();
+	click('fund');
+	expect(rounding.mock.calls.filter(([value]) => value === 61.25)).toHaveLength(0);
+
+	const replacement = document.createElement('my-choice');
+	replacement.setAttribute('colors', `ready: ${condition}`);
+	document.body.append(replacement);
+	batches.push(initializeElements(replacement));
+	expect(replacement.classList.contains('ready')).toBe(true);
+	click('fund');
+	expect(replacement.classList.contains('ready')).toBe(false);
+});
+
+test('looks up a removed saved ID anew when a color resumes independently', () => {
+	using errors = spyOn(diagnostics, 'error').mockImplementation(() => {});
+	start(`
+		<template id="my-choice"></template>
+		<my-choice id="target" force-select="true"></my-choice>
+		<my-choice id="watch" hide="selected('target')"></my-choice>
+		<my-choice id="color" colors="live: selected('target')" freeze="hold > 0"></my-choice>
+		<my-choice id="hold" selected="hold += 1"></my-choice>
+	`);
+	click('hold');
+	removeElements(getWicState(), [element('target')]);
+	flush();
+	expect(element('watch').hidden).toBe(true);
+	expect(element('color').matches('.frozen.live')).toBe(true);
+	expect(errors).not.toHaveBeenCalled();
+
+	click('hold');
+	expect(element('watch').hidden).toBe(true);
+	expect(element('color').classList.contains('live')).toBe(false);
+	expect(errors).toHaveBeenCalledTimes(1);
+	expect(errors).toHaveBeenCalledWith(expect.objectContaining({ source: element('color'), attributeName: 'colors' }));
 });
 
 test('reads a static instance’s defaults by ID without creating reactive state', () => {

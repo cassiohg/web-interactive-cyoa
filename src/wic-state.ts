@@ -5,6 +5,7 @@ import type { Clone, Cloner } from './cloning';
 import { diagnostics } from './diagnostics';
 import type { DisplayCopiesState } from './display-copies';
 import { createExpressionContext, type InstanceStateName } from './expression-evaluation';
+import { createExpressionReaders } from './expression-readers';
 import type { HiddenStyles } from './hidden';
 import type { PickerState } from './picker';
 import type { SavedTemplate } from './template-discovery';
@@ -44,6 +45,7 @@ export interface WicState {
 	readonly contributions: Map<string, Map<Element, number>>;
 	readonly exclusiveGroups: Map<string, Map<ExclusiveGroupMember, (() => boolean) | null>>;
 	readonly expressionContext: Record<string, unknown>;
+	readonly expressionReaders: ReturnType<typeof createExpressionReaders>;
 	readonly lookupStates: Parameters<typeof createExpressionContext>[1];
 	readonly readCounterTotal: (label: string) => number;
 	clicksInitialized: boolean;
@@ -103,6 +105,7 @@ export function initializeWicState(
 		setCounters, contributions: new Map(), exclusiveGroups: new Map(),
 		clicksInitialized: false, clicksEnabled: false,
 		expressionContext: createExpressionContext(readCounterTotal, lookupStates), lookupStates, readCounterTotal,
+		expressionReaders: createExpressionReaders(),
 	};
 }
 

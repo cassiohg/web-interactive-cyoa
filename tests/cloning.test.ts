@@ -561,6 +561,52 @@ describe('cloner clicks', () => {
 		expect(Array.from(element('slot').children)).toEqual([first]);
 	});
 
+	test('shares evaluation with a later clone and keeps the counter active after removal', () => {
+		const rounding = spyOn(Math, 'round');
+		try {
+			start(`
+				<template id="my-bonus"></template>
+				<template id="my-choice" force-select="true" selected="gold += round(bonus + 40.25)">
+					<wic-counter expression="round(bonus + 40.25)"></wic-counter>
+				</template>
+				<my-bonus id="bonus-choice" selected="bonus += 2"></my-bonus>
+				<div id="slot"></div>
+				<wic-cloner id="create" template="my-choice" location="#slot"></wic-cloner>
+				<wic-cloner-remover id="remove" for="create"></wic-cloner-remover>
+				<wic-counter id="display" expression="round(bonus + 40.25)"></wic-counter>
+				<wic-counter id="total" expression="gold"></wic-counter>
+			`);
+			const display = element('display');
+			const total = element('total');
+			expect(display.textContent).toBe('40');
+			expect(total.textContent).toBe('0');
+
+			click('create');
+			const clone = element('slot').firstElementChild!;
+			const clonedDisplay = clone.querySelector('wic-counter')!;
+			expect(clone.classList.contains('selected')).toBe(true);
+			expect(clonedDisplay.textContent).toBe('40');
+			expect(total.textContent).toBe('40');
+			rounding.mockClear();
+
+			click('bonus-choice');
+			expect(display.textContent).toBe('42');
+			expect(clonedDisplay.textContent).toBe('42');
+			expect(total.textContent).toBe('42');
+			expect(rounding.mock.calls.filter(([value]) => value === 42.25)).toHaveLength(1);
+
+			click('remove');
+			expect(element('slot').children).toHaveLength(0);
+			expect(total.textContent).toBe('0');
+			click('bonus-choice');
+			expect(display.textContent).toBe('40');
+			expect(total.textContent).toBe('0');
+			expect(errors).not.toHaveBeenCalled();
+		} finally {
+			rounding.mockRestore();
+		}
+	});
+
 	test.each(['remove', 'reset'])('recreated clones join the same mutual exclusion group after %s', cleanup => {
 		start(`
 			<template id="my-choice" exclusive="hand" selected="gold += 2"></template>
