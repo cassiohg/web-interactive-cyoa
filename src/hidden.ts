@@ -5,7 +5,7 @@ interface HiddenStyle {
 	readonly priority: string;
 }
 
-/** Inline styles saved while WIC hides instances and mirror roots. */
+/** Inline styles saved while WIC hides elements. */
 export type HiddenStyles = WeakMap<Element, HiddenStyle>;
 
 /**
@@ -29,13 +29,8 @@ export function authoredInlineStyle(element: Element, hiddenStyles: HiddenStyles
 	return copy.getAttribute('style') || (saved.original === null ? null : '');
 }
 
-/**
- * Sets or clears WIC's hidden attribute and inline display override on an HTML element.
- * @param element Instance or mirror root whose visibility is changing.
- * @param hidden Whether WIC should hide the element.
- * @param hiddenStyles Styles saved for hidden elements in this WIC lifetime.
- */
-export function setHidden(element: Element, hidden: boolean, hiddenStyles: HiddenStyles): void {
+/** Applies or restores the inline display override used to hide an HTML element. */
+function setHiddenDisplay(element: Element, hidden: boolean, hiddenStyles: HiddenStyles): void {
 	if (hidden && !hiddenStyles.has(element)) {
 		const { style } = element as HTMLElement;
 		const original = element.getAttribute('style');
@@ -49,5 +44,36 @@ export function setHidden(element: Element, hidden: boolean, hiddenStyles: Hidde
 		if (authored === null) element.removeAttribute('style');
 		else if (authored !== element.getAttribute('style')) element.setAttribute('style', authored);
 	}
+}
+
+/**
+ * Sets or clears WIC's hidden attribute and inline display override on an HTML element.
+ * @param element HTML element whose visibility is changing.
+ * @param hidden Whether WIC should hide the element.
+ * @param hiddenStyles Styles saved for hidden elements in this WIC lifetime.
+ */
+export function setHidden(element: Element, hidden: boolean, hiddenStyles: HiddenStyles): void {
+	setHiddenDisplay(element, hidden, hiddenStyles);
 	element.toggleAttribute('hidden', hidden);
+}
+
+/**
+ * Keeps the document hidden from script evaluation through initialization.
+ * @param document Document whose async head script opted into render blocking.
+ * @returns Cleanup for the temporary changes when the executing script opted in.
+ */
+export function hideDocumentForInitialization(document: Document): (() => void) | undefined {
+	if (!document.currentScript?.matches('head > script[async][blocking~="render"]')) return;
+
+	// The document element is available even when the parser has yet to create the body.
+	const root = document.documentElement;
+	const hiddenStyles: HiddenStyles = new WeakMap();
+	const addedHidden = !root.hasAttribute('hidden');
+	setHiddenDisplay(root, true, hiddenStyles);
+	if (addedHidden) root.setAttribute('hidden', '');
+
+	return () => {
+		setHiddenDisplay(root, false, hiddenStyles);
+		if (addedHidden && root.getAttribute('hidden') === '') root.removeAttribute('hidden');
+	};
 }

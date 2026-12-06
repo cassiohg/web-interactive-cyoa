@@ -2,8 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { createReadiness } from '../src/readiness.ts';
 import type { Readiness } from '../src/readiness.ts';
 
-type NavigationHistory = Pick<PerformanceNavigationTiming,
-	'domContentLoadedEventStart' | 'domContentLoadedEventEnd' | 'loadEventStart' | 'loadEventEnd'>;
+type NavigationHistory = Pick<PerformanceNavigationTiming, 'loadEventStart' | 'loadEventEnd'>;
 
 /** Owns lifecycle callbacks independently of the host's document and window. */
 class ControlledEvents {
@@ -31,15 +30,12 @@ class ControlledEvents {
 	}
 }
 
-/** Supplies only the event transport and navigation history used by the real readiness function. */
-function createFixture(history: Partial<NavigationHistory> = {}) {
-	// Each fixture owns independent targets and a fixed navigation-history snapshot.
-	const documentEvents = new ControlledEvents();
+/** Supplies the ready state, event transport, and load history used by the real readiness function. */
+function createFixture(readyState: DocumentReadyState = 'loading', history: Partial<NavigationHistory> = {}) {
+	const documentEvents = Object.assign(new ControlledEvents(), { readyState });
 	const viewEvents = Object.assign(new ControlledEvents(), {
 		performance: {
 			getEntriesByType: (type: string) => type === 'navigation' ? [{
-				domContentLoadedEventStart: 0,
-				domContentLoadedEventEnd: 0,
 				loadEventStart: 0,
 				loadEventEnd: 0,
 				...history,
@@ -55,82 +51,77 @@ function createFixture(history: Partial<NavigationHistory> = {}) {
 
 /** Records fulfillment so pending promises can be checked after a microtask checkpoint. */
 function observeReadiness(readiness: Readiness) {
-	const resolved = { domContentLoaded: false, loaded: false };
-	void readiness.domContentLoaded.then(() => { resolved.domContentLoaded = true; });
+	const resolved = { parsed: false, loaded: false };
+	void readiness.parsed.then(() => { resolved.parsed = true; });
 	void readiness.loaded.then(() => { resolved.loaded = true; });
 	return resolved;
 }
 
 describe('createReadiness', () => {
-	test('starts with both waits pending and resolves DOM readiness before a later load', async () => {
-		// Navigation history records neither lifecycle event as started.
+	test('releases the parsing wait at interactive while window load is pending', async () => {
 		const fixture = createFixture();
 		const resolved = observeReadiness(createReadiness(fixture.document, fixture.view));
 		await Promise.resolve();
-		expect(resolved).toEqual({ domContentLoaded: false, loaded: false });
+		expect(resolved).toEqual({ parsed: false, loaded: false });
 
-		// DOMContentLoaded releases initial setup without waiting for the window load event.
-		fixture.documentEvents.deliver('DOMContentLoaded', true);
+		fixture.documentEvents.readyState = 'interactive';
+		fixture.documentEvents.deliver('readystatechange', true);
 		await Promise.resolve();
-		expect(resolved).toEqual({ domContentLoaded: true, loaded: false });
+		expect(resolved).toEqual({ parsed: true, loaded: false });
 
-		// A later trusted load independently releases its wait.
 		fixture.viewEvents.deliver('load', true);
 		await Promise.resolve();
-		expect(resolved).toEqual({ domContentLoaded: true, loaded: true });
+		expect(resolved).toEqual({ parsed: true, loaded: true });
 	});
 
 	test('ignores synthetic lifecycle events without consuming the future trusted waits', async () => {
 		const fixture = createFixture();
 		const resolved = observeReadiness(createReadiness(fixture.document, fixture.view));
 
-		// Neither synthetic event supplies native readiness or removes the future wait.
-		fixture.documentEvents.deliver('DOMContentLoaded', false);
+		// A readiness event during parsing leaves the wait pending even when trusted.
+		fixture.documentEvents.deliver('readystatechange', true);
+		await Promise.resolve();
+		expect(resolved.parsed).toBe(false);
+
+		fixture.documentEvents.readyState = 'interactive';
+		fixture.documentEvents.deliver('readystatechange', false);
 		fixture.viewEvents.deliver('load', false);
 		await Promise.resolve();
-		expect(resolved).toEqual({ domContentLoaded: false, loaded: false });
+		expect(resolved).toEqual({ parsed: false, loaded: false });
 
-		// Both waits must still accept their corresponding later trusted event, in native order.
-		fixture.documentEvents.deliver('DOMContentLoaded', true);
+		fixture.documentEvents.deliver('readystatechange', true);
 		await Promise.resolve();
-		expect(resolved).toEqual({ domContentLoaded: true, loaded: false });
+		expect(resolved).toEqual({ parsed: true, loaded: false });
 		fixture.viewEvents.deliver('load', true);
 		await Promise.resolve();
-		expect(resolved).toEqual({ domContentLoaded: true, loaded: true });
+		expect(resolved).toEqual({ parsed: true, loaded: true });
 	});
 
-	test.each([
-		{ phase: 'started', domContentLoadedEventEnd: 0 },
-		{ phase: 'completed', domContentLoadedEventEnd: 15 },
-	])('recovers $phase DOMContentLoaded from history while load remains pending', async history => {
-		// The DOM event has started, but window load has not started.
-		const fixture = createFixture({
-			domContentLoadedEventStart: 10,
-			domContentLoadedEventEnd: history.domContentLoadedEventEnd,
-		});
-		const resolved = observeReadiness(createReadiness(fixture.document, fixture.view));
-		await Promise.resolve();
-		expect(resolved).toEqual({ domContentLoaded: true, loaded: false });
+	test.each(['interactive', 'complete'] as const)(
+		'recognizes an already parsed %s document while load remains pending',
+		async readyState => {
+			const fixture = createFixture(readyState);
+			const resolved = observeReadiness(createReadiness(fixture.document, fixture.view));
+			await Promise.resolve();
+			expect(resolved).toEqual({ parsed: true, loaded: false });
 
-		// A future load can still fulfill the independent remaining wait.
-		fixture.viewEvents.deliver('load', true);
-		await Promise.resolve();
-		expect(resolved).toEqual({ domContentLoaded: true, loaded: true });
-	});
+			fixture.viewEvents.deliver('load', true);
+			await Promise.resolve();
+			expect(resolved).toEqual({ parsed: true, loaded: true });
+		},
+	);
 
 	test.each([
 		{ phase: 'started', loadEventEnd: 0 },
 		{ phase: 'completed', loadEventEnd: 25 },
 	])('recovers $phase load from history without another event dispatch', async history => {
 		// A positive start already identifies load dispatch, including inside an active load handler.
-		const fixture = createFixture({
-			domContentLoadedEventStart: 10,
-			domContentLoadedEventEnd: 15,
+		const fixture = createFixture('complete', {
 			loadEventStart: 20,
 			loadEventEnd: history.loadEventEnd,
 		});
 		const resolved = observeReadiness(createReadiness(fixture.document, fixture.view));
 		await Promise.resolve();
-		expect(resolved).toEqual({ domContentLoaded: true, loaded: true });
+		expect(resolved).toEqual({ parsed: true, loaded: true });
 	});
 });

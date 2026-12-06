@@ -3,7 +3,7 @@ This is a technical guide on how to implement the project objectives. It defines
 
 # Runtime
 
-In order to allow full artistic freedom to CYOAs, the project produces a JavaScript bundle that can be imported in a HTML page and it will read the contents of the page in order to apply recognized configuration which will only produce effects directly related to the behavior state of instances. Designers need no package manager. Nothing is exported from this project.
+WIC is distributed as a JavaScript bundle that reads designer-authored HTML and applies the game's configuration. Designers control the presentation and need no package manager or application JavaScript. The bundle exports no API.
 
 This project is structured as a npm project. Vite is used to compile and produce the distributed code. Vite library entry is `src/index.ts`; the output is a minified IIFE at `dist/wic.min.js` that bundles Solid 2.
 
@@ -12,6 +12,10 @@ WIC builds its strict expression parser on the jsep parser provided by [jse-eval
 
 WIC’s minimum supported Google Chrome version is 132, released in January 2025. All required WIC behavior must work in that version without experimental browser flags.
 WIC uses the latest available versions of its dependencies compatible with the framework and browser requirements defined here, including Solid 2 and support for Chrome 132.
+
+WIC begins initial setup as soon as the bundle can run and the HTML parser has finished. Deferred scripts and resources may still be pending. Initial setup reads the markup present when it starts, including any markup other scripts have already inserted.
+
+Designers can opt into holding the first paint through initialization with `<script async blocking="render" src="wic.min.js"></script>` in `<head>`. The browser holds rendering while loading the bundle. As the bundle runs, WIC temporarily hides the document element until initial expansion, game-state settling, and click registration finish. WIC restores the authored visibility when initialization finishes or throws. Other ways of loading the bundle also initialize WIC after parsing and may display the page before initialization finishes.
 
 Vite serves the root [index.html](../playground/index.html) as an exercise page and builds the library. That HTML is designer markup for exercising WIC, not consumer application code. Dependency and generated-file conventions belong to the [development guide](development.md#tooling-and-code-conventions).
 
@@ -68,8 +72,6 @@ An invocation remains active until expansion of its descendants finishes. The li
 If starting an invocation would exceed this limit, WIC logs an error stating that the template nesting limit was exceeded. Its source is the element of the 100th active invocation, regardless of its template; the error also contains the saved template ID of the refused 101st invocation. The refused invocation remains unexpanded and unregistered. The limit applies even when the expansion would otherwise finish.
 Expansions already started are retained. Completed sibling branches do not consume each other's allowance, and later independent expansions, including runtime cloning, are checked against their own active paths. Exceeding the limit does not invalidate saved definitions.
 WIC performs no separate search for template cycles. Only invocations reached during expansion count toward the limit: unused definitions, defaults discarded by replacement, and nested native template content do not trigger nesting-limit errors.
-
-WIC begins initial template expansion after `DOMContentLoaded`. If a required native event has already occurred, initialization proceeds without waiting for it again.
 
 # Expressions
 

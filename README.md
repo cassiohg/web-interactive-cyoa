@@ -9,14 +9,13 @@ current implementation status, distinguishing supported behavior from planned wo
 
 ## Use on a page
 
-Build the library, then include the generated bundle in an ordinary HTML page:
+Build the library, then include the generated bundle in the page's `<head>`.
 
 ```html
-<script defer src="wic.min.js"></script>
+<script async blocking="render" src="wic.min.js"></script>
 ```
 
-The bundle includes Solid and starts automatically. A consuming site needs no
-package manager or application JavaScript.
+The bundle includes Solid and starts automatically when the HTML has finished parsing. This script tag keeps the page hidden until WIC initializes the game. A consuming site needs no package manager or application JavaScript.
 
 ## Development
 
