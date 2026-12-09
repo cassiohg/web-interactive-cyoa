@@ -1,6 +1,6 @@
 # Web Interactive CYOA
 
-Web Interactive CYOA (WIC) is a browser library that allows designers to build reusable HTML structures and configure relationship behaviors between them. The designer owns the HTML and CSS, allowing them to produce any webpage layout and style they envision.
+Web Interactive CYOA (WIC) is a browser library that allows designers to build reusable HTML structures and configure relationship behaviors between them. The designer owns the HTML and CSS, allowing them to produce any webpage layout and style they envision. WIC is an invitation to enter the world of HTML design, so designers could steer away of static image design using image editors, which will give them the possibility to add interactivity without having to write code.
 
 Learn how WIC works from the [example sources](examples/). [Build the examples](#build) to open standalone copies in your browser.
 
@@ -22,7 +22,7 @@ Point this project's root directory to the agent's context so it can find the [a
 
 ## Run a playground
 
-Create directory `./playground` and create file `./playground/index.html` then run.
+Create directory `./playground` and create file `./playground/index.html`, then run.
 
 ```sh
 bun install
