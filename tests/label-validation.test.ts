@@ -79,6 +79,12 @@ describe('readListLabel', () => {
 			}
 		},
 	);
+
+	test.each(['error', String.raw`"\u0065rror"`])('rejects the reserved configuration error color %s', spelling => {
+		expect(readListLabel('colors', spelling)).toEqual({
+			reason: 'Color label "error" is reserved for blocking configuration errors.',
+		});
+	});
 });
 
 describe('parseListLabel', () => {

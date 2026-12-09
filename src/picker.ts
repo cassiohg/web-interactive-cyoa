@@ -6,6 +6,7 @@ import {
 } from './display-copies';
 import { authoredInlineStyle, setHidden } from './hidden';
 import { copyMirror, findDuplicateId } from './mirror-copying';
+import { applyProvidedState, initializeProvidedStates, type ProvidedStates } from './reactivity';
 import { findSavedTemplate, type SavedTemplate } from './template-discovery';
 import { traverseElements, type PreparationBatch, type PreparedInstanceConfiguration } from './template-expansion';
 import { createTemplateNestingGuard } from './template-nesting';
@@ -26,7 +27,7 @@ interface PickerSettings {
 	expansion?: PickerExpansion;
 }
 
-export type PickerConfiguration = WicElementConfiguration & PickerSettings;
+export type PickerConfiguration = WicElementConfiguration & PickerSettings & ProvidedStates;
 
 interface Picker {
 	readonly configuration: PickerConfiguration;
@@ -172,6 +173,11 @@ export function registerPickers(
 		const { element } = configuration;
 		let picker = state.pickers.entries.get(element);
 		if (!picker) {
+			const { attributes, template } = configuration;
+			const sourceError = attributes.get('template')?.rejected || attributes.get('selector')?.rejected ||
+				(!template && !getOptionalAttribute(attributes, 'selector'));
+			element.classList.toggle('error', sourceError);
+			initializeProvidedStates(configuration, { frozen: false });
 			// Keep authored nodes live in a container whose visibility is independent of their own WIC states.
 			const emptyDisplay = element.ownerDocument.createElement('div');
 			emptyDisplay.style.display = 'contents';
@@ -230,7 +236,7 @@ export function setPickerFrozen(state: WicState, configuration: PickerConfigurat
 	const picker = state.pickers.entries.get(configuration.element);
 	if (!picker) return;
 	picker.frozen = frozen;
-	configuration.element.classList.toggle('frozen', frozen);
+	applyProvidedState(configuration, 'frozen', frozen);
 	if (frozen) closeMenu(state, picker);
 	requestDisplayUpdate(state);
 }
@@ -447,7 +453,11 @@ export function removePickerElements(state: WicState, elements: ReadonlySet<Elem
 /** Clears surviving slot assignments and menus before reset restores all original instance states. */
 export function resetPickers(state: WicState): void {
 	state.pickers.open = null;
-	for (const picker of state.pickers.entries.values()) picker.assigned = null;
+	for (const picker of state.pickers.entries.values()) {
+		picker.assigned = null;
+		picker.frozen = false;
+		applyProvidedState(picker.configuration, 'frozen', false);
+	}
 	state.pickers.assignments.clear();
 	requestDisplayUpdate(state);
 }

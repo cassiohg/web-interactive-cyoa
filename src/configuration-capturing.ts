@@ -16,6 +16,7 @@ import {
 import { diagnostics } from './diagnostics';
 import type { IncrementConfiguration } from './increments';
 import { readPickerSettings } from './picker';
+import { readRollSettings, type RollConfiguration } from './rolls';
 import type { SavedTemplate } from './template-discovery';
 import type { WicElementWithTargets } from './wic-elements-with-targets';
 
@@ -87,7 +88,8 @@ export function processProvidedConfiguration(
 	scope: ScopeContext,
 	templates: ReadonlyMap<string, SavedTemplate>,
 	capture = DEFAULT_CAPTURE,
-): WicElementWithTargets | IncrementConfiguration | (WicElementConfiguration & { readonly kind: 'provided' }) {
+): WicElementWithTargets | IncrementConfiguration | RollConfiguration |
+	(WicElementConfiguration & { readonly kind: 'provided' }) {
 	// Process fixed attributes in definition order, starting with the ID.
 	const attributes: CapturedAttributes = new Map();
 	for (const [name, kind, dynamic, rules] of PROVIDED_ATTRIBUTES[element.localName]!) {
@@ -137,6 +139,7 @@ function readProvidedElementSettings(
 		case 'wic-cloner-remover': return readClonerRemoverSettings(element, attributes);
 		case 'wic-increment': return { kind: 'increment' as const, limit: null };
 		case 'wic-decrement': return { kind: 'decrement' as const, increment: null };
+		case 'wic-roll': return readRollSettings(element, attributes);
 		case 'wic-summary': return { kind: 'summary' as const, sources: [] };
 		case 'wic-picker': return readPickerSettings(element, attributes, templates);
 	}

@@ -148,6 +148,7 @@ describe('cloner clicks', () => {
 		const parent = element(mode === 'sibling' ? 'container' : 'slot');
 		expect(Array.from(parent.children, child => child.localName)).toEqual(expected);
 		expect(document.querySelector('my-choice')?.textContent).toBe('Created');
+		expect(element('create').classList.contains('error')).toBe(false);
 	});
 
 	test('continues an enclosing index scope through clone insertion, removal and reset', () => {
@@ -234,6 +235,7 @@ describe('cloner clicks', () => {
 		click('create');
 		expect(element('slot').children).toHaveLength(2);
 		expect(cloner.classList.contains('locked')).toBe(false);
+		expect(cloner.classList.contains('error')).toBe(false);
 		expect(errors).not.toHaveBeenCalled();
 	});
 
@@ -251,6 +253,7 @@ describe('cloner clicks', () => {
 		click('create');
 		expect(element('slot').children).toHaveLength(2);
 		expect(cloner.classList.contains('locked')).toBe(false);
+		expect(cloner.classList.contains('error')).toBe(false);
 		expect(errors.mock.calls).toEqual([[expect.objectContaining({
 			source: cloner, attributeName: 'limit', attributeValue: authoredValue, reason: expect.stringMatching(/\S/),
 		})]]);
@@ -486,29 +489,43 @@ describe('cloner clicks', () => {
 		}
 	});
 
-	test('locked reads the cloner and remover by their saved IDs', () => {
+	test('locked and frozen read the cloner and remover by their saved IDs', () => {
 		start(`
 			<template id="my-choice"></template>
+			<my-choice id="freeze" selectable></my-choice>
 			<wic-counter id="locks"
 				expression="locked('create') + ':' + locked('remove') + ':' + locked('unpaired')"></wic-counter>
+			<wic-counter id="freezes"
+				expression="frozen('create') + ':' + frozen('remove') + ':' + frozen('unpaired')"></wic-counter>
 			<div id="slot"></div>
-			<wic-cloner id="create" template="my-choice" location="#slot" limit="1"></wic-cloner>
+			<wic-cloner id="create" template="my-choice" location="#slot" limit="1" freeze="selected('freeze')"></wic-cloner>
 			<wic-cloner-remover id="remove" for="create"></wic-cloner-remover>
-			<wic-cloner-remover id="unpaired"></wic-cloner-remover>
+			<wic-cloner-remover id="unpaired" for="missing"></wic-cloner-remover>
 		`);
 		const locks = element('locks');
+		const freezes = element('freezes');
 		expect(locks.textContent).toBe('false:true:false');
+		expect(freezes.textContent).toBe('false:false:false');
 		expect(element('remove').classList.contains('locked')).toBe(true);
+		expect(element('unpaired').classList.contains('error')).toBe(true);
 		expect(element('unpaired').classList.contains('locked')).toBe(false);
 		element('create').id = 'edited-create';
 		element('remove').id = 'edited-remove';
 		click('edited-create');
 		expect(locks.textContent).toBe('true:false:false');
 		click('unpaired');
+		click('freeze');
+		expect(locks.textContent).toBe('true:false:false');
+		expect(freezes.textContent).toBe('true:true:false');
+		click('edited-remove');
 		expect(element('slot').children).toHaveLength(1);
+		click('freeze');
+		expect(freezes.textContent).toBe('false:false:false');
 		click('edited-remove');
 		expect(locks.textContent).toBe('false:true:false');
-		expect(errors).not.toHaveBeenCalled();
+		expect(errors.mock.calls).toEqual([[expect.objectContaining({
+			source: element('unpaired'), attributeName: 'for', attributeValue: 'missing',
+		})]]);
 	});
 
 	test.each(['first', 'last'])('removes one retained clone in %s creation order even when detached', order => {
@@ -718,6 +735,7 @@ describe('cloner clicks', () => {
 		expect(element('slot').children).toHaveLength(0);
 		expect(element('elsewhere').children).toHaveLength(0);
 		expect(element('total').textContent).toBe('2');
+		expect(element('remove-nested').classList.contains('error')).toBe(true);
 		expect(element('remove-nested').classList.contains('locked')).toBe(false);
 		expect(element('nested-remover-lock').textContent).toBe('false');
 		click('remove-nested');

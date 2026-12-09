@@ -83,6 +83,8 @@ export function registerSummaries(state: WicState, resolved: ReadonlyMap<Summary
 		const { element } = configuration;
 		let summary = entries.get(element);
 		if (!summary) {
+			const selector = configuration.attributes.get('selector');
+			element.classList.toggle('error', !selector || !!selector.rejected);
 			summary = { configuration, matches: new Set(), mirrors: new Map(), collisions: new Map() };
 			entries.set(element, summary);
 		}

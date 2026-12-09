@@ -99,6 +99,9 @@ export function readListLabel(
 	if (kind === 'colors' && RESERVED_COLORS.has(label)) {
 		return { reason: `Color label "${label}" is reserved for an instance state.` };
 	}
+	if (kind === 'colors' && label === 'error') {
+		return { reason: 'Color label "error" is reserved for blocking configuration errors.' };
+	}
 	return { label };
 }
 

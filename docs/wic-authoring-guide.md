@@ -121,17 +121,17 @@ If exclusive choices also spend from a budget, test switching at the cap. WIC ch
 
 - Read a counter by its unquoted label, as in `weight` or `travel_budget`. Counter labels follow JavaScript identifier character rules and reserve the WIC function names and boolean literals. A counter reads as zero until something contributes to it.
 - Configure thresholds with arithmetic, comparisons, boolean logic, or a conditional such as `gold >= 2 ? 'Ready' : 'Need gold'`. WIC accepts `+`, `-`, `*`, `/`, `%`, and `**` or `^` for powers. It supports `==`, `!=`, `===`, `!==`, and the order comparisons. `=` is an alias for `==`, `&` for `&&`, and `|` for `||`. Use `!` to negate a condition. Expressions can use numbers, booleans, strings, parentheses, and WIC's functions.
-- Read a choice's state with `selected('rope')`, `selectable('rope')`, `locked('rope')`, `forceSelected('rope')`, `frozen('rope')`, or `hidden('rope')`. `locked()` also works on cloners, cloner removers, increments, and decrements. Give elements you refer to explicit IDs. A missing target makes the expression invalid when the call runs. Use the ID alone for a state or `for` reference. Use CSS syntax such as `#gear > .gear-option` for `selector` and `location`.
+- Read a choice's state with `selected('rope')`, `selectable('rope')`, `locked('rope')`, `forceSelected('rope')`, `frozen('rope')`, or `hidden('rope')`. Cloners, cloner removers, increments, decrements, and rolls provide `locked()` and `frozen()`. Pickers provide `frozen()`. Give elements you refer to explicit IDs. A missing target or unsupported state makes the expression invalid when the call runs. Use the ID alone for a state or `for` reference. Use CSS syntax such as `#gear > .gear-option` for `selector` and `location`.
 - Put expressions in quoted HTML attributes. For example, `selectable="selected('rope') &amp;&amp; weight &lt;= 3"` requires Rope as well as room in the bag. Use `&lt;` for `<` and `&amp;` for `&` in markup.
 - Use `round(value, places)`, `floor(value, places)`, or `ceil(value, places)` for rounding. The optional precision is a nonnegative integer and defaults to zero. For example, `round(gold / 3, 2)` rounds to two decimal places.
 
 ### Contribute, display, and style
 
-Write contributions as `label += expression`. For example, `contributions="gold += -2; weight += 1 + bonus"` spends gold and adds weight while the instance is selected. Amounts must be finite numbers. An invalid amount at play time contributes zero. Amounts can change with the game state while the choice stays selected. Outside the prospective check in `selectable`, expressions see the current totals.
+Write contributions as `label += expression`. For example, `contributions="gold += -2; weight += 1 + bonus"` spends gold and adds weight while the instance is selected. Each element's final amount for a counter must be finite and have a magnitude at most `Number.MAX_SAFE_INTEGER / 2`. WIC logs an invalid amount and uses zero, including when checking a prospective selection. The sum of several contributions can exceed the individual limit. Amounts can change with the game state while the choice stays selected. Outside the prospective check in `selectable`, expressions see the current totals.
 
-Use `<wic-counter expression="gold"></wic-counter>` to display a total or any expression result as text. Put surrounding labels and markup outside the element, since WIC replaces all its contents. A missing or invalid expression displays blank text.
+Use `<wic-counter expression="gold"></wic-counter>` to display a total or any expression result as text. Put surrounding labels and markup outside the element, since WIC replaces all its contents. A missing, blank, or invalid expression clears the text and adds `.error`. A valid result clears that class.
 
-Use `colors="low-stock: gold &lt; 2; ready: selected('rope')"` on an instance, a `wic-counter`, or a `wic-increment` to apply CSS classes while their conditions hold. Define the look of those classes in CSS. Quote a class name that contains a colon, semicolon, or quotation mark. Use class names other than the state classes `selected`, `unselectable`, `locked`, `forceSelected`, and `frozen`.
+Use `colors="low-stock: gold &lt; 2; ready: selected('rope')"` on an instance, a `wic-counter`, or a `wic-increment` to apply CSS classes while their conditions hold. Define the look of those classes in CSS. Quote a class name that contains a colon, semicolon, or quotation mark. WIC reserves `selected`, `unselectable`, `locked`, `forceSelected`, `frozen`, and `error`.
 
 For `contributions`, `exclusive`, and `colors`, semicolons separate list items outside quoted strings. WIC keeps valid items when it encounters a bad item. If the same label occurs more than once, the last valid item wins.
 
@@ -154,7 +154,7 @@ An inert `wic-clipboard` can hold named expressions and lists for other elements
 
 `copy('id', 'attribute')` takes two quoted strings. An expression copy acts as one grouped expression. A standalone copy in a list inserts entries of the same type at that position. The canteen adds `1` to `items` and `2` to `weight`, because its local weight entry comes after the copied one.
 
-An instance, a template itself, or an increment can also supply compatible configurations by ID. A copy reuses the definition and evaluates it for the receiving element. This includes substituting that element's scope and index values throughout nested copies. WIC reports missing, incompatible, or circular references in the console and discards the affected expression or list item.
+Any element with a saved WIC expression can supply that expression by ID. For example, `copy('count-display', 'expression')` can reuse the expression of a named `wic-counter`. Instances, saved templates, clipboards, and increments can supply compatible standalone lists. A copy reuses the definition and evaluates it for the receiving element. This includes substituting that element's scope and index values throughout nested copies. WIC reports missing, incompatible, or circular references in the console and discards the affected expression or list item.
 
 ## Reuse sections with dynamic parameters
 
@@ -206,7 +206,7 @@ Use an increment and a paired decrement when only the quantity needs to change.
 <p>Rations <wic-counter expression="rations"></wic-counter></p>
 ```
 
-Each click accepted by the increment adds one to its count. The decrement takes one away and locks at zero. WIC multiplies each contribution amount by the current count, so adding `gold += -price` charges the current price for every accumulated ration. If the price changes, the whole contribution changes with it.
+Each click accepted by the increment adds one to its count. The decrement takes one away and locks when its paired count reaches zero. WIC multiplies each finite per-click amount by the current count, so adding `gold += -price` charges the current price for every accumulated ration. If a product exceeds the contribution bound, WIC uses zero for that counter until the product becomes valid again. A nonblank `for` that fails to identify a live increment gives the decrement `.error`.
 
 The increment locks at its `limit` or while its `lock` expression is truthy. A paired decrement can still lower a positive count. Lowering the limit lowers the count as needed. A truthy `freeze` blocks both controls and holds their applied cap, lock, and color states while contributions can still update. Paired decrements also receive the increment's `colors` classes. When the controls thaw, WIC enforces the current cap.
 
@@ -235,7 +235,24 @@ Each successful cloner click creates one instance of the named template. Use the
 
 The remover's `for` is the cloner's ID. It locks when its cloner has zero clones. Its `order` is `last` by default or `first` to remove the oldest clone, using creation order. Removing a clone withdraws its contributions and those of its contents. A cloner's `limit` counts clone roots in the document. When it falls, WIC removes excess clones newest first. A truthy `freeze` holds the cap and pauses removal and both click actions until the cloner thaws.
 
-Cloner and increment limits can read game state. A missing, blank, or discarded `limit` starts uncapped. An accepted limit must evaluate to an integer number. Zero or a negative number allows zero. If evaluation fails during play, WIC keeps the previous cap until a valid result arrives. WIC applies `.locked` and `.frozen` to the relevant controls.
+A cloner with a missing, blank, or malformed `location`, or a missing or unknown template, receives `.error`. A valid selector with zero matches locks the cloner until it finds a destination. A remover with a missing or invalid pairing receives `.error`, including when WIC removes its cloner.
+
+Cloner, increment, and roll limits can read game state. A missing, blank, or discarded `limit` starts uncapped. An accepted limit must evaluate to an integer number. Zero or a negative number allows zero. If evaluation fails during play, WIC keeps the previous cap until a valid result arrives. WIC applies `.locked` and `.frozen` to the relevant controls.
+
+### Roll a random result
+
+Use a roll when each accepted click should replace a counter contribution with a new result. This roll accepts three clicks while `extraRolls` is zero.
+
+```html
+<wic-roll id="coin-roll" counter="rolled_gold" min="1" max="6" limit="3 + extraRolls">
+  <button type="button">Roll for gold</button>
+</wic-roll>
+<p>Rolled gold <wic-counter expression="rolled_gold"></wic-counter></p>
+```
+
+If the draws are `2`, `5`, and `4`, the counter shows `4` and the roll locks. If other choices lower the cap to two, the counter shows the saved second result, `5`. If they raise the cap to five, WIC restores `4` and accepts two more clicks. A cap of zero or less withdraws the roll's contribution. A truthy `freeze` holds the applied cap, result, and lock until the roll thaws. Reset clears the roll's saved results.
+
+Supply one unquoted counter label and both bounds. WIC reads each bound with JavaScript's `Number()`, so a present blank bound is zero. Bounds must be finite, have a magnitude at most `Number.MAX_SAFE_INTEGER / 2`, and satisfy `min <= max`. A missing or invalid required setting adds `.error` and blocks rolling. Integer bounds give each integer in the inclusive range an equal chance. Use bare `float` or a fractional bound for a floating-point draw. Equal bounds always give that value.
 
 ## Show choices and fill slots
 
@@ -249,13 +266,13 @@ Add this after the gear choices.
 </wic-summary>
 ```
 
-A summary requires a CSS `selector` to find its source instances. It appends live copies, called mirrors, after its authored content in source document order. It shows a mirror while its original instance is selected. Only the outermost match gets its own mirror if matching instances are nested. A mirror follows the source markup, including WIC-managed additions and removals. WIC ignores clicks inside mirrors.
+A summary requires a CSS `selector` to find its source instances. A missing or invalid selector gives the summary `.error`. It appends live copies, called mirrors, after its authored content in source document order. It shows a mirror while its original instance is selected. Only the outermost match gets its own mirror if matching instances are nested. A mirror follows the source markup, including WIC-managed additions and removals. WIC ignores clicks inside mirrors.
 
 Mirror roots use the source's ordinary styling without its WIC state classes or source hide state. For styling both originals and mirrors, use classes that match in both locations. WIC prefixes IDs inside a mirror with its summary ID and `__`, such as `packed__rope`, and adjusts references to copied IDs within the same mirror. WIC reports an ID collision and skips the affected copy.
 
 ### Fill slots from existing selections
 
-A picker needs a `selector`, a `template`, or both. Add a picker anywhere the player should assign one of their selected gear choices.
+A picker needs a `selector`, a `template`, or both. A missing source, malformed selector, or unknown source template gives the picker `.error`. A valid source with zero available options can become usable during play. Add a picker anywhere the player should assign one of their selected gear choices.
 
 ```html
 <wic-picker id="left-hand" selector="#gear > .gear-option">Empty hand</wic-picker>
@@ -298,9 +315,9 @@ Use stable IDs and classes for summary and picker selectors. WIC matches existin
 
 ## Reset and check the game in play
 
-`wic-reset` clears player selections, picker assignments and menus, clones, and increment counts. It restores and reevaluates the original rules on surviving elements. A choice that starts force-selected and its contributions can therefore reappear. Automatic IDs and surviving index scopes continue their sequences. Player progress lives in the current page. Reloading starts a fresh game.
+`wic-reset` clears player selections, picker assignments and menus, clones, increment counts, and roll results. It restores and reevaluates the original rules on surviving elements. A choice that starts force-selected and its contributions can therefore reappear. Automatic IDs and surviving index scopes continue their sequences. Player progress lives in the current page. Reloading starts a fresh game.
 
-For a page under development, put `<wic-debug keep-configurations state-change></wic-debug>` in the body. WIC reads the first debug element at startup. Each flag is enabled by a bare or blank value or by `true`, `t`, or `1`. `keep-configurations` shows accepted authored attributes in the page inspector, with resolved parameters and copies on the elements that use them. Without it, WIC removes processed configuration attributes from the page. `state-change` logs the instance ID, state, and new value as states change.
+For a page under development, put `<wic-debug keep-configurations state-change></wic-debug>` in the body. WIC reads the first debug element at startup. Each flag is enabled by a bare or blank value or by `true`, `t`, or `1`. `keep-configurations` shows accepted authored attributes in the page inspector, with resolved parameters and copies on the elements that use them. With the flag off, WIC removes processed configuration attributes from the page. `state-change` logs instance states, applied roll and increment limits and contributions, and changes to an increment's count, lock, and freeze. Each log identifies the source element and its saved ID when available.
 
 Read configuration errors in the browser console. They identify the source element and, where applicable, the original attribute and the rejected value. Edit the source HTML and reload to try a changed rule. WIC uses the settings it read at startup through the rest of play, including reset.
 

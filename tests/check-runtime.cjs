@@ -128,6 +128,12 @@ ${indexedMarkup}
 			<button type="button">Add</button>
 		</wic-increment>
 		<wic-counter id="runtime-quantity" expression="quantity"></wic-counter>
+		<wic-roll id="runtime-roll" counter="rolled" min="1" max="6" limit="3 + extraRolls">
+			<button type="button">Roll</button>
+		</wic-roll>
+		<reset-choice id="lower-roll-cap" contributions="extraRolls += -1"></reset-choice>
+		<reset-choice id="raise-roll-cap" contributions="extraRolls += 3"></reset-choice>
+		<wic-counter id="runtime-roll-total" expression="rolled + ':' + locked('runtime-roll')"></wic-counter>
 ${scripts}
 		<img src="/image-gate.png?case=${name}" alt="" />${closingMarkup}`;
 }
@@ -298,6 +304,35 @@ async function snapshotStartup(page) {
 	});
 }
 
+async function checkRoll(page) {
+	return page.evaluate(async () => {
+		const candidates = [2 ** 53 - 1, 2 ** 53 - 2, 1, 4, 3, 0, 5];
+		const original = crypto.getRandomValues;
+		let draws = 0;
+		crypto.getRandomValues = words => {
+			const candidate = candidates[draws++];
+			if (candidate === undefined) throw new Error('Unexpected roll draw.');
+			words[0] = Math.floor(candidate / 2 ** 32);
+			words[1] = candidate % 2 ** 32;
+			return words;
+		};
+		try {
+			const roll = '#runtime-roll button';
+			const snapshots = [];
+			for (const selector of [
+				roll, roll, roll, roll, '#lower-roll-cap .reset-pick', '#raise-roll-cap .reset-pick', roll, roll, roll,
+			]) {
+				document.querySelector(selector).click();
+				await new Promise(resolve => setTimeout(resolve, 0));
+				snapshots.push([document.getElementById('runtime-roll-total').textContent, draws]);
+			}
+			return snapshots;
+		} finally {
+			crypto.getRandomValues = original;
+		}
+	});
+}
+
 async function checkCase(context, origin, name) {
 	const page = await context.newPage();
 	page.setDefaultTimeout(10000);
@@ -440,6 +475,7 @@ async function checkCase(context, origin, name) {
 		await minus.click();
 		await page.waitForFunction(() => document.getElementById('runtime-quantity').textContent === '1');
 		result.incrementAfterDecrementUnlocked = await page.locator('#runtime-increment.locked').count() === 0;
+		if (parser) result.rollSnapshots = await checkRoll(page);
 
 		// Exercise delegated reset clicks through the built bundle after startup and runtime attribute edits.
 		const resetReferences = await page.evaluateHandle(() => {
@@ -455,6 +491,7 @@ async function checkCase(context, origin, name) {
 		});
 		await page.locator('#reset-target').click();
 		result.afterReset = await snapshotReset(page, resetReferences);
+		result.rollAfterReset = await page.locator('#runtime-roll-total').textContent();
 		await page.locator('#reset-target').click();
 		result.afterRepeatedReset = await snapshotReset(page, resetReferences);
 		await page.locator('#reset-player .reset-pick').click();
@@ -463,6 +500,11 @@ async function checkCase(context, origin, name) {
 		await page.locator('#reset-alternate .reset-pick').click();
 		await page.waitForFunction(() => document.getElementById('reset-total').textContent === '12');
 		result.afterExclusiveSwap = await snapshotReset(page, resetReferences);
+		if (parser) {
+			await page.locator('#runtime-roll button').click();
+			await page.waitForFunction(() => /^[1-6]:false$/.test(document.getElementById('runtime-roll-total').textContent));
+			result.nativeRoll = await page.locator('#runtime-roll-total').textContent();
+		}
 		const resetState = {
 			total: '5', playerSelected: false, alternateSelected: false, forcedSelected: true, forcedFrozen: true,
 			forcedWarm: true, counterRich: false, quantity: '0', decrementLocked: true, sameContent: true,
@@ -534,6 +576,12 @@ async function checkCase(context, origin, name) {
 			}),
 			incrementPairCountsClicks: result.decrementInitiallyLocked && result.incrementAtCap &&
 				result.incrementAfterDecrementUnlocked,
+			rollRejectsCandidatesAndRestoresHistory: !parser || isDeepStrictEqual(result.rollSnapshots, [
+				['2:false', 3], ['5:false', 4], ['4:true', 5], ['4:true', 5], ['5:true', 5], ['4:false', 5],
+				['1:false', 6], ['6:true', 7], ['6:true', 7],
+			]),
+			nativeBrowserRollIsInRange: !parser || /^[1-6]:false$/.test(result.nativeRoll),
+			resetClearsRoll: result.rollAfterReset === '0:false',
 			resetUsesSavedConfigurations: isDeepStrictEqual(result.afterReset, resetState),
 			repeatedResetRebuildsContributions: isDeepStrictEqual(result.afterRepeatedReset, resetState),
 			clicksResumeAfterReset: isDeepStrictEqual(result.afterResetAndSelection, {

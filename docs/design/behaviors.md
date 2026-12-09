@@ -535,7 +535,7 @@ With `extraRolls` at zero, this roll accepts three clicks. If their results are 
 A `wic-roll` accepts the following attributes.
 
 - `counter` requires one unquoted [counter label](#contributions).
-- `min` and `max` require finite numeric literals with a magnitude of at most `Number.MAX_SAFE_INTEGER / 2`. `min` must be less than or equal to `max`.
+- `min` and `max` are required. WIC converts each present value with `Number()` and requires a finite result with a magnitude of at most `Number.MAX_SAFE_INTEGER / 2`. A present blank value converts to zero. `min` must be less than or equal to `max`.
 - `float` is a [bare attribute](#bare-attributes) that selects floating-point draws even when both bounds are integers.
 - `limit` is an optional [expression](#expressions) that reactively caps the number of accepted clicks. WIC uses the [clone limit rules](#evaluating-the-clone-limit) for expression preparation, integer result validation, and invalid results. The roll starts uncapped. See [Changing a roll's limit](#changing-a-rolls-limit).
 - `freeze` is an optional [expression](#expressions) that freezes the roll while truthy. A missing or invalid expression defaults to false. See [Freezing a roll](#freezing-a-roll).

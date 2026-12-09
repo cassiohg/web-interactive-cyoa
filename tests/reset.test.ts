@@ -7,7 +7,7 @@ import { initializeElements } from '../src/elements-initialization.ts';
 import { reset } from '../src/reset.ts';
 import { discoverTemplates } from '../src/template-discovery.ts';
 import type { PreparationBatch } from '../src/template-expansion.ts';
-import { getWicState, initializeWicState } from '../src/wic-state.ts';
+import { getWicState, initializeWicState, updateCounterContribution } from '../src/wic-state.ts';
 import { nextIdNumber } from './fixtures/id-sequence.ts';
 
 let window: Window;
@@ -170,22 +170,31 @@ test('zeros overflowed totals after all previous contributions have been withdra
 	try {
 		start(`
 			<template id="my-choice"></template>
-			<my-choice id="first" contributions="gold += 1e308; __proto__ += 1e308"></my-choice>
-			<my-choice id="second" contributions="gold += 1e308; __proto__ += 1e308"></my-choice>
+			<my-choice id="first" contributions="gold += 1e308; __proto__ += -1e308"></my-choice>
+			<my-choice id="second" contributions="gold += 1e308; __proto__ += -1e308"></my-choice>
 			<wic-counter id="total" expression="gold + ':' + __proto__"></wic-counter>
 		`);
 		click('first');
 		click('second');
-		expect(element('total').textContent).toBe('Infinity:Infinity');
+		expect(element('total').textContent).toBe('0:0');
+		// Seed the aggregate overflow through the counter writer without relying on authored contributions.
+		const state = getWicState();
+		for (const id of ['first', 'second']) {
+			const source = state.sources.get(id)!;
+			updateCounterContribution(state, source, 'gold', 1e308);
+			updateCounterContribution(state, source, '__proto__', -1e308);
+		}
+		flush();
+		expect(element('total').textContent).toBe('Infinity:-Infinity');
 		click('first');
 		click('second');
-		expect(element('total').textContent).toBe('Infinity:Infinity');
+		expect(element('total').textContent).toBe('Infinity:-Infinity');
 
 		reset();
 
 		expect(element('total').textContent).toBe('0:0');
 		click('first');
-		expect(element('total').textContent).toBe('1e+308:1e+308');
+		expect(element('total').textContent).toBe('0:0');
 	} finally {
 		errors.mockRestore();
 	}

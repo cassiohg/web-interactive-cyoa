@@ -33,6 +33,7 @@ function fixture(keep, receiverFirst) {
 	const red = `
 <section id="red" scope>
 	<my-choice id="@choice" hide="copy('@gate', 'hide') && @wood &lt; 1"></my-choice>
+	<wic-counter id="@price" expression="@base + 2"></wic-counter>
 </section>`;
 	const blue = `
 <section id="blue" scope>
@@ -42,6 +43,8 @@ function fixture(keep, receiverFirst) {
 		</replacement>
 	</my-choice>
 	<my-choice id="@gate" hide="@gold &lt; 1"></my-choice>
+	<my-choice id="@credit" force-select="true" contributions="@base += 3"></my-choice>
+	<wic-counter id="@total" expression="2 * copy('_red_price', 'expression')"></wic-counter>
 </section>`;
 	return `<!doctype html>
 <html lang="en">
@@ -98,6 +101,9 @@ async function checkCase(origin, name, keep) {
 				generatedId: document.querySelector('[data-generated]')?.id,
 				generatedHide: document.querySelector('[data-generated]')?.getAttribute('hide') ?? null,
 				redHide: attribute('_red_choice', 'hide'), blueHide: attribute('_blue_choice', 'hide'),
+				blueTotalExpression: attribute('_blue_total', 'expression'),
+				redPrice: document.getElementById('_red_price')?.textContent,
+				blueTotal: document.getElementById('_blue_total')?.textContent,
 				panelHref: document.querySelector('#_blue_panel a')?.getAttribute('href'),
 				directive: attribute('_blue_panel', 'wic-dynamic'),
 				kitHide: attribute('kit', 'hide'), kitLock: attribute('kit', 'lock'),
@@ -122,6 +128,7 @@ async function checkCase(origin, name, keep) {
 		result.expected = {
 			generatedId: 'my-choice_2', generatedHide: keep ? '(7)' : null,
 			redHide: null, blueHide: keep ? '((_blue_gold < 1) && _blue_wood < 1)' : null,
+			blueTotalExpression: keep ? '2 * (_blue_base + 2)' : null, redPrice: '2', blueTotal: '10',
 			panelHref: '#__blue_panel_gate', directive: keep ? 'id' : null,
 			kitHide: keep ? '(_kit_room_gold + 1)' : null, kitLock: null,
 			kitContributions: keep ? ['_kit_room_gold += 3', 'gold += 2'] : null,

@@ -1,6 +1,7 @@
 import type { AnyExpression } from 'jse-eval';
 import type { ConfigurationDefinition } from './configuration-reading';
 import type { ScopeContext } from './configuration-scopes';
+import type { InstanceStateName } from './expression-evaluation';
 
 /** Supported reusable-definition and resolved-receiver formats. */
 export type ConfigurationKind = 'expression' | 'contributions' | 'groups' | 'colors';
@@ -82,8 +83,10 @@ export interface WicElementConfiguration {
 	readonly id: string | null;
 	readonly attributes: CapturedAttributes;
 	readonly scope: ScopeContext;
+	/** Whether the element may supply a standalone list copy. */
 	readonly copyable: boolean;
 	readonly receiver: boolean;
+	state?: Readonly<Partial<Record<InstanceStateName, boolean>>>;
 }
 
 /** One supported attribute's name, saved format, dynamic substitution permission, and optional rules. */
@@ -124,15 +127,23 @@ export const PROVIDED_ATTRIBUTES = {
 		['id', undefined, true], ['expression', 'expression', true, { required: true }], ['colors', 'colors', true],
 	],
 	'wic-cloner': [
-		['id', undefined, true], ['location', undefined, true], ['template', undefined, true, { required: true }],
+		['id', undefined, true], ['location', undefined, true, { required: true }],
+		['template', undefined, true, { required: true }],
 		['limit', 'expression', true], ['freeze', 'expression', true], ['mode', undefined, false], ['order', undefined, false],
 	],
-	'wic-cloner-remover': [['id', undefined, true], ['for', undefined, true], ['order', undefined, false]],
+	'wic-cloner-remover': [
+		['id', undefined, true], ['for', undefined, true, { required: true }], ['order', undefined, false],
+	],
 	'wic-increment': [
 		['id', undefined, true], ['contributions', 'contributions', true], ['colors', 'colors', true],
 		['lock', 'expression', true], ['freeze', 'expression', true], ['limit', 'expression', true],
 	],
 	'wic-decrement': [['id', undefined, true], ['for', undefined, true]],
+	'wic-roll': [
+		['id', undefined, true], ['counter', undefined, true, { required: true }],
+		['min', undefined, true, { required: true }], ['max', undefined, true, { required: true }],
+		['float', undefined, false, { bare: true }], ['limit', 'expression', true], ['freeze', 'expression', true],
+	],
 	'wic-summary': [['id', undefined, true], ['selector', undefined, true, { required: true }]],
 	'wic-picker': [
 		['id', undefined, true], ['selector', undefined, true], ['template', undefined, true],

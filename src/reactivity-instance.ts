@@ -7,7 +7,7 @@ import {
 import { readsSavedState } from './expression-parsing';
 import {
 	createContributionReaders, createExpressionReader, createExpressionValueReader, getExpressionSource,
-	registerExpressionEffect, registerProspectiveContext,
+	isValidCounterContribution, registerExpressionEffect, registerProspectiveContext,
 } from './expression-readers';
 import { setHidden } from './hidden';
 import type { PreparedInstanceConfiguration } from './template-expansion';
@@ -24,7 +24,7 @@ export interface ExclusiveGroupMember {
 	readonly deselect: () => void;
 }
 
-/** Gets the proposed contributions if every accepted amount is a finite constant. */
+/** Gets the proposed contributions if every accepted amount is a valid constant. */
 function getConstantContributions(configuration: PreparedInstanceConfiguration): Map<string, number> | undefined {
 	const contributions = configuration.attributes.get('contributions')?.resolved;
 	if (contributions?.kind !== 'contributions') return;
@@ -32,7 +32,7 @@ function getConstantContributions(configuration: PreparedInstanceConfiguration):
 	for (const { label, expression } of contributions.items) {
 		if (!expression) continue;
 		const value = getConstantExpressionValue(expression);
-		if (typeof value !== 'number' || !Number.isFinite(value)) return;
+		if (!isValidCounterContribution(value)) return;
 		amounts.set(label, value);
 	}
 	return amounts;
@@ -130,7 +130,7 @@ export function applyConstantInstanceStates(configuration: PreparedInstanceConfi
 
 	// State-change logging reports the initial true selectable default for an eligible instance.
 	if (!mutableStates?.selectable && state.selectable && configuration.id !== null) {
-		diagnostics.stateChange(configuration.id, 'selectable', true);
+		diagnostics.stateChange(configuration.id, 'selectable', true, element);
 	}
 	if (mutableStates) configuration.mutableStates = undefined;
 }
@@ -211,7 +211,7 @@ export function setupInstanceReactivity(
 	const eligibleForClicks = configuration.selectablePresent || configuration.contributionsPresent;
 	const state = configuration.state!;
 
-	const contributions = createContributionReaders(configuration, wic);
+	const contributions = createContributionReaders(configuration, wic, true);
 	const readSelectable = createSelectableReader(configuration, wic, contributions);
 	const readLocked = createExpressionReader(configuration, 'lock', wic);
 	const readForceSelected = createExpressionReader(configuration, 'force-select', wic);
@@ -341,7 +341,7 @@ export function setupInstanceReactivity(
 				if (hidden === undefined) return;
 				setHidden(element, hidden, wic.hiddenStyles);
 				if (hidden !== (previous ?? false) && configuration.id !== null) {
-					diagnostics.stateChange(configuration.id, 'hidden', hidden);
+					diagnostics.stateChange(configuration.id, 'hidden', hidden, element);
 				}
 			},
 			{ name: debugName(configuration, 'Apply instance visibility') },
@@ -366,7 +366,7 @@ export function setupInstanceReactivity(
 				for (const name of mutableClassStates) {
 					const value = next[name]!;
 					if (value !== (previous?.[name] ?? false) && configuration.id !== null) {
-						diagnostics.stateChange(configuration.id, name, value);
+						diagnostics.stateChange(configuration.id, name, value, element);
 					}
 				}
 			},
