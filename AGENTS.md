@@ -14,10 +14,6 @@ Web interactive CYOA (WIC) enhances designer-authored HTML to provided user inte
 
 - **Keep file paths portable.** In code, scripts, configuration, and documentation, reference project files using paths relative to the repository root or to the file containing the reference, depending on how the path is resolved. If a tool requires an absolute path, compute it at runtime from the current checkout location.
 - Project terminology is the set of vocabulary used in the design docs. When a new terminology is needed, in the documentation or in the code, to refer to something not yet named in the design docs, it should be asked, through a prompt, giving the reason for the new terminology and what it is refers to, using already existing terminology.
-- Treat design questions and proposals as discussion.
-- Clarify unresolved public behavior when the task depends on it.
-- Infer behavior from the existing definitions and their necessary implications before asking for clarification. Do not treat details that can be inferred as new behavioral decisions requiring confirmation.
-- For small, explicit user-reported changes to a file already read, reconstruct the working version from the previously read contents and the reported changes instead of rereading the file. Treat that version as inferred, not verified on disk. Reread only when saved contents must be verified, the change is ambiguous, or the relevant content is no longer available in context. When rereading, explain why and limit the read to the relevant section where possible.
 - Define required and permitted behavior explicitly. Behavior necessarily implied by those definitions is also part of the specification.
 - Keep specifications and implementation plans focused on their purpose. Do not expand them merely to restate inferred behavior or describe implementation mechanics; let the code and concise comments explain those details. Change the governing definitions only when an actual behavioral gap or requested change requires it.
 - Record an open decision when an explicitly required or planned feature leaves a behavioral choice that existing definitions cannot resolve.

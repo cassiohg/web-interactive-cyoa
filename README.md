@@ -2,7 +2,7 @@
 
 Web Interactive CYOA (WIC) is a browser library that allows designers to build reusable HTML structures and configure relationship behaviors between them. The designer owns the HTML and CSS, allowing them to produce any webpage layout and style they envision.
 
-See examples in [examples directory](examples/) and open them in your browser to see them in action and learn how to use WIC.
+Learn how WIC works from the [example sources](examples/). [Build the examples](#build) to open standalone copies in your browser.
 
 If you want a agent helping you in how to use WIC, provide [Authoring Guide for Agents](docs/authoring-guide-for-agents.md) to their context.
 
@@ -38,13 +38,18 @@ representative designer markup. Library code starts at `src/index.ts`.
 bun run build
 ```
 
-The build checks TypeScript and produces one self-contained, minified IIFE:
+The build checks TypeScript and writes the release files under `dist/`.
 
-```text
-dist/wic.min.js
-```
+- `dist/wic.min.js` is the minified WIC bundle for designers to include in their own pages.
+- `dist/examples/tutorial1.html` is the standalone tutorial. Open it directly in your browser to try it offline.
 
-The build also refreshes the bundle inside `<script id="wic-bundle">` in HTML files under `examples/`. Keep that script in `<head>` to hold the first paint through initialization. Open [Tutorial 1](examples/tutorial1.html) directly in the browser to try the single-file example offline.
+Build from the release tag and attach the bundle and built example HTML files as GitHub Release assets.
+
+### Tutorials
+
+Vite writes copies of the HTML files under `examples/` to `dist/examples/`, with WIC and the highlighted code embedded. Put an empty `<script id="wic-bundle"></script>` in the example's `<head>`. The build replaces it with a plain inline `<script>` containing the WIC bundle.
+
+Inside the [examples directory](examples/), live demo are written as ordinary HTML inside an element with an ID. Adding `data-example` with that ID to the `<code class="language-html">` block shows the demo. The build copies and highlights the contents of the demo element. For a standalone snippet, put escaped HTML directly inside `<code class="language-html">`. The tutorial's inline stylesheet colors the tokens in both cases.
 
 ## Verification
 
