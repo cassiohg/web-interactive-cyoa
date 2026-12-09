@@ -89,19 +89,19 @@ describe('captureInstanceConfiguration', () => {
 
 describe('processProvidedConfiguration', () => {
 	test('reports a missing required attribute and returns an empty attribute map', () => {
-		const counter = elementFrom('<wic-counter title="@title"></wic-counter>');
+		const counter = elementFrom('<wic-show title="@title"></wic-show>');
 		expect(processProvided(counter).attributes.size).toBe(0);
 		expect(counter.hasAttribute('id')).toBe(false);
 		expect(errorSpy).toHaveBeenCalledTimes(1);
 		expect(errorSpy).toHaveBeenCalledWith({
 			source: counter, attributeName: 'expression', attributeValue: null,
-			reason: 'The wic-counter element requires the expression attribute.',
+			reason: 'The wic-show element requires the expression attribute.',
 		});
 		expect(errorSpy.mock.calls[0]?.[0].source).toBe(counter);
 	});
 
 	test('captures a bare required attribute as a present empty value', () => {
-		const counter = elementFrom('<wic-counter expression></wic-counter>');
+		const counter = elementFrom('<wic-show expression></wic-show>');
 		expect(processProvided(counter).attributes.get('expression')).toEqual(capture('expression', ''));
 		expect(errorSpy).not.toHaveBeenCalled();
 	});

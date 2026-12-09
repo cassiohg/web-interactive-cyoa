@@ -61,7 +61,7 @@ export function createExpressionReaders() {
 	return {
 		readers: new WeakMap<ExpressionContext, Map<string, ExpressionReader>>(),
 		prospectiveContexts: new Map<string, ProspectiveContext>(),
-		counterText: new Map<string, ExpressionEffect<string | null>>(),
+		showText: new Map<string, ExpressionEffect<string | null>>(),
 		hidden: new Map<string, ExpressionEffect<boolean>>(),
 		colors: new Map<string, ExpressionEffect<boolean>>(),
 	};

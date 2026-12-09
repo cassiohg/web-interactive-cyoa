@@ -15,13 +15,13 @@ const fixture = `<!doctype html>
 <style>wic-cloner,wic-cloner-remover,wic-reset{display:block;padding:8px}</style></head><body>
 <template id="clone-choice" force-select="true" contributions="gold += 1">
   <nested-choice force-select="true" contributions="gold += 2"></nested-choice>
-  <wic-counter expression="gold"><missing-choice></missing-choice><wic-cloner template="missing"></wic-cloner></wic-counter>
+  <wic-show expression="gold"><missing-choice></missing-choice><wic-cloner template="missing"></wic-cloner></wic-show>
 </template>
 <template id="nested-choice"><span>Nested choice</span></template>
 <wic-cloner id="create" template="clone-choice" location="#destination" order="before" limit="3">Create</wic-cloner>
 <wic-cloner-remover id="first" for="create" order="first">Remove first</wic-cloner-remover>
 <wic-cloner-remover id="last" for="create">Remove last</wic-cloner-remover>
-<div id="destination"></div><wic-counter id="total" expression="gold"></wic-counter>
+<div id="destination"></div><wic-show id="total" expression="gold"></wic-show>
 <wic-reset id="reset">Reset</wic-reset>
 <template id="guard-choice"><span>Guard clone</span></template>
 <wic-cloner id="child-create" template="guard-choice" location="#child-target">Child create</wic-cloner>
@@ -40,7 +40,7 @@ const fixture = `<!doctype html>
 <wic-cloner id="live-create" template="live-choice" location="#live-destination" limit="2 + extraCapacity"
   freeze="selected('freeze-live')">Create with live limit</wic-cloner>
 <wic-cloner-remover id="live-remove" for="live-create">Remove live clone</wic-cloner-remover>
-<div id="live-destination"></div><wic-counter id="live-total" expression="liveClones"></wic-counter>
+<div id="live-destination"></div><wic-show id="live-total" expression="liveClones"></wic-show>
 </body></html>`;
 writeFileSync(join(outputDirectory, 'fixture.html'), fixture);
 const routes = new Map();
@@ -153,7 +153,7 @@ async function liveLimitState(page) {
 		await page.waitForFunction(() => document.getElementById('total').textContent === '3');
 		report.observations.afterReset = await state(page);
 		report.observations.counterChildrenSkipped = await page.evaluate(() =>
-			[...document.querySelectorAll('#destination wic-counter')].every(counter =>
+			[...document.querySelectorAll('#destination wic-show')].every(counter =>
 				counter.children.length === 0 && counter.textContent === '3'));
 
 		// Keep both resolved targets connected while moving them inside a genuine mirror.

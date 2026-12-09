@@ -412,11 +412,11 @@ WIC validates each recognized attribute according to its type and discards a mal
 
 The clipboard's `id` is its only eligible attribute value for [index advancement](#index-parameters). When an element copies from a clipboard, WIC uses the [original receiver's saved values](#source-validation-and-receiver-scope) for the clipboard's copy addresses, labels, and expressions.
 
-## wic-counter
+## wic-show
 
-A `wic-counter` displays the current value of its required `expression` and updates its text whenever the result changes. If the expression is missing, blank, or invalid, including when copying or evaluation fails, WIC logs a configuration error, clears the displayed text, and applies `.error`. When the expression yields a valid result, WIC removes `.error`. The element's `colors` configuration follows the [same rules as an instance's](#colors).
+A `wic-show` replaces its contents with the current value of its required `expression` as plain text. WIC displays every valid result using JavaScript `String(value)` and updates the text whenever the result changes. If the expression is missing, blank, or invalid, including when copying or evaluation fails, WIC logs a configuration error, clears the text, and applies `.error`. A valid result, including an empty string, clears `.error`. The element's `colors` configuration follows the [same rules as an instance's](#colors).
 
-During [template expansion](#template-expansion), WIC clears the contents of each `wic-counter` and ignores any instances or provided elements inside it. This applies at startup and when a cloner creates an instance. This is to prevent content, that will naturally be removed by wic-counter, from spend time being processed.
+During [template expansion](#template-expansion), WIC discards the authored contents of each `wic-show` without preparing them. This applies at startup and when a cloner creates an instance.
 
 ## wic-cloner
 
@@ -485,12 +485,12 @@ On a remover click that selects a clone for removal, WIC pauses reactivity and [
 
 A `wic-increment` counts accepted clicks and applies its contribution list once for each accumulated click. A paired [`wic-decrement`](#wic-decrement) removes one application at a time. The count starts at zero.
 
-For example, this pair tracks up to five items and their cost. The `wic-counter` displays the quantity. In this example, other game elements supply the `price` counter.
+For example, this pair tracks up to five items and their cost. The `wic-show` displays the quantity. In this example, other game elements supply the `price` counter.
 
 ```html
 <wic-increment id="add-item" contributions="quantity += 1; gold += -price" limit="5">Add item</wic-increment>
 <wic-decrement for="add-item">Remove item</wic-decrement>
-<wic-counter expression="quantity"></wic-counter>
+<wic-show expression="quantity"></wic-show>
 ```
 
 If `price` is `2`, clicking Add item twice brings the increment's contributions to `2` for `quantity` and `-4` for `gold`. Clicking Remove item once reduces them to `1` and `-2`. If `price` then rises to `3`, the remaining item contributes `-3` to `gold`.
@@ -535,7 +535,7 @@ A `wic-roll` generates a random result on each accepted click and contributes on
 
 ```html
 <wic-roll counter="gold" min="1" max="6" limit="3 + extraRolls">Roll for gold</wic-roll>
-<wic-counter expression="gold"></wic-counter>
+<wic-show expression="gold"></wic-show>
 ```
 
 With `extraRolls` at zero, this roll accepts three clicks. If their results are `2`, `5`, and `4`, the roll contributes `4` to `gold` and locks. If `extraRolls` drops to `-1`, the limit becomes two and the roll contributes its saved second result, `5`. If `extraRolls` then rises to `2`, the limit becomes five. WIC restores `4` and the player can roll twice more at that limit.
@@ -701,7 +701,7 @@ Reset proceeds in the following order.
 1. Disable WIC click handling, reactive expression evaluation and freeze evaluation. Call Solid's `flush()` so the reactive computations observe the disabled phase before continuing.
 2. Remove all clones using the [normal removal cleanup](#removing-a-clone). Summaries remove the corresponding mirrors. Each remaining cloner's clone count returns to zero.
 3. Set every counter total to zero, clear the stored previous contribution amounts, and restore every remaining [instance](#instance-states), [cloner](#wic-cloner), [remover](#wic-cloner-remover), [increment](#wic-increment), [decrement](#wic-decrement), and [roll](#wic-roll) to its default states, including states previously retained by freezing. Discard selections saved by force-selection. Cloners, increments, and rolls return to their unfrozen, uncapped defaults. Each increment's count returns to zero, and each roll discards all its saved results.
-4. Reenable reactive expression evaluation while freeze evaluation remains disabled, then call `flush()` to let instance states, counter contributions, colors, counter displays, limits, locks, and corresponding DOM effects settle.
+4. Reenable reactive expression evaluation while freeze evaluation remains disabled, then call `flush()` to let instance states, counter contributions, colors, `wic-show` displays, limits, locks, and corresponding DOM effects settle.
 5. Reenable freeze evaluation and call `flush()` again to let its resulting state changes and DOM effects settle. Remaining summary mirrors automatically reflect the DOM changes caused by resetting instance state. Allow those mirror updates to settle.
 6. Reenable WIC click handling. Reset is complete.
 

@@ -36,7 +36,7 @@ describe('initializeElements', () => {
 					<p id="@notes" wic-dynamic="id">Rule notes</p>
 					<my-choice id="discarded-choice" lock="[1]"></my-choice>
 				</wic-clipboard>
-				<wic-counter expression="@cost"></wic-counter>
+				<wic-show expression="@cost"></wic-show>
 			</section>
 		`;
 		initializeWicState(discoverTemplates(document, keepConfigurations), keepConfigurations);
@@ -45,7 +45,7 @@ describe('initializeElements', () => {
 		const clipboard = document.querySelector<HTMLElement>('wic-clipboard')!;
 		const notes = clipboard.querySelector('p')!;
 		const discardedChoice = clipboard.querySelector('my-choice')!;
-		const counter = document.querySelector('wic-counter')!;
+		const counter = document.querySelector('wic-show')!;
 
 		const { wicElementsConfigurations, wicElementsWithTargets } = initializeElements(document);
 
@@ -96,7 +96,7 @@ describe('initializeElements', () => {
 			<my-choice id="bare" colors hide></my-choice>
 			<wic-clipboard id="rules" colors-empty=" ; ; "></wic-clipboard>
 			<my-choice id="copied" colors="copy('rules', 'colors-empty')" hide></my-choice>
-			<wic-counter id="required" expression=" \t ">Discarded content</wic-counter>
+			<wic-show id="required" expression=" \t ">Discarded content</wic-show>
 		`;
 		initializeWicState(discoverTemplates(document, keepConfigurations), keepConfigurations);
 		const { wicElementsConfigurations } = initializeElements(document);
@@ -193,8 +193,8 @@ describe('initializeElements', () => {
 			<wic-picker id="bad-selector" template="my-choice" selector="["></wic-picker>
 			<wic-picker id="bad-template" selector="#choice" template="missing"></wic-picker>
 			<wic-picker id="fallback" selector="#choice" menu-empty="missing" freeze="selected('choice')"></wic-picker>
-			<wic-counter id="picker-frozen" expression="frozen('fallback')"></wic-counter>
-			<wic-counter id="picker-locked" expression="locked('fallback')"></wic-counter>`;
+			<wic-show id="picker-frozen" expression="frozen('fallback')"></wic-show>
+			<wic-show id="picker-locked" expression="locked('fallback')"></wic-show>`;
 		initializeWicState(discoverTemplates(document, true), true);
 		initializeElements(document);
 		initializeClicks(document);
@@ -232,15 +232,15 @@ describe('initializeElements', () => {
 			]);
 	});
 
-	test.each([false, true])('clears the counter error on recovery to an empty string with keepConfigurations=%j', keepConfigurations => {
+	test.each([false, true])('wic-show clears .error on an empty result with keepConfigurations=%j', keepConfigurations => {
 		document.body.innerHTML = `
 			<template id="my-choice"></template>
 			<my-choice id="fail" selectable></my-choice>
 			<my-choice id="blank" selectable></my-choice>
 			<wic-clipboard id="rules" expression-value="2"></wic-clipboard>
-			<wic-counter id="status" expression="selected('fail') ? frozen('rules') : selected('blank') ? '' : 7"></wic-counter>
-			<wic-counter id="copied" expression="copy('rules', 'expression-value')"></wic-counter>
-			<wic-counter id="bad-copy" expression="copy('missing', 'expression-value')"></wic-counter>`;
+			<wic-show id="status" expression="selected('fail') ? frozen('rules') : selected('blank') ? '' : 7"></wic-show>
+			<wic-show id="copied" expression="copy('rules', 'expression-value')"></wic-show>
+			<wic-show id="bad-copy" expression="copy('missing', 'expression-value')"></wic-show>`;
 		initializeWicState(discoverTemplates(document, keepConfigurations), keepConfigurations);
 		initializeElements(document);
 		initializeClicks(document);
@@ -392,7 +392,7 @@ describe('initializeElements', () => {
 					contributions="copy('rules', 'contributions-reward')"></my-choice>
 				<wic-clipboard id="named$" $ expression-check="false"></wic-clipboard>
 				<my-choice id="end$"></my-choice>
-				<wic-counter expression="reward1"></wic-counter>
+				<wic-show expression="reward1"></wic-show>
 			</div>
 		`;
 		initializeWicState(discoverTemplates(document, false), false);
@@ -402,7 +402,7 @@ describe('initializeElements', () => {
 		expect(choices.map(choice => choice.id)).toEqual(['start0', 'receiver1', 'end3']);
 		expect(getWicState().sources.has('named2')).toBe(true);
 		expect(wicElementsConfigurations.get(choices[1]!)?.attributes.get('hide')?.resolvedValue).toBe('((1 === 1))');
-		expect(document.querySelector('wic-counter')?.textContent).toBe('1');
+		expect(document.querySelector('wic-show')?.textContent).toBe('1');
 		expect(errorSpy).not.toHaveBeenCalled();
 	});
 
@@ -454,7 +454,7 @@ describe('initializeElements', () => {
 				<wic-summary selector="choice-card"></wic-summary>
 				<choice-card id="@card" force-select="true" contributions="@capacity += 2"></choice-card>
 				<wic-clipboard id="@rules" scope expression-cap="@capacity"></wic-clipboard>
-				<wic-counter expression="@capacity"></wic-counter>
+				<wic-show expression="@capacity"></wic-show>
 			</section>`;
 		const templates = discoverTemplates(document, keepConfigurations);
 		initializeWicState(templates, keepConfigurations);
@@ -479,7 +479,7 @@ describe('initializeElements', () => {
 		expect(summarySources.map(source => source.id)).toEqual(['_trip_card']);
 		expect(getWicState().preparedElements.get(summary)).toBe(summaryControl);
 		expect(card.classList.contains('selected')).toBe(true);
-		expect(document.querySelector('wic-counter')?.textContent).toBe('2');
+		expect(document.querySelector('wic-show')?.textContent).toBe('2');
 		expect(clonerControl).toMatchObject({ kind: 'cloner', limit: 2 });
 		expect(cloner.classList.contains('locked')).toBe(false);
 		expect(cloner.classList.contains('frozen')).toBe(true);
@@ -525,7 +525,7 @@ describe('initializeElements', () => {
 			<template id="my-choice"></template>
 			<wic-summary id="summary" selector="["></wic-summary>
 			<wic-cloner id="matched" template="my-choice" location="#summary[selector]:not(.error)"></wic-cloner>
-			<wic-counter id="counter" expression></wic-counter>
+			<wic-show id="counter" expression></wic-show>
 			<wic-cloner id="counter-location" template="my-choice" location="#counter:not(.error)"></wic-cloner>
 			<wic-cloner id="unmatched" template="my-choice" location="#missing"></wic-cloner>
 			<wic-cloner-remover id="remover" for="summary"></wic-cloner-remover>`;

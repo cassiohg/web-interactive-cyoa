@@ -56,7 +56,7 @@ test('repeated resets clear player selections and reapply unchanged forced contr
 		<template id="my-choice"></template>
 		<my-choice id="fixed" force-select="true" contributions="gold += 5"></my-choice>
 		<my-choice id="player" contributions="gold += 3"></my-choice>
-		<wic-counter id="total" expression="gold" colors="rich: gold > 5"></wic-counter>
+		<wic-show id="total" expression="gold" colors="rich: gold > 5"></wic-show>
 	`);
 
 	for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -78,7 +78,7 @@ test('reset discards the selection saved at the start of force-selection', () =>
 		<template id="my-choice"></template>
 		<my-choice id="force" selectable></my-choice>
 		<my-choice id="choice" force-select="selected('force')" contributions="gold += 3"></my-choice>
-		<wic-counter id="total" expression="gold"></wic-counter>
+		<wic-show id="total" expression="gold"></wic-show>
 	`);
 
 	click('choice');
@@ -95,7 +95,7 @@ test('recalculates frozen states and colors using sources introduced by later in
 		<template id="my-choice"></template>
 		<my-choice id="held" force-select="bonus == 0" lock="bonus > 0" freeze="true"
 			hide="bonus > 0" contributions="gold += bonus + 1" colors="warm: bonus == 0"></my-choice>
-		<wic-counter id="total" expression="gold"></wic-counter>
+		<wic-show id="total" expression="gold"></wic-show>
 	`);
 	add('<my-choice id="later" force-select="true" contributions="bonus += 1" freeze="true"></my-choice>');
 
@@ -129,7 +129,7 @@ test.each([false, true])('uses saved configuration despite edited attributes (re
 		<my-choice id="absent"></my-choice>
 		<my-choice id="saved" force-select="true" contributions="gold += 5" freeze="true"
 			hide="true" colors="warm: true"></my-choice>
-		<wic-counter id="total" expression="gold"></wic-counter>
+		<wic-show id="total" expression="gold"></wic-show>
 	`, keepConfigurations);
 	click('present');
 	click('contributing');
@@ -172,7 +172,7 @@ test('zeros overflowed totals after all previous contributions have been withdra
 			<template id="my-choice"></template>
 			<my-choice id="first" contributions="gold += 1e308; __proto__ += -1e308"></my-choice>
 			<my-choice id="second" contributions="gold += 1e308; __proto__ += -1e308"></my-choice>
-			<wic-counter id="total" expression="gold + ':' + __proto__"></wic-counter>
+			<wic-show id="total" expression="gold + ':' + __proto__"></wic-show>
 		`);
 		click('first');
 		click('second');
@@ -204,7 +204,7 @@ test('restores defaults for instances prepared in later batches', () => {
 	start(`
 		<template id="my-choice"></template>
 		<my-choice id="initial" contributions="gold += 2"></my-choice>
-		<wic-counter id="total" expression="gold"></wic-counter>
+		<wic-show id="total" expression="gold"></wic-show>
 	`);
 	add(`
 		<my-choice id="later-player" contributions="gold += 3"></my-choice>

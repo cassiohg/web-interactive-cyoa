@@ -80,7 +80,7 @@ const floor = (number, precision) => genericRounding(Math.floor, number, precisi
 const ceil = (number, precision) => genericRounding(Math.ceil, number, precision)
 ```
 
-This sketch uses the `prepared` result from `initializeElements()` to read the saved tree for one counter element.
+This sketch uses the `prepared` result from `initializeElements()` to read the saved tree for one `wic-show` element.
 ```javascript
 import { evaluate } from 'jse-eval'
 import { createEffect } from '@solidjs/signals'

@@ -73,7 +73,7 @@ describe('diagnostics', () => {
 
 	test.each(['error', 'warn'] as const)('reports %s when optional diagnostic fields are absent', channel => {
 		// An attribute detector can omit offending-part and details fields.
-		const source = document.createElement(channel === 'error' ? 'wic-counter' : 'section');
+		const source = document.createElement(channel === 'error' ? 'wic-show' : 'section');
 		const attributeName = channel === 'error' ? 'expression' : 'scope';
 		const attributeValue = channel === 'error' ? null : 'ignored-value';
 		const reason = channel === 'error' ? 'Required attribute is missing' : 'The scope attribute ignores its value';
@@ -102,7 +102,7 @@ describe('diagnostics', () => {
 
 	test('distinguishes a missing attribute from an authored empty value', () => {
 		// Report the two source values through the same reporter.
-		const source = document.createElement('wic-counter');
+		const source = document.createElement('wic-show');
 		source.id = 'counter-3';
 		for (const attributeValue of [null, '']) {
 			diagnostics.error({

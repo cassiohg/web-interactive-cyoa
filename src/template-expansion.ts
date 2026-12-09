@@ -265,8 +265,8 @@ export function traverseElements(
 
 		// Preparation records this element before visiting its children so later calls cannot process it again.
 		preparedElements.set(element, configuration ?? 'other');
-		const counter = configuration?.kind === 'provided' && element.localName === 'wic-counter';
-		if (clipboard || counter) {
+		const show = configuration?.kind === 'provided' && element.localName === 'wic-show';
+		if (clipboard || show) {
 			// Discard authored children in either retention mode and keep the registered clipboard source.
 			if (clipboard && !keepConfigurations) element.remove();
 			element.replaceChildren();

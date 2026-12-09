@@ -34,7 +34,7 @@ Put the script tag in `<head>` as shown. A plain `<script>` there holds the firs
 
   <main>
     <h1>Pack a bag</h1>
-    <p>Weight <wic-counter expression="weight"></wic-counter> / 3</p>
+    <p>Weight <wic-show expression="weight"></wic-show> / 3</p>
     <section id="gear" aria-label="Available gear">
       <gear-choice id="rope" contributions="weight += 2">
         <replacement for="name">Rope (2)</replacement>
@@ -60,7 +60,7 @@ Put the script tag in `<head>` as shown. A plain `<script>` there holds the firs
 | --- | --- |
 | Let the player mark or unmark an option | A template instance with bare `selectable` |
 | Choose one route or character class from a group | Give each choice the same `exclusive` group |
-| Track a budget, score, or total number of choices | Add `contributions` to choices, display the total with `wic-counter`, and use it in `selectable` when it limits choices |
+| Track a budget, score, or total number of choices | Add `contributions` to choices, display the total with `wic-show`, and use it in `selectable` when it limits choices |
 | Require another choice, reveal a section, or commit a decision | Read a choice's state by ID in `selectable`, `lock`, `hide`, `force-select`, or `freeze` |
 | Add and remove quantities of an item | Pair `wic-increment` and `wic-decrement` |
 | Add and remove whole entries, each with its own choices | Pair `wic-cloner` and `wic-cloner-remover` |
@@ -129,9 +129,9 @@ If exclusive choices also spend from a budget, test switching at the cap. WIC ch
 
 Write contributions as `label += expression`. For example, `contributions="gold += -2; weight += 1 + bonus"` spends gold and adds weight while the instance is selected. Each element's final amount for a counter must be finite and have a magnitude at most `Number.MAX_SAFE_INTEGER / 2`. WIC logs an invalid amount and uses zero, including when checking a prospective selection. The sum of several contributions can exceed the individual limit. Amounts can change with the game state while the choice stays selected. Outside the prospective check in `selectable`, expressions see the current totals.
 
-Use `<wic-counter expression="gold"></wic-counter>` to display a total or any expression result as text. Put surrounding labels and markup outside the element, since WIC replaces all its contents. A missing, blank, or invalid expression clears the text and adds `.error`. A valid result clears that class.
+Use `<wic-show expression="gold"></wic-show>` to display the current result of an expression as plain text. For example, `expression="selected('rope') ? 'Packed' : 'Available'"` updates the displayed label when the rope selection changes. Put surrounding labels and markup outside the element, since WIC replaces all its contents. A missing, blank, or invalid expression clears the text and adds `.error`. A valid result, including an empty string, clears that class.
 
-Use `colors="low-stock: gold &lt; 2; ready: selected('rope')"` on an instance, a `wic-counter`, or a `wic-increment` to apply CSS classes while their conditions hold. Define the look of those classes in CSS. Quote a class name that contains a colon, semicolon, or quotation mark. WIC reserves `selected`, `unselectable`, `locked`, `forceSelected`, `frozen`, and `error`.
+Use `colors="low-stock: gold &lt; 2; ready: selected('rope')"` on an instance, a `wic-show`, or a `wic-increment` to apply CSS classes while their conditions hold. Define the look of those classes in CSS. Quote a class name that contains a colon, semicolon, or quotation mark. WIC reserves `selected`, `unselectable`, `locked`, `forceSelected`, `frozen`, and `error`.
 
 For `contributions`, `exclusive`, and `colors`, semicolons separate list items outside quoted strings. WIC keeps valid items when it encounters a bad item. If the same label occurs more than once, the last valid item wins.
 
@@ -149,12 +149,12 @@ An inert `wic-clipboard` can hold named expressions and lists for other elements
   contributions="copy('bag-rules', 'contributions-basic'); weight += 2">
   <replacement for="name">Canteen (2)</replacement>
 </gear-choice>
-<p>Items <wic-counter expression="items"></wic-counter></p>
+<p>Items <wic-show expression="items"></wic-show></p>
 ```
 
 `copy('id', 'attribute')` takes two quoted strings. An expression copy acts as one grouped expression. A standalone copy in a list inserts entries of the same type at that position. The canteen adds `1` to `items` and `2` to `weight`, because its local weight entry comes after the copied one.
 
-Any element with a saved WIC expression can supply that expression by ID. For example, `copy('count-display', 'expression')` can reuse the expression of a named `wic-counter`. Instances, saved templates, clipboards, and increments can supply compatible standalone lists. A copy reuses the definition and evaluates it for the receiving element. This includes substituting that element's scope and index values throughout nested copies. WIC reports missing, incompatible, or circular references in the console and discards the affected expression or list item.
+Any element with a saved WIC expression can supply that expression by ID. For example, `copy('count-display', 'expression')` can reuse the expression of a named `wic-show`. Instances, saved templates, clipboards, and increments can supply compatible standalone lists. A copy reuses the definition and evaluates it for the receiving element. This includes substituting that element's scope and index values throughout nested copies. WIC reports missing, incompatible, or circular references in the console and discards the affected expression or list item.
 
 ## Reuse sections with dynamic parameters
 
@@ -165,7 +165,7 @@ Use bare `scope` on an element to give its descendants a local prefix. In suppor
   <gear-choice id="@tent" selectable="@weight <= 3" contributions="@weight += 2">
     <replacement for="name">Tent (2)</replacement>
   </gear-choice>
-  <p>Camp weight <wic-counter expression="@weight"></wic-counter></p>
+  <p>Camp weight <wic-show expression="@weight"></wic-show></p>
 </section>
 ```
 
@@ -203,7 +203,7 @@ Use an increment and a paired decrement when only the quantity needs to change.
 <wic-decrement for="add-ration">
   <button type="button">Remove ration</button>
 </wic-decrement>
-<p>Rations <wic-counter expression="rations"></wic-counter></p>
+<p>Rations <wic-show expression="rations"></wic-show></p>
 ```
 
 Each click accepted by the increment adds one to its count. The decrement takes one away and locks when its paired count reaches zero. WIC multiplies each finite per-click amount by the current count, so adding `gold += -price` charges the current price for every accumulated ration. If a product exceeds the contribution bound, WIC uses zero for that counter until the product becomes valid again. A nonblank `for` that fails to identify a live increment gives the decrement `.error`.
@@ -228,7 +228,7 @@ Use a cloner for a row or card that contains its own HTML and choices. This exam
   <button type="button">Remove newest crate</button>
 </wic-cloner-remover>
 <div id="crates"></div>
-<p>Packed crates <wic-counter expression="cargo"></wic-counter></p>
+<p>Packed crates <wic-show expression="cargo"></wic-show></p>
 ```
 
 Each successful cloner click creates one instance of the named template. Use the exact template ID and a CSS `location` selector. The cloner uses the first eligible match and keeps it while it's in the document. A click retries the selector if the destination is missing. The default `mode="child"` and `order="after"` append the clone as the last child. With child mode, use `order="before"` for the first child. With `mode="sibling"`, `order` places the clone immediately before or after the location. The cloner locks when placement is unavailable or its limit is reached.
@@ -247,7 +247,7 @@ Use a roll when each accepted click should replace a counter contribution with a
 <wic-roll id="coin-roll" counter="rolled_gold" min="1" max="6" limit="3 + extraRolls">
   <button type="button">Roll for gold</button>
 </wic-roll>
-<p>Rolled gold <wic-counter expression="rolled_gold"></wic-counter></p>
+<p>Rolled gold <wic-show expression="rolled_gold"></wic-show></p>
 ```
 
 If the draws are `2`, `5`, and `4`, the counter shows `4` and the roll locks. If other choices lower the cap to two, the counter shows the saved second result, `5`. If they raise the cap to five, WIC restores `4` and accepts two more clicks. A cap of zero or less withdraws the roll's contribution. A truthy `freeze` holds the applied cap, result, and lock until the roll thaws. Reset clears the roll's saved results.
@@ -301,7 +301,7 @@ A picker with `template` set to an exact template ID offers choices from an expa
 <wic-picker template="travel-options" selector="route-choice" menu-empty="no-travel-options">
   Choose a route
 </wic-picker>
-<p>Speed <wic-counter expression="speed"></wic-counter></p>
+<p>Speed <wic-show expression="speed"></wic-show></p>
 ```
 
 Template-backed pickers normally offer unselected choices that can be selected. Picking the trail selects its source instance and adds `2` to `speed`. Clearing the slot normally attempts to deselect that instance. The instance's selection rules still apply.

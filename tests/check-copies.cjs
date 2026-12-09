@@ -33,7 +33,7 @@ function fixture(keep, receiverFirst) {
 	const red = `
 <section id="red" scope>
 	<my-choice id="@choice" hide="copy('@gate', 'hide') && @wood &lt; 1"></my-choice>
-	<wic-counter id="@price" expression="@base + 2"></wic-counter>
+	<wic-show id="@price" expression="@base + 2"></wic-show>
 </section>`;
 	const blue = `
 <section id="blue" scope>
@@ -44,7 +44,7 @@ function fixture(keep, receiverFirst) {
 	</my-choice>
 	<my-choice id="@gate" hide="@gold &lt; 1"></my-choice>
 	<my-choice id="@credit" force-select="true" contributions="@base += 3"></my-choice>
-	<wic-counter id="@total" expression="2 * copy('_red_price', 'expression')"></wic-counter>
+	<wic-show id="@total" expression="2 * copy('_red_price', 'expression')"></wic-show>
 </section>`;
 	return `<!doctype html>
 <html lang="en">

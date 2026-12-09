@@ -61,7 +61,7 @@ function expansionMarkup(keep) {
 	<article id="@inner" scope wic-dynamic="id">
 		<a href="#@target/@@target/@@@target" title="@literal" wic-dynamic=" href ; HREF ; missing ; ">Link @text</a>
 	</article>
-	<wic-counter id="@counter" expression="@points" colors="warm: @points > 0" rounding="@rounding"></wic-counter>
+	<wic-show id="@counter" expression="@points" colors="warm: @points > 0" rounding="@rounding"></wic-show>
 	<wic-cloner id="@cloner" location="#@target" template="@template" limit="2" mode="sibling" order="before"></wic-cloner>
 	<wic-cloner-remover id="@remover" for="@cloner" order="first"></wic-cloner-remover>
 	<wic-summary id="@summary" selector="#@target" mode="@mode"></wic-summary>
@@ -75,7 +75,7 @@ function expansionMarkup(keep) {
 		scope wic-dynamic="id"></wic-debug>
 	<template data-native scope wic-dynamic="id">
 		<sample-choice id="@inert" scope></sample-choice>
-		<wic-counter expression="@@inert" scope></wic-counter>
+		<wic-show expression="@@inert" scope></wic-show>
 		<placeholder for="title">Inert default</placeholder>
 	</template>
 </template>
@@ -136,7 +136,7 @@ function parsingMarkup(keep) {
 	contributions="before += 1; bad_points += unknown(@bad); after += round(2.5); copy('other')"
 	exclusive="club; gated: [1]; later: true; copy('other', 'exclusive-groups')"
 	colors="warm: @points > 0; broken: @points.value; cool: false">
-	<wic-counter data-source="counter" expression="@points.value" colors="warm: true"></wic-counter>
+	<wic-show data-source="counter" expression="@points.value" colors="warm: true"></wic-show>
 	<a data-parsing-link href="#@target" wic-dynamic="href">Prepared descendant</a>
 </template>
 <section id="parse-area" scope>
@@ -146,7 +146,7 @@ function parsingMarkup(keep) {
 		exclusive-bad="club; gated: [1]" colors-bad="broken: @points.value"
 		contributions-valid="points += copy('other', 'contributions')" exclusive-valid="club; gated: true"
 		colors-valid="warm: selected('other') &amp; true"></wic-clipboard>
-	<wic-counter data-parsing-later expression="copy('other', 'expression-value') + ceil(2.5)"></wic-counter>
+	<wic-show data-parsing-later expression="copy('other', 'expression-value') + ceil(2.5)"></wic-show>
 	<wic-clipboard id="other" expression-value="@points" exclusive-groups="imported"></wic-clipboard>
 </section>`;
 }
@@ -173,15 +173,15 @@ function listCopyMarkup(keep) {
 <wic-debug keep-configurations="${keep}"></wic-debug>
 <template id="copy-choice" data-source="copy-template" selectable="copy(@target, @attribute)"
 	${attributes(listCopyOwners[0][1])}>
-	<wic-counter data-source="copy-counter" expression="copy(@target, @attribute)"
-		${attributes(listCopyOwners[1][1])}></wic-counter>
+	<wic-show data-source="copy-counter" expression="copy(@target, @attribute)"
+		${attributes(listCopyOwners[1][1])}></wic-show>
 	<a data-copy-link href="#@target" wic-dynamic="href">Prepared descendant</a>
 </template>
 <section id="copy-area" scope>
 	<copy-choice data-source="copy-instance" id="@choice"></copy-choice>
 	<wic-clipboard data-source="copy-clipboard" expression-test="copy(@target, @attribute)"
 		${attributes(listCopyOwners[2][1])} contributions-errors="${listCopyGeneric}"></wic-clipboard>
-	<wic-counter data-copy-later expression="copy('@rules', 'expression-value')"></wic-counter>
+	<wic-show data-copy-later expression="copy('@rules', 'expression-value')"></wic-show>
 	<wic-clipboard id="@rules" expression-value="@points"
 		contributions-list="before += 2; imported += 3" exclusive-list="before: false; imported"
 		colors-list="before: false; imported: true"></wic-clipboard>
@@ -250,13 +250,13 @@ function labelMarkup(keep) {
 	return `
 <wic-debug keep-configurations="${keep}"></wic-debug>
 <template id="label-choice" data-source="label-template" selectable="null + this" ${attributes(labelOwners[0][1])}>
-	<wic-counter data-source="label-counter" expression="null + this" ${attributes(labelOwners[1][1])}></wic-counter>
+	<wic-show data-source="label-counter" expression="null + this" ${attributes(labelOwners[1][1])}></wic-show>
 	<a data-label-link href="#@target" wic-dynamic="href">Prepared descendant</a>
 </template>
 <section id="label-area" scope>
 	<label-choice data-source="label-instance" id="@choice"></label-choice>
 	<wic-clipboard data-source="label-clipboard" ${attributes(labelOwners[2][1])}></wic-clipboard>
-	<wic-counter data-label-later expression="null + this + @points"></wic-counter>
+	<wic-show data-label-later expression="null + this + @points"></wic-show>
 </section>`;
 }
 
@@ -278,15 +278,15 @@ function emptyConfigurationMarkup(keep) {
 ${emptyVariants.map(({ name, suffix }) => `
 	<empty-choice data-source="empty-instance-${name}" id="@${name}"
 		selectable${name === 'separators' ? '=" "' : suffix} contributions${suffix} exclusive${suffix} colors${suffix}></empty-choice>
-	<wic-counter data-source="empty-counter-${name}" expression="0" colors${suffix}></wic-counter>
+	<wic-show data-source="empty-counter-${name}" expression="0" colors${suffix}></wic-show>
 	<wic-clipboard data-source="empty-clipboard-${name}"
 		contributions-test${suffix} exclusive-test${suffix} colors-test${suffix}></wic-clipboard>`).join('')}
 	<empty-choice data-source="inherited-color-instance"></empty-choice>
 	<unconfigured-choice data-source="empty-missing-instance"></unconfigured-choice>
-	<wic-counter data-source="empty-missing-counter"></wic-counter>
+	<wic-show data-source="empty-missing-counter"></wic-show>
 	<wic-clipboard data-source="empty-missing-clipboard"></wic-clipboard>
 	<empty-choice data-source="empty-malformed-instance" contributions="broken" exclusive=":" colors="broken"></empty-choice>
-	<wic-counter data-source="empty-malformed-counter" expression="0" colors="broken"></wic-counter>
+	<wic-show data-source="empty-malformed-counter" expression="0" colors="broken"></wic-show>
 	<wic-clipboard data-source="empty-malformed-clipboard"
 		contributions-test="broken" exclusive-test=":" colors-test="broken"></wic-clipboard>
 </section>`;
@@ -374,7 +374,7 @@ ${suppliedChain('finite-choice', 99, 'finite', '')}`,
 			const depth = 101 - index;
 			const child = depth === 100 ? `
 	<step-101 scope contributions="@untouched">
-		<wic-counter expression="@untouched" scope></wic-counter>
+		<wic-show expression="@untouched" scope></wic-show>
 		<a href="#@untouched" wic-dynamic="href">Untouched</a>
 	</step-101>` : depth < 101 ? `\n\t<step-${depth + 1}></step-${depth + 1}>` : '\n\t<b>Finite end</b>';
 			return `<template id="StEp-${depth}" title="Saved" selectable="true">${child}\n</template>`;
@@ -519,7 +519,7 @@ async function observe(page, name) {
 						: attribute === 'force-select' ? 'force' : attribute}`, keep))
 					&& retained(instance, 'exclusive', `${outerPrefix}club`, keep)
 					&& retained(instance, 'colors', `warm: ${outerPrefix}points > 0`, keep));
-				const counter = instance.querySelector('wic-counter');
+				const counter = instance.querySelector('wic-show');
 				const cloner = instance.querySelector('wic-cloner');
 				const remover = instance.querySelector('wic-cloner-remover');
 				const summary = instance.querySelector('wic-summary');
@@ -560,7 +560,7 @@ async function observe(page, name) {
 				const inert = native.content.querySelector('sample-choice');
 				check(`${outer}:nativeContentInert`, native.hasAttribute('scope') && attr(native, 'wic-dynamic') === 'id'
 					&& inert.id === '@inert' && inert.hasAttribute('scope') && !inert.hasAttribute('class')
-					&& attr(native.content.querySelector('wic-counter'), 'expression') === '@@inert'
+					&& attr(native.content.querySelector('wic-show'), 'expression') === '@@inert'
 					&& native.content.querySelector('placeholder')?.textContent === 'Inert default');
 				check(`${outer}:consumedWrappersRemoved`, !instance.querySelector('replacement, placeholder'));
 			}
@@ -768,8 +768,8 @@ async function observe(page, name) {
 			check('refusalPrecedesAllPreparation', !refused.hasAttribute('id') && !refused.hasAttribute('title')
 				&& !refused.hasAttribute('selectable') && refused.hasAttribute('scope')
 				&& attr(refused, 'contributions') === '@untouched'
-				&& attr(refused.querySelector('wic-counter'), 'expression') === '@untouched'
-				&& refused.querySelector('wic-counter').hasAttribute('scope')
+				&& attr(refused.querySelector('wic-show'), 'expression') === '@untouched'
+				&& refused.querySelector('wic-show').hasAttribute('scope')
 				&& attr(refused.querySelector('a'), 'href') === '#@untouched'
 				&& refused.querySelector('a').hasAttribute('wic-dynamic'));
 		} else if (name === 'direct-and-growing-recursion') {
@@ -904,7 +904,7 @@ function expectedDiagnostics(name) {
 		expected.push({
 			type: 'error', selector: '[data-source="empty-missing-counter"]', payload: {
 				attributeName: 'expression', attributeValue: null,
-				reason: 'The wic-counter element requires the expression attribute.',
+				reason: 'The wic-show element requires the expression attribute.',
 			},
 		});
 		for (const [owner, attributes] of owners) {

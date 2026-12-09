@@ -320,7 +320,7 @@ describe('cloner clicks', () => {
 			<my-choice id="cut" selectable></my-choice>
 			<div id="slot"></div>
 			<wic-cloner id="create" template="my-clone" location="#slot" limit="5 - demand + relief" order="before"></wic-cloner>
-			<wic-counter id="tokens" expression="tokens"></wic-counter>
+			<wic-show id="tokens" expression="tokens"></wic-show>
 		`);
 		for (let index = 0; index < 5; index += 1) click('create');
 		const slot = element('slot');
@@ -378,7 +378,7 @@ describe('cloner clicks', () => {
 			<div id="slot"></div>
 			<wic-cloner id="create" template="my-clone" location="#slot"
 				limit="selected('cut') ? (tokens >= 5 ? 3 : tokens == 4 ? 4 : 1) : 5"></wic-cloner>
-			<wic-counter id="tokens" expression="tokens"></wic-counter>
+			<wic-show id="tokens" expression="tokens"></wic-show>
 		`);
 		for (let index = 0; index < 5; index += 1) click('create');
 		const slot = element('slot');
@@ -499,7 +499,7 @@ describe('cloner clicks', () => {
 			<wic-cloner id="create" template="gate-holder" location="#slot"></wic-cloner>
 			<wic-cloner-remover id="remove" for="create"></wic-cloner-remover>
 			<my-choice id="watch" selectable lock="${expression}"></my-choice>
-			<wic-counter id="display" expression="${expression}"></wic-counter>
+			<wic-show id="display" expression="${expression}"></wic-show>
 		`);
 		click('create');
 		click('enable');
@@ -521,10 +521,10 @@ describe('cloner clicks', () => {
 		start(`
 			<template id="my-choice"></template>
 			<my-choice id="freeze" selectable></my-choice>
-			<wic-counter id="locks"
-				expression="locked('create') + ':' + locked('remove') + ':' + locked('unpaired')"></wic-counter>
-			<wic-counter id="freezes"
-				expression="frozen('create') + ':' + frozen('remove') + ':' + frozen('unpaired')"></wic-counter>
+			<wic-show id="locks"
+				expression="locked('create') + ':' + locked('remove') + ':' + locked('unpaired')"></wic-show>
+			<wic-show id="freezes"
+				expression="frozen('create') + ':' + frozen('remove') + ':' + frozen('unpaired')"></wic-show>
 			<div id="slot"></div>
 			<wic-cloner id="create" template="my-choice" location="#slot" limit="1" freeze="selected('freeze')"></wic-cloner>
 			<wic-cloner-remover id="remove" for="create"></wic-cloner-remover>
@@ -562,7 +562,7 @@ describe('cloner clicks', () => {
 			<div id="slot"></div>
 			<wic-cloner id="create" template="my-choice" location="#slot" limit="2" order="before"></wic-cloner>
 			<wic-cloner-remover id="remove" for="create" order="${order}"></wic-cloner-remover>
-			<wic-counter id="total" expression="gold"></wic-counter>
+			<wic-show id="total" expression="gold"></wic-show>
 		`);
 		expect(element('remove').classList.contains('locked')).toBe(true);
 		click('create');
@@ -612,20 +612,20 @@ describe('cloner clicks', () => {
 		expect(Array.from(element('slot').children)).toEqual([first]);
 	});
 
-	test('shares evaluation with a later clone and keeps the counter active after removal', () => {
+	test('shares evaluation with a later clone and keeps wic-show active after removal', () => {
 		const rounding = spyOn(Math, 'round');
 		try {
 			start(`
 				<template id="my-bonus"></template>
 				<template id="my-choice" force-select="true" contributions="gold += round(bonus + 40.25)">
-					<wic-counter expression="round(bonus + 40.25)"></wic-counter>
+					<wic-show expression="round(bonus + 40.25)"></wic-show>
 				</template>
 				<my-bonus id="bonus-choice" contributions="bonus += 2"></my-bonus>
 				<div id="slot"></div>
 				<wic-cloner id="create" template="my-choice" location="#slot"></wic-cloner>
 				<wic-cloner-remover id="remove" for="create"></wic-cloner-remover>
-				<wic-counter id="display" expression="round(bonus + 40.25)"></wic-counter>
-				<wic-counter id="total" expression="gold"></wic-counter>
+				<wic-show id="display" expression="round(bonus + 40.25)"></wic-show>
+				<wic-show id="total" expression="gold"></wic-show>
 			`);
 			const display = element('display');
 			const total = element('total');
@@ -634,7 +634,7 @@ describe('cloner clicks', () => {
 
 			click('create');
 			const clone = element('slot').firstElementChild!;
-			const clonedDisplay = clone.querySelector('wic-counter')!;
+			const clonedDisplay = clone.querySelector('wic-show')!;
 			expect(clone.classList.contains('selected')).toBe(true);
 			expect(clonedDisplay.textContent).toBe('40');
 			expect(total.textContent).toBe('40');
@@ -666,7 +666,7 @@ describe('cloner clicks', () => {
 			<wic-cloner id="create" template="my-choice" location="#slot" limit="1"></wic-cloner>
 			<wic-cloner-remover id="remove" for="create"></wic-cloner-remover>
 			<wic-reset id="reset"></wic-reset>
-			<wic-counter id="total" expression="gold"></wic-counter>
+			<wic-show id="total" expression="gold"></wic-show>
 		`);
 		click('existing');
 		click('create');
@@ -703,12 +703,12 @@ describe('cloner clicks', () => {
 				<wic-clipboard id="@rules" contributions-values="gold += 7"></wic-clipboard>
 				<my-child force-select="true" contributions="gold += 3; @local += 2"></my-child>
 				<my-child force-select="true" contributions="copy('@rules', 'contributions-values')"></my-child>
-				<wic-counter class="local" expression="@local"></wic-counter>
+				<wic-show class="local" expression="@local"></wic-show>
 			</template>
 			<div id="slot"></div>
 			<wic-cloner id="create" template="my-root" location="#slot" limit="1"></wic-cloner>
 			<wic-cloner-remover id="remove" for="create"></wic-cloner-remover>
-			<wic-counter id="total" expression="gold"></wic-counter>
+			<wic-show id="total" expression="gold"></wic-show>
 		`);
 		click('create');
 		const root = element('slot').firstElementChild!;
@@ -740,7 +740,7 @@ describe('cloner clicks', () => {
 			<div id="slot"></div><div id="elsewhere"></div>
 			<wic-cloner id="create" template="my-root" location="#slot"></wic-cloner>
 			<wic-cloner-remover id="remove" for="create"></wic-cloner-remover>
-			<wic-counter id="total" expression="gold"></wic-counter>
+			<wic-show id="total" expression="gold"></wic-show>
 		`);
 		element('seed').id = 'edited';
 		click('create');
@@ -749,7 +749,7 @@ describe('cloner clicks', () => {
 		expect(appliedLimit(element('nested'))).toBe(2);
 		add(`
 			<wic-cloner-remover id="remove-nested" for="nested"></wic-cloner-remover>
-			<wic-counter id="nested-remover-lock" expression="locked('remove-nested')"></wic-counter>
+			<wic-show id="nested-remover-lock" expression="locked('remove-nested')"></wic-show>
 		`);
 		expect(element('remove-nested').classList.contains('locked')).toBe(true);
 		expect(element('nested-remover-lock').textContent).toBe('true');
@@ -777,8 +777,8 @@ describe('cloner clicks', () => {
 			<my-choice id="budget" force-select="false" contributions="capacity += 1"></my-choice>
 			<my-choice id="hold" force-select="false" selectable></my-choice>
 			<div id="slot"></div>
-			<wic-reset id="reset"></wic-reset><wic-counter id="total" expression="gold"></wic-counter>
-			<wic-counter id="capacity" expression="capacity"></wic-counter>
+			<wic-reset id="reset"></wic-reset><wic-show id="total" expression="gold"></wic-show>
+			<wic-show id="capacity" expression="capacity"></wic-show>
 		`);
 		click('budget');
 		expect(element('capacity').textContent).toBe('1');
@@ -817,14 +817,14 @@ describe('cloner clicks', () => {
 		expect(errors).not.toHaveBeenCalled();
 	});
 
-	test('counter replacement cleans a clone moved into its runtime contents', () => {
+	test('wic-show cleans up a clone moved into its contents', () => {
 		start(`
 			<template id="my-choice"></template>
 			<template id="my-leaf" force-select="true" contributions="tokens += 4"></template>
 			<my-choice id="change" contributions="gold += 1"></my-choice>
 			<div id="staging"></div>
-			<wic-counter id="slot" expression="gold"></wic-counter>
-			<wic-counter id="total" expression="tokens"></wic-counter>
+			<wic-show id="slot" expression="gold"></wic-show>
+			<wic-show id="total" expression="tokens"></wic-show>
 			<wic-cloner id="create" template="my-leaf" location="#staging" limit="1"></wic-cloner>
 			<wic-cloner-remover id="remove" for="create"></wic-cloner-remover>
 		`);
@@ -840,30 +840,30 @@ describe('cloner clicks', () => {
 		expect(element('create').classList.contains('locked')).toBe(false);
 	});
 
-	test('counter contents stay inert at startup and during cloning', () => {
+	test('wic-show contents stay inert at startup and during cloning', () => {
 		start(`
 			<template id="my-choice" force-select="true" contributions="gold += 10"></template>
 			<template id="my-root">
-				<wic-counter expression="gold">
+				<wic-show expression="gold">
 					<my-choice></my-choice><wic-cloner template="missing"></wic-cloner>
-				</wic-counter>
+				</wic-show>
 			</template>
-			<wic-counter id="initial" expression="gold">
+			<wic-show id="initial" expression="gold">
 				<my-choice></my-choice><wic-cloner template="missing"></wic-cloner>
-			</wic-counter>
+			</wic-show>
 			<div id="slot"></div><wic-cloner id="create" template="my-root" location="#slot"></wic-cloner>
 		`);
 		click('create');
 		expect(element('initial').textContent).toBe('0');
-		expect(element('slot').querySelector('wic-counter')?.textContent).toBe('0');
+		expect(element('slot').querySelector('wic-show')?.textContent).toBe('0');
 		expect(document.querySelector('my-choice')).toBeNull();
 		expect(errors).not.toHaveBeenCalled();
 	});
 
-	test('counter cleanup can find a clone during its first settling flush', () => {
+	test('wic-show can clean up a clone during its first settling flush', () => {
 		start(`
 			<template id="my-choice"><wic-clipboard id="rules" expression-value="1"></wic-clipboard></template>
-			<wic-counter id="slot" expression="0"></wic-counter>
+			<wic-show id="slot" expression="0"></wic-show>
 			<wic-cloner id="create" template="my-choice" location="#slot" limit="1"></wic-cloner>
 			<wic-cloner-remover id="remove" for="create"></wic-cloner-remover>
 		`);

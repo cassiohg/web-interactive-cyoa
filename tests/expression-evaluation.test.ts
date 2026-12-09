@@ -17,7 +17,7 @@ describe('expression evaluation', () => {
 
 	beforeEach(() => {
 		window = new Window();
-		source = window.document.createElement('wic-counter') as unknown as Element;
+		source = window.document.createElement('wic-show') as unknown as Element;
 		errors = spyOn(diagnostics, 'error').mockImplementation(() => {});
 	});
 

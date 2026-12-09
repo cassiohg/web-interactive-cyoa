@@ -55,7 +55,7 @@ There is a game style called "choose your own adventure" (CYOA) which lets playe
 
     A list copy inserts entries at the call's position.
 
-17. A HTML element, with tag name being "wic-counter", is provided so it can be placed in the page and have its content replaced by the current value of an expression defined in it. It also has the colors configuration that behaves just like an instance colors configuration.
+17. A `wic-show` element displays the current value of its expression as text. Its `colors` configuration behaves like an instance's.
 
 18. A HTML element, with tag name being "wic-cloner", is provided and, when clicked by the player, will create an instance from a template, during page runtime, at one page location defined by a CSS selector. It can receive a limit of clones to be in the HTML document. Another element, with tag name being "wic-cloner-remover", is provided and, when clicked by the player, will remove a cloned instance from a paired cloner. The remover should target a cloner in order to be paired with it.
 

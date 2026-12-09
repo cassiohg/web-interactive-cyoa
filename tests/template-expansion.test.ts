@@ -411,10 +411,10 @@ describe('traverseElements', () => {
 		document.body.innerHTML = `
 			<section id="trip" scope>
 				<div id="@ordinary" wic-dynamic="id"></div>
-				<wic-counter id="@counter" title="@title" wic-dynamic="title" expression="0"></wic-counter>
+				<wic-show id="@counter" title="@title" wic-dynamic="title" expression="0"></wic-show>
 				<wic-debug id="@debug" wic-dynamic="id"></wic-debug>
 				<wic-unknown id="@unknown" wic-dynamic="id"></wic-unknown>
-				<svg><wic-counter id="@foreign" wic-dynamic="id"></wic-counter></svg>
+				<svg><wic-show id="@foreign" wic-dynamic="id"></wic-show></svg>
 			</section>
 		`;
 		const section = document.querySelector('section')!;
@@ -523,7 +523,7 @@ describe('traverseElements', () => {
 	test('uses the expanded scope identity for supplied descendants and leaves expressions for later resolution', () => {
 		document.body.innerHTML = `
 			<template id="my-week" scope contributions="@tokens += 1">
-				<wic-counter id="@display" expression="@tokens"></wic-counter>
+				<wic-show id="@display" expression="@tokens"></wic-show>
 				<placeholder for="link"><a href="#@default">Default</a></placeholder>
 			</template>
 			<section id="year-a" scope>
@@ -538,7 +538,7 @@ describe('traverseElements', () => {
 		const { wicElementsConfigurations } = traverseElements(document, state);
 		const section = document.querySelector('section')!;
 		const week = document.querySelector('my-week')!;
-		const counter = week.querySelector('wic-counter')!;
+		const counter = week.querySelector('wic-show')!;
 		const link = week.querySelector('a')!;
 
 		expect(week.id).toBe('_year_a_week');
@@ -722,12 +722,12 @@ describe('traverseElements', () => {
 		document.body.innerHTML = `
 			<template id="my-panel">
 				<template id="late-choice" scope>
-					<wic-counter id="@inert" expression="@tokens" scope></wic-counter>
+					<wic-show id="@inert" expression="@tokens" scope></wic-show>
 					<my-panel></my-panel>
 				</template>
 				<late-choice>Authored content</late-choice>
 				<placeholder for="body">
-					<wic-counter id="@discarded" scope></wic-counter>
+					<wic-show id="@discarded" scope></wic-show>
 				</placeholder>
 			</template>
 			<my-panel><replacement for="body"><wic-reset></wic-reset></replacement></my-panel>
@@ -736,7 +736,7 @@ describe('traverseElements', () => {
 		const { wicElementsConfigurations } = traverseElements(document, state);
 		const panel = document.querySelector('my-panel')!;
 		const inert = panel.querySelector('template')!;
-		const counter = inert.content.querySelector('wic-counter')!;
+		const counter = inert.content.querySelector('wic-show')!;
 		const late = panel.querySelector('late-choice')!;
 		const reset = panel.querySelector('wic-reset')!;
 
@@ -749,7 +749,7 @@ describe('traverseElements', () => {
 		expect(inert.content.querySelector('my-panel')?.hasAttribute('id')).toBe(false);
 		expect(late.textContent).toBe('Authored content');
 		expect(late.hasAttribute('id')).toBe(false);
-		expect(panel.querySelector('wic-counter')).toBeNull();
+		expect(panel.querySelector('wic-show')).toBeNull();
 		expect(errors).toEqual([]);
 	});
 
@@ -760,7 +760,7 @@ describe('traverseElements', () => {
 			<my-panel>
 				<replacement for="body">
 					<child-choice scope contributions="@tokens += 1">
-						<wic-counter id="@display" expression="@tokens"></wic-counter>
+						<wic-show id="@display" expression="@tokens"></wic-show>
 						<a href="#@tokens" wic-dynamic="href">Untouched</a>
 					</child-choice>
 				</replacement>
@@ -777,7 +777,7 @@ describe('traverseElements', () => {
 		expect(refused.hasAttribute('id')).toBe(false);
 		expect(refused.hasAttribute('selectable')).toBe(false);
 		expect(refused.getAttribute('scope')).toBe('');
-		expect(refused.querySelector('wic-counter')?.id).toBe('@display');
+		expect(refused.querySelector('wic-show')?.id).toBe('@display');
 		expect(refused.querySelector('a')?.getAttribute('wic-dynamic')).toBe('href');
 		expect(sibling.querySelector('p')?.textContent).toBe('Expanded');
 		expect(errors).toEqual([{

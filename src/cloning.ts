@@ -310,7 +310,7 @@ export function observeClonerLocks(state: WicState, document: Document): void {
 	const MutationObserver = document.defaultView?.MutationObserver;
 	if (!MutationObserver) return;
 	const observer = new MutationObserver(records => {
-		// Counter text and other non-element edits cannot affect target attachment or the clone limit.
+		// Text updates and other non-element edits cannot affect target attachment or the clone limit.
 		const changedElements = records.some(record =>
 			Array.from(record.addedNodes).some(node => node.nodeType === 1) ||
 			Array.from(record.removedNodes).some(node => node.nodeType === 1));

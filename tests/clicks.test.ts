@@ -37,7 +37,7 @@ describe('initializeClicks', () => {
 			<my-choice id="choice" contributions="gold += 5">
 				<replacement for="body"><wic-reset><span id="reset-target">Reset</span></wic-reset></replacement>
 			</my-choice>
-			<wic-counter id="total" expression="gold"></wic-counter>
+			<wic-show id="total" expression="gold"></wic-show>
 		`);
 		initializeClicks(document);
 		document.getElementById('choice')!.click();
@@ -58,7 +58,7 @@ describe('initializeClicks', () => {
 			<template id="my-choice"></template>
 			<my-choice id="choice" contributions="gold += 5"></my-choice>
 			<wic-reset><my-choice id="locked" selectable lock="true"></my-choice></wic-reset>
-			<wic-counter id="total" expression="gold"></wic-counter>
+			<wic-show id="total" expression="gold"></wic-show>
 		`);
 		document.getElementById('choice')!.click();
 		flush();
@@ -73,7 +73,7 @@ describe('initializeClicks', () => {
 			<template id="my-choice"></template>
 			<my-choice id="choice" contributions="gold += 5"></my-choice>
 			<wic-reset id="reset"></wic-reset>
-			<wic-counter id="total" expression="gold"></wic-counter>
+			<wic-show id="total" expression="gold"></wic-show>
 		`);
 		document.getElementById('choice')!.click();
 		flush();

@@ -66,7 +66,7 @@ test('rejects both top candidates for a six-sided roll and includes both endpoin
 	candidates.push(candidateCount - 1, candidateCount - 2, 0, 5);
 	start(`
 		<wic-roll id="roll" counter="gold" min="1" max="6"></wic-roll>
-		<wic-counter id="display" expression="gold"></wic-counter>
+		<wic-show id="display" expression="gold"></wic-show>
 	`);
 	expect(element('display').textContent).toBe('0');
 	expect(randomValues).not.toHaveBeenCalled();
@@ -85,7 +85,7 @@ test('rejects the top candidate and maps both endpoints of the widest allowed in
 	candidates.push(candidateCount - 1, 0, candidateCount - 2);
 	start(`
 		<wic-roll id="roll" counter="gold" min="-${bound}" max="${bound}"></wic-roll>
-		<wic-counter id="display" expression="gold"></wic-counter>
+		<wic-show id="display" expression="gold"></wic-show>
 	`);
 	click('roll');
 	expect(element('display').textContent).toBe(String(-bound));
@@ -100,7 +100,7 @@ test('scales floating-point draws with a fractional bound or a bare float attrib
 	start(`
 		<wic-roll id="fractional" counter="gold" min="-1.5" max="2"></wic-roll>
 		<wic-roll id="override" counter="gold" min="1" max="4" float></wic-roll>
-		<wic-counter id="display" expression="gold"></wic-counter>
+		<wic-show id="display" expression="gold"></wic-show>
 	`);
 	click('fractional');
 	expect(element('display').textContent).toBe('-0.625');
@@ -114,7 +114,7 @@ test('accepts equal bounds and a present blank numeric setting without drawing e
 	start(`
 		<wic-roll id="constant" counter="gold" min="${largestContribution}" max="${largestContribution}" float></wic-roll>
 		<wic-roll id="zero" counter="gold" min=" " max="0" limit="1"></wic-roll>
-		<wic-counter id="display" expression="gold"></wic-counter>
+		<wic-show id="display" expression="gold"></wic-show>
 	`);
 	click('constant');
 	click('zero');
@@ -138,7 +138,7 @@ test.each([
 		<my-choice id="parent">
 			<replacement for="body"><wic-roll id="roll" ${settings}><span id="target">Roll</span></wic-roll></replacement>
 		</my-choice>
-		<wic-counter id="display" expression="gold"></wic-counter>
+		<wic-show id="display" expression="gold"></wic-show>
 	`);
 	expect(element('roll').classList.contains('error')).toBe(true);
 	expect(errors).toHaveBeenCalledWith(expect.objectContaining({ source: element('roll') }));
@@ -168,7 +168,7 @@ test('selects saved results as the cap changes and counts repeated results as se
 		<my-choice id="minus-two" contributions="adjustment += -2"></my-choice>
 		<my-choice id="plus-five" contributions="adjustment += 5"></my-choice>
 		<wic-roll id="roll" counter="gold" min="1" max="6" limit="3 + adjustment"></wic-roll>
-		<wic-counter id="display" expression="gold + ':' + locked('roll')"></wic-counter>
+		<wic-show id="display" expression="gold + ':' + locked('roll')"></wic-show>
 	`);
 	const display = element('display');
 	for (let index = 0; index < 3; index++) click('roll');
@@ -197,7 +197,7 @@ test('saves uncapped results before the first valid limit and retains the previo
 		<wic-increment id="advance" contributions="stage += 1"></wic-increment>
 		<wic-roll id="roll" counter="gold" min="1" max="6"
 			limit="stage == 0 ? '2' : stage == 1 ? 2 : stage == 2 ? 2.5 : 4"></wic-roll>
-		<wic-counter id="display" expression="gold + ':' + locked('roll')"></wic-counter>
+		<wic-show id="display" expression="gold + ':' + locked('roll')"></wic-show>
 	`);
 	const display = element('display');
 	const limitDiagnostic = expect.objectContaining({ source: element('roll'), attributeName: 'limit' });
@@ -226,7 +226,7 @@ test('holds cap, contribution, and lock while frozen and applies the current lim
 		<my-choice id="lower"></my-choice>
 		<wic-roll id="roll" counter="gold" min="1" max="6" freeze="selected('hold')"
 			limit="round(selected('lower') ? 98.25 : 100.25) - 97"></wic-roll>
-		<wic-counter id="display" expression="gold + ':' + frozen('roll') + ':' + locked('roll')"></wic-counter>
+		<wic-show id="display" expression="gold + ':' + frozen('roll') + ':' + locked('roll')"></wic-show>
 	`);
 	const display = element('display');
 	click('roll');
@@ -265,7 +265,7 @@ test('shares a state-dependent limit while frozen receivers keep and later updat
 		<wic-increment id="plus" contributions="items += 1" limit="copy('rules', 'expression-limit')"
 			freeze="selected('hold-increment')"></wic-increment>
 		<wic-decrement id="minus" for="plus"></wic-decrement>
-		<wic-counter id="display" expression="gold + ':' + silver + ':' + items"></wic-counter>
+		<wic-show id="display" expression="gold + ':' + silver + ':' + items"></wic-show>
 	`);
 	const state = getWicState();
 	const roll = state.rolls.get(element('roll'))!;
@@ -313,7 +313,7 @@ test('resets a frozen roll to its initial state and discards the results behind 
 		<template id="my-choice" selectable></template>
 		<my-choice id="hold"></my-choice>
 		<wic-roll id="roll" counter="gold" min="1" max="6" limit="2" freeze="selected('hold')"></wic-roll>
-		<wic-counter id="display" expression="gold + ':' + locked('roll')"></wic-counter>
+		<wic-show id="display" expression="gold + ':' + locked('roll')"></wic-show>
 		<wic-reset id="reset"></wic-reset>
 	`);
 	const display = element('display');
@@ -340,7 +340,7 @@ test.each(['connected', 'detached'])('withdraws the roll contribution when WIC r
 		<div id="slot"></div>
 		<wic-cloner id="create" template="roll-card" location="#slot"></wic-cloner>
 		<wic-cloner-remover id="remove" for="create"></wic-cloner-remover>
-		<wic-counter id="display" expression="gold"></wic-counter>
+		<wic-show id="display" expression="gold"></wic-show>
 	`);
 	click('create');
 	click('roll');
@@ -372,7 +372,7 @@ test('cleans up a roll owned by a removed independent picker', () => {
 		<div id="slot"></div>
 		<wic-cloner id="create" template="picker-card" location="#slot"></wic-cloner>
 		<wic-cloner-remover id="remove" for="create"></wic-cloner-remover>
-		<wic-counter id="display" expression="gold"></wic-counter>
+		<wic-show id="display" expression="gold"></wic-show>
 	`);
 	click('create');
 	const state = getWicState();
@@ -393,7 +393,7 @@ test('copies limit and freeze expressions through a roll to a preceding receiver
 	start(`
 		<template id="my-choice" selectable></template>
 		<my-choice id="hold"></my-choice>
-		<wic-counter id="display" expression="copy('roll', 'limit') + ':' + copy('roll', 'freeze')"></wic-counter>
+		<wic-show id="display" expression="copy('roll', 'limit') + ':' + copy('roll', 'freeze')"></wic-show>
 		<wic-roll id="roll" counter="gold" min="1" max="1"
 			limit="copy('rules', 'expression-limit')" freeze="copy('rules', 'expression-freeze')"></wic-roll>
 		<wic-clipboard id="rules" expression-limit="1" expression-freeze="selected('hold')"></wic-clipboard>

@@ -221,7 +221,7 @@ describe('createCopyResolutionBatch', () => {
 		const presence = owner('presence', [['selectable', 'expression', '']]);
 		const counter = owner('counter', [
 			['expression', 'expression', '2'], ['colors', 'colors', 'rich: true'],
-		], { tag: 'wic-counter', copyable: false });
+		], { tag: 'wic-show', copyable: false });
 		const cases = [
 			["copy('rules', 'colors-base')", 'Copy target has incompatible format; expected contributions.'],
 			["missing += copy('rules', 'expression-missing')", 'Copy target attribute is missing.'],

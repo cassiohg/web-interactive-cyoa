@@ -143,17 +143,17 @@ export function activateReactivity(): void {
  * Registers one element's reactive behavior after its expressions have been resolved.
  * @param configuration Prepared instance or provided element.
  * @param state Shared counters and saved element indexes.
- * @param removeCounterChildren Cleans up the counter's children before its display replaces them.
+ * @param removeShowChildren Cleans up prepared children before `wic-show` replaces them.
  */
 export function setupReactivity(
-	configuration: PreparedElementConfiguration, state: WicState, removeCounterChildren: (counter: Element) => void,
+	configuration: PreparedElementConfiguration, state: WicState, removeShowChildren: (element: Element) => void,
 ): void {
 	const hasLimitOrFreeze = (configuration.kind === 'cloner' || configuration.kind === 'roll') && (
 		configuration.attributes.get('limit')?.resolved?.kind === 'expression' ||
 		configuration.attributes.get('freeze')?.resolved?.kind === 'expression');
 	const reactive = configuration.kind === 'instance' ? configuration.reactive :
 		hasLimitOrFreeze || configuration.kind === 'increment' || configuration.kind === 'picker' ||
-		configuration.element.localName === 'wic-counter';
+		configuration.element.localName === 'wic-show';
 	if (!reactive) return;
 	const { evaluationEnabled, freezeEnabled } = getReactivityControls(state);
 
@@ -185,7 +185,7 @@ export function setupReactivity(
 				if (frozen !== undefined) setPickerFrozen(state, configuration, frozen);
 			}, { name: debugName(configuration, 'Apply picker freeze') });
 		} else {
-			setupCounterElementReactivity(configuration, state, evaluationEnabled, removeCounterChildren);
+			setupShowReactivity(configuration, state, evaluationEnabled, removeShowChildren);
 		}
 		return dispose;
 	});
@@ -332,22 +332,22 @@ function setupRollReactivity(
 	}
 }
 
-/** Registers counter text and colors using the shared expression context. */
-function setupCounterElementReactivity(
+/** Registers text and colors for `wic-show` using the shared expression context. */
+function setupShowReactivity(
 	configuration: WicElementConfiguration, wic: WicState, evaluationEnabled: () => boolean,
-	removeCounterChildren: (counter: Element) => void,
+	removeShowChildren: (element: Element) => void,
 ): void {
 	const { element } = configuration;
 	registerExpressionEffect(
-		wic, wic.expressionReaders.counterText, getExpressionSource(configuration, 'expression'),
+		wic, wic.expressionReaders.showText, getExpressionSource(configuration, 'expression'),
 		evaluationEnabled, value => value === undefined ? null : String(value),
 		value => {
 			// Runtime insertions can add prepared elements after expansion cleared the authored children.
-			if (element.firstElementChild) removeCounterChildren(element);
+			if (element.firstElementChild) removeShowChildren(element);
 			element.textContent = value ?? '';
 			element.classList.toggle('error', value === null);
 		},
-		debugName(configuration, 'Update counter text'),
+		debugName(configuration, 'Update wic-show text'),
 	);
 	setupColors(configuration, wic, evaluationEnabled);
 }

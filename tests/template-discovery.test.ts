@@ -114,7 +114,7 @@ describe('discoverTemplates', () => {
 		expect(errors).toEqual([]);
 	});
 
-	test.each(['wic-counter', 'WIC-Custom'])('reserves WIC names and retains diagnostic context for %s', id => {
+	test.each(['wic-show', 'WIC-Custom'])('reserves WIC names and retains diagnostic context for %s', id => {
 		// Keep an unrelated valid definition beside the declaration using a reserved name.
 		document.body.innerHTML = `
 			<template id="${id}"></template>

@@ -21,7 +21,7 @@ const fixture = `<!doctype html>
 <template id="match-player" selectable>
   <label wic-dynamic="id; for" id="@label" for="@badge">Player badge</label>
   <input wic-dynamic="id" id="@badge">
-  <wic-counter expression="roster_count"></wic-counter>
+  <wic-show expression="roster_count"></wic-show>
 </template>
 <template id="lineup" scope>
   <lineup-options><replacement for="player">
@@ -53,7 +53,7 @@ const fixture = `<!doctype html>
 <wic-picker data-automatic-picker selector="#roster > .keeper">None</wic-picker>
 <toggle id="freeze" selectable></toggle>
 <toggle id="protect" selectable></toggle>
-<wic-counter id="roster-count" expression="roster_count"></wic-counter>
+<wic-show id="roster-count" expression="roster_count"></wic-show>
 
 <wic-picker id="first" template="lineup" selector="match-player" repeatable menu-empty="empty-menu">None</wic-picker>
 <wic-picker id="second" template="lineup" repeatable menu-empty="empty-menu">None</wic-picker>
@@ -63,11 +63,11 @@ const fixture = `<!doctype html>
 <div id="clone-location"></div>
 <wic-cloner id="add-slot" template="private-slot" location="#clone-location">Add slot</wic-cloner>
 <wic-cloner-remover id="remove-slot" for="add-slot">Remove slot</wic-cloner-remover>
-<wic-counter id="lineup-count" expression="lineup_count"></wic-counter>
+<wic-show id="lineup-count" expression="lineup_count"></wic-show>
 <div id="retained-location"></div>
 <wic-cloner id="add-retained" template="retained-slot" location="#retained-location">Add retained slot</wic-cloner>
 <wic-cloner-remover id="remove-retained" for="add-retained">Remove retained slot</wic-cloner-remover>
-<wic-counter id="retained-count" expression="retained_count"></wic-counter>
+<wic-show id="retained-count" expression="retained_count"></wic-show>
 <wic-reset id="reset">Reset</wic-reset>
 
 <source-card id="free" force-select="true"></source-card>
@@ -148,7 +148,7 @@ async function runChecks(page) {
 	const labelTarget = await firstOption.locator('label').getAttribute('for');
 	assert.equal(await firstOption.locator('input').getAttribute('id'), labelTarget);
 	await click('#a');
-	await page.waitForFunction(() => document.querySelector('#first match-player wic-counter')?.textContent === '1');
+	await page.waitForFunction(() => document.querySelector('#first match-player wic-show')?.textContent === '1');
 	await click('#a');
 	await pick('first');
 	await click('#second');

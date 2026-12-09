@@ -123,7 +123,7 @@ export const INSTANCE_ATTRIBUTES: readonly ConfigurationAttributeDefinition[] = 
 export const PROVIDED_ATTRIBUTES = {
 	__proto__: null,
 	'wic-clipboard': [['id', undefined, true]],
-	'wic-counter': [
+	'wic-show': [
 		['id', undefined, true], ['expression', 'expression', true, { required: true }], ['colors', 'colors', true],
 	],
 	'wic-cloner': [

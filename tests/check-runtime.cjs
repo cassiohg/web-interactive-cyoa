@@ -127,18 +127,18 @@ ${indexedMarkup}
 			<replacement for="body"><wic-reset><span id="reset-target">Reset</span></wic-reset></replacement>
 		</reset-choice>
 		<reset-choice id="reset-alternate" contributions="gold += 7" exclusive="equipment"></reset-choice>
-		<wic-counter id="reset-total" expression="gold" colors="rich: gold > 5"></wic-counter>
+		<wic-show id="reset-total" expression="gold" colors="rich: gold > 5"></wic-show>
 		<wic-decrement id="runtime-decrement" for="runtime-increment"><button type="button">Remove</button></wic-decrement>
 		<wic-increment id="runtime-increment" limit="2" contributions="quantity += 1">
 			<button type="button">Add</button>
 		</wic-increment>
-		<wic-counter id="runtime-quantity" expression="quantity"></wic-counter>
+		<wic-show id="runtime-quantity" expression="quantity"></wic-show>
 		<wic-roll id="runtime-roll" counter="rolled" min="1" max="6" limit="3 + extraRolls">
 			<button type="button">Roll</button>
 		</wic-roll>
 		<reset-choice id="lower-roll-cap" contributions="extraRolls += -1"></reset-choice>
 		<reset-choice id="raise-roll-cap" contributions="extraRolls += 3"></reset-choice>
-		<wic-counter id="runtime-roll-total" expression="rolled + ':' + locked('runtime-roll')"></wic-counter>
+		<wic-show id="runtime-roll-total" expression="rolled + ':' + locked('runtime-roll')"></wic-show>
 ${scripts}
 		<img src="/image-gate.png?case=${name}" alt="" />${closingMarkup}`;
 }

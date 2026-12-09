@@ -23,7 +23,7 @@ const fixture = `<!doctype html>
   </wic-summary>
 </template>
 <summary-owner-choice id="summary-owner" contributions="ownerClicks += 1"></summary-owner-choice>
-<wic-counter id="owner-count" expression="ownerClicks"></wic-counter>
+<wic-show id="owner-count" expression="ownerClicks"></wic-show>
 <div class="pick">Ordinary HTML is not an instance</div>
 <div id="runtime-slot"></div>
 <template id="pick-choice">
@@ -49,7 +49,7 @@ const fixture = `<!doctype html>
   </svg>
   <pick-child id="child-source" class="pick" selectable></pick-child>
   <div id="child-slot"></div>
-  <wic-counter id="local-counter" expression="gold"></wic-counter>
+  <wic-show id="local-counter" expression="gold"></wic-show>
 </template>
 <template id="pick-child"><button id="child-toggle">Pick child</button></template>
 <template id="plain-choice"><span>Plain choice</span></template>
@@ -106,7 +106,7 @@ const fixture = `<!doctype html>
 <template id="preparation-choice"><mirror-preparation-hook></mirror-preparation-hook></template>
 <div id="preparation-slot"></div>
 <wic-cloner id="prepare" template="preparation-choice" location="#preparation-slot">Prepare clone</wic-cloner>
-<wic-counter id="leak-count" expression="leak"></wic-counter>
+<wic-show id="leak-count" expression="leak"></wic-show>
 </body></html>`;
 
 writeFileSync(join(outputDirectory, 'fixture.html'), fixture);
@@ -379,7 +379,7 @@ async function checkResetAndPreparation(page, checks) {
 				const mirror = document.querySelector('#main > #main__second-source');
 				mirror.setAttribute('force-select', 'true');
 				mirror.setAttribute('contributions', 'leak += 8');
-				const counter = document.createElement('wic-counter');
+				const counter = document.createElement('wic-show');
 				counter.setAttribute('expression', 'leak + 10');
 				counter.textContent = 'Unprepared counter';
 				mirror.append(counter);
@@ -392,7 +392,7 @@ async function checkResetAndPreparation(page, checks) {
 	checks.mirrorsSkipPreparation = await page.evaluate(() => {
 		const mirror = document.querySelector('#preparation-slot mirror-preparation-hook')?.movedMirror;
 		return mirror?.firstElementChild.textContent === 'Updated plain choice' && mirror.getAttribute('contributions') === 'leak += 8' &&
-			mirror.querySelector('wic-counter')?.textContent === 'Unprepared counter' &&
+			mirror.querySelector('wic-show')?.textContent === 'Unprepared counter' &&
 			document.getElementById('leak-count').textContent === '0';
 	});
 }

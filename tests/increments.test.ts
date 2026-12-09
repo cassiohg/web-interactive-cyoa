@@ -55,7 +55,7 @@ test('applies and recovers each increment contribution independently at the prod
 	start(`
 		<wic-increment id="plus" contributions="gold += 3e15; items += 1"></wic-increment>
 		<wic-decrement id="minus" for="plus"></wic-decrement>
-		<wic-counter id="display" expression="gold + ':' + items"></wic-counter>
+		<wic-show id="display" expression="gold + ':' + items"></wic-show>
 	`);
 	click('plus');
 	expect(element('display').textContent).toBe('3000000000000000:1');
@@ -121,7 +121,7 @@ test('pairs a preceding decrement and lets it act through both a cap and an expl
 		<my-choice id="hold" selectable></my-choice>
 		<wic-decrement id="minus" for="plus"></wic-decrement>
 		<wic-increment id="plus" limit="2" lock="selected('hold')" contributions="items += 1"></wic-increment>
-		<wic-counter id="display" expression="items + ':' + locked('plus') + ':' + locked('minus')"></wic-counter>
+		<wic-show id="display" expression="items + ':' + locked('plus') + ':' + locked('minus')"></wic-show>
 	`);
 	const display = element('display');
 	expect(display.textContent).toBe('0:false:true');
@@ -150,8 +150,8 @@ test('scales all remaining contributions with a live expression shared by a coun
 		<my-choice id="bonus" contributions="bonus += 2"></my-choice>
 		<wic-increment id="plus" contributions="items += 1; gold += -3; cost += ${price}"></wic-increment>
 		<wic-decrement id="minus" for="plus"></wic-decrement>
-		<wic-counter id="price" expression="${price}"></wic-counter>
-		<wic-counter id="display" expression="items + ':' + gold + ':' + cost"></wic-counter>
+		<wic-show id="price" expression="${price}"></wic-show>
+		<wic-show id="display" expression="items + ':' + gold + ':' + cost"></wic-show>
 	`);
 	const display = element('display');
 	click('plus');
@@ -180,7 +180,7 @@ test('shares frozen state and colors, holds the cap, and keeps contribution amou
 			colors="ample: budget > 0; scarce: budget == 0" contributions="items += 1; gold += 1 + budget"></wic-increment>
 		<wic-decrement id="minus" for="plus"></wic-decrement>
 		<wic-decrement id="other-minus" for="plus"></wic-decrement>
-		<wic-counter id="display" expression="items + ':' + gold"></wic-counter>
+		<wic-show id="display" expression="items + ':' + gold"></wic-show>
 	`);
 	const display = element('display');
 	click('budget');
@@ -212,7 +212,7 @@ test('settles pending cap reductions together before a decrement click acts', ()
 		<wic-increment id="plus" contributions="items += 1"
 			limit="selected('cut') ? (items >= 5 ? 3 : items == 4 ? 4 : 1) : 5"></wic-increment>
 		<wic-decrement id="minus" for="plus"></wic-decrement>
-		<wic-counter id="display" expression="items"></wic-counter>
+		<wic-show id="display" expression="items"></wic-show>
 	`);
 	for (let count = 0; count < 5; count++) click('plus');
 	expect(element('display').textContent).toBe('5');
@@ -234,7 +234,7 @@ test('settles increment and clone caps that change each other before acting on a
 		<wic-cloner id="create" template="capacity-token" location="#slot" limit="space"></wic-cloner>
 		<wic-increment id="plus" contributions="items += 1" limit="capacity"></wic-increment>
 		<wic-decrement id="minus" for="plus"></wic-decrement>
-		<wic-counter id="display" expression="space + ':' + capacity + ':' + items"></wic-counter>
+		<wic-show id="display" expression="space + ':' + capacity + ':' + items"></wic-show>
 	`);
 	for (let count = 0; count < 2; count++) {
 		click('space');
@@ -256,7 +256,7 @@ test('keeps an unresolved decrement unlocked and inert when its target appears l
 	start(`
 		<wic-decrement id="minus" for="plus"></wic-decrement>
 		<wic-decrement id="blank" for=" "></wic-decrement>
-		<wic-counter id="display" expression="items"></wic-counter>
+		<wic-show id="display" expression="items"></wic-show>
 	`);
 	expect(errors).toHaveBeenCalledTimes(1);
 	expect(errors).toHaveBeenCalledWith(expect.objectContaining({ source: element('minus'), attributeName: 'for' }));
@@ -282,7 +282,7 @@ test.each([0, 1])('cleans up an increment and its pairing when WIC removes it at
 		<div id="slot"></div>
 		<wic-cloner id="create" template="my-clone" location="#slot"></wic-cloner>
 		<wic-cloner-remover id="remove" for="create"></wic-cloner-remover>
-		<wic-counter id="display" expression="items"></wic-counter>
+		<wic-show id="display" expression="items"></wic-show>
 	`);
 	click('create');
 	prepare('<wic-decrement id="minus" for="plus" class="authored"></wic-decrement>');
@@ -316,7 +316,7 @@ test('resets earned count and frozen states, then accepts new increments', () =>
 		<wic-increment id="plus" limit="2" freeze="selected('hold')" colors="earned: gold > 10"
 			contributions="gold += 3"></wic-increment>
 		<wic-decrement id="minus" for="plus"></wic-decrement>
-		<wic-counter id="display" expression="gold"></wic-counter>
+		<wic-show id="display" expression="gold"></wic-show>
 		<wic-reset id="reset"></wic-reset>
 	`);
 	click('plus');
@@ -341,10 +341,10 @@ test('copies a later increment definition through its clipboard contribution lis
 	start(`
 		<template id="my-choice"></template>
 		<my-choice id="choice" contributions="copy('plus', 'contributions')"></my-choice>
-		<wic-counter id="cap" expression="copy('plus', 'limit')"></wic-counter>
+		<wic-show id="cap" expression="copy('plus', 'limit')"></wic-show>
 		<wic-increment id="plus" limit="3" contributions="copy('prices', 'contributions-cost')"></wic-increment>
 		<wic-clipboard id="prices" contributions-cost="gold += -2; items += 1"></wic-clipboard>
-		<wic-counter id="display" expression="gold + ':' + items"></wic-counter>
+		<wic-show id="display" expression="gold + ':' + items"></wic-show>
 	`);
 	expect(element('cap').textContent).toBe('3');
 	click('choice');

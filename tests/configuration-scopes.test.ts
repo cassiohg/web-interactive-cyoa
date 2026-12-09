@@ -27,7 +27,7 @@ describe('substituteParameterValue', () => {
 	beforeEach(() => {
 		window = new Window();
 		const document = window.document as unknown as Document;
-		element = document.createElement('wic-counter');
+		element = document.createElement('wic-show');
 		children = new WeakMap();
 		errorSpy = spyOn(diagnostics, 'error').mockImplementation(() => {});
 	});
