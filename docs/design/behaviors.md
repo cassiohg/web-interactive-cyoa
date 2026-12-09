@@ -1,5 +1,4 @@
 This is a technical guide on how to implement the project objectives. It defines required and permitted behavior, in terms of the technology being used in the project, including behavior necessarily implied by those definitions. Other behavior is unsupported.
-[code ideas](code-ideas.md) provides code ideas as examples in how to implement the behaviors defined here. Don't take those codes as complete or exhaustive to fulfill a behavior, but a feasibility study.
 
 # Runtime
 
