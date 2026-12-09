@@ -7,8 +7,7 @@
 		"dev": "vite",
 		"build": "tsc && vite build",
 		"typecheck": "tsc",
-		"test:syntax": "bun run tests/run-syntax.ts",
-		"test:e2e": "bun run --bun playwright test"
+		"test": "bun run typecheck && bun test ./tests"
 	},
 	"packageManager": "bun@1.4.4",
 	"license": "MIT",

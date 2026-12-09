@@ -71,11 +71,11 @@ source through Vite.
 
 Each root `*.test.ts` suite shares its basename with a `src/` module and exercises that module's exported functions. When a function calls another module, assert the caller's behavior and leave the dependency's detailed cases in its own suite. The standalone `check-*.cjs` browser scripts run separately and cover startup through the distributed script and the Vite playground.
 
-Use the foundation commands above. The current `test:syntax` and `test:e2e` package aliases reference runners and fixtures absent from this checkout.
+## Run source checks
 
-## Run focused source checks
+Run `bun run test` to check TypeScript and run all source suites without building or launching Chrome.
 
-To check individual source components without building or launching Chrome:
+To check individual source components, pass the suite paths to `bun test`.
 
 ```sh
 bun run typecheck

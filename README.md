@@ -53,20 +53,16 @@ Inside the [examples directory](examples/), live demo are written as ordinary HT
 
 ## Verification
 
-Run the syntax tests, from simple expressions through inheritance and configuration:
+Check TypeScript and run the source tests.
 
 ```sh
-bun run test:syntax
+bun run test
 ```
 
-These use Bun without a browser. Failed prerequisite stages block more complex
-dependent stages; independent branches continue.
-
-Check TypeScript independently:
+Check TypeScript independently.
 
 ```sh
 bun run typecheck
 ```
 
-For Chromium installation, test commands, coverage, and known gaps, see the
-[testing guide](docs/testing.md).
+For Chrome setup and browser checks, see the [testing guide](docs/test.md).
