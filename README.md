@@ -2,7 +2,7 @@
 
 Web Interactive CYOA (WIC) is a browser library that allows designers to build reusable HTML structures and configure relationship behaviors between them. The designer owns the HTML and CSS, allowing them to produce any webpage layout and style they envision.
 
-The [technical feature map](docs/technical-design.md#feature-map) links to
+See examples in [examples directory](examples/) and open them in your browser to see them in action and learn how to use WIC.
 
 If you want a agent helping you in how to use WIC, provide [Authoring Guide for Agents](docs/authoring-guide-for-agents.md) to their context.
 
@@ -43,6 +43,8 @@ The build checks TypeScript and produces one self-contained, minified IIFE:
 ```text
 dist/wic.min.js
 ```
+
+The build also refreshes the bundle inside `<script id="wic-bundle">` in HTML files under `examples/`. Keep that script in `<head>` to hold the first paint through initialization. Open [Tutorial 1](examples/tutorial1.html) directly in the browser to try the single-file example offline.
 
 ## Verification
 
