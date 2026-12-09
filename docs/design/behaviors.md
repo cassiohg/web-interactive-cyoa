@@ -77,7 +77,7 @@ WIC performs no separate search for template cycles. Only invocations reached du
 
 Several configurations expect expressions to return a boolean, numeric or string value. WIC expressions use JavaScript expression syntax with the identifier, operator and function rules defined below. Expressions can use numbers, the boolean literals `true` and `false`, strings, and the following:
 
-1. The functions `selectable`, `locked`, `forceSelected`, `hidden`, `frozen`, and `selected` each read a state by saved instance ID, as in `selectable("my-day1")`. `locked` also accepts the saved ID of a [cloner](#wic-cloner), [remover](#wic-cloner-remover), [increment](#wic-increment), or [decrement](#wic-decrement) and returns that element's own `locked` state.
+1. The functions `selectable`, `locked`, `forceSelected`, `hidden`, `frozen`, and `selected` read the corresponding state of an element by saved ID, as in `selectable("my-day1")`. An element is a valid target whenever its behavior provides the requested state. An inert [`wic-clipboard`](#wic-clipboard) supplies reusable definitions only, so state functions reject it as a target.
 2. Counter labels can be used as variables inside expressions and supply their current counter values. The state function names and `copy`, `round`, `ceil`, and `floor` are reserved.
 3. An [expression copy](#copying-expressions) supplies one operand when WIC resolves the configuration for its receiver.
 
@@ -134,7 +134,9 @@ Invalid arguments invalidates the expression they are in.
 
 # Counters
 
-Counters are numeric values that expressions can read by label. Each counter sums the active contributions to its label from [selected instances](#contributions) and [increments](#wic-increment).
+Counters are numeric values that expressions can read by label. Each counter sums the active contributions to its label from [selected instances](#contributions), [increments](#wic-increment), and [rolls](#wic-roll).
+
+Each element's final contribution to one counter must be a finite number with a magnitude of at most `Number.MAX_SAFE_INTEGER / 2`. WIC logs an error for an invalid amount and treats that contribution as zero for the current evaluation. Counter totals can exceed the limit for an individual contribution.
 
 To let reactive expressions reevaluate when a counter value changes, the counter values are implemented using solid signals and the expressions context receives the signals getter functions. A signal is read by calling its getter function but a counter is read as a variable. This difference can be resolved by passing, as an expression context, an object where each signal is a property defined using JavaScript `Object.defineProperty()` `get` attribute that becomes the signal getter function so that function will be called when that property is looked up.
 
@@ -157,8 +159,8 @@ An instance's `contributions` attribute lists the amounts it adds to labeled cou
 One item in the list is defined by a counter label followed by `+=` and then followed by an expression that should always resolve to a number to contribute to the sum total of that label it is paired with.
 A counter label must be a WIC identifier and must not match any WIC function name listed under [Expressions](#expressions).
 If the expression has been discarded, the contribution is discarded.
-If the expression is invalid or resolves to a value that isn't a finite number, the contribution should be considered zero and an error is logged showing the source element, attribute, item label where it happened and the resolved value, if it had one.
-When the expression resolves to a different number, while the instance remains selected, the contribution should update its counter, undoing the previous contribution (or applying the difference between the previous and the current contribution).
+WIC checks the amount from an instance's expression against the [counter contribution limit](#counters), including when it evaluates the amount for an unselected instance's `selectable` expression. If expression evaluation is invalid, WIC also treats the amount as zero and logs an error. The diagnostic identifies the source element, attribute, contribution label, and resolved value when available. When the expression yields a valid amount again, WIC uses it according to the instance's current selection state.
+When the amount to contribute changes while the instance remains selected, WIC replaces its previous contribution to the counter.
 
 Example:
 ```html
@@ -185,7 +187,7 @@ The list of colors is defined in attributed `colors`.
 Each item is a class name, followed by `:` and then followed by an expression. Class names containing `:`, `;`, or quotation marks must be quoted. Quoted names use single or double quotes, with JavaScript string-literal escaping. The first unquoted `:` separates the name from its expression. Semicolons inside quoted strings do not separate list items.
 Each class is applied to the instance when its paired expression resolves to a truthy value and removed when falsy. If the expression has been discarded, the class is discarded from the list. Invalid or discard expressions should be considered false.
 
-The class names `selected`, `unselectable`, `locked`, `forceSelected`, and `frozen` are reserved for instance states and if a configured class name is ant of them, log a configuration error and skip that item.
+WIC reserves the class names `selected`, `unselectable`, `locked`, `forceSelected`, and `frozen` for states and `error` for blocking configuration errors. If a `colors` item names a reserved class, WIC logs a configuration error and skips the item.
 
 ## Instance states
 
@@ -208,8 +210,9 @@ A bare `selectable` attribute, an explicit empty value and a whitespace-only val
 
 An unfrozen instance has the `.unselectable` class if and only if it is [eligible for clicks](#clicks) and its resolved `selectable` state is false.
 
-While `lock` is truthy, `locked` state should be true, the instance selected state should remain false, even if `selectable` is truthy, clicks don't toggle its selected state and it should receive class `.locked`. `selectable` state should resolve to false.
-While `lock` is falsy, the instance can receive clicks to toggle its selected state and it should lose its `.locked` class. Default value is false when attribute is absent.
+While `lock` is truthy, WIC sets `locked` to true and `selectable` to false. The instance stays deselected and clicks cannot toggle its selection.
+While `lock` is falsy, `locked` is false and the instance can receive clicks to toggle its selected state. `lock` defaults to false when absent.
+WIC applies `.locked` exactly while the instance's `locked` state is true.
 
 While `force-select` is truthy, WIC sets `forceSelected` to true and applies `.forceSelected`. When `forceSelected` becomes true, WIC saves the instance's current `selected` value before forcing it to true. The instance stays selected even if `lock` is truthy or `selectable` is falsy. Clicks cannot toggle its selection. The `selectable` state retains its last applied value.
 While `force-select` is falsy, WIC sets `forceSelected` to false and removes `.forceSelected`. When `forceSelected` becomes false, WIC restores the saved `selected` value subject to the current `lock` and `selectable` rules, then discards the saved value. Clicks can toggle selection under the normal rules. The default `forceSelected` state is false when the attribute is absent.
@@ -246,7 +249,7 @@ When resolving `_red_choice.hide` for red, WIC looks for `_red_gate`. That targe
 
 ## Source validation and receiver scope
 
-A copy can target a compatible definition on an instance, a saved template, a [`wic-clipboard`](#wic-clipboard), or a [`wic-increment`](#wic-increment). An instance can supply an authored or inherited definition. A template can be targeted by its own ID even if it has no instances.
+An expression copy can target a WIC expression attribute on any element by its saved ID. An instance can supply an authored or inherited definition. A template can be targeted by its own ID even if it has no instances.
 
 - WIC checks the syntax of saved template and inert clipboard configurations. Accepted template definitions can supply [template defaults](#template-expansion).
 - For templates and inert clipboards, WIC checks each copy call's literal arguments and checks syntax using the authored text and the configured substitution strings. Saved definitions preserve the accepted text, copy calls, parameters, and list order.
@@ -257,13 +260,13 @@ A missing target, a missing or incompatible attribute, or a cycle makes the affe
 
 ## Copying expressions
 
-An expression copy requires a nonempty expression attribute on an instance, template, or `wic-increment`, or a nonempty `expression-*` clipboard attribute. Before parsing the receiver's expression for evaluation, WIC replaces each call with the target expression grouped as one operand. If the target defines `gold + bonus`, then `2 * copy('rules', 'expression-cost')` resolves to `2 * (gold + bonus)`.
+An expression copy requires a nonempty WIC expression attribute. Before parsing the receiver's expression for evaluation, WIC replaces each call with the target expression grouped as one operand. If the target defines `gold + bonus`, then `2 * copy('rules', 'expression-cost')` resolves to `2 * (gold + bonus)`.
 
 If a copy fails, or its target expression is invalid when resolved for this receiver, the containing expression is invalid. This propagates through every expression that depends on that failed copy in the chain. WIC discards the affected expression attribute or, for an expression within a list, only its list item.
 
 ## Copying lists
 
-A standalone list copy inserts the target's entries at the call's position, preserving their order through nested copies. Contributions copy contributions, exclusive groups copy exclusive groups, and colors copy colors. For example, a `contributions` list can copy another `contributions` attribute or a clipboard's `contributions-*` attribute. If a standalone copy fails, WIC skips that item and keeps the other valid entries.
+A standalone list copy can target a compatible list on an instance, a saved template, a [`wic-clipboard`](#wic-clipboard), or a [`wic-increment`](#wic-increment). WIC inserts the target's entries at the call's position, preserving their order through nested copies. Contributions copy contributions, exclusive groups copy exclusive groups, and colors copy colors. For example, a `contributions` list can copy another `contributions` attribute or a clipboard's `contributions-*` attribute. If a standalone copy fails, WIC skips that item and keeps the other valid entries.
 
 After substitution and validation for the receiver, the last valid occurrence of each resolved label wins, whether written locally or brought in by a copy. If `kit.contributions` defines `gold += 2`, then `gold += 1; copy('kit', 'contributions')` gives gold a contribution of 2. Reversing the two items gives it a contribution of 1. Only the winning value per label is specified. The relative order of different winning labels is unspecified.
 
@@ -384,7 +387,7 @@ Automatic ID are in the format `<tag name>_<incrementalNumber>`, where increment
 
 All WIC defined attributes, plus the id, of each element are saved and any time WIC needs to access them they are read from their saved values. After saving, WIC removes configuration attributes from the final HTML when [`keep-configurations`](#keep-configurations) is inactive. The id attribute and other non-configuration attributes remain in the DOM. Modifications to the HTML during runtime don't change saved values.
 
-At initialization, WIC resolves saved `location`, `for`, and `selector` references after expansion, dynamic-parameter substitution, configuration publication, and clipboard cleanup. WIC resolves all these references before it removes rejected references from retained HTML, applies initial locks, or inserts mirrors.
+At initialization, WIC resolves saved `location`, `for`, and `selector` references after expansion, dynamic-parameter substitution, configuration publication, and clipboard cleanup. WIC resolves all these references before it removes rejected references from retained HTML, applies initial `.locked` or `.error` classes, or inserts mirrors.
 
 WIC filters the document query results for `location` and `selector` to exclude mirror roots and their descendants.
 
@@ -402,11 +405,8 @@ WIC validates each recognized attribute according to its type and discards a mal
 The clipboard's `id` is its only eligible attribute value for [index advancement](#index-parameters). When an element copies from a clipboard, WIC uses the [original receiver's saved values](#source-validation-and-receiver-scope) for the clipboard's copy addresses, labels, and expressions.
 
 ## wic-counter
- 
-This element shows the current value of a counter on its content. It expects `expression` attribute being an expression that will be evaluated to set its content value, updating it whenever the expression result value changes. If that attribute is absent, an error is logged. If the expression is invalid, or resolved to undefined, the content to be assigned is an empty string. It also supports the `colors` configuration, which behaves just like an instance's `colors` configuration. Example of how the content of a wic-counter could be defined:
-```javascript
-element.textContent = value ?? ""
-```
+
+A `wic-counter` displays the current value of its required `expression` and updates its text whenever the result changes. If the expression is missing, blank, or invalid, including when copying or evaluation fails, WIC logs a configuration error, clears the displayed text, and applies `.error`. When the expression yields a valid result, WIC removes `.error`. The element's `colors` configuration follows the [same rules as an instance's](#colors).
 
 During [template expansion](#template-expansion), WIC clears the contents of each `wic-counter` and ignores any instances or provided elements inside it. This applies at startup and when a cloner creates an instance. This is to prevent content, that will naturally be removed by wic-counter, from spend time being processed.
 
@@ -414,8 +414,8 @@ During [template expansion](#template-expansion), WIC clears the contents of eac
 
 A `wic-cloner` creates instances from a saved template when clicked. It accepts the following attributes.
 
-- `location` receives a CSS selector for the clone's destination. WIC chooses the first eligible match in document order. An omitted or empty `location` leaves the cloner without a destination. A selector with no eligible match leaves the location invalid.
-- `template` that should target a saved template, by id. If it doesn't target one it is considered invalid.
+- `location` requires a nonempty CSS selector for the clone's destination. WIC chooses the first eligible match in document order.
+- `template` requires the saved ID of a template.
 - `limit` is an optional [expression](#expressions) that reactively sets how many of this cloner's clones can exist in the document at once. See [Evaluating the clone limit](#evaluating-the-clone-limit).
 - `freeze` is an optional [expression](#expressions) that holds the current cap and prevents the player from creating or removing this cloner's clones while truthy. A missing or invalid expression defaults to false. See [Freezing a cloner](#freezing-a-cloner).
 - `mode` expects either `"child"` or `"sibling"`, default is `"child"` for absent or invalid attribute, to define whether clones will be placed as child of, or sibling of, the element defined by `location`.
@@ -425,9 +425,11 @@ A user click triggers one instance creation at the defined `location`. WIC disab
 
 A clone is the root instance created by one successful cloner action. Nested instances belong to that clone and do not count separately toward the cloner’s limit.
 
-Keep the target chosen by the first evaluation of `location` while it remains in the document. On a click while `freeze` is falsy, reevaluate the saved selector if the current target is missing or is no longer in the document. While `location` is invalid, every such click reevaluates it. WIC logs malformed `location` selector syntax as a configuration error. A well-formed selector remains accepted configuration for retention and reevaluation while it has no match.
+WIC keeps the target chosen by the first evaluation of `location` while that target remains in the document. On a click while `freeze` is falsy, WIC reevaluates the saved selector if the current target is absent or has left the document. A well-formed selector remains accepted configuration for retention and reevaluation while it has no eligible match.
 
-The cloner's `locked` state defaults to `false`. An invalid `location` or `template`, an unavailable insertion parent, or a reached clone limit sets `locked` to `true`, applies `.locked`, and prevents cloning. WIC clears the state and class when the placement, template, and limit allow another clone. An invalid `template` logs an error. The actual insertion parent must be outside every mirrored subtree. Check this in both child and sibling modes, including when reusing a retained location target.
+WIC logs a configuration error and applies `.error` if `location` is missing, blank, or malformed, or if `template` is missing or fails to name a saved template. These errors prevent cloning.
+
+The cloner's `locked` state is true when it reaches its clone limit or when a valid `location` has no available insertion parent, including when its selector has no eligible match. The state is false otherwise. WIC applies `.locked` exactly while that state is true. The insertion parent must be outside every mirrored subtree in both child and sibling modes, including when the cloner reuses a retained location target.
 
 Clone initialization does not reevaluate debug settings.
 
@@ -453,19 +455,21 @@ When `freeze` is falsy, WIC removes `.frozen` from the cloner and its paired rem
 
 ### Removing a clone
 
-When WIC removes a clone, it also removes its nested instances, registered behaviors, and associated data, including saved configurations and IDs. WIC withdraws the active counter contributions of the removed instances and increments. This cleanup applies even if page code already detached the clone. When WIC removes a cloner, directly or as part of a removed subtree, it also removes all clones created by that cloner. WIC performs removal cleanup only for removals it initiates.
+When WIC removes a clone, it also removes its nested instances, registered behaviors, and associated data, including saved configurations and IDs. WIC withdraws the active counter contributions of the removed instances, increments, and rolls. This cleanup applies even if page code already detached the clone. When WIC removes a cloner, directly or as part of a removed subtree, it also removes all clones created by that cloner. WIC performs removal cleanup only for removals it initiates.
 
 Saved wic-clipboard configurations created inside a clone belong to that clone. When WIC removes the clone, it also deletes those configurations, even if their clipboard elements were already removed during initialization. Each new clone resolves its copies against the definitions available after its own traversal. Existing receivers keep the configuration they resolved at initialization.
 
 ## wic-cloner-remover
 
-The `for` attribute names a `wic-cloner` by its saved ID. WIC resolves the target when initializing the remover. A missing target or a target of another kind leaves the remover unpaired. A blank `for` with no matching cloner leaves the remover unpaired without an error. A surviving remover becomes unpaired when WIC removes its cloner.
+The required `for` attribute names a `wic-cloner` by its saved ID. WIC resolves the target when initializing the remover. If `for` is missing, blank, or fails to identify a live cloner, WIC logs a configuration error, applies `.error`, and leaves the remover unpaired.
+
+When WIC removes a paired cloner, its surviving removers become unpaired and receive `.error`.
 
 The `order` attribute chooses the `first` or `last` retained clone in creation order when the remover is clicked. An absent or invalid `order` defaults to `last`.
 
-A remover's `locked` state is true when it is paired with a cloner that has no retained clones and false otherwise. WIC applies `.locked` while the state is true and clears the class when the state is false. An unpaired element ignores clicks.
+A remover's `locked` state is true when it is paired with a cloner that has no retained clones and false otherwise. WIC applies `.locked` exactly while that state is true. An unpaired element ignores clicks.
 
-A paired remover follows its cloner's [freeze behavior](#freezing-a-cloner).
+A remover's `frozen` state is true exactly while it is paired with a [frozen cloner](#freezing-a-cloner).
 
 On a remover click that selects a clone for removal, WIC pauses reactivity and [removes the clone](#removing-a-clone). After cleanup, WIC resumes reactivity using the same settling sequence as [reset](#wic-reset).
 
@@ -485,7 +489,7 @@ If `price` is `2`, clicking Add item twice brings the increment's contributions 
 
 A `wic-increment` accepts the following attributes.
 
-- `contributions` defines the contributions for one click. It uses the [same syntax and numeric rules](#contributions) as an instance's `contributions` attribute and defaults to an empty list.
+- `contributions` defines the amounts for one click using the [same syntax](#contributions) as an instance's `contributions` attribute. An expression that fails to yield a finite number logs an error and supplies zero for that evaluation. The list defaults to empty.
 - `colors` defines classes and their expressions as described under [Colors](#colors). It defaults to an empty list.
 - `lock` locks the increment while its expression is truthy. It defaults to false.
 - `freeze` freezes the increment and its paired decrements while its expression is truthy. It defaults to false.
@@ -497,11 +501,11 @@ The increment's saved expression and list definitions are available to compatibl
 
 Increments and decrements are [eligible to receive clicks](#clicks). WIC settles pending reactive updates and limit reductions before checking whether a click can act. An increment click adds one to the count when the increment is unfrozen and unlocked. WIC applies each count change and the updates to the whole contribution list together.
 
-For each contribution, WIC multiplies the current value of its expression by the count. WIC withdraws the increment's contributions when its count reaches zero. A change to an expression updates the contribution for all accumulated clicks. WIC handles the resulting totals under the usual [counter rules](#counters), including overflow.
+For each contribution, WIC multiplies the current amount per click by the count and checks the product against the [counter contribution limit](#counters). If the product is invalid, WIC logs the label, count, and calculated amount and applies zero to that contribution for the evaluation. The count and other contributions follow their normal rules. If a later count or amount per click produces a valid product, WIC uses it. When the count reaches zero, WIC withdraws the increment's contributions.
 
 ### Limits, locks, and freeze
 
-While the increment is unfrozen, its `locked` state is true when its `lock` expression is truthy or its count equals or exceeds an applied cap, and false otherwise. WIC applies `.locked` while the state is true and removes it when the state is false. A paired decrement can reduce the count of an unfrozen, locked increment while the count is positive.
+While the increment is unfrozen, its `locked` state is true when its `lock` expression is truthy or its count equals or exceeds an applied cap, and false otherwise. WIC applies `.locked` exactly while that state is true. A paired decrement can reduce the count of an unfrozen, locked increment while the count is positive.
 
 When a cap settles below the count of an unfrozen increment, WIC reduces the count to the cap in one update. A negative cap reduces the count to zero. WIC settles the resulting changes and rechecks the cap before applying any further reduction.
 
@@ -509,13 +513,56 @@ WIC first evaluates `freeze` after the other reactive effects settle, as for [cl
 
 ## wic-decrement
 
-A `wic-decrement` reduces the count of one paired [`wic-increment`](#wic-increment). Its `for` attribute names the increment by saved ID. WIC resolves the pair once when initializing the decrement, using increments prepared earlier or in the same initialization batch. A missing or blank `for` leaves an unpaired element. If a nonblank `for` fails to identify an increment, WIC logs a configuration error and leaves the decrement unpaired.
+A `wic-decrement` reduces the count of one paired [`wic-increment`](#wic-increment). Its `for` attribute names the increment by saved ID. WIC resolves the pair once when initializing the decrement, using increments prepared earlier or in the same initialization batch. A missing or blank `for` leaves an unpaired element. If a nonblank `for` fails to identify a live increment, WIC logs a configuration error, applies `.error`, and leaves the decrement unpaired.
 
-The decrement's `locked` state is true when it is paired with an increment whose count is zero and false otherwise. WIC applies `.locked` while the state is true. WIC also applies the increment's evaluated `colors` classes to the decrement and follows the increment's [freeze state](#limits-locks-and-freeze).
+The decrement's `locked` state is true when it is paired with an increment whose count is zero and false otherwise. WIC applies `.locked` exactly while that state is true. WIC applies the increment's evaluated `colors` classes to its paired decrements. A decrement's `frozen` state is true exactly while it is paired with a [frozen increment](#limits-locks-and-freeze).
 
 After pending changes settle, WIC checks the saved pairing, the increment's freeze state, and its current count. If the pair is valid, the increment is unfrozen, and the count is positive, WIC subtracts one from the count and updates the increment's contributions under [Changing the count](#changing-the-count). An unpaired element ignores clicks.
 
 When WIC removes an increment, it withdraws that increment's active contributions and clears the pairing of each surviving decrement. WIC clears `.locked`, `.frozen`, and the color classes it applied to each decrement through the pairing.
+
+## wic-roll
+
+A `wic-roll` generates a random result on each accepted click and contributes one result to a counter. Its initial contribution is absent.
+
+```html
+<wic-roll counter="gold" min="1" max="6" limit="3 + extraRolls">Roll for gold</wic-roll>
+<wic-counter expression="gold"></wic-counter>
+```
+
+With `extraRolls` at zero, this roll accepts three clicks. If their results are `2`, `5`, and `4`, the roll contributes `4` to `gold` and locks. If `extraRolls` drops to `-1`, the limit becomes two and the roll contributes its saved second result, `5`. If `extraRolls` then rises to `2`, the limit becomes five. WIC restores `4` and the player can roll twice more at that limit.
+
+A `wic-roll` accepts the following attributes.
+
+- `counter` requires one unquoted [counter label](#contributions).
+- `min` and `max` require finite numeric literals with a magnitude of at most `Number.MAX_SAFE_INTEGER / 2`. `min` must be less than or equal to `max`.
+- `float` is a [bare attribute](#bare-attributes) that selects floating-point draws even when both bounds are integers.
+- `limit` is an optional [expression](#expressions) that reactively caps the number of accepted clicks. WIC uses the [clone limit rules](#evaluating-the-clone-limit) for expression preparation, integer result validation, and invalid results. The roll starts uncapped. See [Changing a roll's limit](#changing-a-rolls-limit).
+- `freeze` is an optional [expression](#expressions) that freezes the roll while truthy. A missing or invalid expression defaults to false. See [Freezing a roll](#freezing-a-roll).
+
+### Generating a result
+
+A roll is [eligible to receive clicks](#clicks). If a required setting is missing or invalid, WIC logs a configuration error and applies `.error`. For an out-of-range bound, the diagnostic identifies the attribute, its authored value, and the allowed range. WIC settles pending reactive updates before accepting a click. The roll accepts the click only when its required settings are valid and it is unfrozen and unlocked.
+
+Equal bounds give their shared value. When the bounds differ, WIC uses `crypto.getRandomValues()` to draw 53-bit integer candidates from `0` through `2 ** 53 - 1`.
+
+If both bounds are integers and `float` is absent, WIC uses rejection sampling to draw uniformly from the `N = max - min + 1` possible results, including both bounds. WIC rejects candidates at or above `2 ** 53 - (2 ** 53 % N)` and draws again until it accepts a candidate. The result is `min + (candidate % N)`. For example, a six-sided roll rejects the top two candidates so that each face receives an equal share of the accepted candidates.
+
+If either bound has a fractional part or `float` is present, WIC divides the candidate by `2 ** 53` and scales the fraction to the interval from `min` through `max`. This approximates a continuous uniform draw within the bounds. Exact endpoint results need no positive probability in floating-point mode.
+
+Each accepted click generates one result and replaces the roll's previous contribution in one game-state update. Repeated results count as separate accepted clicks. A roll with an accepted `limit` expression saves every result in click order from its first accepted click, even while it has yet to receive a valid cap. A roll without an accepted `limit` expression keeps only its current result.
+
+### Changing a roll's limit
+
+A roll contributes nothing if it has accepted zero clicks since initialization or reset, or if its applied cap is zero or less. Otherwise, an uncapped roll contributes the latest result. A roll with a positive cap uses the result from the click numbered by the smaller of the applied cap and the number of saved results, counting from one. Changing the cap selects among the saved results while preserving them all.
+
+The roll's `locked` state is true when an applied cap is less than or equal to the number of saved results, and false otherwise. WIC applies `.locked` exactly while that state is true. Raising the cap above the number of saved results clears the lock. The next accepted click saves a result after the last saved result.
+
+### Freezing a roll
+
+WIC first evaluates `freeze` after the other reactive effects settle, as for [increments](#limits-locks-and-freeze). While frozen, the roll receives `.frozen`, ignores clicks, and keeps its applied cap, contribution, and lock state. WIC suspends `limit` evaluation while the roll is frozen. On unfreeze, WIC removes `.frozen` and reevaluates and applies `limit` before the roll acts on another click.
+
+[Reset](#wic-reset) clears the roll's contribution and saved results. When WIC removes a roll, it withdraws the roll's contribution and discards all its saved results.
 
 ## wic-summary
 
@@ -523,7 +570,7 @@ A `wic-summary` displays live HTML copies of selected instances. Its `selector` 
 
 For example, `<wic-summary id="chosen" selector=".choice"></wic-summary>` includes eligible instances with the `choice` class. If a source contains an input with `id="quantity"` and a label with `for="quantity"`, the copy gives both attributes the value `chosen__quantity` so the copied label points to the copied input.
 
-WIC evaluates the saved selector at element initialization using the [document selector rules for provided elements](#provided-elements). A missing or invalid selector logs an error and leaves the summary with no source instances. Eligible matches are instances outside templates and outside `wic-summary` that satisfy the [ancestor rule for recursive copies](#recursive-copies). If both a parent instance and a nested instance are eligible matches, only the outermost receives a separate mirror, because that mirror already includes its descendants.
+WIC evaluates the saved selector at element initialization using the [document selector rules for provided elements](#provided-elements). If the selector is missing or invalid, WIC logs a configuration error, applies `.error`, and leaves the summary with no source instances. Eligible matches are instances outside templates and outside `wic-summary` that satisfy the [ancestor rule for recursive copies](#recursive-copies). If both a parent instance and a nested instance are eligible matches, only the outermost receives a separate mirror, because that mirror already includes its descendants.
 
 During summary initialization, WIC leaves the authored content in place and appends the mirrors directly to the `wic-summary`, after the authored content. Mirrors appear in the same document order as their source instances and include the source instance's content, including nested `wic-summary` elements.
 
@@ -603,7 +650,7 @@ The picker also accepts these optional attributes.
 - `freeze` is an [expression](#expressions) that prevents the player from filling or clearing this slot when it resolves to a truthy value. A missing or invalid expression defaults to false.
 - `menu-empty` names a saved template by ID. WIC displays its expanded content inside the open menu when there are zero available options. Omitting it leaves the open menu empty when there are zero available options.
 
-WIC saves the configuration and substitutes [dynamic parameters](#dynamic-parameters) in `selector`, `template`, and `menu-empty`. A missing source, malformed `selector`, or unknown source template ID is a configuration error and leaves the picker without available options. If `menu-empty` names an unknown template, WIC logs a configuration error and discards that attribute. A valid source with zero available options can become usable as WIC state changes.
+WIC saves the configuration and substitutes [dynamic parameters](#dynamic-parameters) in `selector`, `template`, and `menu-empty`. If the source is missing, the `selector` is malformed, or the source template ID is unknown, WIC logs a configuration error, applies `.error`, and leaves the picker without available options. If `menu-empty` names an unknown template, WIC logs a configuration error and discards that attribute. A valid source with zero available options can become usable as WIC state changes.
 
 ### Sharing and availability
 
@@ -633,7 +680,7 @@ Clicking an available option fills the slot and closes its menu. An option click
 
 When WIC removes a picker that holds an option, it releases the assignment and deselects the source instance under the normal [selection rules](#instance-states). A retained source instance protected by `freeze` or `force-select` keeps its state and contributes according to the normal rules.
 
-An independent template expansion belongs to its picker. When WIC removes that picker, it deletes the entire expansion, removes its registered behaviors, saved configurations and IDs, and withdraws all active counter contributions from its instances and increments.
+An independent template expansion belongs to its picker. When WIC removes that picker, it deletes the entire expansion, removes its registered behaviors, saved configurations and IDs, and withdraws all active counter contributions from its instances, increments, and rolls.
 
 WIC retains each shared template expansion for the life of the document, even when its last picker is removed. A later picker with the same resolved template ID can reuse those instances. [Reset](#wic-reset) clears assignments and closes the menus of surviving pickers. It resets retained source instances through the normal instance reset rules.
 
@@ -645,7 +692,7 @@ Reset proceeds in the following order.
 
 1. Disable WIC click handling, reactive expression evaluation and freeze evaluation. Call Solid's `flush()` so the reactive computations observe the disabled phase before continuing.
 2. Remove all clones using the [normal removal cleanup](#removing-a-clone). Summaries remove the corresponding mirrors. Each remaining cloner's clone count returns to zero.
-3. Set every counter total to zero, clear the stored previous contribution amounts, and restore every remaining [instance](#instance-states), [cloner](#wic-cloner), [remover](#wic-cloner-remover), [increment](#wic-increment), and [decrement](#wic-decrement) to its default states, including states previously retained by freezing. Discard selections saved by force-selection. Cloners and increments return to their unfrozen, uncapped defaults. Each increment's count returns to zero.
+3. Set every counter total to zero, clear the stored previous contribution amounts, and restore every remaining [instance](#instance-states), [cloner](#wic-cloner), [remover](#wic-cloner-remover), [increment](#wic-increment), [decrement](#wic-decrement), and [roll](#wic-roll) to its default states, including states previously retained by freezing. Discard selections saved by force-selection. Cloners, increments, and rolls return to their unfrozen, uncapped defaults. Each increment's count returns to zero, and each roll discards all its saved results.
 4. Reenable reactive expression evaluation while freeze evaluation remains disabled, then call `flush()` to let instance states, counter contributions, colors, counter displays, limits, locks, and corresponding DOM effects settle.
 5. Reenable freeze evaluation and call `flush()` again to let its resulting state changes and DOM effects settle. Remaining summary mirrors automatically reflect the DOM changes caused by resetting instance state. Allow those mirror updates to settle.
 6. Reenable WIC click handling. Reset is complete.
@@ -667,7 +714,7 @@ Discarding an expression that occupies an entire attribute removes that attribut
 
 ### `state-change`
 
-When active, when a instance state changes, logs instance id, the state that changed and the new value it has assumed.
+When active, WIC logs the instance ID, the state that changed, and its new value. For a `wic-roll` or `wic-increment`, WIC logs changes to the applied limit and active contributions. For a `wic-increment`, WIC also logs changes to its count and its `locked` and `frozen` states. These logs identify the source element and its saved ID when available.
 
 ## wic-settings
 
