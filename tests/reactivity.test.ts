@@ -238,6 +238,38 @@ test('shares selectable evaluations by current and prospective totals', () => {
 	expect(element('c').classList.contains('unselectable')).toBe(false);
 });
 
+test('shares selectable state reads in each evaluation context', () => {
+	using rounding = spyOn(Math, 'round');
+	const selectable = "round(points + (selected('gate') ? 34.25 : 24.25)) <= 36";
+	start(`
+		<template id="my-choice"></template>
+		<my-choice id="gate" selectable></my-choice>
+		<my-choice id="a" selectable="${selectable}" contributions="points += 1"></my-choice>
+		<my-choice id="b" selectable="${selectable}" contributions="points += 1"></my-choice>
+		<my-choice id="c" selectable="${selectable}" contributions="points += 3"></my-choice>
+	`);
+
+	rounding.mockClear();
+	click('gate');
+	expect(rounding.mock.calls.filter(([amount]) => amount === 35.25)).toHaveLength(1);
+	expect(rounding.mock.calls.filter(([amount]) => amount === 37.25)).toHaveLength(1);
+	expect(element('a').classList.contains('unselectable')).toBe(false);
+	expect(element('b').classList.contains('unselectable')).toBe(false);
+	expect(element('c').classList.contains('unselectable')).toBe(true);
+
+	click('a');
+	click('b');
+	expect(element('a').classList.contains('selected')).toBe(true);
+	expect(element('b').classList.contains('selected')).toBe(true);
+
+	rounding.mockClear();
+	click('gate');
+	expect(rounding.mock.calls.filter(([amount]) => amount === 26.25)).toHaveLength(1);
+	expect(rounding.mock.calls.filter(([amount]) => amount === 27.25)).toHaveLength(0);
+	expect(rounding.mock.calls.filter(([amount]) => amount === 29.25)).toHaveLength(1);
+	expect(element('c').classList.contains('unselectable')).toBe(false);
+});
+
 test('shares contribution amounts across labels and reports errors for the active receivers', () => {
 	using errors = spyOn(diagnostics, 'error').mockImplementation(() => {});
 	const amount = "invalid ? round('bad') : 20 / units";
@@ -611,14 +643,16 @@ test('shares a display and instance condition while applying colors under each f
 	expect(replacement.classList.contains('ready')).toBe(false);
 });
 
-test('looks up a removed saved ID anew when a color resumes independently', () => {
+test('reuses a settled state read on thaw and checks a removed ID on reevaluation', () => {
 	using errors = spyOn(diagnostics, 'error').mockImplementation(() => {});
+	const condition = "refresh >= 0 && selected('target')";
 	start(`
 		<template id="my-choice"></template>
 		<my-choice id="target" force-select="true"></my-choice>
-		<my-choice id="watch" hide="selected('target')"></my-choice>
-		<my-choice id="color" colors="live: selected('target')" freeze="hold > 0"></my-choice>
+		<my-choice id="watch" hide="${condition}"></my-choice>
+		<my-choice id="color" colors="live: ${condition}" freeze="hold > 0"></my-choice>
 		<my-choice id="hold" contributions="hold += 1"></my-choice>
+		<my-choice id="refresh" contributions="refresh += 1"></my-choice>
 	`);
 	click('hold');
 	removeElements(getWicState(), [element('target')]);
@@ -629,9 +663,19 @@ test('looks up a removed saved ID anew when a color resumes independently', () =
 
 	click('hold');
 	expect(element('watch').hidden).toBe(true);
+	expect(element('color').matches(':not(.frozen).live')).toBe(true);
+	expect(errors).not.toHaveBeenCalled();
+
+	click('refresh');
+	expect(element('watch').hidden).toBe(false);
 	expect(element('color').classList.contains('live')).toBe(false);
-	expect(errors).toHaveBeenCalledTimes(1);
-	expect(errors).toHaveBeenCalledWith(expect.objectContaining({ source: element('color'), attributeName: 'colors' }));
+	expect(errors).toHaveBeenCalledTimes(2);
+	expect(errors).toHaveBeenCalledWith(expect.objectContaining({
+		source: element('watch'), attributeName: 'hide', reason: expect.stringContaining('target'),
+	}));
+	expect(errors).toHaveBeenCalledWith(expect.objectContaining({
+		source: element('color'), attributeName: 'colors', reason: expect.stringContaining('target'),
+	}));
 });
 
 test('reads a static instance’s defaults by ID without creating reactive state', () => {

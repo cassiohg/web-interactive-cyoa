@@ -7,7 +7,6 @@ import {
 	createExpressionContext, evaluateExpressionResult, getConstantExpressionValue,
 	type ExpressionFailure, type ExpressionResult, type ExpressionValue,
 } from './expression-evaluation';
-import { readsSavedState } from './expression-parsing';
 import type { WicState } from './wic-state';
 
 type ExpressionContext = WicState['expressionContext'];
@@ -100,12 +99,13 @@ function registerReader(
 ): () => Reading {
 	const { expression, expressionText } = source;
 	const contribution = options?.contributionLabel !== undefined;
-	// A newly active reader must look up saved IDs even if another receiver kept its result alive.
-	if (options?.local || readsSavedState(expression)) {
+	// A receiver with its own prospective counter context can keep the evaluation local.
+	if (options?.local) {
 		const evaluate = () => readExpression(expression, context, contribution);
 		return options?.inline ? evaluate : createMemo(evaluate, { lazy: true, name });
 	}
 
+	// A shared evaluation reads saved IDs when it runs, just as it reads the current counter totals.
 	const { readers } = state.expressionReaders;
 	let entries = readers.get(context);
 	if (!entries) readers.set(context, entries = new Map());

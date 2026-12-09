@@ -250,6 +250,63 @@ test('holds cap, contribution, and lock while frozen and applies the current lim
 	expect(errors).not.toHaveBeenCalled();
 });
 
+test('shares a state-dependent limit while frozen receivers keep and later update their own applied state', () => {
+	using rounding = spyOn(Math, 'round');
+	const limit = "round(selected('lower') ? 98.25 : 100.25) - 97";
+	candidates.push(1, 4, 2, 3);
+	start(`
+		<template id="my-choice" selectable></template>
+		<my-choice id="hold-roll"></my-choice>
+		<my-choice id="hold-increment"></my-choice>
+		<my-choice id="lower"></my-choice>
+		<wic-roll id="roll" counter="gold" min="1" max="6" limit="(${limit})" freeze="selected('hold-roll')"></wic-roll>
+		<wic-roll id="live-roll" counter="silver" min="1" max="6" limit="(${limit})"></wic-roll>
+		<wic-clipboard id="rules" expression-limit="${limit}"></wic-clipboard>
+		<wic-increment id="plus" contributions="items += 1" limit="copy('rules', 'expression-limit')"
+			freeze="selected('hold-increment')"></wic-increment>
+		<wic-decrement id="minus" for="plus"></wic-decrement>
+		<wic-counter id="display" expression="gold + ':' + silver + ':' + items"></wic-counter>
+	`);
+	const state = getWicState();
+	const roll = state.rolls.get(element('roll'))!;
+	const liveRoll = state.rolls.get(element('live-roll'))!;
+	const increment = state.increments.get(element('plus'))!;
+	const display = element('display');
+	expect(rounding.mock.calls.filter(([value]) => value === 100.25)).toHaveLength(1);
+	for (const id of ['roll', 'live-roll', 'plus']) {
+		click(id);
+		click(id);
+	}
+	expect(display.textContent).toBe('5:4:2');
+	click('hold-roll');
+	click('hold-increment');
+	click('lower');
+	for (const id of ['roll', 'plus', 'minus']) {
+		expect(element(id).matches('.frozen:not(.locked)')).toBe(true);
+		click(id);
+	}
+	expect([roll.limit, liveRoll.limit, increment.configuration.limit]).toEqual([3, 1, 3]);
+	expect(element('live-roll').matches('.locked:not(.frozen)')).toBe(true);
+	expect(display.textContent).toBe('5:3:2');
+	expect(rounding.mock.calls.filter(([value]) => value === 98.25)).toHaveLength(1);
+
+	// Keep each thaw pending so the next action must settle the shared cap before acting.
+	element('hold-roll').click();
+	click('roll');
+	expect(roll.limit).toBe(1);
+	expect(element('roll').matches('.locked:not(.frozen)')).toBe(true);
+	expect(display.textContent).toBe('2:3:2');
+	expect(increment.configuration.limit).toBe(3);
+	element('hold-increment').click();
+	click('minus');
+	expect(increment.configuration.limit).toBe(1);
+	expect(element('minus').matches('.locked:not(.frozen)')).toBe(true);
+	expect(display.textContent).toBe('2:3:0');
+	expect(rounding.mock.calls.filter(([value]) => value === 98.25)).toHaveLength(1);
+	expect(randomValues).toHaveBeenCalledTimes(4);
+	expect(errors).not.toHaveBeenCalled();
+});
+
 test('resets a frozen roll to its initial state and discards the results behind its cap', () => {
 	candidates.push(1, 4, 3);
 	start(`

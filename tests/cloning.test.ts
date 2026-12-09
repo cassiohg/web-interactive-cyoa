@@ -489,6 +489,34 @@ describe('cloner clicks', () => {
 		}
 	});
 
+	test('refreshes shared state calls when a remover resumes evaluation after deleting a clone', () => {
+		const expression = "enabled > 0 && locked('gate')";
+		start(`
+			<template id="my-choice"></template>
+			<template id="gate-holder"><my-choice id="gate" lock="true"></my-choice></template>
+			<my-choice id="enable" contributions="enabled += 1"></my-choice>
+			<div id="slot"></div>
+			<wic-cloner id="create" template="gate-holder" location="#slot"></wic-cloner>
+			<wic-cloner-remover id="remove" for="create"></wic-cloner-remover>
+			<my-choice id="watch" selectable lock="${expression}"></my-choice>
+			<wic-counter id="display" expression="${expression}"></wic-counter>
+		`);
+		click('create');
+		click('enable');
+		expect(element('watch').classList.contains('locked')).toBe(true);
+		expect(element('display').textContent).toBe('true');
+		expect(errors).not.toHaveBeenCalled();
+
+		click('remove');
+		expect(document.getElementById('gate')).toBeNull();
+		expect(element('watch').classList.contains('locked')).toBe(false);
+		expect(element('display').matches('.error')).toBe(true);
+		expect(element('display').textContent).toBe('');
+		expect(errors.mock.calls.map(([error]) => [error.source.id, error.attributeName]).sort()).toEqual([
+			['display', 'expression'], ['watch', 'lock'],
+		]);
+	});
+
 	test('locked and frozen read the cloner and remover by their saved IDs', () => {
 		start(`
 			<template id="my-choice"></template>

@@ -1,6 +1,5 @@
 import { addBinaryOp, jsep, type AnyExpression } from 'jse-eval';
 import { FUNCTION_ARITIES } from './configuration-data';
-import { INSTANCE_STATE_NAMES } from './expression-evaluation';
 import { IDENTIFIER_NAME, QUOTED_STRING_PATTERN, readQuotedString } from './label-validation';
 
 // Configure the shared parser once at module initialization, removing overlapping operators before adding aliases.
@@ -31,17 +30,6 @@ const UNARY_OPERATORS = new Set(['!', '+', '-']);
 const UNSUPPORTED_TOKEN = new RegExp(`${QUOTED_STRING_PATTERN}|(?<operator>\\+\\+|--)`, 'gu');
 const CLOSE_PARENTHESIS = ')'.charCodeAt(0);
 export const INVALID_COPY_CALL = 'Expected a direct copy call with a quoted ID and a quoted attribute name.';
-const stateFunctions = new Set<string>(INSTANCE_STATE_NAMES);
-const expressionsWithStateCalls = new WeakSet<AnyExpression>();
-
-/**
- * Checks whether a validated tree can read a target by saved ID.
- * @param expression The validated tree after resolution.
- * @returns Whether any branch contains a state function call.
- */
-export function readsSavedState(expression: AnyExpression): boolean {
-	return expressionsWithStateCalls.has(expression);
-}
 
 /** Uses jsep's operators and expression nodes with WIC's stricter expression and argument boundaries. */
 class SyntaxParser extends Jsep {
@@ -80,7 +68,6 @@ interface InvalidExpression {
 function validateExpression(expression: AnyExpression, remainingCopies: number): InvalidExpression | undefined {
 	// An explicit stack checks nested nodes without imposing the JavaScript call stack's depth on validation.
 	const pending = [expression];
-	let hasStateCall = false;
 	while (pending.length) {
 		const node = pending.pop()!;
 		switch (node.type) {
@@ -147,7 +134,6 @@ function validateExpression(expression: AnyExpression, remainingCopies: number):
 					const count = arities.join(' or ');
 					return { reason: `Function "${name}" expects ${count} argument${count === '1' ? '' : 's'}.`, node };
 				}
-				hasStateCall ||= stateFunctions.has(name);
 				// The callee is checked as a function name; all its arguments must still pass full expression validation.
 				for (let index = call.arguments.length - 1; index >= 0; index--) pending.push(call.arguments[index]!);
 				break;
@@ -157,7 +143,6 @@ function validateExpression(expression: AnyExpression, remainingCopies: number):
 		}
 	}
 	if (remainingCopies !== 0) return { reason: INVALID_COPY_CALL, node: expression };
-	if (hasStateCall) expressionsWithStateCalls.add(expression);
 }
 
 /**

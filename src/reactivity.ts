@@ -208,7 +208,7 @@ function setupClonerReactivity(
 		}, { name: debugName(configuration, 'Apply cloner freeze') });
 	}
 
-	// A paused, frozen, or invalid expression leaves the previous cap in effect.
+	// Subscribe to the limit result while this cloner can apply changes to its cap.
 	if (readLimit) {
 		createEffect(() => evaluationEnabled() && !configuration.state?.frozen ? readLimit() : undefined, limit => {
 			if (limit === undefined) return;
@@ -318,7 +318,7 @@ function setupRollReactivity(
 		}, { name: debugName(configuration, 'Apply roll freeze') });
 	}
 	if (readLimit) {
-		// Hold the old cap while frozen and when the freeze expression becomes truthy in this settling phase.
+		// Hold the applied result while frozen and when freeze becomes truthy in this settling phase.
 		createEffect(() => {
 			if (evaluationEnabled() && !configuration.state?.frozen && !(readFreeze && freezeEnabled() && readFreeze())) {
 				return readLimit();

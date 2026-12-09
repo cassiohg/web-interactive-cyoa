@@ -278,6 +278,12 @@ Ordinary saved-configuration storage and DOM operations do not automatically bec
 
 State functions validate their target whenever they run. A target appearing or being removed does not itself schedule reevaluation, and a failed state call does not schedule a retry. Changes to tracked counters or states caused by those operations can still trigger reevaluation.
 
+WIC may share one evaluation among configurations with identical resolved expressions and the same evaluation context, including expressions that call state functions. Each configuration uses the shared result under its own validation, fallback, and application rules.
+
+An element's freeze rules govern which changes WIC applies to that element. A shared expression can continue to evaluate for other elements while one is frozen. An element that resumes applying the result may use an already settled shared result.
+
+For example, two rolls use `limit="locked('gate') ? 2 : 5"` in the same evaluation context. Both apply a cap of five while `gate` is unlocked. One roll freezes, then `gate` locks. The unfrozen roll applies a cap of two and the frozen roll holds five. On thaw, the second roll can use the shared result of two. If the current result is invalid when it thaws, the roll keeps its previously applied cap of five.
+
 # Dynamic parameters
 
 Dynamic parameters let designers reuse attribute values by resolving parts of them at the element's location. [Scope parameters](#scope-parameters) use an ancestor's ID, and [index parameters](#index-parameters) number elements within an enclosing index scope. An attribute value can use both independently. With the default substitution strings, `id="@choice$"` resolves to `_red_choice0` when the nearest `scope` has ID `red` and the current value of the nearest `index` scope is `0`.
@@ -449,9 +455,9 @@ WIC uses the [normal clone removal cleanup](#removing-a-clone) with reactive exp
 
 ### Freezing a cloner
 
-WIC evaluates the cloner's `freeze` expression reactively. Initial evaluation begins in the same phase as instance freeze expressions, after the other reactive effects settle. While the expression is truthy, WIC applies `.frozen` to the cloner and every `wic-cloner-remover` paired with it. The cloner and its paired removers ignore clicks while frozen. WIC holds the last applied cap and suspends `limit` evaluation and automatic removal due to the cap, including any such removal that has yet to start.
+WIC evaluates the cloner's `freeze` expression reactively. Initial evaluation begins in the same phase as instance freeze expressions, after the other reactive effects settle. While the expression is truthy, WIC applies `.frozen` to the cloner and every `wic-cloner-remover` paired with it. The cloner and its paired removers ignore clicks while frozen. WIC holds the last applied cap and suspends automatic removal due to the cap, including any such removal that has yet to start.
 
-When `freeze` is falsy, WIC removes `.frozen` from the cloner and its paired removers. When the cloner becomes unfrozen, WIC reevaluates `limit` using the current game state and enforces the resulting cap before the cloner or its paired removers act on another click. The cloner and its removers follow their own `locked` rules, so an element can have both `.locked` and `.frozen`.
+When `freeze` is falsy, WIC removes `.frozen` from the cloner and its paired removers. When the cloner becomes unfrozen, WIC uses the current `limit` result under the [normal limit rules](#evaluating-the-clone-limit) and enforces the applied cap before the cloner or its paired removers act on another click. The cloner and its removers follow their own `locked` rules, so an element can have both `.locked` and `.frozen`.
 
 ### Removing a clone
 
@@ -509,7 +515,7 @@ While the increment is unfrozen, its `locked` state is true when its `lock` expr
 
 When a cap settles below the count of an unfrozen increment, WIC reduces the count to the cap in one update. A negative cap reduces the count to zero. WIC settles the resulting changes and rechecks the cap before applying any further reduction.
 
-WIC first evaluates `freeze` after the other reactive effects settle, as for [cloners](#freezing-a-cloner). While frozen, the increment and its paired decrements receive `.frozen` and ignore clicks. WIC holds their applied lock and color states and the increment's cap, and suspends `limit` evaluation and reductions. Contribution expressions continue to update the totals for the current count. On unfreeze, WIC reevaluates and enforces the cap before either element acts on another click.
+WIC first evaluates `freeze` after the other reactive effects settle, as for [cloners](#freezing-a-cloner). While frozen, the increment and its paired decrements receive `.frozen` and ignore clicks. WIC holds their applied lock and color states and the increment's cap, and suspends count reductions. Contribution expressions continue to update the totals for the current count. When the increment becomes unfrozen, WIC resumes applying limit, lock, and color results and enforces the applied cap before either element acts on another click.
 
 ## wic-decrement
 
@@ -560,7 +566,7 @@ The roll's `locked` state is true when an applied cap is less than or equal to t
 
 ### Freezing a roll
 
-WIC first evaluates `freeze` after the other reactive effects settle, as for [increments](#limits-locks-and-freeze). While frozen, the roll receives `.frozen`, ignores clicks, and keeps its applied cap, contribution, and lock state. WIC suspends `limit` evaluation while the roll is frozen. On unfreeze, WIC removes `.frozen` and reevaluates and applies `limit` before the roll acts on another click.
+WIC first evaluates `freeze` after the other reactive effects settle, as for [increments](#limits-locks-and-freeze). While frozen, the roll receives `.frozen`, ignores clicks, and keeps its applied cap, contribution, and lock state. When the roll becomes unfrozen, WIC removes `.frozen`, uses the current `limit` result under the [normal limit rules](#evaluating-the-clone-limit), and updates the contribution and lock before the roll acts on another click.
 
 [Reset](#wic-reset) clears the roll's contribution and saved results. When WIC removes a roll, it withdraws the roll's contribution and discards all its saved results.
 

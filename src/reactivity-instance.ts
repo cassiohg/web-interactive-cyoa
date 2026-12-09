@@ -4,7 +4,6 @@ import { requestDisplayUpdate } from './display-copies';
 import {
 	createExpressionContext, getConstantExpressionValue, INSTANCE_STATE_NAMES, type InstanceStateName,
 } from './expression-evaluation';
-import { readsSavedState } from './expression-parsing';
 import {
 	createContributionReaders, createExpressionReader, createExpressionValueReader, getExpressionSource,
 	isValidCounterContribution, registerExpressionEffect, registerProspectiveContext,
@@ -50,15 +49,6 @@ function createSelectableReader(
 	}
 
 	const state = configuration.state!;
-	if (readsSavedState(source.expression)) {
-		// Keep the original read timing for expressions that may look up a removed target.
-		const context = createExpressionContext(label => {
-			const total = wic.readCounterTotal(label);
-			return state.selected ? total : total + (contributions.get(label)?.() ?? 0);
-		}, wic.lookupStates);
-		return createExpressionValueReader(wic, source, context, name);
-	}
-
 	const amounts = getConstantContributions(configuration);
 	const prospectiveContext = amounts ? registerProspectiveContext(wic, amounts) : createExpressionContext(
 		label => wic.readCounterTotal(label) + (contributions.get(label)?.() ?? 0), wic.lookupStates,
