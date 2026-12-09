@@ -71,12 +71,12 @@ describe('expression evaluation', () => {
 	});
 
 	test('reads a false lock from a target that provides only locked and rejects other state calls', () => {
-		const context = createExpressionContext(() => 0, id => id === 'cloner' ? { locked: false } : undefined);
+		const context = createExpressionContext(() => 0, id => id === 'lock-only' ? { locked: false } : undefined);
 
-		expect(evaluate("locked('cloner')", context)).toBe(false);
-		expect(evaluate("frozen('cloner')", context)).toBeUndefined();
+		expect(evaluate("locked('lock-only')", context)).toBe(false);
+		expect(evaluate("frozen('lock-only')", context)).toBeUndefined();
 		expect(errors).toHaveBeenCalledTimes(1);
-		expect(errors).toHaveBeenCalledWith(expect.objectContaining({ reason: expect.stringMatching(/cloner.*frozen/) }));
+		expect(errors).toHaveBeenCalledWith(expect.objectContaining({ reason: 'The target with ID "lock-only" has no frozen state.' }));
 	});
 
 	test('invalidates a missing target for the current evaluation and keeps the saved diagnostic context', () => {
@@ -93,7 +93,7 @@ describe('expression evaluation', () => {
 
 		expect(evaluateExpression(tree, context, diagnostic)).toBeUndefined();
 		expect(errors.mock.calls).toEqual([[{
-			...diagnostic, reason: expect.stringMatching(/selected.*instance.*"7"/),
+			...diagnostic, reason: 'selected could not find a target with ID "7".',
 		}]]);
 		expect(errors.mock.calls[0]?.[0].source).toBe(source);
 		targetExists = true;

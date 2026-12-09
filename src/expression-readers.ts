@@ -1,6 +1,7 @@
 import { createEffect, createMemo, createRoot, onCleanup, runWithOwner } from '@solidjs/signals';
 import type { AnyExpression } from 'jse-eval';
 import type { WicElementConfiguration } from './configuration-data';
+import { MAX_COUNTER_CONTRIBUTION } from './constants';
 import { debugName, diagnostics, type ConfigurationDiagnostic } from './diagnostics';
 import {
 	createExpressionContext, evaluateExpressionResult, getConstantExpressionValue,
@@ -36,6 +37,7 @@ interface ReaderOptions {
 	readonly inline?: true;
 	readonly local?: true;
 	readonly contributionLabel?: string;
+	readonly boundedContribution?: boolean;
 }
 
 interface ExpressionReceiver<T> {
@@ -60,23 +62,36 @@ export function createExpressionReaders() {
 	return {
 		readers: new WeakMap<ExpressionContext, Map<string, ExpressionReader>>(),
 		prospectiveContexts: new Map<string, ProspectiveContext>(),
-		counterText: new Map<string, ExpressionEffect<string>>(),
+		counterText: new Map<string, ExpressionEffect<string | null>>(),
 		hidden: new Map<string, ExpressionEffect<boolean>>(),
 		colors: new Map<string, ExpressionEffect<boolean>>(),
 	};
 }
 
-function isFiniteContribution(value: ExpressionValue): value is number {
+function isFiniteContribution(value: unknown): value is number {
 	return typeof value === 'number' && Number.isFinite(value);
 }
 
+/**
+ * Checks an element's final amount before it contributes to a counter.
+ * @param value Resolved amount to validate.
+ * @returns Whether the amount is finite and within the counter contribution limit.
+ */
+export function isValidCounterContribution(value: unknown): value is number {
+	return isFiniteContribution(value) && Math.abs(value) <= MAX_COUNTER_CONTRIBUTION;
+}
+
 function invalidContribution(value: ExpressionValue): InvalidContribution {
-	return { reason: 'Expected a finite counter contribution.', value };
+	const reason = isFiniteContribution(value)
+		? 'Expected a counter contribution with magnitude at most Number.MAX_SAFE_INTEGER / 2.'
+		: 'Expected a finite counter contribution.';
+	return { reason, value };
 }
 
 function readExpression(expression: AnyExpression, context: ExpressionContext, contribution: boolean): Reading {
 	const result = evaluateExpressionResult(expression, context);
-	return contribution && typeof result !== 'object' && !isFiniteContribution(result)
+	// Retain the raw value for receivers that do not apply the final contribution limit.
+	return contribution && typeof result !== 'object' && !isValidCounterContribution(result)
 		? invalidContribution(result) : result;
 }
 
@@ -127,11 +142,12 @@ function registerReader(
 
 function reportFailure(failure: ExpressionFailure, diagnostic: ExpressionDiagnostic, contributionLabel?: string): void {
 	const { reason } = failure;
-	if ('value' in failure) {
-		diagnostics.error({ ...diagnostic, reason, details: { label: contributionLabel, value: failure.value } });
-	} else {
+	if (contributionLabel === undefined) {
 		diagnostics.error({ ...diagnostic, reason });
+		return;
 	}
+	const details = 'value' in failure ? { label: contributionLabel, value: failure.value } : { label: contributionLabel };
+	diagnostics.error({ ...diagnostic, reason, details });
 }
 
 /**
@@ -148,8 +164,9 @@ export function createExpressionValueReader(
 ): () => ExpressionValue | undefined {
 	const constant = getConstantExpressionValue(source.expression);
 	const label = options?.contributionLabel;
+	const validate = options?.boundedContribution ? isValidCounterContribution : isFiniteContribution;
 	if (constant !== undefined) {
-		if (label === undefined || isFiniteContribution(constant)) return () => constant;
+		if (label === undefined || validate(constant)) return () => constant;
 		return createMemo(() => {
 			reportFailure(invalidContribution(constant), source.diagnostic, label);
 			return undefined;
@@ -157,14 +174,18 @@ export function createExpressionValueReader(
 	}
 
 	const read = registerReader(state, source, context, name, options);
-	let reported: ExpressionFailure | undefined;
+	let reported: Reading | undefined;
 	return () => {
 		const result = read();
-		if (typeof result !== 'object') return result;
-		if (label === undefined && 'value' in result) return result.value;
-		if (reported !== result) {
+		const value = typeof result !== 'object' ? result : 'value' in result ? result.value : undefined;
+		if (value !== undefined && (label === undefined || validate(value))) {
+			reported = undefined;
+			return value;
+		}
+		if (!Object.is(reported, result)) {
 			reported = result;
-			reportFailure(result, source.diagnostic, label);
+			const failure = typeof result === 'object' ? result : invalidContribution(result);
+			reportFailure(failure, source.diagnostic, label);
 		}
 	};
 }
@@ -204,27 +225,29 @@ export function createExpressionReader(configuration: WicElementConfiguration, n
  * Creates reusable amount readers for the resolved contributions on an instance or increment.
  * @param configuration The element's saved configuration.
  * @param wic The WIC lifetime that owns the expression context and readers.
+ * @param bounded Whether these amounts are final contributions subject to the magnitude limit.
  * @returns Amount readers by resolved counter label. A reader returns zero for an invalid amount.
  */
-export function createContributionReaders(configuration: WicElementConfiguration, wic: WicState) {
+export function createContributionReaders(configuration: WicElementConfiguration, wic: WicState, bounded = false) {
 	const attribute = configuration.attributes.get('contributions');
 	const contributions = new Map<string, () => number>();
 	if (attribute?.resolved?.kind !== 'contributions') return contributions;
 
-	for (const { label, expression, expressionText } of attribute.resolved.items) {
+	const validate = bounded ? isValidCounterContribution : isFiniteContribution;
+	for (const { label, labelText, expression, expressionText } of attribute.resolved.items) {
 		if (!expression || expressionText === null) continue;
 		const constant = getConstantExpressionValue(expression);
-		if (typeof constant === 'number' && Number.isFinite(constant)) {
+		if (validate(constant)) {
 			contributions.set(label, () => constant);
 			continue;
 		}
 		const diagnostic = {
 			source: configuration.element, attributeName: 'contributions', attributeValue: attribute.originalValue,
-			offendingPart: `${label} += ${expressionText}`, details: { label },
+			offendingPart: `${labelText} += ${expressionText}`,
 		};
 		const read = createExpressionValueReader(
 			wic, { expression, expressionText, diagnostic }, wic.expressionContext,
-			debugName(configuration, `Evaluate contribution to ${label}`), { contributionLabel: label },
+			debugName(configuration, `Evaluate contribution to ${label}`), { contributionLabel: label, boundedContribution: bounded },
 		);
 		contributions.set(label, () => {
 			const value = read();
@@ -235,7 +258,7 @@ export function createContributionReaders(configuration: WicElementConfiguration
 }
 
 /**
- * Shares a counter context among deselected instances with the same finite constant contributions.
+ * Shares a counter context among deselected instances with the same valid constant contributions.
  * @param state The WIC lifetime that owns the context.
  * @param amounts The accepted counter labels and amounts for one instance.
  * @returns A context that adds the amounts to the current totals while reading counters.

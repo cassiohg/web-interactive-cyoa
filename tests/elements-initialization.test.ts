@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test, type Mock } from 'bun:test';
+import { flush } from '@solidjs/signals';
 import { Window } from 'happy-dom';
+import { initializeClicks } from '../src/clicks.ts';
 import { diagnostics } from '../src/diagnostics.ts';
 import { initializeElements } from '../src/elements-initialization.ts';
 import { discoverTemplates } from '../src/template-discovery.ts';
@@ -113,18 +115,22 @@ describe('initializeElements', () => {
 		}
 		const required = document.getElementById('required')!;
 		expect(required.textContent).toBe('');
+		expect(required.classList.contains('error')).toBe(true);
 		expect(required.hasAttribute('expression')).toBe(false);
 		expect(errorSpy.mock.calls).toEqual([[expect.objectContaining({
 			source: required, attributeName: 'expression', attributeValue: ' \t ',
 		})]]);
 	});
 
-	test.each([false, true])('uses empty provided settings as defaults with keepConfigurations=%j', keepConfigurations => {
+	test.each([false, true])('validates empty provided settings by element with keepConfigurations=%j', keepConfigurations => {
 		document.body.innerHTML = `
 			<template id="my-choice"></template>
 			<my-choice id="on-page"></my-choice>
 			<wic-cloner template="my-choice" location=" " mode order=""></wic-cloner>
 			<wic-cloner-remover id="blank-remover" for="" order=" " class="locked"></wic-cloner-remover>
+			<wic-decrement id="missing-decrement"></wic-decrement>
+			<wic-decrement id="blank-decrement" for=" "></wic-decrement>
+			<wic-decrement id="wrong-decrement" for="on-page"></wic-decrement>
 			<wic-picker id="page-picker" template selector="#on-page" menu-empty=" "></wic-picker>
 			<wic-picker id="template-picker" template="my-choice" selector=" "></wic-picker>
 			<wic-picker id="sourceless-picker" template="" selector></wic-picker>
@@ -138,16 +144,23 @@ describe('initializeElements', () => {
 		const sourcelessPicker = document.getElementById('sourceless-picker')!;
 
 		expect(wicElementsWithTargets.get(cloner)).toMatchObject({ locationTarget: null, mode: 'child', order: 'after' });
-		expect(cloner.classList.contains('locked')).toBe(true);
+		expect(cloner.classList.contains('error')).toBe(true);
+		expect(cloner.classList.contains('locked')).toBe(false);
 		expect(wicElementsWithTargets.get(remover)).toMatchObject({ cloner: null, order: 'last' });
+		expect(remover.classList.contains('error')).toBe(true);
 		expect(remover.classList.contains('locked')).toBe(false);
 		expect(getWicState().lookupStates('blank-remover')).toMatchObject({ locked: false });
+		const wrongDecrement = document.getElementById('wrong-decrement')!;
+		expect(Array.from(document.querySelectorAll('wic-decrement.error'))).toEqual([wrongDecrement]);
+		expect(document.querySelectorAll('wic-decrement.locked')).toHaveLength(0);
+		expect(sourcelessPicker.classList.contains('error')).toBe(true);
 		expect(wicElementsWithTargets.get(pagePicker)).toMatchObject({ template: null, menuEmpty: null });
 		const { entries } = getWicState().pickers;
 		expect(Array.from(entries.get(pagePicker)!.matches)).toEqual([document.getElementById('on-page')!]);
 		expect(Array.from(entries.get(templatePicker)!.matches, element => element.localName)).toEqual(['my-choice']);
 		for (const [element, attributes] of [
-			[cloner, { location: ' ', mode: '', order: '' }], [remover, { for: '', order: ' ' }],
+			[cloner, { mode: '', order: '' }], [remover, { order: ' ' }],
+			[document.getElementById('blank-decrement')!, { for: ' ' }],
 			[pagePicker, { template: '', 'menu-empty': ' ' }], [templatePicker, { selector: ' ' }],
 			[sourcelessPicker, { template: '', selector: '' }],
 		] as const) {
@@ -155,9 +168,101 @@ describe('initializeElements', () => {
 				expect(element.getAttribute(name)).toBe(keepConfigurations ? value : null);
 			}
 		}
-		expect(errorSpy.mock.calls).toEqual([[expect.objectContaining({
+		expect(cloner.hasAttribute('location')).toBe(false);
+		expect(remover.hasAttribute('for')).toBe(false);
+		expect(wrongDecrement.hasAttribute('for')).toBe(false);
+		expect(errorSpy).toHaveBeenCalledTimes(4);
+		expect(errorSpy).toHaveBeenCalledWith(expect.objectContaining({
+			source: cloner, attributeName: 'location', attributeValue: ' ',
+		}));
+		expect(errorSpy).toHaveBeenCalledWith(expect.objectContaining({
+			source: remover, attributeName: 'for', attributeValue: '',
+		}));
+		expect(errorSpy).toHaveBeenCalledWith(expect.objectContaining({
+			source: wrongDecrement, attributeName: 'for', attributeValue: 'on-page',
+		}));
+		expect(errorSpy).toHaveBeenCalledWith(expect.objectContaining({
 			source: sourcelessPicker, reason: 'The wic-picker element requires a nonempty selector or template.',
-		})]]);
+		}));
+	});
+
+	test('applies picker source errors and falls back when only menu-empty is rejected', () => {
+		document.body.innerHTML = `
+			<template id="my-choice"></template>
+			<my-choice id="choice" selectable></my-choice>
+			<wic-picker id="bad-selector" template="my-choice" selector="["></wic-picker>
+			<wic-picker id="bad-template" selector="#choice" template="missing"></wic-picker>
+			<wic-picker id="fallback" selector="#choice" menu-empty="missing" freeze="selected('choice')"></wic-picker>
+			<wic-counter id="picker-frozen" expression="frozen('fallback')"></wic-counter>
+			<wic-counter id="picker-locked" expression="locked('fallback')"></wic-counter>`;
+		initializeWicState(discoverTemplates(document, true), true);
+		initializeElements(document);
+		initializeClicks(document);
+
+		const { entries } = getWicState().pickers;
+		const badSelector = document.getElementById('bad-selector')!;
+		const badTemplate = document.getElementById('bad-template')!;
+		const fallback = document.getElementById('fallback')!;
+		const frozen = document.getElementById('picker-frozen')!;
+		const locked = document.getElementById('picker-locked')!;
+		for (const [picker, attribute] of [[badSelector, 'selector'], [badTemplate, 'template']] as const) {
+			expect(picker.classList.contains('error')).toBe(true);
+			expect(picker.hasAttribute(attribute)).toBe(false);
+			expect(entries.get(picker)?.matches.size ?? 0).toBe(0);
+		}
+		expect(fallback.classList.contains('error')).toBe(false);
+		expect(fallback.hasAttribute('menu-empty')).toBe(false);
+		expect(entries.get(fallback)?.configuration.menuEmpty).toBeNull();
+		expect(frozen.textContent).toBe('false');
+		expect(locked.classList.contains('error')).toBe(true);
+		const choice = document.getElementById('choice')!;
+		expect(Array.from(entries.get(fallback)!.matches)).toEqual([choice]);
+		fallback.id = 'edited';
+		choice.click();
+		flush();
+		expect(fallback.classList.contains('frozen')).toBe(true);
+		expect(frozen.textContent).toBe('true');
+		choice.click();
+		flush();
+		expect(fallback.classList.contains('frozen')).toBe(false);
+		expect(frozen.textContent).toBe('false');
+		expect(errorSpy.mock.calls.map(([diagnostic]) => [diagnostic.source.id, diagnostic.attributeName]).sort())
+			.toEqual([
+				['bad-selector', 'selector'], ['bad-template', 'template'], ['edited', 'menu-empty'], ['picker-locked', 'expression'],
+			]);
+	});
+
+	test.each([false, true])('clears the counter error on recovery to an empty string with keepConfigurations=%j', keepConfigurations => {
+		document.body.innerHTML = `
+			<template id="my-choice"></template>
+			<my-choice id="fail" selectable></my-choice>
+			<my-choice id="blank" selectable></my-choice>
+			<wic-clipboard id="rules" expression-value="2"></wic-clipboard>
+			<wic-counter id="status" expression="selected('fail') ? frozen('rules') : selected('blank') ? '' : 7"></wic-counter>
+			<wic-counter id="copied" expression="copy('rules', 'expression-value')"></wic-counter>
+			<wic-counter id="bad-copy" expression="copy('missing', 'expression-value')"></wic-counter>`;
+		initializeWicState(discoverTemplates(document, keepConfigurations), keepConfigurations);
+		initializeElements(document);
+		initializeClicks(document);
+
+		const status = document.getElementById('status')!;
+		const fail = document.getElementById('fail')!;
+		expect(document.getElementById('copied')?.textContent).toBe('2');
+		expect(document.getElementById('bad-copy')?.classList.contains('error')).toBe(true);
+		expect(status.textContent).toBe('7');
+		expect(status.classList.contains('error')).toBe(false);
+		fail.click();
+		flush();
+		expect(status.textContent).toBe('');
+		expect(status.classList.contains('error')).toBe(true);
+		expect(errorSpy).toHaveBeenCalledWith(expect.objectContaining({
+			source: status, attributeName: 'expression', reason: 'The target with ID "rules" has no frozen state.',
+		}));
+		document.getElementById('blank')!.click();
+		fail.click();
+		flush();
+		expect(status.textContent).toBe('');
+		expect(status.classList.contains('error')).toBe(false);
 	});
 
 	test('checks copy addresses during traversal and parses receiver expressions afterward', () => {
@@ -419,7 +524,9 @@ describe('initializeElements', () => {
 		document.body.innerHTML = `
 			<template id="my-choice"></template>
 			<wic-summary id="summary" selector="["></wic-summary>
-			<wic-cloner id="matched" template="my-choice" location="#summary[selector]"></wic-cloner>
+			<wic-cloner id="matched" template="my-choice" location="#summary[selector]:not(.error)"></wic-cloner>
+			<wic-counter id="counter" expression></wic-counter>
+			<wic-cloner id="counter-location" template="my-choice" location="#counter:not(.error)"></wic-cloner>
 			<wic-cloner id="unmatched" template="my-choice" location="#missing"></wic-cloner>
 			<wic-cloner-remover id="remover" for="summary"></wic-cloner-remover>`;
 
@@ -427,19 +534,27 @@ describe('initializeElements', () => {
 		const { wicElementsWithTargets } = initializeElements(document);
 
 		const summary = document.getElementById('summary')!;
+		const counter = document.getElementById('counter')!;
 		const matched = wicElementsWithTargets.get(document.getElementById('matched')!);
+		const counterLocation = wicElementsWithTargets.get(document.getElementById('counter-location')!);
 		const unmatched = document.getElementById('unmatched')!;
 		expect(matched?.kind === 'cloner' && matched.locationTarget).toBe(summary);
+		expect(counterLocation?.kind === 'cloner' && counterLocation.locationTarget).toBe(counter);
+		expect(counter.classList.contains('error')).toBe(true);
 		expect(summary.hasAttribute('selector')).toBe(false);
+		expect(summary.classList.contains('error')).toBe(true);
 		const remover = document.getElementById('remover')!;
 		expect(remover.hasAttribute('for')).toBe(false);
+		expect(remover.classList.contains('error')).toBe(true);
 		expect(remover.classList.contains('locked')).toBe(false);
 		expect(getWicState().lookupStates('remover')).toMatchObject({ locked: false });
 		expect(wicElementsWithTargets.get(unmatched)).toMatchObject({ kind: 'cloner', locationTarget: null });
 		expect(unmatched.getAttribute('location')).toBe('#missing');
+		expect(unmatched.classList.contains('error')).toBe(false);
+		expect(unmatched.classList.contains('locked')).toBe(true);
 		expect(errorSpy.mock.calls.map(([diagnostic]) => [
 			diagnostic.source.id, diagnostic.attributeName, diagnostic.attributeValue,
-		])).toEqual([['summary', 'selector', '['], ['remover', 'for', 'summary']]);
+		])).toEqual([['counter', 'expression', ''], ['summary', 'selector', '['], ['remover', 'for', 'summary']]);
 	});
 
 	test('applies constant DOM states after cloner and summary selectors resolve', () => {
@@ -492,6 +607,7 @@ describe('initializeElements', () => {
 		document.body.append(unpaired);
 		expect(initializeElements(unpaired).wicElementsWithTargets.get(unpaired))
 			.toMatchObject({ kind: 'cloner-remover', cloner: null });
+		expect(unpaired.classList.contains('error')).toBe(true);
 		expect(unpaired.classList.contains('locked')).toBe(false);
 		expect(getWicState().lookupStates('unpaired')).toMatchObject({ locked: false });
 		expect(errorSpy).toHaveBeenCalledWith(expect.objectContaining({

@@ -191,9 +191,8 @@ export function createCopyResolutionBatch(
 		const name = (dynamic ? bind(reference.attribute, node) : reference.attribute)
 			.replace(/[A-Z]/g, character => character.toLowerCase());
 		const configuration = registry.get(id);
-		const source = configuration?.copyable ? sourceFor(configuration, name) : undefined;
+		const source = configuration && sourceFor(configuration, name);
 		const reason = !configuration ? 'Copy target is missing.' :
-			!configuration.copyable ? 'Copy target is not an eligible source.' :
 			!configuration.attributes.has(name) ? 'Copy target attribute is missing.' :
 			!source ? 'Copy target definition is invalid or is not a configuration.' :
 			source.definition.kind === 'expression' && !source.definition.parts
@@ -215,8 +214,10 @@ export function createCopyResolutionBatch(
 		const node = nodes[index]!;
 		for (const [reference, expected] of references(node.source.definition)) {
 			const linked = link(reference, node);
-			const reason = linked.reason ?? (linked.source!.definition.kind !== expected
-				? `Copy target has incompatible format; expected ${expected}.` : undefined);
+			const reason = linked.reason ?? (expected !== 'expression' && !linked.source!.configuration.copyable
+				? 'Copy target is not an eligible source.'
+				: linked.source!.definition.kind !== expected
+					? `Copy target has incompatible format; expected ${expected}.` : undefined);
 			const target = reason ? undefined : nodeFor(linked.source!, node.scope);
 			const edge = { reference, link: linked, target, invalid: !!reason };
 			node.edges.set(reference, edge);

@@ -14,6 +14,7 @@ import { allocateId, type ReservedIds } from './id-allocator';
 import { isInDisplayCopy } from './display-copies';
 import type { IncrementConfiguration } from './increments';
 import type { PickerConfiguration } from './picker';
+import type { RollConfiguration } from './rolls';
 import type { WicElementWithTargets } from './wic-elements-with-targets';
 import type { WicState } from './wic-state';
 import type { InstanceStateName } from './expression-evaluation';
@@ -44,7 +45,7 @@ export type PreparedInstanceConfiguration = WicElementConfiguration & PreparedIn
 };
 
 /** Complete configuration for an element prepared by traversal. */
-export type PreparedElementConfiguration = (WicElementWithTargets | IncrementConfiguration
+export type PreparedElementConfiguration = (WicElementWithTargets | IncrementConfiguration | RollConfiguration
 	| (WicElementConfiguration & { readonly kind: 'provided' })
 	| PreparedInstanceConfiguration) & { disposeReactivity?: () => void };
 
@@ -227,7 +228,7 @@ export function traverseElements(
 		} else if (element.namespaceURI === HTML_NAMESPACE_URI && PROVIDED_ATTRIBUTES[element.localName]) {
 			if (element.localName === 'wic-summary' || element.localName === 'wic-picker') allocateId(element, sources);
 			configuration = processProvidedConfiguration(element, scope, templates, capture);
-			if (configuration.kind !== 'provided' && configuration.kind !== 'increment') {
+			if (configuration.kind !== 'provided' && configuration.kind !== 'increment' && configuration.kind !== 'roll') {
 				wicElementsWithTargets.set(element, configuration);
 			}
 		} else if (element.namespaceURI === HTML_NAMESPACE_URI && !element.localName.startsWith('wic-')) {

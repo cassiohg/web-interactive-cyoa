@@ -3,6 +3,7 @@ import { initializeElements } from './elements-initialization';
 import { handleDecrementClick, handleIncrementClick } from './increments';
 import { handlePickerClick, handlePickerOptionClick } from './picker';
 import { reset } from './reset';
+import { handleRollClick } from './rolls';
 import { getWicState } from './wic-state';
 
 /**
@@ -38,6 +39,8 @@ export function initializeClicks(document: Document): void {
 					return handleIncrementClick(wic, configuration);
 				case 'decrement':
 					return handleDecrementClick(wic, configuration);
+				case 'roll':
+					return handleRollClick(wic, configuration);
 				case 'picker':
 					return handlePickerClick(wic, configuration);
 				case 'provided':

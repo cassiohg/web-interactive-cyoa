@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, spyOn, test, type Mock } from 'bun:test'
 import { flush } from '@solidjs/signals';
 import { Window } from 'happy-dom';
 import { initializeClicks } from '../src/clicks.ts';
-import { diagnostics } from '../src/diagnostics.ts';
+import { diagnostics, setStateChangeLogging } from '../src/diagnostics.ts';
 import { initializeElements } from '../src/elements-initialization.ts';
 import { discoverTemplates } from '../src/template-discovery.ts';
 import { getWicState, initializeWicState } from '../src/wic-state.ts';
@@ -50,6 +50,70 @@ function prepare(markup: string): void {
 	document.body.append(section);
 	initializeElements(section);
 }
+
+test('applies and recovers each increment contribution independently at the product bound', () => {
+	start(`
+		<wic-increment id="plus" contributions="gold += 3e15; items += 1"></wic-increment>
+		<wic-decrement id="minus" for="plus"></wic-decrement>
+		<wic-counter id="display" expression="gold + ':' + items"></wic-counter>
+	`);
+	click('plus');
+	expect(element('display').textContent).toBe('3000000000000000:1');
+	click('plus');
+	expect(element('display').textContent).toBe('0:2');
+	expect(errors).toHaveBeenCalledTimes(1);
+	expect(errors).toHaveBeenCalledWith(expect.objectContaining({
+		source: element('plus'), attributeName: 'contributions', attributeValue: 'gold += 3e15; items += 1',
+		details: { label: 'gold', count: 2, value: 6e15 },
+	}));
+	click('minus');
+	expect(element('display').textContent).toBe('3000000000000000:1');
+});
+
+test('reports a scaled overflow with the count and actual product', () => {
+	start('<wic-increment id="plus" contributions="gold += -1e308"></wic-increment>');
+	click('plus');
+	click('plus');
+	expect(errors.mock.calls.map(([error]) => error.details)).toEqual([
+		{ label: 'gold', count: 1, value: -1e308 },
+		{ label: 'gold', count: 2, value: -Infinity },
+	]);
+	expect(getWicState().readCounterTotal('gold')).toBe(0);
+});
+
+test('logs applied increment changes and the contribution withdrawal during reset', () => {
+	using logs = spyOn(console, 'log').mockImplementation(() => {});
+	setStateChangeLogging(true);
+	try {
+		start(`
+			<template id="my-choice"></template>
+			<my-choice id="hold" selectable></my-choice>
+			<wic-increment id="plus" limit="1" freeze="selected('hold')" contributions="gold += 2"></wic-increment>
+			<wic-reset id="reset"></wic-reset>
+		`);
+		const source = element('plus');
+		const changes = () => logs.mock.calls.map(([, payload]) => payload).filter(payload => payload.source === source);
+		const change = (state: string, value: unknown) => expect.objectContaining({ source, id: 'plus', state, value });
+		click('plus');
+		click('plus');
+		click('hold');
+		expect(changes()).toEqual(expect.arrayContaining([
+			change('limit', 1), change('count', 1), change('locked', true), change('frozen', true),
+			expect.objectContaining({ source, id: 'plus', state: 'contribution', label: 'gold', value: 2 }),
+		]));
+		expect(changes().filter(({ state }) => state === 'count')).toHaveLength(1);
+		logs.mockClear();
+		click('reset');
+		expect(changes()).toEqual(expect.arrayContaining([
+			change('limit', null), change('count', 0), change('locked', false), change('frozen', false),
+		]));
+		expect(changes().filter(({ state }) => state === 'contribution')).toEqual([
+			expect.objectContaining({ source, id: 'plus', state: 'contribution', label: 'gold', value: undefined }),
+		]);
+	} finally {
+		setStateChangeLogging(false);
+	}
+});
 
 test('pairs a preceding decrement and lets it act through both a cap and an explicit lock', () => {
 	start(`

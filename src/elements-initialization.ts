@@ -6,6 +6,7 @@ import { initializeIncrementsAndDecrements, type DecrementConfiguration, type In
 import { applyConstantInstanceStates, initializeInstanceState } from './reactivity-instance';
 import { activateReactivity, pauseReactivity, setupReactivity } from './reactivity';
 import { preparePickerSources, registerPickers, resolvePickerSources, type PickerConfiguration } from './picker';
+import { initializeRoll } from './rolls';
 import { registerSummaries, resolveSummarySources, type SummaryConfiguration } from './summary';
 import { getWicState, type WicState } from './wic-state';
 import {
@@ -76,6 +77,7 @@ export function initializeElements(
 	for (const { wicElementsConfigurations } of preparations) {
 		for (const configuration of wicElementsConfigurations.values()) {
 			if (configuration.kind === 'instance') applyConstantInstanceStates(configuration, state);
+			else if (configuration.kind === 'roll') initializeRoll(state, configuration);
 		}
 	}
 

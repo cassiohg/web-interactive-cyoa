@@ -1,12 +1,13 @@
-import { createEffect, createRoot, createSignal, flush, onCleanup, runWithOwner, untrack } from '@solidjs/signals';
+import { createEffect, createRoot, createSignal, createStore, flush, onCleanup, runWithOwner, untrack } from '@solidjs/signals';
 import { applyClonerFrozen, applyClonerLimit, enforceClonerLimit, type ClonerConfiguration } from './cloning';
 import type { WicElementConfiguration } from './configuration-data';
+import { MAX_COUNTER_CONTRIBUTION } from './constants';
 import { debugName, diagnostics } from './diagnostics';
 import { requestDisplayUpdate, synchronizeDisplayCopies } from './display-copies';
 import type { ExpressionValue } from './expression-evaluation';
 import {
 	createContributionReaders, createExpressionReader, createExpressionValueReader, getExpressionSource,
-	registerExpressionEffect,
+	isValidCounterContribution, registerExpressionEffect,
 } from './expression-readers';
 import {
 	applyIncrementColor, applyIncrementFrozen, applyIncrementLimit, applyIncrementLocks, enforceIncrementLimit,
@@ -14,6 +15,7 @@ import {
 } from './increments';
 import { setupInstanceReactivity } from './reactivity-instance';
 import { setPickerFrozen } from './picker';
+import { applyRollFrozen, applyRollLimit, type RollConfiguration } from './rolls';
 import type { PreparedElementConfiguration } from './template-expansion';
 import { getWicState, updateCounterContribution, type WicState } from './wic-state';
 
@@ -25,24 +27,37 @@ export interface ReactivityControls {
 	readonly enableFreeze: (enabled: boolean) => void;
 }
 
-/** The readable lock state and its publisher for a named provided element. */
-export interface LockState {
-	state?: { readonly locked: boolean };
-	setLocked?: (locked: boolean) => void;
+type ProvidedStateName = 'locked' | 'frozen';
+
+/** Publishes the states supported by a provided element. */
+export interface ProvidedStates {
+	setProvidedState?: (name: ProvidedStateName, active: boolean) => void;
 }
 
-/** Makes a provided element's initial lock readable by saved ID. */
-export function initializeLockedState(configuration: WicElementConfiguration & LockState, locked: boolean): void {
-	if (configuration.id === null) return;
-	const [readLocked, setLocked] = createSignal(locked, { name: `locked (#${configuration.id})` });
-	configuration.state = { get locked() { return readLocked(); } };
-	configuration.setLocked = setLocked;
+/**
+ * Makes a provided element's supported states readable before reactive evaluation starts.
+ * @param configuration The element whose states will be published.
+ * @param defaults The states this element provides and their initial values.
+ */
+export function initializeProvidedStates(
+	configuration: WicElementConfiguration & ProvidedStates, defaults: Partial<Record<ProvidedStateName, boolean>>,
+): void {
+	const [states, setStates] = createStore(defaults, { name: debugName(configuration, 'state') });
+	configuration.state = states;
+	configuration.setProvidedState = (name, active) => setStates(draft => { draft[name] = active; });
 }
 
-/** Publishes a provided element's lock to expressions and to its DOM class. */
-export function applyLockedState(configuration: WicElementConfiguration & LockState, locked: boolean): void {
-	configuration.setLocked?.(locked);
-	configuration.element.classList.toggle('locked', locked);
+/**
+ * Applies a supported state to the element's read record and DOM class.
+ * @param configuration The provided element that owns the state.
+ * @param name The state to publish.
+ * @param active Whether the state is true.
+ */
+export function applyProvidedState(
+	configuration: WicElementConfiguration & ProvidedStates, name: ProvidedStateName, active: boolean,
+): void {
+	configuration.setProvidedState?.(name, active);
+	configuration.element.classList.toggle(name, active);
 }
 
 /** Creates the shared signals on first use so later initialization calls use the same controls. */
@@ -133,11 +148,11 @@ export function activateReactivity(): void {
 export function setupReactivity(
 	configuration: PreparedElementConfiguration, state: WicState, removeCounterChildren: (counter: Element) => void,
 ): void {
-	const reactiveCloner = configuration.kind === 'cloner' && (
+	const hasLimitOrFreeze = (configuration.kind === 'cloner' || configuration.kind === 'roll') && (
 		configuration.attributes.get('limit')?.resolved?.kind === 'expression' ||
 		configuration.attributes.get('freeze')?.resolved?.kind === 'expression');
 	const reactive = configuration.kind === 'instance' ? configuration.reactive :
-		reactiveCloner || configuration.kind === 'increment' || configuration.kind === 'picker' ||
+		hasLimitOrFreeze || configuration.kind === 'increment' || configuration.kind === 'picker' ||
 		configuration.element.localName === 'wic-counter';
 	if (!reactive) return;
 	const { evaluationEnabled, freezeEnabled } = getReactivityControls(state);
@@ -152,8 +167,6 @@ export function setupReactivity(
 				configuration.state = undefined;
 				configuration.mutableStates = undefined;
 				configuration.setState = undefined;
-			} else if (configuration.kind === 'cloner' || configuration.kind === 'increment') {
-				configuration.frozenSignal = undefined;
 			}
 		});
 		if (configuration.kind === 'instance') {
@@ -164,6 +177,8 @@ export function setupReactivity(
 			setupClonerReactivity(configuration, state, evaluationEnabled, freezeEnabled);
 		} else if (configuration.kind === 'increment') {
 			setupIncrementReactivity(configuration, state, evaluationEnabled, freezeEnabled);
+		} else if (configuration.kind === 'roll') {
+			setupRollReactivity(configuration, state, evaluationEnabled, freezeEnabled);
 		} else if (configuration.kind === 'picker') {
 			const readFreeze = createExpressionReader(configuration, 'freeze', state);
 			createEffect(() => freezeEnabled() ? Boolean(readFreeze?.()) : undefined, frozen => {
@@ -185,10 +200,6 @@ function setupClonerReactivity(
 	const readLimit = createExpressionReader(configuration, 'limit', state);
 	const readFreeze = createExpressionReader(configuration, 'freeze', state);
 
-	// The applied freeze value only needs a signal when it controls the evaluation of a limit.
-	if (readFreeze && readLimit) {
-		configuration.frozenSignal = createSignal(false, { name: debugName(configuration, 'frozen') });
-	}
 	if (readFreeze) {
 		createEffect(() => freezeEnabled() ? Boolean(readFreeze()) : undefined, frozen => {
 			if (frozen === undefined) return;
@@ -199,7 +210,7 @@ function setupClonerReactivity(
 
 	// A paused, frozen, or invalid expression leaves the previous cap in effect.
 	if (readLimit) {
-		createEffect(() => evaluationEnabled() && !configuration.frozenSignal?.[0]() ? readLimit() : undefined, limit => {
+		createEffect(() => evaluationEnabled() && !configuration.state?.frozen ? readLimit() : undefined, limit => {
 			if (limit === undefined) return;
 			const cloner = state.cloners.get(element);
 			if (!cloner || cloner.frozen) return;
@@ -209,7 +220,7 @@ function setupClonerReactivity(
 }
 
 /** Checks the cap without coercion and reports an invalid result at its saved attribute. */
-function validLimit(configuration: ClonerConfiguration | IncrementConfiguration, limit: ExpressionValue): limit is number {
+function validLimit(configuration: WicElementConfiguration, limit: ExpressionValue): limit is number {
 	if (typeof limit === 'number' && Number.isInteger(limit)) return true;
 	const { element } = configuration;
 	const { originalValue, resolvedValue } = configuration.attributes.get('limit')!;
@@ -228,13 +239,11 @@ function setupIncrementReactivity(
 	const readFreeze = createExpressionReader(configuration, 'freeze', state);
 	const readLimit = createExpressionReader(configuration, 'limit', state);
 	const readLock = createExpressionReader(configuration, 'lock', state);
-	let isFrozen: (() => boolean) | undefined;
+	const isFrozen = readFreeze
+		? () => configuration.state?.frozen === true || (freezeEnabled() && Boolean(readFreeze())) : undefined;
 
 	// The expression prevents pending updates when freeze begins. The applied state holds them until thawing finishes.
 	if (readFreeze) {
-		const frozenSignal = createSignal(false, { name: debugName(configuration, 'frozen') });
-		configuration.frozenSignal = frozenSignal;
-		isFrozen = () => frozenSignal[0]() || (freezeEnabled() && Boolean(readFreeze()));
 		createEffect(() => freezeEnabled() ? Boolean(readFreeze()) : undefined, frozen => {
 			const increment = state.increments.get(element);
 			if (increment && frozen !== undefined) applyIncrementFrozen(state, increment, frozen);
@@ -261,15 +270,27 @@ function setupIncrementReactivity(
 	// Share each per-click reader, then stage all amounts for this count in the same counter update phase.
 	const contributions = [...createContributionReaders(configuration, state)];
 	if (contributions.length) {
+		const attribute = configuration.attributes.get('contributions')!;
 		createEffect(() => {
 			if (!evaluationEnabled()) return;
 			const count = state.increments.get(element)?.readCount();
 			if (count === undefined) return;
-			return count === 0 ? null : contributions.map(([, read]) => count * read());
-		}, amounts => {
-			if (amounts === undefined || state.increments.get(element)?.configuration !== configuration) return;
+			return { count, amounts: count === 0 ? null : contributions.map(([, read]) => count * read()) };
+		}, result => {
+			if (!result || state.increments.get(element)?.configuration !== configuration) return;
 			for (const [index, [label]] of contributions.entries()) {
-				updateCounterContribution(state, configuration, label, amounts?.[index]);
+				const amount = result.amounts?.[index];
+				if (amount === undefined || isValidCounterContribution(amount)) {
+					updateCounterContribution(state, configuration, label, amount);
+				} else {
+					diagnostics.error({
+						source: element, attributeName: 'contributions', attributeValue: attribute.originalValue,
+						offendingPart: label,
+						reason: `Expected a finite counter contribution with magnitude at most ${MAX_COUNTER_CONTRIBUTION}.`,
+						details: { label, count: result.count, value: amount },
+					});
+					updateCounterContribution(state, configuration, label, 0);
+				}
 			}
 		}, { name: debugName(configuration, 'Apply increment contributions') });
 		onCleanup(() => runWithOwner(null, () => {
@@ -283,6 +304,34 @@ function setupIncrementReactivity(
 	});
 }
 
+/** Evaluates a roll's limit in the regular settling phase and its freeze expression in the later freeze phase. */
+function setupRollReactivity(
+	configuration: RollConfiguration, state: WicState, evaluationEnabled: () => boolean, freezeEnabled: () => boolean,
+): void {
+	const { element } = configuration;
+	const readLimit = createExpressionReader(configuration, 'limit', state);
+	const readFreeze = createExpressionReader(configuration, 'freeze', state);
+	if (readFreeze) {
+		createEffect(() => freezeEnabled() ? Boolean(readFreeze()) : undefined, frozen => {
+			const roll = state.rolls.get(element);
+			if (roll && frozen !== undefined) applyRollFrozen(roll, frozen);
+		}, { name: debugName(configuration, 'Apply roll freeze') });
+	}
+	if (readLimit) {
+		// Hold the old cap while frozen and when the freeze expression becomes truthy in this settling phase.
+		createEffect(() => {
+			if (evaluationEnabled() && !configuration.state?.frozen && !(readFreeze && freezeEnabled() && readFreeze())) {
+				return readLimit();
+			}
+		}, limit => {
+			const roll = state.rolls.get(element);
+			if (roll && !roll.frozen && limit !== undefined && validLimit(configuration, limit)) {
+				applyRollLimit(state, roll, limit);
+			}
+		}, { name: debugName(configuration, 'Apply roll limit') });
+	}
+}
+
 /** Registers counter text and colors using the shared expression context. */
 function setupCounterElementReactivity(
 	configuration: WicElementConfiguration, wic: WicState, evaluationEnabled: () => boolean,
@@ -291,11 +340,12 @@ function setupCounterElementReactivity(
 	const { element } = configuration;
 	registerExpressionEffect(
 		wic, wic.expressionReaders.counterText, getExpressionSource(configuration, 'expression'),
-		evaluationEnabled, value => String(value ?? ''),
+		evaluationEnabled, value => value === undefined ? null : String(value),
 		value => {
 			// Runtime insertions can add prepared elements after expansion cleared the authored children.
 			if (element.firstElementChild) removeCounterChildren(element);
-			element.textContent = value;
+			element.textContent = value ?? '';
+			element.classList.toggle('error', value === null);
 		},
 		debugName(configuration, 'Update counter text'),
 	);

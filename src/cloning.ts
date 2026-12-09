@@ -1,31 +1,29 @@
-import type { Signal } from '@solidjs/signals';
 import type { CapturedAttributes, WicElementConfiguration } from './configuration-data';
 import { diagnostics } from './diagnostics';
 import { isInDisplayCopy, unobserveDisplayCopies } from './display-copies';
 import { removeDecrement, removeIncrement } from './increments';
 import { ownedPickerExpansion, removePickerElements } from './picker';
 import {
-	activateReactivity, applyLockedState, initializeLockedState, pauseReactivity, queueLimitCheck, settleReactivity,
-	type LockState,
+	activateReactivity, applyProvidedState, initializeProvidedStates, pauseReactivity, queueLimitCheck, settleReactivity,
+	type ProvidedStates,
 } from './reactivity';
+import { removeRoll } from './rolls';
 import { removeSummaryElements } from './summary';
 import { findSavedTemplate, type SavedTemplate } from './template-discovery';
 import type { PreparationBatch } from './template-expansion';
 import { getOptionalAttribute, isInDocument, querySavedSelector, rejectSavedAttribute } from './wic-elements-with-targets';
 import type { WicState } from './wic-state';
 
-interface ClonerSettings extends LockState {
+interface ClonerSettings extends ProvidedStates {
 	readonly kind: 'cloner';
 	readonly template: SavedTemplate | null;
 	limit: number | null;
-	/** A cloner with both expressions uses this signal to pause and resume limit evaluation. */
-	frozenSignal?: Signal<boolean>;
 	readonly mode: 'child' | 'sibling';
 	readonly order: 'before' | 'after';
 	locationTarget: Element | null;
 }
 
-interface ClonerRemoverSettings extends LockState {
+interface ClonerRemoverSettings extends ProvidedStates {
 	readonly kind: 'cloner-remover';
 	readonly order: 'first' | 'last';
 	cloner: Element | null;
@@ -109,7 +107,7 @@ function readAttributeChoice<T extends string>(
  * @returns The matching element, or null when the location is missing or invalid.
  */
 export function findClonerLocation(state: WicState, configuration: ClonerConfiguration): Element | null {
-	const attribute = getOptionalAttribute(configuration.attributes, 'location');
+	const attribute = configuration.attributes.get('location');
 	if (!attribute || attribute.rejected) return null;
 	const { element } = configuration;
 	const matches = querySavedSelector(element, 'location', attribute,
@@ -181,8 +179,10 @@ export function initializeClonersAndRemovers(
 	for (const configuration of cloners) {
 		const cloner: Cloner = { configuration, roots: new Set(), removers: new Set(), frozen: false };
 		state.cloners.set(configuration.element, cloner);
-		initializeLockedState(configuration, false);
-		configuration.element.classList.remove('frozen');
+		initializeProvidedStates(configuration, { locked: false, frozen: false });
+		applyProvidedState(configuration, 'frozen', false);
+		const location = configuration.attributes.get('location');
+		configuration.element.classList.toggle('error', !configuration.template || !location || !!location.rejected);
 		updateClonerLock(state, cloner);
 	}
 
@@ -191,9 +191,11 @@ export function initializeClonersAndRemovers(
 		const cloner = configuration.cloner && state.cloners.get(configuration.cloner);
 		cloner?.removers.add(configuration);
 		const locked = cloner?.roots.size === 0;
-		initializeLockedState(configuration, locked);
-		applyLockedState(configuration, locked);
-		configuration.element.classList.toggle('frozen', Boolean(cloner && cloner.frozen));
+		const frozen = cloner?.frozen ?? false;
+		initializeProvidedStates(configuration, { locked, frozen });
+		applyProvidedState(configuration, 'locked', locked);
+		applyProvidedState(configuration, 'frozen', frozen);
+		configuration.element.classList.toggle('error', !cloner);
 	}
 }
 
@@ -216,9 +218,8 @@ export function applyClonerLimit(state: WicState, cloner: Cloner, limit: number)
  */
 export function applyClonerFrozen(state: WicState, cloner: Cloner, frozen: boolean): void {
 	cloner.frozen = frozen;
-	cloner.configuration.frozenSignal?.[1](frozen);
-	cloner.configuration.element.classList.toggle('frozen', frozen);
-	for (const remover of cloner.removers) remover.element.classList.toggle('frozen', frozen);
+	applyProvidedState(cloner.configuration, 'frozen', frozen);
+	for (const remover of cloner.removers) applyProvidedState(remover, 'frozen', frozen);
 	// A frozen cap can already be below the count when the cloner becomes unfrozen.
 	if (!frozen) updateClonerLock(state, cloner);
 }
@@ -266,7 +267,7 @@ export function enforceClonerLimit(state: WicState, configuration: ClonerConfigu
 	return true;
 }
 
-/** Uses the same template, placement, and limit checks to set the lock and return the available insertion parent. */
+/** Publishes the lock from placement and limit, then checks whether the cloner can use the insertion parent. */
 function updateClonerLock(state: WicState, cloner: Cloner, retryLocation = false): Node | null {
 	const { configuration } = cloner;
 	const { element, limit, mode, template } = configuration;
@@ -280,7 +281,7 @@ function updateClonerLock(state: WicState, cloner: Cloner, retryLocation = false
 			target = null;
 		}
 	}
-	const parent = template && target && insertionParent(state, target, mode);
+	const parent = target && insertionParent(state, target, mode);
 
 	// Lock at the cap, and defer removal of any excess until the cap and freeze state settle.
 	let count = 0;
@@ -288,14 +289,16 @@ function updateClonerLock(state: WicState, cloner: Cloner, retryLocation = false
 		for (const root of cloner.roots) if (isInDocument(root, element.ownerDocument)) count++;
 		if (!cloner.frozen && count > Math.max(0, limit)) queueLimitCheck(state, configuration);
 	}
-	const availableParent = parent && (limit === null || count < limit) ? parent : null;
-	applyLockedState(configuration, !availableParent);
-	return availableParent;
+	const location = configuration.attributes.get('location');
+	const validLocation = !!location && !location.rejected;
+	const atLimit = limit !== null && count >= limit;
+	applyProvidedState(configuration, 'locked', atLimit || (validLocation && !parent));
+	return validLocation && template && !atLimit ? parent : null;
 }
 
 /** Each paired remover stays available while the cloner retains any clone. */
 function updateRemoverLocks(cloner: Cloner): void {
-	for (const remover of cloner.removers) applyLockedState(remover, cloner.roots.size === 0);
+	for (const remover of cloner.removers) applyProvidedState(remover, 'locked', cloner.roots.size === 0);
 }
 
 /**
@@ -338,7 +341,7 @@ function insertClone(state: WicState, cloner: Cloner): Element | undefined {
 		parent.insertBefore(clone, before);
 		return clone;
 	} catch (error) {
-		applyLockedState(configuration, true);
+		updateClonerLock(state, cloner);
 		diagnostics.error({
 			source: element, attributeName, attributeValue: configuration.attributes.get(attributeName)?.originalValue ?? null,
 			reason: `Unable to insert the clone. ${String(error)}`,
@@ -439,8 +442,9 @@ export function removeElements(state: WicState, roots: Iterable<Element>): void 
 			for (const remover of cloner?.removers ?? []) {
 				remover.cloner = null;
 				if (!elements.has(remover.element)) {
-					applyLockedState(remover, false);
-					remover.element.classList.remove('frozen');
+					applyProvidedState(remover, 'locked', false);
+					applyProvidedState(remover, 'frozen', false);
+					remover.element.classList.add('error');
 				}
 			}
 			state.pendingLimitChecks.delete(configuration);
@@ -451,6 +455,8 @@ export function removeElements(state: WicState, roots: Iterable<Element>): void 
 			removeIncrement(state, configuration);
 		} else if (configuration.kind === 'decrement') {
 			removeDecrement(state, configuration);
+		} else if (configuration.kind === 'roll') {
+			removeRoll(state, configuration);
 		}
 		// Disposing the element's reactive behavior also withdraws its active counter contributions.
 		configuration.disposeReactivity?.();

@@ -27,11 +27,11 @@ export function resolveForTarget(
 	targetName: 'wic-cloner' | 'wic-increment',
 ): Element | null {
 	if (!attribute) return null;
-	const target = sources.get(attribute.resolvedValue)?.element;
-	if (target?.localName === targetName && isInDocument(target, element.ownerDocument)) return target;
 	if (attribute.resolvedValue.trim()) {
-		rejectSavedAttribute(element, 'for', attribute, `The ${element.localName} for attribute must name a live ${targetName}.`);
-	}
+		const target = sources.get(attribute.resolvedValue)?.element;
+		if (target?.localName === targetName && isInDocument(target, element.ownerDocument)) return target;
+	} else if (targetName === 'wic-increment') return null;
+	rejectSavedAttribute(element, 'for', attribute, `The ${element.localName} for attribute must name a live ${targetName}.`);
 	return null;
 }
 
@@ -77,10 +77,11 @@ export function querySavedSelector<T>(
 	element: Element, name: string, attribute: CapturedAttribute, query: (selector: string) => T,
 ): T | null {
 	try {
-		return query(attribute.resolvedValue);
+		if (attribute.resolvedValue.trim()) return query(attribute.resolvedValue);
 	} catch {
-		rejectSavedAttribute(element, name, attribute,
-			`The ${element.localName} ${name} attribute must be a valid CSS selector.`);
-		return null;
+		// Malformed and empty selectors both reject the saved reference.
 	}
+	rejectSavedAttribute(element, name, attribute,
+		`The ${element.localName} ${name} attribute must be a valid CSS selector.`);
+	return null;
 }

@@ -219,23 +219,35 @@ describe('createCopyResolutionBatch', () => {
 			tag: 'wic-clipboard', receiver: false,
 		});
 		const presence = owner('presence', [['selectable', 'expression', '']]);
-		const counter = owner('counter', [['expression', 'expression', '2']], { tag: 'wic-counter', copyable: false });
+		const counter = owner('counter', [
+			['expression', 'expression', '2'], ['colors', 'colors', 'rich: true'],
+		], { tag: 'wic-counter', copyable: false });
 		const cases = [
 			["copy('rules', 'colors-base')", 'Copy target has incompatible format; expected contributions.'],
 			["missing += copy('rules', 'expression-missing')", 'Copy target attribute is missing.'],
 			["invalid += copy('rules', 'id')", 'Copy target definition is invalid or is not a configuration.'],
-			["ineligible += copy('counter', 'expression')", 'Copy target is not an eligible source.'],
 			["present += copy('presence', 'selectable')", 'The copy target supplies no expression.'],
 		] as const;
 		rules.attributes.set('id', { kind: undefined, originalValue: 'rules', resolvedValue: 'rules' });
-		const value = ["gold += 1; copy('rules', 'contributions-base')", ...cases.map(([item]) => item)].join('; ');
-		const receiver = owner('receiver', [['contributions', 'contributions', value]]);
+		const value = [
+			"gold += 1; copy('rules', 'contributions-base')", "silver += copy('counter', 'expression')",
+			...cases.map(([item]) => item),
+		].join('; ');
+		const colors = "copy('counter', 'colors'); warm: true";
+		const receiver = owner('receiver', [['contributions', 'contributions', value], ['colors', 'colors', colors]]);
 		const batch = createCopyResolutionBatch(registry(rules, presence, counter, receiver), [receiver]);
 
 		expect(materializeConfiguration(batch.get(receiver, 'contributions'))).toMatchObject({
-			kind: 'contributions', items: [{ label: 'gold', expressionText: '8' }],
+			kind: 'contributions', items: [{ label: 'gold', expressionText: '8' }, { label: 'silver', expressionText: '(2)' }],
 		});
-		expect(errors).toHaveLength(cases.length);
+		expect(materializeConfiguration(batch.get(receiver, 'colors'))).toMatchObject({
+			kind: 'colors', items: [{ label: 'warm', expressionText: 'true' }],
+		});
+		expect(errors).toHaveLength(cases.length + 1);
+		expect(errors).toContainEqual(expect.objectContaining({
+			source: receiver.element, attributeName: 'colors', attributeValue: colors,
+			reason: expect.stringContaining('Copy target is not an eligible source.'),
+		}));
 		for (const [item, reason] of cases) {
 			expect(errors).toContainEqual(expect.objectContaining({
 				source: receiver.element, attributeName: 'contributions', attributeValue: value,

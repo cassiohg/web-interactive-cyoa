@@ -1,7 +1,7 @@
 import { evaluate, type AnyExpression } from 'jse-eval';
 import { diagnostics, type ConfigurationDiagnostic } from './diagnostics';
 
-/** Instance states available to expressions through functions of the same names. */
+/** Element states available to expressions through functions of the same names. */
 export const INSTANCE_STATE_NAMES = ['selected', 'selectable', 'locked', 'forceSelected', 'hidden', 'frozen'] as const;
 export type InstanceStateName = typeof INSTANCE_STATE_NAMES[number];
 export type ExpressionValue = number | string | boolean;
@@ -29,12 +29,11 @@ export function createExpressionContext(
 		functions[state] = (target: unknown): boolean => {
 			const id = String(target);
 			const states = lookupStates(id);
-			if (!states) {
-				const targetKinds = state === 'locked' ? 'instance, cloner, or remover' : 'instance';
-				throw new Error(`${state} could not find an ${targetKinds} with ID ${JSON.stringify(id)}.`);
-			}
+			if (!states) throw new Error(`${state} could not find a target with ID ${JSON.stringify(id)}.`);
 			const value = states[state];
-			if (value === undefined) throw new Error(`The target with ID ${JSON.stringify(id)} has no ${state} state.`);
+			if (value === undefined) {
+				throw new Error(`The target with ID ${JSON.stringify(id)} has no ${state} state.`);
+			}
 			return value;
 		};
 	}

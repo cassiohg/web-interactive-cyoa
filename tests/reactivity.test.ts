@@ -154,6 +154,61 @@ test('uses prospective contributions for selectable and keeps exact-budget selec
 	expect(element('total').textContent).toBe('0:0');
 });
 
+test('accepts both contribution bounds and allows totals to exceed the individual limit', () => {
+	using errors = spyOn(diagnostics, 'error').mockImplementation(() => {});
+	const limit = Number.MAX_SAFE_INTEGER / 2;
+	const contributions = `gold += ${limit}; debt += ${-limit}`;
+	start(`
+		<template id="my-choice"></template>
+		<my-choice id="first" contributions="${contributions}"></my-choice>
+		<my-choice id="second" contributions="${contributions}" selectable="gold >= ${limit} && debt <= ${-limit}">
+		</my-choice>
+	`);
+
+	expect(element('second').classList.contains('unselectable')).toBe(false);
+	click('second');
+	click('first');
+	const wic = getWicState();
+	expect(wic.readCounterTotal('gold')).toBe(Number.MAX_SAFE_INTEGER);
+	expect(wic.readCounterTotal('debt')).toBe(-Number.MAX_SAFE_INTEGER);
+	expect(errors).not.toHaveBeenCalled();
+});
+
+test('uses zero for invalid prospective amounts and restores a valid live amount while selected', () => {
+	using errors = spyOn(diagnostics, 'error').mockImplementation(() => {});
+	const outsideLimit = 2 ** 52;
+	const amount = `enabled ? 5 : ${outsideLimit}`;
+	const constantContribution = `debt += ${-outsideLimit}`;
+	const liveContribution = `gold += ${amount}`;
+	start(`
+		<template id="my-choice"></template>
+		<my-choice id="constant" contributions="${constantContribution}" selectable="debt == 0"></my-choice>
+		<my-choice id="live" contributions="${liveContribution}" selectable="gold == 0 || gold == 5"></my-choice>
+		<my-choice id="toggle" contributions="enabled += 1"></my-choice>
+		<wic-counter id="raw" expression="${amount}"></wic-counter>
+	`);
+
+	for (const [id, label, contribution, value] of [
+		['constant', 'debt', constantContribution, -outsideLimit], ['live', 'gold', liveContribution, outsideLimit],
+	] as const) {
+		expect(errors).toHaveBeenCalledWith(expect.objectContaining({
+			source: element(id), attributeName: 'contributions', attributeValue: contribution,
+			offendingPart: contribution, details: { label, value },
+		}));
+		click(id);
+		expect(element(id).classList.contains('selected')).toBe(true);
+	}
+	const wic = getWicState();
+	expect(element('raw').textContent).toBe(String(outsideLimit));
+	expect(wic.readCounterTotal('debt')).toBe(0);
+	expect(wic.readCounterTotal('gold')).toBe(0);
+	click('toggle');
+	expect(wic.readCounterTotal('gold')).toBe(5);
+	click('toggle');
+	expect(wic.readCounterTotal('gold')).toBe(0);
+	expect(element('live').classList.contains('selected')).toBe(true);
+});
+
 test('shares selectable evaluations by current and prospective totals', () => {
 	using rounding = spyOn(Math, 'round');
 	const selectable = 'round(points + 34.25) <= 39';
@@ -210,7 +265,9 @@ test('shares contribution amounts across labels and reports errors for the activ
 	click('bad');
 	expect(element('raw').textContent).toBe('');
 	expect(element('totals').textContent).toBe('0:0:0');
-	expect(errors.mock.calls.map(([error]) => error.source.id).sort()).toEqual(['a', 'b', 'raw']);
+	expect(errors.mock.calls.map(([error]) => [error.source.id, error.details]).sort()).toEqual([
+		['a', { label: 'gold' }], ['b', { label: 'wood' }], ['raw', undefined],
+	]);
 	for (const [error] of errors.mock.calls) expect(error.reason).toContain('round expects a number');
 });
 
@@ -648,7 +705,7 @@ test('applies constant DOM states once and updates mutable classes through click
 	expect(choice.className).toBe('authored');
 	expect(decoration.hidden).toBe(false);
 	expect(decoration.classList.contains('selected')).toBe(false);
-	expect(changes).toHaveBeenCalledWith('choice', 'selectable', true);
+	expect(changes).toHaveBeenCalledWith('choice', 'selectable', true, choice);
 
 	choice.classList.add('locked');
 	decoration.classList.add('selected');
@@ -656,6 +713,7 @@ test('applies constant DOM states once and updates mutable classes through click
 	click('choice');
 	expect(choice.classList.contains('selected')).toBe(true);
 	expect(decoration.classList.contains('warm')).toBe(true);
+	expect(changes).toHaveBeenCalledWith('choice', 'selected', true, choice);
 	click('reset');
 	expect(choice.className).toBe('authored locked');
 	expect(decoration.classList.contains('warm')).toBe(false);

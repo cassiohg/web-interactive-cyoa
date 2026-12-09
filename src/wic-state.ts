@@ -13,6 +13,7 @@ import type { PickerState } from './picker';
 import type { SavedTemplate } from './template-discovery';
 import type { PreparedElementConfiguration } from './template-expansion';
 import type { ReactivityControls } from './reactivity';
+import type { Roll } from './rolls';
 import type { SummaryState } from './summary';
 import { TEMPLATE_NESTING_LIMIT } from './template-nesting';
 
@@ -22,6 +23,7 @@ type CounterTotals = Partial<Record<string, number>>;
 export const STATIC_INSTANCE_STATES = Object.freeze({
 	selected: false, selectable: false, locked: false, forceSelected: false, hidden: false, frozen: false,
 } satisfies Record<InstanceStateName, boolean>);
+const NO_ELEMENT_STATES = Object.freeze({});
 
 /** State shared by the initial document and later subtree initialization. */
 export interface WicState {
@@ -37,6 +39,7 @@ export interface WicState {
 	readonly cloners: Map<Element, Cloner>;
 	readonly clones: Map<Element, Clone>;
 	readonly increments: Map<Element, Increment>;
+	readonly rolls: Map<Element, Roll>;
 	/** Cloners and increments whose caps must be checked after reactive updates settle. */
 	readonly pendingLimitChecks: Set<ClonerConfiguration | IncrementConfiguration>;
 	limitCheckScheduled: boolean;
@@ -86,16 +89,15 @@ export function initializeWicState(
 	const preparedElements = new WeakMap<Element, PreparedElementConfiguration | 'other'>();
 	const lookupStates: WicState['lookupStates'] = id => {
 		const configuration = sources.get(id) as PreparedElementConfiguration | undefined;
-		if (configuration?.kind === 'instance') return configuration.reactive ? configuration.state : STATIC_INSTANCE_STATES;
-		if (configuration?.kind === 'cloner' || configuration?.kind === 'cloner-remover' ||
-			configuration?.kind === 'increment' || configuration?.kind === 'decrement') return configuration.state;
+		if (configuration?.kind === 'instance' && !configuration.reactive) return STATIC_INSTANCE_STATES;
+		if (configuration) return configuration.state ?? NO_ELEMENT_STATES;
 	};
 	const [counters, setCounters] = createStore<CounterTotals>({}, { name: 'counters' });
 	const readCounterTotal = (label: string) => counters[counterKey(label)] ?? 0;
 	state = {
 		templates, keepConfigurations, templateNestingLimit, parameters, sources,
 		preparedElements, preparedScopeIds: new WeakMap(), preparedIndexScopes: new WeakMap(),
-		cloners: new Map(), clones: new Map(), increments: new Map(), hiddenStyles: new WeakMap(),
+		cloners: new Map(), clones: new Map(), increments: new Map(), rolls: new Map(), hiddenStyles: new WeakMap(),
 		pendingLimitChecks: new Set(), limitCheckScheduled: false,
 		summaries: {
 			entries: new Map(), mirrorRoots: new WeakSet(),
@@ -131,6 +133,9 @@ export function updateCounterContribution(
 	if (amount === undefined) entries.delete(element);
 	else entries.set(element, amount);
 	if (!entries.size) wic.contributions.delete(label);
+	if ('kind' in configuration && (configuration.kind === 'increment' || configuration.kind === 'roll')) {
+		diagnostics.providedStateChange(configuration, 'contribution', amount, label);
+	}
 
 	// Apply only this contribution's change to the latest total, including earlier writes in the same batch.
 	const difference = (amount ?? 0) - (previous ?? 0);
