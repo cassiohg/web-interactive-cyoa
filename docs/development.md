@@ -53,7 +53,7 @@ When asked to find a missing capability and propose its implementation:
 
 When mapped code or its verification coverage changes, update the implementation map using its [maintenance rules](implementation-map.md#how-to-write-and-maintain-this-file). Record only the current state, keeping implementation, production integration, and verification status separate. Keep task selection, proposals, revision history, superseded verification results, and unresolved implementation decisions in discussions or task records rather than the map.
 
-Update the [WIC Authoring Guide](wic-authoring-guide.md) in the same change whenever WIC changes how designers load or configure it, what HTML elements, attributes, or expression syntax it supports, what CSS classes it applies, or what happens when a game loads or a player acts. Describe the affected syntax or behavior, including changes to defaults, limits, and error handling, and revise affected examples.
+Update the [Authoring Guide for Agents](authoring-guide-for-agents.md) in the same change whenever WIC changes how designers load or configure it, what HTML elements, attributes, or expression syntax it supports, what CSS classes it applies, or what happens when a game loads or a player acts. Describe the affected syntax or behavior, including changes to defaults, limits, and error handling, and revise affected examples.
 
 ## Complex design discussions
 

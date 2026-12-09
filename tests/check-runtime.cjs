@@ -14,7 +14,12 @@ const bundlePath = join(repo, 'dist/wic.min.js');
 const bundle = readFileSync(bundlePath);
 const hash = value => createHash('sha256').update(value).digest('hex');
 const expectedHash = hash(bundle);
-const cases = ['parser', 'deferred', 'render-blocking-head', 'during-dcl', 'after-dcl', 'after-load'];
+const headScripts = {
+	'inline-head': `<script data-wic-loaded>\n${bundle}\n</script>`,
+	'external-head': '<script src="/wic.min.js"></script>',
+	'render-blocking-head': '<script async blocking="render" src="/wic.min.js"></script>',
+};
+const cases = ['parser', 'deferred', ...Object.keys(headScripts), 'during-dcl', 'after-dcl', 'after-load'];
 const closingMarkup = '\n\t</body>\n</html>';
 const authored = [
 	{ element: 'first', keep: ' t ', state: ' 1 ' },
@@ -73,10 +78,10 @@ function observeHeadStartup() {
 }
 
 function fixture(name) {
-	const renderBlocking = name === 'render-blocking-head';
-	const headScripts = renderBlocking ? `
+	const headScript = headScripts[name];
+	const headMarkup = headScript ? `
 		<script>(${observeHeadStartup.toString()})();</script>
-		<script async blocking="render" src="/wic.min.js"></script>
+		${headScript}
 		<link rel="stylesheet" href="/style-gate.css?case=${name}" />
 		<script defer src="/script-gate.js?case=${name}"></script>` : '';
 	let scripts = '';
@@ -94,11 +99,11 @@ function fixture(name) {
 		scripts = `		<script>(${installDuringDcl.toString()})(${code});</script>`;
 	}
 	return `<!doctype html>
-<html lang="en"${renderBlocking ? ' style="color: black; display: block !important"' : ''}>
+<html lang="en"${headScript ? ' style="color: black; display: block !important"' : ''}>
 	<head>
 		<meta charset="utf-8" />
 		<link rel="icon" href="data:," />
-		<title>WIC initialization: ${name}</title>${headScripts}
+		<title>WIC initialization: ${name}</title>${headMarkup}
 	</head>
 	<body>
 		<wic-debug data-fixture="first" keep-configurations=" t " state-change=" 1 "></wic-debug>
@@ -186,8 +191,8 @@ const server = createServer((request, response) => {
 		'Content-Type': name ? 'text/html; charset=utf-8' : 'application/javascript; charset=utf-8',
 		'Cache-Control': 'no-store',
 	});
-	if (name === 'render-blocking-head') {
-		// Leave the response open after streaming the authored body so the async head script runs during parsing.
+	if (headScripts[name]) {
+		// Leave the response open after streaming the authored body so visibility can be checked before parsing finishes.
 		response.write(body.slice(0, -closingMarkup.length));
 		gates.get(name).html.responses.push(response);
 	} else {
@@ -355,7 +360,7 @@ async function checkCase(context, origin, name) {
 	try {
 		const parser = name === 'parser';
 		const deferred = name === 'deferred';
-		const renderBlocking = name === 'render-blocking-head';
+		const renderBlocking = Boolean(headScripts[name]);
 		const stillParsing = parser || renderBlocking;
 		const beforeNativeDcl = deferred || renderBlocking;
 		const afterLoad = name === 'after-load';

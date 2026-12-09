@@ -8,7 +8,7 @@ Use this guide with a game's rules and any existing HTML and CSS. The designer c
 
 Put `wic.min.js` next to your HTML file. If you have a WIC checkout, run `bun install` and `bun run build` from its root, then copy `dist/wic.min.js` to your game folder. Save this example as `index.html` and open it in Chrome 132 or later. For local testing with separate files, keep the bundle and any images or stylesheets with the HTML and use relative paths. See [Publish a single-file download](#publish-a-single-file-download) to share a game players can open directly.
 
-Put the script tag in `<head>` as shown. The combination of `async` and `blocking="render"` lets the browser parse the HTML and holds back the first paint until WIC has initialized the game. WIC starts once the HTML is parsed and the bundle can run. If a separate script inserts markup after that point, the markup misses initial setup. Other script tags, including a plain `defer` tag, also start WIC and may display the page before it finishes expanding.
+Put the script tag in `<head>` as shown. A plain `<script>` there holds the first paint until WIC finishes initial setup, whether it embeds the bundle or loads it with `src`. At the end of `<body>`, the same tag lets the browser show the page during setup. For an external script in `<head>` that uses `async` or `defer`, add `blocking="render"` to hold the first paint through setup. WIC starts once the HTML is parsed and the bundle can run. If a separate script inserts markup after setup starts, the markup misses initial setup.
 
 ```html
 <!doctype html>
@@ -16,7 +16,7 @@ Put the script tag in `<head>` as shown. The combination of `async` and `blockin
 <head>
   <meta charset="utf-8">
   <title>Pack a bag</title>
-  <script async blocking="render" src="wic.min.js"></script>
+  <script src="wic.min.js"></script>
   <style>
     .gear-option.selected button {
       background: #24543c;
@@ -162,7 +162,7 @@ Use bare `scope` on an element to give its descendants a local prefix. In suppor
 
 ```html
 <section id="camp-west" scope>
-  <gear-choice id="@tent" selectable="@weight &lt;= 3" contributions="@weight += 2">
+  <gear-choice id="@tent" selectable="@weight <= 3" contributions="@weight += 2">
     <replacement for="name">Tent (2)</replacement>
   </gear-choice>
   <p>Camp weight <wic-counter expression="@weight"></wic-counter></p>
@@ -330,15 +330,17 @@ Package the original game HTML with its templates and WIC attributes so the play
 1. Resize and compress images before embedding them. Use the largest size at which each image will appear, allowing for the screen density you want to support. An illustration displayed at up to 400 CSS pixels wide can use an 800-pixel-wide image to match a 2× display. Base64 encoding adds about a third to each asset's size in the HTML file, so reducing image size first keeps the download smaller. [Squoosh](https://squoosh.app/) · [Base64 size](https://base64.guru/converter/encode/file)
 2. Minify the CSS before inserting the asset data, then place it in `<style>` in the page. Include rules from any imported stylesheets and preserve their order and conditions. [Toptal CSS Minifier](https://www.toptal.com/developers/cssminifier)
 3. Convert JPEG, PNG, WebP, and font files to `data:` URLs. Choose **Data URI** as the output format and copy the whole URL. Check that the media type matches the file, such as `image/jpeg` for JPEG or `font/woff2` for WOFF2. Use these URLs for images in HTML and for CSS `url(...)` values, including `@font-face` sources and background images. Check asset references in `srcset` and inside templates too. [Base64.Guru File to Base64](https://base64.guru/converter/encode/file)
-4. Embed the distributed, minified `wic.min.js` bundle. If you built WIC from a checkout, use `dist/wic.min.js`, which Vite produces. Encode that file as a `data:` URL with the `text/javascript` media type and use it for the script's `src`. Keep `async blocking="render"` on the script in `<head>` to use the same startup behavior as the playable example.
+4. Paste the contents of the distributed, minified `wic.min.js` bundle into an inline `<script>` in `<head>`. If you built WIC from a checkout, use `dist/wic.min.js`.
 
 To keep the download small, embed each repeated image only once where possible. Put a shared `<img>` in a WIC template so each instance receives it. For a repeated background, define `background-image` in one CSS class and apply the class wherever the background is used.
 
-Replace the sample `data:` URLs below with the complete URLs for your files. The CSS is expanded here for readability.
+Replace the sample `data:` URLs below with the complete URLs for your images and fonts. The CSS is expanded here for readability.
 
 ```html
 <!-- In <head> -->
-<script async blocking="render" src="data:text/javascript;base64,BUNDLE_DATA"></script>
+<script>
+  /* Paste the contents of wic.min.js here. */
+</script>
 <style>
   @font-face {
     font-family: "Game";

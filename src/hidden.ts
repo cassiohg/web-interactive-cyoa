@@ -59,11 +59,17 @@ export function setHidden(element: Element, hidden: boolean, hiddenStyles: Hidde
 
 /**
  * Keeps the document hidden from script evaluation through initialization.
- * @param document Document whose async head script opted into render blocking.
+ * @param document Document containing the executing WIC script.
  * @returns Cleanup for the temporary changes when the executing script opted in.
  */
 export function hideDocumentForInitialization(document: Document): (() => void) | undefined {
-	if (!document.currentScript?.matches('head > script[async][blocking~="render"]')) return;
+	const script = document.currentScript;
+	if (!script?.matches('head > script')) return;
+
+	// A plain script in the head runs before the body is parsed. Async and deferred scripts rely on
+	// the browser to hold the first paint until they can run.
+	const plainScriptBeforeBody = document.body === null && !script.matches('[async], [defer]');
+	if (!plainScriptBeforeBody && !script.matches('[blocking~="render"]')) return;
 
 	// The document element is available even when the parser has yet to create the body.
 	const root = document.documentElement;

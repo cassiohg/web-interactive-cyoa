@@ -15,7 +15,9 @@ WIC uses the latest available versions of its dependencies compatible with the f
 
 WIC begins initial setup as soon as the bundle can run and the HTML parser has finished. Deferred scripts and resources may still be pending. Initial setup reads the markup present when it starts, including any markup other scripts have already inserted.
 
-Designers can opt into holding the first paint through initialization with `<script async blocking="render" src="wic.min.js"></script>` in `<head>`. The browser holds rendering while loading the bundle. As the bundle runs, WIC temporarily hides the document element until initial expansion, game-state settling, and click registration finish. WIC restores the authored visibility when initialization finishes or throws. Other ways of loading the bundle also initialize WIC after parsing and may display the page before initialization finishes.
+Designers can opt into holding the first paint through initialization by placing a plain `<script>` in `<head>`, either with the bundle inline or with `src="wic.min.js"`. An external script in `<head>` that uses `async` or `defer` also needs `blocking="render"` so the browser holds rendering until the bundle can run.
+
+When the bundle runs in one of these forms, WIC temporarily hides the document element until initial expansion, game-state settling, and click registration finish. WIC restores the authored visibility when initialization finishes or throws. Place the script at the end of `<body>` to allow the page to appear during initialization.
 
 Vite serves the root [index.html](../playground/index.html) as an exercise page and builds the library. That HTML is designer markup for exercising WIC, not consumer application code. Dependency and generated-file conventions belong to the [development guide](development.md#tooling-and-code-conventions).
 
