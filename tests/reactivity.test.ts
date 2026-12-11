@@ -329,24 +329,29 @@ test('holds frozen states and classes while updating hidden and selected contrib
 	expect(element('held').classList.contains('selected')).toBe(false);
 });
 
-test.each([true, false])('holds a selectable value of %s while force-selected', initiallySelectable => {
+test.each([true, false])('updates selectable from %s while force-selected', initiallySelectable => {
 	start(`
 		<template id="my-choice"></template>
 		<my-choice id="force" selectable></my-choice>
 		<my-choice id="availability" selectable></my-choice>
 		<my-choice id="choice" force-select="selected('force')" contributions="gold += 1"
 			selectable="${initiallySelectable ? '!' : ''}selected('availability')"></my-choice>
+		<wic-show id="selectability" expression="selectable('choice')"></wic-show>
 	`);
 
 	const choice = getWicState().lookupStates('choice')!;
+	const choiceElement = element('choice');
 	expect(choice.selectable).toBe(initiallySelectable);
+	expect(choiceElement.classList.contains('unselectable')).toBe(!initiallySelectable);
 	if (initiallySelectable) click('choice');
 	click('force');
 	expect(choice).toMatchObject({ selected: true, selectable: initiallySelectable, forceSelected: true });
+	expect(choiceElement.matches('.selected.forceSelected:not(.locked, .unselectable)')).toBe(true);
 
 	click('availability');
-	expect(choice.selectable).toBe(initiallySelectable);
-	expect(element('choice').classList.contains('unselectable')).toBe(!initiallySelectable);
+	expect(choice.selectable).toBe(!initiallySelectable);
+	expect(element('selectability').textContent).toBe(String(!initiallySelectable));
+	expect(choiceElement.matches('.selected.forceSelected:not(.locked, .unselectable)')).toBe(true);
 	{
 		using counters = spyOn(getWicState(), 'setCounters');
 		click('choice');
@@ -356,7 +361,8 @@ test.each([true, false])('holds a selectable value of %s while force-selected', 
 
 	click('force');
 	expect(choice).toMatchObject({ selected: false, selectable: !initiallySelectable, forceSelected: false });
-	expect(element('choice').classList.contains('unselectable')).toBe(initiallySelectable);
+	expect(choiceElement.matches('.selected, .forceSelected, .locked')).toBe(false);
+	expect(choiceElement.classList.contains('unselectable')).toBe(initiallySelectable);
 });
 
 test.each([false, true])('restores previous selections after unfreezing with lock %s', locked => {
@@ -378,19 +384,24 @@ test.each([false, true])('restores previous selections after unfreezing with loc
 	expect(element('total').textContent).toBe('5');
 
 	if (locked) click('lock');
-	expect(element('first').classList.contains('locked')).toBe(locked);
-	expect(element('first').classList.contains('selected')).toBe(true);
+	const { lookupStates } = getWicState();
+	expect(lookupStates('first')).toMatchObject({ selected: true, selectable: true, locked, forceSelected: true });
+	expect(element('first').matches('.selected.forceSelected:not(.locked, .unselectable)')).toBe(true);
 	click('freeze');
 	click('force');
-	expect(element('first').matches('.selected.forceSelected.frozen')).toBe(true);
+	expect(lookupStates('first')).toMatchObject({
+		selected: true, selectable: false, locked, forceSelected: true, frozen: true,
+	});
+	expect(element('first').matches('.selected.forceSelected.frozen:not(.locked, .unselectable)')).toBe(true);
 	expect(element('second').matches('.selected.forceSelected.frozen')).toBe(true);
 	expect(element('total').textContent).toBe('5');
 
 	click('freeze');
-	const { lookupStates } = getWicState();
 	expect(lookupStates('first')).toMatchObject({
 		selected: !locked, selectable: true, locked, forceSelected: false, frozen: false,
 	});
+	expect(element('first').classList.contains('locked')).toBe(locked);
+	expect(element('first').matches('.forceSelected, .unselectable')).toBe(false);
 	expect(lookupStates('second')).toMatchObject({ selected: false, forceSelected: false, frozen: false });
 	expect(element('total').textContent).toBe(locked ? '0' : '2');
 });
@@ -777,7 +788,9 @@ test('routes descendant clicks past ineligible instances and stops at locked eli
 	start(`
 		<template id="my-choice"><placeholder for="body"></placeholder></template>
 		<my-choice id="unlock" selectable></my-choice>
-		<my-choice id="blocked" selectable="false" lock="true"></my-choice>
+		<my-choice id="force" selectable></my-choice>
+		<my-choice id="blocked" selectable="false" lock="!selected('unlock')"
+			force-select="selected('force')"></my-choice>
 		<my-choice id="parent" contributions="gold += 1">
 			<replacement for="body">
 				<my-choice id="wrapper">
@@ -793,7 +806,16 @@ test('routes descendant clicks past ineligible instances and stops at locked eli
 	expect(element('wrapper').classList.contains('unselectable')).toBe(false);
 	expect(element('inner').classList.contains('locked')).toBe(true);
 	expect(element('inner').classList.contains('unselectable')).toBe(false);
-	expect(element('blocked').matches('.locked.unselectable')).toBe(true);
+	const blocked = getWicState().lookupStates('blocked')!;
+	const blockedElement = element('blocked');
+	expect(blocked).toMatchObject({ selectable: false, locked: true, forceSelected: false });
+	expect(blockedElement.matches('.locked:not(.forceSelected, .unselectable)')).toBe(true);
+	click('force');
+	expect(blocked).toMatchObject({ selected: true, selectable: false, locked: true, forceSelected: true });
+	expect(blockedElement.matches('.selected.forceSelected:not(.locked, .unselectable)')).toBe(true);
+	click('force');
+	expect(blocked).toMatchObject({ selected: false, selectable: false, locked: true, forceSelected: false });
+	expect(blockedElement.matches('.locked:not(.selected, .forceSelected, .unselectable)')).toBe(true);
 	expect(element('parent').classList.contains('unselectable')).toBe(false);
 	click('locked-target');
 	expect(element('inner').classList.contains('selected')).toBe(false);
@@ -801,11 +823,14 @@ test('routes descendant clicks past ineligible instances and stops at locked eli
 	click('wrapper-target');
 	expect(element('parent').classList.contains('selected')).toBe(true);
 	click('unlock');
+	expect(blocked).toMatchObject({ selectable: false, locked: false, forceSelected: false });
+	expect(blockedElement.matches('.unselectable:not(.locked, .forceSelected)')).toBe(true);
 	expect(element('inner').classList.contains('locked')).toBe(false);
 	click('locked-target');
 	expect(element('inner').classList.contains('selected')).toBe(true);
 	expect(element('total').textContent).toBe('3');
 	click('unlock');
+	expect(blockedElement.matches('.locked:not(.forceSelected, .unselectable)')).toBe(true);
 	expect(element('inner').classList.contains('selected')).toBe(false);
 	expect(element('total').textContent).toBe('1');
 	expect(warnings.mock.calls.filter(([message]) => String(message).startsWith('[STRICT_READ_UNTRACKED]')))

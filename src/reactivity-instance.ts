@@ -14,7 +14,8 @@ import { STATIC_INSTANCE_STATES, updateCounterContribution, type WicState } from
 
 type InstanceStates = Record<InstanceStateName, boolean>;
 
-const CLASS_STATES = ['frozen', 'selected', 'selectable', 'locked', 'forceSelected'] as const;
+const SELECTION_CLASS_STATES = ['selectable', 'locked', 'forceSelected'] as const;
+const CLASS_STATES = ['frozen', 'selected', ...SELECTION_CLASS_STATES] as const;
 type ClassState = typeof CLASS_STATES[number];
 
 /** One instance's selection operations shared by all of its exclusive groups. */
@@ -115,7 +116,9 @@ export function applyConstantInstanceStates(configuration: PreparedInstanceConfi
 	const eligibleForClicks = configuration.selectablePresent || configuration.contributionsPresent;
 	if (!mutableStates?.hidden) setHidden(element, state.hidden, wic.hiddenStyles);
 	for (const name of CLASS_STATES) {
-		if (!mutableStates?.[name]) applyInstanceStateClass(element, name, state[name], eligibleForClicks);
+		if (mutableStates?.[name]) continue;
+		const active = name === 'selectable' ? eligibleForClicks && !state.selectable : state[name];
+		applyInstanceStateClass(element, name, active);
 	}
 
 	// State-change logging reports the initial true selectable default for an eligible instance.
@@ -126,11 +129,17 @@ export function applyConstantInstanceStates(configuration: PreparedInstanceConfi
 }
 
 /** Applies the class for one instance state. */
-function applyInstanceStateClass(
-	element: Element, name: ClassState, value: boolean, eligibleForClicks: boolean,
-): void {
-	if (name === 'selectable') element.classList.toggle('unselectable', eligibleForClicks && !value);
-	else element.classList.toggle(name, value);
+function applyInstanceStateClass(element: Element, name: ClassState, active: boolean): void {
+	element.classList.toggle(name === 'selectable' ? 'unselectable' : name, active);
+}
+
+/** Finds the highest-precedence selection class using the states that can change. */
+function getSelectionClassState(
+	state: Partial<Record<ClassState, boolean>>, eligibleForClicks: boolean,
+): typeof SELECTION_CLASS_STATES[number] | undefined {
+	if (state.forceSelected) return 'forceSelected';
+	if (state.locked) return 'locked';
+	if (eligibleForClicks && state.selectable === false) return 'selectable';
 }
 
 /** Registers groups for this reactive root and returns the deselection step of a new selection. */
@@ -240,11 +249,10 @@ export function setupInstanceReactivity(
 		const frozen = readFrozen?.() ?? false;
 		if (frozen) return { frozen, selectable: false };
 
-		// Force-selection overrides deselection. Lock and force-select still report their own values.
+		// Resolve each state before applying precedence to selection and its classes.
 		const locked = Boolean(readLocked?.());
 		const forceSelected = Boolean(readForceSelected?.());
-		const configuredSelectable = Boolean(readSelectable?.() ?? eligibleForClicks);
-		const selectable = forceSelected ? undefined : configuredSelectable;
+		const selectable = Boolean(readSelectable?.() ?? eligibleForClicks);
 		return { frozen, locked, forceSelected, selectable };
 	}, { name: debugName(configuration, 'Resolve selection states') }) : undefined;
 
@@ -352,8 +360,15 @@ export function setupInstanceReactivity(
 			},
 			(next, previous) => {
 				if (!next) return;
-				for (const name of mutableClassStates) {
-					if (name === 'frozen' || !next.frozen) applyInstanceStateClass(element, name, next[name]!, eligibleForClicks);
+				if (mutableStates.frozen) applyInstanceStateClass(element, 'frozen', next.frozen!);
+				if (!next.frozen) {
+					if (mutableStates.selected) applyInstanceStateClass(element, 'selected', next.selected!);
+					const selectionClass = getSelectionClassState(next, eligibleForClicks);
+					// Remove other selection classes before adding the class with precedence.
+					for (const name of SELECTION_CLASS_STATES) {
+						if (mutableStates[name] && name !== selectionClass) applyInstanceStateClass(element, name, false);
+					}
+					if (selectionClass) applyInstanceStateClass(element, selectionClass, true);
 				}
 				for (const name of mutableClassStates) {
 					const value = next[name]!;
