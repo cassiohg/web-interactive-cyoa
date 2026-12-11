@@ -87,16 +87,16 @@ A template instance can receive WIC selection clicks when it has `selectable` or
 | Attribute | What happens when the expression is truthy |
 | --- | --- |
 | `selectable` | A click can toggle selection. When the expression is falsy, the choice is unavailable and any existing selection is withdrawn. While deselected, the expression reads each counter with this choice's contribution included. |
-| `lock` | The choice is unavailable and deselected. WIC applies `.locked`. |
-| `force-select` | The choice is selected and clicks leave it selected. WIC applies `.forceSelected` and retains the last applied `selectable` value. When force-selection ends, WIC restores the previous selection subject to the current `lock` and `selectable` rules. |
+| `lock` | The `locked` state is true. The choice is unavailable and deselected. |
+| `force-select` | The `forceSelected` state is true. The choice is selected and clicks leave it selected. When force-selection ends, WIC restores the previous selection subject to the current `lock` and `selectable` rules. |
 | `freeze` | Clicks leave the choice as it is. Selection, lock, force-selection, and their classes hold their applied values, as do classes from `colors`. WIC applies `.frozen` and `selectable(id)` reads false. Active contribution amounts can still update. When freeze ends, the other rules resume. |
 | `hide` | The instance is hidden and takes up no space. Visibility follows its own rule, so a hidden selection can still contribute. Use `hide="true"` for an instance that should always be hidden. |
 
-For selection, the precedence is freeze, force-selection, lock, then selectability. WIC settles the other rules before first applying freeze. Missing, blank, or invalid state expressions use the state defaults. For `selectable`, that can mean a choice with an invalid expression remains clickable, so check the console when a gate behaves unexpectedly.
+For selection, the precedence is freeze, force-selection, lock, then selectability. While an instance is unfrozen, `selectable(id)` reads the result of the `selectable` expression or its default, including while the instance is force-selected or locked. WIC settles the other rules before first applying freeze. Missing, blank, or invalid state expressions use the state defaults. For `selectable`, that can mean a choice with an invalid expression remains clickable, so check the console when a gate behaves unexpectedly.
 
 For a shortcut the player can see only after taking Rope, use `hide="!selected('rope')"` on the shortcut. Add `selectable="selected('rope')"` if removing Rope should also deselect the shortcut.
 
-WIC applies `.selected` to a selected instance. It applies `.unselectable` to an unfrozen, click-eligible instance whose selectability is false. Use these classes for styling. A click goes to the closest eligible WIC action up the HTML tree, even when that action is currently blocked. A button inside a choice can therefore trigger that choice, and a nested choice can handle its own clicks.
+WIC applies `.selected` to a selected instance. On an unfrozen instance, WIC applies the first matching class in this order for styling. `.forceSelected` matches a force-selected choice, `.locked` matches a locked choice, and `.unselectable` matches a click-eligible choice whose `selectable` state is false. A click goes to the closest eligible WIC action up the HTML tree, even when that action is currently blocked. A button inside a choice can therefore trigger that choice, and a nested choice can handle its own clicks.
 
 ### Choose one from a group
 
