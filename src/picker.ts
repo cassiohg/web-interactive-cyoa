@@ -205,7 +205,8 @@ function getAvailableInstance(state: WicState, picker: Picker, source: Element) 
 	if (!instance || !selection) return;
 	const held = state.pickers.assignments.has(source);
 	if (expansion) {
-		if (selection.selected ? repeatable && held : selection.selectable && !!instance.changeSelection) return instance;
+		const canSelect = selection.selectable && !selection.locked && !!instance.changeSelection;
+		if (selection.selected ? repeatable && held : canSelect) return instance;
 	} else if (selection.selected && (repeatable || !held)) {
 		return instance;
 	}

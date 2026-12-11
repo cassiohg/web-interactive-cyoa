@@ -211,7 +211,7 @@ A bare `selectable` attribute, an explicit empty value and a whitespace-only val
 
 An unfrozen instance has the `.unselectable` class if and only if it is [eligible for clicks](#clicks) and its resolved `selectable` state is false.
 
-While `lock` is truthy, WIC sets `locked` to true and `selectable` to false. The instance stays deselected and clicks cannot toggle its selection.
+While `lock` is truthy, WIC sets `locked` to true and `selected` to false. The instance stays deselected and clicks cannot toggle its selection.
 While `lock` is falsy, `locked` is false and the instance can receive clicks to toggle its selected state. `lock` defaults to false when absent.
 WIC applies `.locked` exactly while the instance's `locked` state is true.
 

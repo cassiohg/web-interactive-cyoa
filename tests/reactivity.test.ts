@@ -359,12 +359,14 @@ test.each([true, false])('holds a selectable value of %s while force-selected', 
 	expect(element('choice').classList.contains('unselectable')).toBe(initiallySelectable);
 });
 
-test('restores each previous selection when force-selection ends after unfreezing', () => {
+test.each([false, true])('restores previous selections after unfreezing with lock %s', locked => {
 	start(`
 		<template id="my-choice"></template>
 		<my-choice id="force" selectable></my-choice>
 		<my-choice id="freeze" selectable></my-choice>
-		<my-choice id="first" force-select="selected('force')" freeze="selected('freeze')" contributions="gold += 2"></my-choice>
+		<my-choice id="lock" selectable></my-choice>
+		<my-choice id="first" force-select="selected('force')" freeze="selected('freeze')"
+			lock="selected('lock')" contributions="gold += 2"></my-choice>
 		<my-choice id="second" force-select="selected('force')" freeze="selected('freeze')" contributions="gold += 3"></my-choice>
 		<wic-show id="total" expression="gold"></wic-show>
 	`);
@@ -375,6 +377,9 @@ test('restores each previous selection when force-selection ends after unfreezin
 	expect(element('second').matches('.selected.forceSelected')).toBe(true);
 	expect(element('total').textContent).toBe('5');
 
+	if (locked) click('lock');
+	expect(element('first').classList.contains('locked')).toBe(locked);
+	expect(element('first').classList.contains('selected')).toBe(true);
 	click('freeze');
 	click('force');
 	expect(element('first').matches('.selected.forceSelected.frozen')).toBe(true);
@@ -383,9 +388,11 @@ test('restores each previous selection when force-selection ends after unfreezin
 
 	click('freeze');
 	const { lookupStates } = getWicState();
-	expect(lookupStates('first')).toMatchObject({ selected: true, forceSelected: false, frozen: false });
+	expect(lookupStates('first')).toMatchObject({
+		selected: !locked, selectable: true, locked, forceSelected: false, frozen: false,
+	});
 	expect(lookupStates('second')).toMatchObject({ selected: false, forceSelected: false, frozen: false });
-	expect(element('total').textContent).toBe('2');
+	expect(element('total').textContent).toBe(locked ? '0' : '2');
 });
 
 test('updates each contribution independently and commits automatic selection with its contributions', () => {
@@ -714,12 +721,12 @@ test('tracks only the instance states that can change', () => {
 		<my-choice id="forced" force-select="selected('toggle')"></my-choice>
 		<my-choice id="decoration" colors="warm: selected('toggle')"></my-choice>
 		<wic-show id="state-check"
-			expression="selectable('gated') + ':' + selected('forced') + ':' + hidden('gated')"></wic-show>
+			expression="selectable('gated') + ':' + locked('gated') + ':' + selected('forced') + ':' + hidden('gated')"></wic-show>
 	`);
 
 	const { lookupStates } = getWicState();
 	for (const [id, names] of Object.entries({
-		toggle: ['selected'], gated: ['selected', 'selectable', 'locked'], forced: ['selected', 'forceSelected'], decoration: [],
+		toggle: ['selected'], gated: ['selected', 'locked'], forced: ['selected', 'forceSelected'], decoration: [],
 	})) {
 		const state = lookupStates(id)!;
 		const getters = Object.keys(state).filter(name => Object.getOwnPropertyDescriptor(state, name)?.get);
@@ -727,9 +734,9 @@ test('tracks only the instance states that can change', () => {
 	}
 
 	expect(errors).toHaveBeenCalled();
-	expect(element('state-check').textContent).toBe('true:false:false');
+	expect(element('state-check').textContent).toBe('true:false:false:false');
 	click('toggle');
-	expect(element('state-check').textContent).toBe('false:true:false');
+	expect(element('state-check').textContent).toBe('true:true:true:false');
 	expect(element('decoration').classList.contains('warm')).toBe(true);
 });
 
@@ -769,25 +776,38 @@ test('routes descendant clicks past ineligible instances and stops at locked eli
 	using warnings = spyOn(console, 'warn');
 	start(`
 		<template id="my-choice"><placeholder for="body"></placeholder></template>
+		<my-choice id="unlock" selectable></my-choice>
+		<my-choice id="blocked" selectable="false" lock="true"></my-choice>
 		<my-choice id="parent" contributions="gold += 1">
 			<replacement for="body">
 				<my-choice id="wrapper">
 					<replacement for="body"><span id="wrapper-target"></span></replacement>
 				</my-choice>
-				<my-choice id="inner" contributions="gold += 2" lock="true">
+				<my-choice id="inner" contributions="gold += 2" lock="!selected('unlock')">
 					<replacement for="body"><span id="locked-target"></span></replacement>
 				</my-choice>
 			</replacement>
 		</my-choice>
+		<wic-show id="total" expression="gold"></wic-show>
 	`);
 	expect(element('wrapper').classList.contains('unselectable')).toBe(false);
-	expect(element('inner').classList.contains('unselectable')).toBe(true);
+	expect(element('inner').classList.contains('locked')).toBe(true);
+	expect(element('inner').classList.contains('unselectable')).toBe(false);
+	expect(element('blocked').matches('.locked.unselectable')).toBe(true);
 	expect(element('parent').classList.contains('unselectable')).toBe(false);
 	click('locked-target');
 	expect(element('inner').classList.contains('selected')).toBe(false);
 	expect(element('parent').classList.contains('selected')).toBe(false);
 	click('wrapper-target');
 	expect(element('parent').classList.contains('selected')).toBe(true);
+	click('unlock');
+	expect(element('inner').classList.contains('locked')).toBe(false);
+	click('locked-target');
+	expect(element('inner').classList.contains('selected')).toBe(true);
+	expect(element('total').textContent).toBe('3');
+	click('unlock');
+	expect(element('inner').classList.contains('selected')).toBe(false);
+	expect(element('total').textContent).toBe('1');
 	expect(warnings.mock.calls.filter(([message]) => String(message).startsWith('[STRICT_READ_UNTRACKED]')))
 		.toHaveLength(0);
 });

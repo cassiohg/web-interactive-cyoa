@@ -25,7 +25,8 @@ const fixture = `<!doctype html>
 </template>
 <template id="lineup" scope>
   <lineup-options><replacement for="player">
-    <match-player id="@original" contributions="lineup_count += 1" freeze="selected('protect')"></match-player>
+    <match-player id="@original" contributions="lineup_count += 1" freeze="selected('protect')"
+      lock="selected('lock-options')"></match-player>
   </replacement></lineup-options>
 </template>
 <template id="lineup-options"><placeholder for="player"></placeholder></template>
@@ -53,6 +54,7 @@ const fixture = `<!doctype html>
 <wic-picker data-automatic-picker selector="#roster > .keeper">None</wic-picker>
 <toggle id="freeze" selectable></toggle>
 <toggle id="protect" selectable></toggle>
+<toggle id="lock-options" selectable></toggle>
 <wic-show id="roster-count" expression="roster_count"></wic-show>
 
 <wic-picker id="first" template="lineup" selector="match-player" repeatable menu-empty="empty-menu">None</wic-picker>
@@ -144,6 +146,11 @@ async function runChecks(page) {
 	// Repeated picks share one original and protect selection while another slot holds it.
 	await click('#first');
 	const firstOption = menu('first').locator('match-player');
+	await firstOption.waitFor();
+	await click('#lock-options');
+	await menu('first').locator('.message').waitFor();
+	await count('#first wic-picker-options match-player', 0);
+	await click('#lock-options');
 	await firstOption.waitFor();
 	const labelTarget = await firstOption.locator('label').getAttribute('for');
 	assert.equal(await firstOption.locator('input').getAttribute('id'), labelTarget);

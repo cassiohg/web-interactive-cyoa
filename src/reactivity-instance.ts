@@ -209,10 +209,10 @@ export function setupInstanceReactivity(
 	const readFreeze = createExpressionReader(configuration, 'freeze', wic);
 	const hasSelectionExpressions = Boolean(readSelectable || readLocked || readForceSelected || readFreeze);
 
-	// Clicks and force-selection can select an instance. The selectable, lock and freeze expressions can change selectable.
+	// Clicks and force-selection can select an instance. The selectable and freeze expressions can change selectable.
 	const mutableStates = {
 		selected: eligibleForClicks || Boolean(readForceSelected),
-		selectable: eligibleForClicks && Boolean(readSelectable || readLocked || readFreeze),
+		selectable: eligibleForClicks && Boolean(readSelectable || readFreeze),
 		locked: Boolean(readLocked),
 		forceSelected: Boolean(readForceSelected),
 		hidden: Boolean(hide),
@@ -244,7 +244,7 @@ export function setupInstanceReactivity(
 		const locked = Boolean(readLocked?.());
 		const forceSelected = Boolean(readForceSelected?.());
 		const configuredSelectable = Boolean(readSelectable?.() ?? eligibleForClicks);
-		const selectable = forceSelected ? undefined : !locked && configuredSelectable;
+		const selectable = forceSelected ? undefined : configuredSelectable;
 		return { frozen, locked, forceSelected, selectable };
 	}, { name: debugName(configuration, 'Resolve selection states') }) : undefined;
 
@@ -266,11 +266,12 @@ export function setupInstanceReactivity(
 		if (selected) deselectExclusivePeers?.();
 		setSelected(selected);
 	};
+	const canToggleSelection = () => evaluationEnabled() && state.selectable && !state.locked && !state.forceSelected;
 	if (mutableStates.selected) {
 		// Picker removal can withdraw selection while WIC is paused, using the last applied protections.
 		configuration.changeSelection = selected => untrack(() => {
 			if (state.selected === selected) return true;
-			if (selected ? !evaluationEnabled() || !state.selectable : state.frozen || state.forceSelected) return false;
+			if (selected ? !canToggleSelection() : state.frozen || state.forceSelected) return false;
 			changeSelection(selected);
 			return true;
 		});
@@ -281,12 +282,13 @@ export function setupInstanceReactivity(
 		createEffect(readSelectionStates, next => {
 			if (!next) return;
 			const selectedBeforeForce = configuration.selectedBeforeForce;
-			if (!next.frozen && (next.forceSelected || next.selectable === false || selectedBeforeForce !== undefined)) {
+			const canSelect = !next.locked && next.selectable === true;
+			if (!next.frozen && (next.forceSelected || !canSelect || selectedBeforeForce !== undefined)) {
 				// Save the applied selection once per force-selection and restore it under the usual rules on release.
 				untrack(() => {
 					const wasSelected = state.selected;
 					configuration.selectedBeforeForce = next.forceSelected ? (selectedBeforeForce ?? wasSelected) : undefined;
-					const selected = next.forceSelected || (next.selectable === true && selectedBeforeForce === true);
+					const selected = next.forceSelected || (canSelect && selectedBeforeForce === true);
 					if (wasSelected !== selected) changeSelection(selected);
 				});
 			}
@@ -298,7 +300,7 @@ export function setupInstanceReactivity(
 			// A second scripted click can arrive before Solid has applied the previous selection.
 			if (deselectExclusivePeers && evaluationEnabled()) flush();
 			// Settling can dispose this instance, for example when a counter replaces its contents.
-			if (configuration.toggleSelection && evaluationEnabled() && state.selectable && !state.forceSelected) {
+			if (configuration.toggleSelection && canToggleSelection()) {
 				changeSelection(!state.selected);
 			}
 		};
