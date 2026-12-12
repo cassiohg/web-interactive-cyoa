@@ -12,11 +12,9 @@
 			color: #202c26;
 			font: 1rem/1.6 system-ui, sans-serif;
 		}
-
 		body {
 			margin: 0;
 		}
-
 		main {
 			width: min(48rem, calc(100% - 2rem));
 			margin-inline: auto;
@@ -26,26 +24,23 @@
 		h1, h2, h3, p {
 			margin: 0;
 		}
-
 		h1 {
 			color: #173c2d;
 			font-size: clamp(2.5rem, 8vw, 4.25rem);
 			letter-spacing: -0.05em;
 			line-height: 1.06;
 		}
-
 		h2 {
 			margin-bottom: 0.4rem;
 			font-size: 1.75rem;
 			line-height: 1.2;
 		}
-
 		h3 {
 			margin-bottom: 0.65rem;
 			font-size: 1.125rem;
 		}
 
-		header p, #pack-a-bag > p {
+		header p {
 			max-width: 62ch;
 			color: #42564b;
 		}
@@ -54,14 +49,8 @@
 			margin-top: 0.75rem;
 		}
 
-		#pack-a-bag {
-			margin-top: 2rem;
-			padding-top: 1.75rem;
-			border-top: 1px solid #ccd3c9;
-		}
-
 		figure {
-			margin: 1.5rem 0 1rem;
+			margin: 1rem 0;
 		}
 
 		figcaption {
@@ -79,11 +68,9 @@
 			font-size: 0.875rem;
 			tab-size: 2;
 		}
-
 		code {
 			font-family: ui-monospace, Consolas, monospace;
 		}
-
 		.language-html .token.comment { color: #adbdad; }
 		.language-html .token.tag { color: #ffbfab; }
 		.language-html .token.attr-name { color: #d5e99c; }
@@ -93,8 +80,8 @@
 
 		section {
 			border-top: 1px solid gray;
-			margin-top: 2rem;
-			padding-top: 1em;
+			margin: 2rem 0;
+			padding: 1rem 0;
 		}
 
 		.demo {
@@ -102,6 +89,10 @@
 			border: 1px solid #ccd3c9;
 			border-radius: 0.75rem;
 			background: #fffefa;
+			margin: 1rem 0;
+		}
+		.demo > div > p {
+			margin-top: 1.7rem;
 		}
 
 		.choices {
@@ -110,15 +101,9 @@
 			grid-template-columns: repeat(3, minmax(0, 1fr));
 			gap: 0.625rem;
 		}
-
-		.example-result {
-			display: flex;
-			justify-content: space-between;
-			align-items: center;
-		}
-
 		.choices > * {
-			padding: 0.45rem 0.8rem;
+			min-width: 6rem;
+			padding: 0.8rem;
 			border: 1px solid #668173;
 			border-radius: 0.4rem;
 			background: #fffefa;
@@ -128,32 +113,48 @@
 			display: flex;
 			flex-flow: column;
 			justify-content: start;
-		}
-		.choices > *:not(.unselectable):not(.locked):not(.frozen){
 			cursor: pointer;
+			gap: 0.8rem;
+		}
+		.choices > * > * {
+			display: flex;
+			flex-wrap: wrap;
+			justify-content: space-between;
+			align-items: center;
 		}
 		.choices > *:not(.unselectable):not(.locked):not(.frozen):hover {
 			background: #eaf1e7;
 		}
-		.choices > *.selected {
+
+		.example-result {
+			display: flex;
+			justify-content: space-between;
+			align-items: center;
+		}
+
+		.name {
+			font-size: 1.2em;
+			font-weight: bold;
+		}
+
+
+		.selected {
 			border-color: #24543c;
 			background: #24543c !important;
 			color: #fff;
 		}
-		.choices > *.unselectable {
+		.unselectable {
 			background: #f2f2ed !important;
 			color: #515a53;
 		}
-		.choices > *.locked {
-			opacity: 60%;
-			background: #fffefa !important;
+		.locked {
+			opacity: 50%;
 		}
-		.choices > * > div {
-			display: flex;
-			justify-content: space-between;
-		}
-		.choices > *.frozen {
+		.frozen {
 			box-shadow: inset 10px 10px 50px 5px lightskyblue;
+		}
+		.unselectable, .locked, .frozen {
+			cursor: default;
 		}
 
 		freeze-choices,
@@ -162,8 +163,6 @@
 			border: 1px solid #668173;
 			cursor: pointer;
 			background: #fffefa;
-			color: #173c2d;
-			justify-content: end;
 		}
 		freeze-choices.selected {
 			border-color: #24543c;
@@ -175,9 +174,6 @@
 			box-shadow: inset 0 2px 5px rgba(0,0,0,0.4); /* Remove outer depth, add inner shadow for "pressed" look */
 		}
 
-		.cost {
-			min-width: 4rem;
-		}
 		.red .color { color: red; }
 		.blue .color { color: blue; }
 		.green .color { color: green; }
@@ -208,18 +204,18 @@
 			50%, 100% { transform: translateX(100%); }
 		}
 		wic-increment, wic-decrement {
-			widht: 1rem;
-			padding: 0.625rem;
+			padding: 0 0.625rem;
+			justify-items: center;
 			cursor: pointer;
 		}
-		wic-decrement.locked {
-			opacity: 40%;
+		.cost { min-width: 4rem; }
+		amount-picker {
+			display: flex;
+			flex-flow: column;
+			align-items: center;
+			text-align: center;
 		}
-
-		:focus-visible {
-			outline: 3px solid #89541f;
-			outline-offset: 3px;
-		}
+		amount-picker > wic-show { width: 2rem; }
 	</style>
 </head>
 <body>
@@ -233,18 +229,14 @@
 
 		<section>
 			<h2>Templates and instances</h2>
-			<p>Instances have the possibility to be selectable, hidden, locked, force-selected and frozen. Each of those behaviors are controlled by an expression. An instance is a custom element WIC will recognize when a template is defined with an id matching the instance tag name. WIC will copy the template content to each instance in the HTML document. To make each instance unique, templates can have one or more <code>&ltplaceholder for="x"&gt</code> element that will be replaced with the contents of a matching <code>&ltreplacement for="x"&gt</code> in the instance when filling it with a copy of its respective template. When instances are selected they contribute values to counters. WIC saves the contributions of all selected instances. A counter total value can be displayed using an element provided by WIC called <code>&ltwic-show&gt</code> that updates its content according to the current value its <code>expression</code> attribute resolves to.</p>
-			<figure>
-				<figcaption id="htmlcaption1" wic-dynamic="id">Example HTML</figcaption>
-				<pre tabindex="0" role="region" aria-labelledby="htmlcaption1"><code class="language-html" data-example="example1"></code></pre>
-			</figure>
+			<p>Instances have the possibility to be selectable, hidden, locked, force-selected and frozen. Each of those behaviors are controlled by an expression.</p>
 			<div class="demo">
 				<h3>Try it</h3>
 				<!-- Edit this markup to update the demo and its code block. -->
 				<div id="example1">
 					<template id="my-choice" contributions="mycost += 1" freeze="stop >= 1">
 						<div>
-							<h3><placeholder for="name">Unnamed</placeholder></h3>
+							<p class="name"><placeholder for="name">Unnamed</placeholder></p>
 							<p class="cost">costs: <placeholder for="cost">0</placeholder></p>
 						</div>
 						<p><placeholder for="description">Simple choice</placeholder></p>
@@ -288,22 +280,23 @@
 					</div>
 				</div>
 			</div>
+			<p>An instance is a custom element WIC will recognize when a template is defined with an id matching the instance tag name. WIC will copy the template content to each instance in the HTML document. To make each instance unique, templates can have one or more <code>&ltplaceholder for="x"&gt</code> element that will be replaced with the contents of a matching <code>&ltreplacement for="x"&gt</code> in the instance when filling it with a copy of its respective template. When instances are selected they contribute values to counters. WIC maintain the contributions of all selected instances to each counter. A counter total value can be displayed using an element provided by WIC called <code>&ltwic-show&gt</code> that updates its content according to the current value its <code>expression</code> attribute resolves to.</p>
+			<figure>
+				<figcaption id="htmlcaption1" wic-dynamic="id">HTML</figcaption>
+				<pre tabindex="0" role="region" aria-labelledby="htmlcaption1"><code class="language-html" data-example="example1"></code></pre>
+			</figure>
 		</section>
 
 		<section>
 			<h2>Instance attributes and expressions</h2>
 			<p></p>
-			<figure>
-				<figcaption id="htmlcaption2" wic-dynamic="id">Example HTML</figcaption>
-				<pre tabindex="0" role="region" aria-labelledby="htmlcaption2"><code class="language-html" data-example="example2"></code></pre>
-			</figure>
 			<div class="demo">
 				<h3>Try it</h3>
 				<!-- Edit this markup to update the demo and its code block. -->
 				<div id="example2">
 					<template id="my-option">
 						<div>
-							<h3><placeholder for="name">Unnamed</placeholder></h3>
+							<p class="name"><placeholder for="name">Unnamed</placeholder></p>
 							<p class="color">⬤</p>
 							<placeholder for="cost"></placeholder>
 						</div>
@@ -314,68 +307,69 @@
 					</template>
 					<template id="option-with-description" inherit="my-option">
 						<replacement for="description">
-							<p><placeholder for="colorname"></placeholder><placeholder for="description"> options become 50% cheaper.</placeholder></p>
+							<p><placeholder for="description1"></placeholder><placeholder for="description2"> options become 50% cheaper.</placeholder></p>
 						</replacement>
 					</template>
-					<template id="option-cost-and-description" inherit="option-with-description" force-select="@count > 0" scope>
+					<template id="option-cost-and-description" inherit="option-with-description" force-select="amount$ > 0" $>
 						<replacement for="cost">
 							<p class="cost">cost: <placeholder for="cost"> 0</placeholder></p>
 						</replacement>
-						<replacement for="description"> option.</replacement>
+						<replacement for="description2"> option.</replacement>
 						<replacement for="amount-picker"><amount-picker></amount-picker></replacement>
 					</template>
 					<template id="amount-picker">
-						<wic-decrement for="@increment">-</wic-decrement>
-						<wic-show expression="@amount"></wic-show>
-						<wic-increment id="@increment" contributions="@amount += 1; count += 1; cost += copy('@show', 'expression')">+</wic-decrement>
+						<wic-decrement for="increment$">-</wic-decrement>
+						<wic-show expression="amount$"></wic-show>
+						<wic-increment id="increment$" limt="99" contributions="amount$ += 1; count += 1; cost += copy('show$', 'expression')">+</wic-decrement>
 					</template>
 
-					<p>Pick one discount type</p>
+					<p>Pick one discount type.</p>
 					<div class="choices">
 						<option-with-description class="red" contributions="red += 1" exclusive="discount">
 							<replacement for="name">Red discount</replacement>
-							<replacement for="colorname">Red</replacement>
+							<replacement for="description1">Red</replacement>
 						</option-with-description>
 						<option-with-description class="blue" contributions="blue += 1" exclusive="discount">
 							<replacement for="name">Blue discount</replacement>
-							<replacement for="colorname">Blue</replacement>
+							<replacement for="description1">Blue</replacement>
 						</option-with-description>
 						<option-with-description class="green" contributions="green += 1" exclusive="discount">
 							<replacement for="name">Green discount</replacement>
-							<replacement for="colorname">Green</replacement>
+							<replacement for="description1">Green</replacement>
 						</option-with-description>
 					</div>
-					<p>Pick your options</p>
-					<div class="choices">
+
+					<p>Increase the amount of the options you like.</p>
+					<div class="choices" index>
 						<option-cost-and-description class="red" colors="shine: red > 0">
 							<replacement for="name">Option A</replacement>
-							<replacement for="cost"><wic-show id="@show" expression="10/(1+red)"></wic-show></replacement>
-							<replacement for="colorname">Red</replacement>
+							<replacement for="cost"><wic-show id="show$" expression="10/(1+red)"></wic-show></replacement>
+							<replacement for="description1">Cheap</replacement>
 						</option-cost-and-description>
 						<option-cost-and-description class="blue" colors="shine: blue > 0">
 							<replacement for="name">Option B</replacement>
-							<replacement for="cost"><wic-show id="@show" expression="10/(1+blue)"></wic-show></replacement>
-							<replacement for="colorname">Blue</replacement>
+							<replacement for="cost"><wic-show id="show$" expression="10/(1+blue)"></wic-show></replacement>
+							<replacement for="description1">Cheap</replacement>
 						</option-cost-and-description>
 						<option-cost-and-description class="green" colors="shine: green > 0">
 							<replacement for="name">Option C</replacement>
-							<replacement for="cost"><wic-show id="@show" expression="10/(1+green)"></wic-show></replacement>
-							<replacement for="colorname">Green</replacement>
+							<replacement for="cost"><wic-show id="show$" expression="10/(1+green)"></wic-show></replacement>
+							<replacement for="description1">Cheap</replacement>
 						</option-cost-and-description>
 						<option-cost-and-description class="red" colors="shine: red > 0">
 							<replacement for="name">Option D</replacement>
-							<replacement for="cost"><wic-show id="@show" expression="20/(1+red)"></wic-show></replacement>
-							<replacement for="colorname">Red</replacement>
+							<replacement for="cost"><wic-show id="show$" expression="20/(1+red)"></wic-show></replacement>
+							<replacement for="description1">Expensive</replacement>
 						</option-cost-and-description>
 						<option-cost-and-description class="blue" colors="shine: blue > 0">
 							<replacement for="name">Option E</replacement>
-							<replacement for="cost"><wic-show id="@show" expression="20/(1+blue)"></wic-show></replacement>
-							<replacement for="colorname">Blue</replacement>
+							<replacement for="cost"><wic-show id="show$" expression="20/(1+blue)"></wic-show></replacement>
+							<replacement for="description1">Expensive</replacement>
 						</option-cost-and-description>
 						<option-cost-and-description class="green" colors="shine: green > 0">
 							<replacement for="name">Option F</replacement>
-							<replacement for="cost"><wic-show id="@show" expression="20/(1+green)"></wic-show></replacement>
-							<replacement for="colorname">Green</replacement>
+							<replacement for="cost"><wic-show id="show$" expression="20/(1+green)"></wic-show></replacement>
+							<replacement for="description1">Expensive</replacement>
 						</option-cost-and-description>
 					</div>
 
@@ -386,8 +380,11 @@
 					</div>
 				</div>
 			</div>
+			<figure>
+				<figcaption id="htmlcaption2" wic-dynamic="id">HTML</figcaption>
+				<pre tabindex="0" role="region" aria-labelledby="htmlcaption2"><code class="language-html" data-example="example2"></code></pre>
+			</figure>
 		</section>
-
 	</main>
 </body>
 </html>
