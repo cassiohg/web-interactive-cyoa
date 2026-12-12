@@ -30,8 +30,13 @@ const fixture = `<!doctype html>
   </replacement></lineup-options>
 </template>
 <template id="lineup-options"><placeholder for="player"></placeholder></template>
-<template id="empty-menu"><empty-message></empty-message></template>
+<template id="empty-menu" class="fallback"><empty-message></empty-message></template>
 <template id="empty-message"><span class="message">No players</span></template>
+<template id="empty-lineup" inherit="empty-lineup-display"></template>
+<template id="empty-lineup-display" unwrap>
+  <label class="message" for="fallback-input">No players <wic-show expression="7"></wic-show></label>
+  <input id="fallback-input">
+</template>
 <template id="private-slot"><wic-picker id="clone-picker" template="lineup" independent>None</wic-picker></template>
 <template id="retained-source">
   <retained-player freeze="selected('protect')" contributions="retained_count += 1"></retained-player>
@@ -57,7 +62,7 @@ const fixture = `<!doctype html>
 <toggle id="lock-options" selectable></toggle>
 <wic-show id="roster-count" expression="roster_count"></wic-show>
 
-<wic-picker id="first" template="lineup" selector="match-player" repeatable menu-empty="empty-menu">None</wic-picker>
+<wic-picker id="first" template="lineup" selector="match-player" repeatable menu-empty="empty-lineup">None</wic-picker>
 <wic-picker id="second" template="lineup" repeatable menu-empty="empty-menu">None</wic-picker>
 <wic-picker id="regular" template="lineup">None</wic-picker>
 <wic-picker id="private" template="lineup" independent>None</wic-picker>
@@ -106,10 +111,11 @@ async function runChecks(page) {
 	assert.match(await page.locator('[data-automatic-picker]').getAttribute('id'), /^wic-picker_\d+$/);
 	assert.equal(await menu('keeper').evaluate(element => getComputedStyle(element).display), 'none');
 	await click('#keeper');
-	await menu('keeper').locator('.message').waitFor();
+	await menu('keeper').locator(':scope > empty-menu.fallback > empty-message > .message').waitFor();
 	assert.equal(await menu('keeper').evaluate(element => getComputedStyle(element).gap), '7px');
 	await click('#a');
 	await menu('keeper').locator('#keeper__a').waitFor();
+	await count('#keeper > wic-picker-options > empty-menu', 0);
 	await page.locator('#a .name').evaluate(element => { element.textContent = 'Updated keeper'; });
 	await page.waitForFunction(() => document.querySelector('#keeper__a .name')?.textContent === 'Updated keeper');
 	await pick('keeper');
@@ -150,8 +156,15 @@ async function runChecks(page) {
 	await click('#lock-options');
 	await menu('first').locator('.message').waitFor();
 	await count('#first wic-picker-options match-player', 0);
+	assert.deepEqual(await menu('first').evaluate(element => Array.from(element.children, child => child.localName)), [
+		'label', 'input',
+	]);
+	assert.equal(await menu('first').locator('input').getAttribute('id'), 'first__fallback-input');
+	assert.equal(await menu('first').locator('label').getAttribute('for'), 'first__fallback-input');
+	assert.equal(await menu('first').locator('wic-show').textContent(), '');
 	await click('#lock-options');
 	await firstOption.waitFor();
+	await count('#first wic-picker-options .message', 0);
 	const labelTarget = await firstOption.locator('label').getAttribute('for');
 	assert.equal(await firstOption.locator('input').getAttribute('id'), labelTarget);
 	await click('#a');

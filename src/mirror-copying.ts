@@ -30,22 +30,31 @@ export function mirrorRootClass(source: Element): string | null {
 
 /**
  * Copies the current source DOM, then rewrites IDs and references within the retained copy.
- * @param source The source instance supplying the current markup, including detached picker sources.
+ * @param source The source instance or fragment supplying the current markup.
  * @param receiverId The receiving summary or picker's saved ID.
  * @param excluded Real summary elements whose subtrees cannot be copied.
- * @param sourceStyle Root inline style before any WIC display override.
+ * @param sourceStyle Inline style of a source element before any WIC display override.
  * @param kind Which provided element receives the copy.
  * @returns A detached mirror ready for visibility and collision checks.
  */
-export function copyMirror(
-	source: Element, receiverId: string, excluded: WeakSet<Element>, sourceStyle: string | null,
+export function copyMirror<Source extends Element | DocumentFragment>(
+	source: Source, receiverId: string, excluded: WeakSet<Element>, sourceStyle: string | null,
 	kind: 'summary' | 'picker' = 'summary',
-): Element {
-	const root = source.cloneNode(true) as Element;
-	if (sourceStyle === null) root.removeAttribute('style');
-	else if (root.getAttribute('style') !== sourceStyle) root.setAttribute('style', sourceStyle);
+): Source {
+	const root = source.cloneNode(true) as Source;
+	const sourceElement = source.nodeType === 1 ? source as Element : undefined;
 	const ids = new Map<string, string>();
-	const pairs: [Element, Element][] = [[source, root]];
+	const pairs: [Element, Element][] = [];
+
+	// Element roots carry their own attributes. A fragment contributes its children to the same copy.
+	if (sourceElement) {
+		const copy = root as Element;
+		if (sourceStyle === null) copy.removeAttribute('style');
+		else if (copy.getAttribute('style') !== sourceStyle) copy.setAttribute('style', sourceStyle);
+		pairs.push([sourceElement, copy]);
+	} else {
+		pairChildren(source, root);
+	}
 
 	// Keep the original alongside each copy so exclusions use element identity, including after a source ID edit.
 	for (const [original, copy] of pairs) {
@@ -55,26 +64,34 @@ export function copyMirror(
 			ids.set(id, mirrorId);
 			copy.id = mirrorId;
 		}
-		const originalChildren = Array.from(contentOf(original).children);
-		const copiedChildren = Array.from(contentOf(copy).children);
-		for (const [index, child] of originalChildren.entries()) {
-			const copiedChild = copiedChildren[index]!;
-			if (excluded.has(child) || (kind === 'summary' && suppliesStylesheet(child))) copiedChild.remove();
-			else pairs.push([child, copiedChild]);
-		}
+		pairChildren(contentOf(original), contentOf(copy));
 	}
 
 	// All included targets are known now, including IDs that appear after their references in document order.
 	if (ids.size) {
 		for (const [original, copy] of pairs) rewriteReferences(original, copy, ids, source.ownerDocument.URL);
 	}
-	if (kind === 'summary') {
-		const classes = mirrorRootClass(source);
-		if (classes === null) root.removeAttribute('class');
-		else if (root.getAttribute('class') !== classes) root.setAttribute('class', classes);
+	if (sourceElement) {
+		const copy = root as Element;
+		if (kind === 'summary') {
+			const classes = mirrorRootClass(sourceElement);
+			if (classes === null) copy.removeAttribute('class');
+			else if (copy.getAttribute('class') !== classes) copy.setAttribute('class', classes);
+		}
+		copy.removeAttribute('hidden');
 	}
-	root.removeAttribute('hidden');
 	return root;
+
+	// Snapshot both child lists so exclusions leave later original and copied siblings paired by their original positions.
+	function pairChildren(original: ParentNode, copy: ParentNode): void {
+		const originalChildren = Array.from(original.children);
+		const copiedChildren = Array.from(copy.children);
+		for (const [index, child] of originalChildren.entries()) {
+			const copiedChild = copiedChildren[index]!;
+			if (excluded.has(child) || (kind === 'summary' && suppliesStylesheet(child))) copiedChild.remove();
+			else pairs.push([child, copiedChild]);
+		}
+	}
 }
 
 function contentOf(element: Element): Element | DocumentFragment {

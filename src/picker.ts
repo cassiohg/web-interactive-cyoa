@@ -65,9 +65,12 @@ export function readPickerSettings(
 	element: Element, attributes: CapturedAttributes, templates: ReadonlyMap<string, SavedTemplate>,
 ): PickerSettings {
 	const templateAttribute = getOptionalAttribute(attributes, 'template');
-	const template = templateAttribute && findSavedTemplate(templates, templateAttribute.resolvedValue);
-	if (templateAttribute && !template) {
-		rejectSavedAttribute(element, 'template', templateAttribute, 'The wic-picker template must name a saved template.');
+	let template = templateAttribute && findSavedTemplate(templates, templateAttribute.resolvedValue);
+	if (templateAttribute && (!template || template.unwrap)) {
+		rejectSavedAttribute(element, 'template', templateAttribute, template
+			? 'The wic-picker template cannot declare or inherit unwrap.'
+			: 'The wic-picker template must name a saved template.');
+		template = undefined;
 	} else if (!templateAttribute && !getOptionalAttribute(attributes, 'selector')) {
 		diagnostics.error({
 			source: element, reason: 'The wic-picker element requires a nonempty selector or template.',
@@ -341,10 +344,15 @@ export function withdrawPickerCopies(update: PickerUpdate): void {
 
 function expandEmptyMenu(state: WicState, picker: Picker): readonly Node[] {
 	const { configuration } = picker;
-	const root = createTemplateInstance(configuration, 'menu-empty', configuration.menuEmpty!);
-	if (!root) return [];
+	const instance = createTemplateInstance(configuration, 'menu-empty', configuration.menuEmpty!);
+	if (!instance) return [];
+
+	// Keep the result of ordinary instance expansion together for the display copy and ID rewriting.
+	const displaySource = instance.ownerDocument.createDocumentFragment();
+	displaySource.append(instance);
+
 	// Expand display markup in its own preparation records. The visible result is a copy with no live behavior.
-	const preparation = traverseElements(root, {
+	const preparation = traverseElements(displaySource, {
 		...state, sources: new Map(state.sources), preparedElements: new WeakMap(), preparedScopeIds: new WeakMap(),
 		preparedIndexScopes: new WeakMap(),
 	});
@@ -353,7 +361,7 @@ function expandEmptyMenu(state: WicState, picker: Picker): readonly Node[] {
 			for (const name of record.attributes.keys()) if (name !== 'id') element.removeAttribute(name);
 		}
 	}
-	const copy = copyMirror(root, configuration.id!, state.summaries.excluded, null, 'picker');
+	const copy = copyMirror(displaySource, configuration.id!, state.summaries.excluded, null, 'picker');
 	const nodes = Array.from(copy.childNodes);
 	for (const node of nodes) state.displayCopies.roots.add(node);
 	return nodes;

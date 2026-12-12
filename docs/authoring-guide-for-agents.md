@@ -76,9 +76,26 @@ An instance receives the template's content. Put instance-specific content insid
 
 Templates can contain instances of other templates. To pass content from a parent to a nested instance, place the parent's placeholder inside a direct replacement on the nested instance. The parent fills its placeholder first, then the nested instance uses the resulting replacement. WIC allows up to 100 template invocations along one nesting path.
 
-Template attributes other than `id` supply defaults. An attribute on an instance replaces the entire matching attribute from the template, including `class` or an entire contribution list. An empty optional attribute overrides the template value too. For example, bare `selectable` on a `gear-choice` drops the inherited budget test and uses the selectable default. Bare `contributions` clears an inherited list.
+The `id`, `inherit`, and `unwrap` attributes configure the template declaration. Other template attributes can supply defaults. An attribute on an instance replaces the entire matching attribute from the template, including `class` or an entire contribution list. An empty optional attribute overrides the template value too. For example, bare `selectable` on a `gear-choice` drops the inherited budget test and uses the selectable default. Bare `contributions` clears an inherited list.
 
 Use WIC cloners for new instances during play. Inserting an instance tag into the page yourself after startup leaves that tag as ordinary HTML.
+
+### Specialize and unwrap a template
+
+Use `inherit` to name the exact ID of a base template. A specialization fills its own placeholders, then forwards the resulting direct replacements and any instance replacements for other names to the base. The base declaration can appear later in the document.
+
+```html
+<template id="gear-label" unwrap><strong><placeholder for="text">Gear</placeholder></strong></template>
+<template id="travel-label" inherit="gear-label">
+  <replacement for="text"><placeholder for="kind">Travel</placeholder> gear</replacement>
+</template>
+
+<travel-label><replacement for="kind">Climbing</replacement></travel-label>
+```
+
+`travel-label` fills `kind` with `Climbing` and passes `Climbing gear` to `gear-label` as `text`. It inherits the bare `unwrap` setting, so WIC replaces the `travel-label` element with `<strong>Climbing gear</strong>` in place. WIC ignores attributes on the removed instance and skips its template defaults. Put IDs, scopes, and choice behavior on elements within the template content that survive expansion.
+
+For a retained instance element, defaults come from the nearest template in the inheritance chain that authored each attribute. A malformed override blocks the base default and produces a console error. Use the specialization's saved template ID in `copy(...)` to read its effective definitions. An unknown base ID or an inheritance cycle also produces a console error, and WIC discards the affected template definitions.
 
 ## Configure choices
 
@@ -212,7 +229,7 @@ The increment locks at its `limit` or while its `lock` expression is truthy. A p
 
 ### Clone a template into the page
 
-Use a cloner for a row or card that contains its own HTML and choices. This example uses the gear template from the opening page inside a crate template.
+Use a cloner for a row or card that contains its own HTML and choices. Its `template` target must retain its instance element. This example uses the gear template from the opening page inside a crate template.
 
 ```html
 <template id="cargo-crate" scope>
@@ -283,7 +300,7 @@ A picker with only a `selector` offers already-selected matching instances on th
 
 ### Fill slots by selecting new options
 
-A picker with `template` set to an exact template ID offers choices from an expansion of that template. It can use a `selector` to include particular instances in the expansion. This example uses the `route-choice` template from the exclusive group example.
+A picker with `template` set to an exact template ID offers choices from an expansion of that template. This source template must retain its instance element. Use a `selector` to include particular instances in the expansion. This example uses the `route-choice` template from the exclusive group example.
 
 ```html
 <template id="travel-options">
@@ -308,7 +325,7 @@ Template-backed pickers normally offer unselected choices that can be selected. 
 
 - Pickers using the same template ID share the same choices by default. Add bare `independent` for a separate expansion with its own choices and contributions.
 - Bare `repeatable` lets a picker offer choices held by other slots using the same instances. A source contributes once even when several slots hold it. When clearing a shared, template-backed `repeatable` slot, WIC keeps the choice selected while another slot holds it.
-- The picker's authored content is the empty slot display. An open menu is a direct `wic-picker-options` child. Use `menu-empty` with a template ID to supply content when the open menu has no available choices.
+- The picker's authored content is the empty slot display. An open menu is a direct `wic-picker-options` child. Use `menu-empty` with a template ID to display the result of expanding an instance of that template when the open menu has no available choices.
 - Opening a picker closes other menus. Picking an option fills the slot and closes its menu. A truthy `freeze` closes the menu and blocks player clicks. If a source becomes deselected or WIC removes it, affected slots clear and close even while frozen. When WIC removes a filled picker, it also attempts to deselect its assigned choice.
 
 Use stable IDs and classes for summary and picker selectors. WIC matches existing sources during preparation and considers new instances as WIC creates them. Selection then controls what is shown or offered. Keep summary and picker copies out of their own source paths. If displays would copy one another recursively, WIC reports the cycle and omits the copies that would perpetuate it.

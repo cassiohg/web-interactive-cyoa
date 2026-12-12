@@ -61,9 +61,12 @@ export function readClonerSettings(
 ): ClonerSettings {
 	// Use the bound declaration ID and save its definition for later clone creation.
 	const attribute = attributes.get('template');
-	const template = attribute && findSavedTemplate(templates, attribute.resolvedValue);
-	if (attribute && !template) {
-		rejectSavedAttribute(element, 'template', attribute, 'The wic-cloner template attribute must name a saved template.');
+	let template = attribute && findSavedTemplate(templates, attribute.resolvedValue);
+	if (attribute && (!template || template.unwrap)) {
+		rejectSavedAttribute(element, 'template', attribute, template
+			? 'The wic-cloner template cannot declare or inherit unwrap.'
+			: 'The wic-cloner template attribute must name a saved template.');
+		template = undefined;
 	}
 	return {
 		kind: 'cloner', template: template ?? null,

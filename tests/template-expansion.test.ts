@@ -304,6 +304,54 @@ describe('expandInstance', () => {
 		expect(nested.hasAttribute('id')).toBe(false);
 	});
 
+	test('forwards replacements through specializations and promotes the last direct source', () => {
+		document.body.innerHTML = `
+			<template id="named-choice" inherit="Middle-Choice" class="">
+				<replacement for="name">
+					<placeholder for="salutation">Mr.</placeholder> <placeholder for="name"></placeholder>
+				</replacement>
+			</template>
+			<template id="Middle-Choice" inherit="Base-Choice" title="Middle choice">
+				<replacement for="name"><strong><placeholder for="name">Unnamed</placeholder></strong></replacement>
+				<replacement for="note">Earlier direct source</replacement>
+				<placeholder for="note-source"><replacement for="note">Default note</replacement></placeholder>
+				<div><replacement for="note">Nested source</replacement></div>
+			</template>
+			<template id="Base-Choice" class="base" title="Base choice" data-source="base">
+				<h2><placeholder for="name">Base name</placeholder></h2>
+				<p><placeholder for="value">Base value</placeholder></p>
+				<aside><placeholder for="note">Base note</placeholder></aside>
+			</template>
+			<named-choice>
+				<replacement for="salutation">Dr.</replacement><replacement for="name">Bob</replacement>
+				<replacement for="value">10</replacement><replacement for="note">Instance note</replacement>
+			</named-choice>
+			<named-choice title="">
+				<replacement for="name">Rope</replacement>
+				<replacement for="note-source"><replacement for="note"></replacement></replacement>
+				<replacement for="note">Instance note</replacement>
+			</named-choice>
+		`;
+		const saved = discoverTemplates(document).get('named-choice')!;
+		const [fallback, overridden] = Array.from(document.querySelectorAll('named-choice'));
+		expandInstance(fallback!, saved);
+		expandInstance(overridden!, saved);
+
+		// Each specialization forwards untouched inputs and supplies its surviving direct replacements.
+		expect(fallback!.querySelector('h2 strong')?.textContent?.trim()).toBe('Dr. Bob');
+		expect(fallback!.querySelector('p')?.textContent).toBe('10');
+		expect(fallback!.querySelector('aside')?.textContent).toBe('Default note');
+		expect(overridden!.querySelector('h2 strong')?.textContent?.trim()).toBe('Mr. Rope');
+		expect(overridden!.querySelector('aside')?.textContent).toBe('');
+		expect(fallback!.querySelector('replacement, placeholder')).toBeNull();
+		expect(fallback!.getAttribute('title')).toBe('Middle choice');
+		expect(fallback!.getAttribute('class')).toBe('');
+		expect(fallback!.getAttribute('data-source')).toBe('base');
+		expect(fallback!.hasAttribute('inherit')).toBe(false);
+		expect(overridden!.getAttribute('title')).toBe('');
+		expect(errorSpy).not.toHaveBeenCalled();
+	});
+
 	test('copies native template content without resolving its inert placeholders or nested instances', () => {
 		// Both saved defaults and supplied content can carry native template boundaries.
 		document.body.innerHTML = `
@@ -406,6 +454,105 @@ describe('traverseElements', () => {
 		initializeWicState(discoverTemplates(document), keepConfigurations, nestingLimit);
 		return getWicState();
 	}
+
+	test('visits authored markup under discarded template tags as ordinary content', () => {
+		document.body.innerHTML = `
+			<template id="missing-branch" inherit="missing-base"><p>Discarded</p></template>
+			<template id="missing-base" inherit="unknown-choice"><p>Discarded</p></template>
+			<template id="cyclic-first" inherit="cyclic-second"><p>Discarded</p></template>
+			<template id="cyclic-second" inherit="cyclic-first"><p>Discarded</p></template>
+			<template id="valid-choice"><p>Expanded</p></template>
+			<missing-branch id="ordinary">
+				<cyclic-first><valid-choice id="valid">Authored</valid-choice></cyclic-first>
+			</missing-branch>
+		`;
+		const state = createState();
+		const missing = document.querySelector('missing-branch')!;
+		const cyclic = document.querySelector('cyclic-first')!;
+		const valid = document.querySelector('valid-choice')!;
+		const { wicElementsConfigurations } = traverseElements(document, state);
+
+		expect(missing.firstElementChild).toBe(cyclic);
+		expect(cyclic.firstElementChild).toBe(valid);
+		expect(valid.firstElementChild?.textContent).toBe('Expanded');
+		expect(Array.from(wicElementsConfigurations.keys())).toEqual([valid]);
+		expect(Array.from(state.sources.keys())).toEqual(['valid-choice', 'valid']);
+	});
+
+	test('prepares unwrapped descendants in sibling order and ignores the removed instance attributes', () => {
+		document.body.innerHTML = [
+			'<template id="named-label" inherit="base-label" class="wrapper-default"></template>',
+			'<template id="base-label" unwrap>start<!--between-->',
+			'<label-choice id="@label$" $><replacement for="text"><placeholder for="text">Default</placeholder></replacement>',
+			'</label-choice><wic-show id="@second$" expression="2" $></wic-show>end</template>',
+			'<template id="label-choice"><b><placeholder for="text">Unnamed</placeholder></b></template>',
+			'<section id="trip" scope index><wic-show id="@before$" expression="1" $></wic-show>',
+			'<named-label id="wrapper$" scope="ignored" index="ignored" $="ignored" lock="(">',
+			'<replacement for="text">Rope</replacement></named-label>',
+			'<wic-show id="@after$" expression="3" $></wic-show></section>',
+		].join('');
+		const section = document.querySelector('section')!;
+		const wrapper = document.querySelector('named-label')!;
+		const [before, , after] = Array.from(section.children);
+		const state = createState(false, 2);
+		const { wicElementsConfigurations } = traverseElements(section, state);
+
+		const label = section.querySelector('label-choice')!;
+		const second = section.querySelector('wic-show[id="_trip_second2"]')!;
+		expect(label.querySelector('b')?.textContent).toBe('Rope');
+		expect(section.childNodes.length).toBe(7);
+		expect(section.childNodes[0]).toBe(before!);
+		expect(section.childNodes[1]?.textContent).toBe('start');
+		expect(section.childNodes[2]?.nodeName).toBe('#comment');
+		expect(section.childNodes[3]).toBe(label);
+		expect(section.childNodes[4]).toBe(second);
+		expect(section.childNodes[5]?.textContent).toBe('end');
+		expect(section.childNodes[6]).toBe(after!);
+		expect(Array.from(wicElementsConfigurations.keys(), element => element.id)).toEqual([
+			'_trip_before0', '_trip_label1', '_trip_second2', '_trip_after3',
+		]);
+		expect(wrapper.parentNode).toBeNull();
+		expect(wrapper.id).toBe('wrapper$');
+		expect(wrapper.hasAttribute('class')).toBe(false);
+		expect(wrapper.hasAttribute('unwrap')).toBe(false);
+		expect(state.preparedElements.has(wrapper)).toBe(false);
+		expect(state.preparedScopeIds.has(wrapper)).toBe(false);
+		expect(state.preparedIndexScopes.has(wrapper)).toBe(false);
+		expect(state.sources.has('wrapper$')).toBe(false);
+		expect(state.sources.has('wrapper1')).toBe(false);
+		expect(errors).toEqual([]);
+		expect(warnings).toEqual([]);
+	});
+
+	test('keeps an unwrapped invocation active while expanding promoted children', () => {
+		document.body.innerHTML = `
+			<template id="wrapped-choice" inherit="base-choice"></template>
+			<template id="base-choice" unwrap>
+				<nested-choice id="refused">Authored</nested-choice>
+			</template>
+			<template id="nested-choice"><b>Expanded</b></template>
+			<section>
+				<wrapped-choice id="removed"></wrapped-choice>
+				<nested-choice id="independent"></nested-choice>
+			</section>
+		`;
+		const wrapper = document.getElementById('removed')!;
+		const independent = document.getElementById('independent')!;
+		const state = createState(false, 1);
+		const { wicElementsConfigurations } = traverseElements(document, state);
+
+		const refused = document.getElementById('refused')!;
+		expect(refused.parentElement?.localName).toBe('section');
+		expect(refused.textContent).toBe('Authored');
+		expect(state.sources.has('refused')).toBe(false);
+		expect(state.preparedElements.has(refused)).toBe(false);
+		expect(independent.querySelector('b')?.textContent).toBe('Expanded');
+		expect(Array.from(wicElementsConfigurations.keys())).toEqual([independent]);
+		expect(errors).toHaveLength(1);
+		expect(errors[0]?.source).toBe(wrapper);
+		expect(errors[0]?.reason).toBe('Template nesting limit exceeded.');
+		expect(errors[0]?.details).toEqual({ templateId: 'nested-choice', limit: 1 });
+	});
 
 	test('selects attribute processors by HTML namespace and element name', () => {
 		document.body.innerHTML = `

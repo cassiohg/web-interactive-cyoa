@@ -713,7 +713,7 @@ The picker also accepts these optional attributes.
 - `repeatable` is a [bare attribute](#bare-attributes) that lets the picker offer options already picked by other pickers using the same instances.
 - `independent` is a [bare attribute](#bare-attributes) for pickers that specify `template`. WIC expands the template separately for each picker with this attribute.
 - `freeze` is an [expression](#expressions) that prevents the player from filling or clearing this slot when it resolves to a truthy value. A missing or invalid expression defaults to false.
-- `menu-empty` names a saved template by ID. WIC displays its expanded content inside the open menu when there are zero available options. Omitting it leaves the open menu empty when there are zero available options.
+- `menu-empty` names a saved template by ID. When the open menu has zero available options, WIC expands an instance of that template and displays the result inside the menu. Omitting `menu-empty` leaves the open menu empty when there are zero available options.
 
 WIC saves the configuration and substitutes [dynamic parameters](#dynamic-parameters) in `selector`, `template`, and `menu-empty`. If the source is missing, the `selector` is malformed, or `template` names an unknown template or one that declares or inherits `unwrap`, WIC logs a configuration error, applies `.error`, and leaves the picker without available options. If `menu-empty` names an unknown template, WIC logs a configuration error and discards that attribute. A valid source with zero available options can become usable as WIC state changes.
 

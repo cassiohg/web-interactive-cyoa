@@ -60,8 +60,52 @@ export interface PreparationBatch {
 	*/
 }
 
+/** Collects direct replacements in document order so later sources with the same name take precedence. */
+function collectReplacements(parent: ParentNode, replacements = new Map<string, Element>()): Map<string, Element> {
+	for (const child of Array.from(parent.children)) {
+		if (child.localName !== 'replacement') continue;
+		const name = child.getAttribute('for');
+		if (name !== null) replacements.set(name, child);
+	}
+	return replacements;
+}
+
+/** Resolves one template's placeholders before collecting any replacements to pass to its base. */
+function replacePlaceholders(content: DocumentFragment, replacements: ReadonlyMap<string, Element>): void {
+	// Capture only original placeholders, including forwarding layers but excluding native template content.
+	const placeholders = content.querySelectorAll('placeholder[for]');
+	placeholders.forEach(placeholder => {
+		// An earlier replacement may have discarded this placeholder along with its enclosing default.
+		if (!content.contains(placeholder)) return;
+		const replacement = replacements.get(placeholder.getAttribute('for')!);
+
+		if (replacement) {
+			// Give each destination independent copies; supplied placeholders are outside the captured set.
+			placeholder.replaceWith(...Array.from(replacement.childNodes, child => child.cloneNode(true)));
+		} else {
+			// Promote the original default children so their surviving placeholders remain in this pass.
+			placeholder.replaceWith(...Array.from(placeholder.childNodes));
+		}
+	});
+}
+
+/** Resolves the saved inheritance chain and returns the final template's expanded content. */
+function resolveTemplateContent(template: SavedTemplate, replacements: Map<string, Element>): DocumentFragment {
+	let current = template;
+	for (;;) {
+		const content = current.cloneContent();
+		replacePlaceholders(content, replacements);
+		const baseTemplate = current.baseTemplate;
+		if (!baseTemplate) return content;
+
+		// Surviving direct replacements override matching names while other incoming replacements pass through.
+		collectReplacements(content, replacements);
+		current = baseTemplate;
+	}
+}
+
 /**
- * Applies one saved template's defaults and resolved content to an instance.
+ * Applies the defaults and resolved content to a template instance that retains its element.
  * Nested expansion belongs to the caller, which enforces the nesting limit throughout the nested operation.
  *
  * @param element Instance whose direct replacements supply content for this expansion.
@@ -75,12 +119,7 @@ export function expandInstance(
 	reservedIds?: ReservedIds,
 ): PreparedInstance {
 	// Retain direct sources before replacing content; later same-name sources take precedence.
-	const replacements = new Map<string, Element>();
-	Array.from(element.children).forEach(child => {
-		if (child.localName !== 'replacement') return;
-		const name = child.getAttribute('for');
-		if (name !== null) replacements.set(name, child);
-	});
+	const replacements = collectReplacements(element);
 
 	// Inherit accepted defaults, sharing their syntax-checked definitions while preserving every authored override.
 	const attributes: CapturedAttributes = new Map();
@@ -109,25 +148,8 @@ export function expandInstance(
 		attributes, template, selectablePresent, contributionsPresent, reactive,
 	};
 
-	// Capture only original placeholders, including forwarding layers but excluding native template content.
-	const content = template.cloneContent();
-	const placeholders = content.querySelectorAll('placeholder[for]');
-	placeholders.forEach(placeholder => {
-		// An earlier replacement may have discarded this placeholder along with its enclosing default.
-		if (!content.contains(placeholder)) return;
-		const replacement = replacements.get(placeholder.getAttribute('for')!);
-
-		if (replacement) {
-			// Give each destination independent copies; supplied placeholders are outside the captured set.
-			placeholder.replaceWith(...Array.from(replacement.childNodes, child => child.cloneNode(true)));
-		} else {
-			// Promote the original default children so their surviving placeholders remain in this pass.
-			placeholder.replaceWith(...Array.from(placeholder.childNodes));
-		}
-	});
-
 	// Replace only this instance's content, preserving nested replacement wrappers for their later callers.
-	element.replaceChildren(content);
+	element.replaceChildren(resolveTemplateContent(template, replacements));
 	return record;
 }
 
@@ -196,8 +218,16 @@ export function traverseElements(
 
 		// Refuse excess invocations before any preparation; accepted parents remain active through their descendants.
 		guard(template, element, () => {
-			const instance = expandInstance(element, template, sources);
-			visitUnpreparedElement(element, scope, instance);
+			if (template.unwrap) {
+				// Promote the resolved content and visit its elements before continuing to the next sibling.
+				const content = resolveTemplateContent(template, collectReplacements(element));
+				const children = Array.from(content.children);
+				element.replaceWith(content);
+				for (const child of children) visit(child, scope);
+			} else {
+				const instance = expandInstance(element, template, sources);
+				visitUnpreparedElement(element, scope, instance);
+			}
 		});
 	}
 

@@ -114,6 +114,53 @@ describe('discoverTemplates', () => {
 		expect(errors).toEqual([]);
 	});
 
+	test('resolves forward inheritance against exact saved IDs', () => {
+		document.body.innerHTML = `
+			<template id="final-choice" inherit="Middle-Choice"></template>
+			<template id="Middle-Choice" inherit="Base-Choice"></template>
+			<template id="Base-Choice"><p>Saved content</p></template>
+		`;
+		const templates = discoverTemplates(document);
+
+		expect(new Set(templates.keys())).toEqual(new Set(['final-choice', 'middle-choice', 'base-choice']));
+		expect(templates.get('middle-choice')?.id).toBe('Middle-Choice');
+		expect(errors).toEqual([]);
+	});
+
+	test.each(['inherit', 'inherit=""', 'inherit="  "'])('accepts %s without a base template', inherit => {
+		document.body.innerHTML = `<template id="standalone-choice" ${inherit}><p>Saved content</p></template>`;
+		const saved = discoverTemplates(document).get('standalone-choice');
+
+		expect(saved?.cloneContent().querySelector('p')?.textContent).toBe('Saved content');
+		expect(errors).toEqual([]);
+	});
+
+	test('discards invalid inheritance chains and reports their declarations', () => {
+		document.body.innerHTML = `
+			<template id="missing-branch" inherit="missing-choice"></template>
+			<template id="missing-choice" inherit="unknown-choice"></template>
+			<template id="wrong-case" inherit="valid-choice"></template>
+			<template id="cyclic-branch" inherit="cyclic-first"></template>
+			<template id="cyclic-first" inherit="cyclic-second"></template>
+			<template id="cyclic-second" inherit="cyclic-first"></template>
+			<template id="Valid-Choice"><p>Saved content</p></template>
+		`;
+		const missing = document.getElementById('missing-choice')!;
+		const wrongCase = document.getElementById('wrong-case')!;
+		const cycle = new Map<Element, string>([
+			[document.getElementById('cyclic-first')!, 'cyclic-second'],
+			[document.getElementById('cyclic-second')!, 'cyclic-first'],
+		]);
+		const templates = discoverTemplates(document);
+
+		expect(Array.from(templates.keys())).toEqual(['valid-choice']);
+		const inheritanceErrors = errors.filter(error => error.attributeName === 'inherit');
+		expect(inheritanceErrors.some(error => error.source === missing && error.attributeValue === 'unknown-choice')).toBe(true);
+		expect(inheritanceErrors.some(error => error.source === wrongCase && error.attributeValue === 'valid-choice')).toBe(true);
+		expect(inheritanceErrors.some(error => cycle.has(error.source) &&
+			error.attributeValue === cycle.get(error.source))).toBe(true);
+	});
+
 	test.each(['wic-show', 'WIC-Custom'])('reserves WIC names and retains diagnostic context for %s', id => {
 		// Keep an unrelated valid definition beside the declaration using a reserved name.
 		document.body.innerHTML = `

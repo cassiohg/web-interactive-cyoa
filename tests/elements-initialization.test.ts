@@ -122,6 +122,46 @@ describe('initializeElements', () => {
 		})]]);
 	});
 
+	test.each([false, true])('resolves inherited expressions and masks rejected overrides (%j)', keepConfigurations => {
+		document.body.innerHTML = `
+			<template id="special-choice" inherit="base-choice"></template>
+			<template id="broken-choice" inherit="special-choice" hide="("></template>
+			<template id="unwrapped-choice" inherit="special-choice" unwrap></template>
+			<template id="base-choice" hide="@cost === 0"><strong>Choice</strong></template>
+			<section id="trip" scope>
+				<special-choice id="inherited"></special-choice>
+				<broken-choice id="masked"></broken-choice>
+				<wic-show id="inherited-copy" expression="copy('unwrapped-choice', 'hide')"></wic-show>
+				<wic-show id="masked-template-copy" expression="copy('broken-choice', 'hide')"></wic-show>
+				<wic-show id="masked-instance-copy" expression="copy('masked', 'hide')"></wic-show>
+			</section>
+		`;
+		const brokenTemplate = document.getElementById('broken-choice')!;
+		initializeWicState(discoverTemplates(document, keepConfigurations), keepConfigurations);
+		const { wicElementsConfigurations } = initializeElements(document);
+
+		const inherited = document.getElementById('inherited')!;
+		const inheritedCopy = document.getElementById('inherited-copy')!;
+		expect(inherited.hasAttribute('hidden')).toBe(true);
+		expect(inheritedCopy.textContent).toBe('true');
+		expect(wicElementsConfigurations.get(inheritedCopy)?.attributes.get('expression')?.resolvedValue)
+			.toBe('(_trip_cost === 0)');
+		const masked = document.getElementById('masked')!;
+		expect(masked.querySelector('strong')?.textContent).toBe('Choice');
+		expect(masked.hasAttribute('hide')).toBe(false);
+		expect(masked.hasAttribute('hidden')).toBe(false);
+		expect(errorSpy).toHaveBeenCalledWith(expect.objectContaining({
+			source: brokenTemplate, attributeName: 'hide', attributeValue: '(',
+		}));
+		for (const id of ['masked-template-copy', 'masked-instance-copy']) {
+			const copy = document.getElementById(id)!;
+			expect(copy.classList.contains('error')).toBe(true);
+			expect(copy.hasAttribute('expression')).toBe(false);
+			expect(errorSpy).toHaveBeenCalledWith(expect.objectContaining({ source: copy, attributeName: 'expression' }));
+		}
+		expect(errorSpy).toHaveBeenCalledTimes(3);
+	});
+
 	test.each([false, true])('validates empty provided settings by element with keepConfigurations=%j', keepConfigurations => {
 		document.body.innerHTML = `
 			<template id="my-choice"></template>
@@ -184,6 +224,36 @@ describe('initializeElements', () => {
 		expect(errorSpy).toHaveBeenCalledWith(expect.objectContaining({
 			source: sourcelessPicker, reason: 'The wic-picker element requires a nonempty selector or template.',
 		}));
+	});
+
+	test('rejects an inherited unwrap template as a cloner or picker source', () => {
+		document.body.innerHTML = `
+			<template id="unwrapped-choice" inherit="base-choice"></template>
+			<template id="base-choice" unwrap><my-choice selectable></my-choice></template>
+			<template id="my-choice"></template>
+			<my-choice id="on-page" selectable></my-choice>
+			<div id="location"></div>
+			<wic-cloner id="cloner" template="unwrapped-choice" location="#location"></wic-cloner>
+			<wic-picker id="picker" template="unwrapped-choice" selector="#on-page"></wic-picker>
+		`;
+		initializeWicState(discoverTemplates(document, true), true);
+		const { wicElementsWithTargets } = initializeElements(document);
+		initializeClicks(document);
+
+		const cloner = document.getElementById('cloner')!;
+		const picker = document.getElementById('picker')!;
+		for (const element of [cloner, picker]) {
+			expect(element.classList.contains('error')).toBe(true);
+			expect(element.hasAttribute('template')).toBe(false);
+			expect(wicElementsWithTargets.get(element)).toMatchObject({ template: null });
+			expect(errorSpy).toHaveBeenCalledWith(expect.objectContaining({
+				source: element, attributeName: 'template', attributeValue: 'unwrapped-choice',
+			}));
+		}
+		cloner.click();
+		expect(document.getElementById('location')!.childNodes).toHaveLength(0);
+		expect(getWicState().pickers.entries.get(picker)?.matches.size).toBe(0);
+		expect(errorSpy).toHaveBeenCalledTimes(2);
 	});
 
 	test('applies picker source errors and falls back when only menu-empty is rejected', () => {
