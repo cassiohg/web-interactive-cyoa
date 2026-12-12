@@ -1,0 +1,907 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>WIC API Reference</title>
+	<!-- The build embeds WIC here for the example documents. -->
+	<template id="example-head">
+		<script id="wic-bundle"></script>
+		<style>
+			:root {
+				color-scheme: light;
+				color: #202c26;
+				font: 1rem/1.5 system-ui, sans-serif;
+			}
+			body {
+				display: flow-root;
+				margin: 0;
+				padding: 0.875rem 1rem 1rem;
+			}
+			button {
+				margin: 0 0.25rem 0.25rem 0;
+				padding: 0.4rem 0.7rem;
+				border: 1px solid #779283;
+				border-radius: 0.35rem;
+				background: #f6f9f2;
+				color: #173c2d;
+				font: inherit;
+				font-size: 0.875rem;
+				font-weight: 650;
+				cursor: pointer;
+			}
+			button:hover { background: #e6efe4; }
+			button:focus-visible {
+				outline: 2px solid #287453;
+				outline-offset: 2px;
+			}
+			.selected > button {
+				border-color: #24543c;
+				background: #24543c;
+				color: #fff;
+			}
+			.locked > button, .frozen > button, .unselectable > button {
+				background: #f1f2ed;
+				color: #59635c;
+				cursor: default;
+			}
+			p {
+				margin: 0.5rem 0 0;
+				font-size: 0.9375rem;
+			}
+			wic-show { font-weight: 650; }
+			.accent { color: #176442; }
+			wic-summary, wic-picker, wic-picker-options { display: block; }
+			wic-summary, wic-picker-options { margin-top: 0.4rem; }
+			wic-summary button {
+				border-color: #c6d6c9;
+				background: #e8f0e7;
+				cursor: default;
+			}
+			.marker {
+				display: inline-block;
+				margin: 0.25rem 0.25rem 0.25rem 0;
+				padding: 0.2rem 0.5rem;
+				border-radius: 0.3rem;
+				background: #e5eee4;
+			}
+		</style>
+	</template>
+	<style>
+		:root {
+			color-scheme: light;
+			--background: #f5f4ed;
+			--surface: #fffefa;
+			--ink: #202c26;
+			--muted: #465b50;
+			--forest: #173c2d;
+			--line: #d1d9ce;
+			--active: #e0ebe0;
+			--focus: #287453;
+			background: var(--background);
+			color: var(--ink);
+			font: 1rem/1.55 system-ui, sans-serif;
+		}
+		*, *::before, *::after { box-sizing: border-box; }
+		body { margin: 0; }
+		:focus-visible {
+			outline: 2px solid var(--focus);
+			outline-offset: 2px;
+		}
+		code { font-family: ui-monospace, Consolas, monospace; }
+		header {
+			border-bottom: 1px solid var(--line);
+			background: var(--surface);
+		}
+		.header-inner, .layout {
+			max-width: 84rem;
+			margin-inline: auto;
+		}
+		.header-inner { padding: 0.85rem clamp(1rem, 4vw, 3rem); }
+		h1 {
+			display: flex;
+			align-items: center;
+			gap: 0.85rem;
+			margin: 0;
+			color: var(--forest);
+			font-size: 1rem;
+			font-weight: 620;
+		}
+		h1 strong {
+			padding-inline-end: 0.85rem;
+			border-inline-end: 1px solid var(--line);
+			font-size: 1.25rem;
+			font-weight: 800;
+			letter-spacing: -0.04em;
+		}
+		.layout {
+			display: grid;
+			grid-template-columns: 13.5rem minmax(0, 1fr);
+		}
+		nav {
+			position: sticky;
+			top: 0;
+			align-self: start;
+			max-height: 100dvh;
+			padding: 1.85rem 1rem;
+			overflow-y: auto;
+		}
+		nav ul {
+			display: grid;
+			gap: 0.15rem;
+			margin: 0;
+			padding: 0;
+			list-style: none;
+		}
+		nav a {
+			display: block;
+			padding: 0.48rem 0.65rem;
+			border-radius: 0.35rem;
+			color: var(--muted);
+			font-size: 0.875rem;
+			font-weight: 600;
+			text-decoration: none;
+			white-space: nowrap;
+		}
+		nav a:hover { background: #ebeee5; }
+		nav a[aria-current="location"] {
+			box-shadow: inset 3px 0 var(--forest);
+			background: var(--active);
+			color: var(--forest);
+		}
+		main {
+			min-width: 0;
+			min-height: calc(100dvh - 4rem);
+			padding: clamp(1.5rem, 4vw, 3.25rem);
+			border-inline-start: 1px solid var(--line);
+		}
+		main > section { scroll-margin-top: 10rem; }
+		h2 {
+			margin: 0;
+			color: var(--forest);
+			font-size: clamp(2rem, 4vw, 3.15rem);
+			letter-spacing: -0.045em;
+			line-height: 1.1;
+			overflow-wrap: anywhere;
+		}
+		h2 code { font-size: 0.9em; }
+		h3 {
+			margin: 1.65rem 0 0.55rem;
+			color: var(--forest);
+			font-size: 1.15rem;
+		}
+		section > p {
+			max-width: 73ch;
+			margin: 0.65rem 0;
+			color: var(--muted);
+		}
+		.example {
+			display: grid;
+			align-items: start;
+			gap: 0.9rem;
+			margin: 1.55rem 0 1.9rem;
+		}
+		.preview, .source {
+			min-width: 0;
+			margin: 0;
+			border-radius: 0.65rem;
+		}
+		.preview {
+			border: 1px solid var(--line);
+			background: var(--surface);
+		}
+		.preview h3, figcaption {
+			margin: 0;
+			padding: 0.65rem 1rem;
+			border-bottom: 1px solid var(--line);
+			font-size: 0.8125rem;
+			font-weight: 700;
+		}
+		.preview p {
+			margin: 0;
+			padding: 0.75rem 1rem 0;
+			color: var(--muted);
+			font-size: 0.875rem;
+		}
+		.demo iframe {
+			display: block;
+			width: 100%;
+			height: 6rem;
+			border: 0;
+		}
+		.source {
+			background: #182d25;
+			color: #f3f8f1;
+		}
+		.source figcaption {
+			border-color: #3a5145;
+			color: #d2ded5;
+		}
+		pre {
+			margin: 0;
+			padding: 0.8rem 1rem 1rem;
+			border-radius: 0 0 0.65rem 0.65rem;
+			font-size: 0.8125rem;
+			tab-size: 2;
+			white-space: pre-wrap;
+			overflow-wrap: anywhere;
+		}
+		.language-html .token.comment { color: #adbdad; }
+		.language-html .token.tag { color: #ffbfab; }
+		.language-html .token.attr-name { color: #d5e99c; }
+		.language-html .token.attr-value { color: #b2ddff; }
+		.language-html .token.punctuation { color: #abbfb3; }
+		.language-html .token.entity { color: #f4d184; }
+		.attributes {
+			width: 100%;
+			overflow: hidden;
+			border: 1px solid var(--line);
+			border-spacing: 0;
+			border-radius: 0.65rem;
+			background: var(--surface);
+			font-size: 0.9375rem;
+			text-align: start;
+		}
+		.attributes th, .attributes td {
+			padding: 0.6rem clamp(0.65rem, 2vw, 1rem);
+			text-align: start;
+			vertical-align: top;
+			overflow-wrap: anywhere;
+		}
+		.attributes thead th {
+			background: #ebefe7;
+			font-size: 0.8125rem;
+		}
+		.attributes tbody th {
+			width: 25%;
+			color: var(--forest);
+			font-weight: 600;
+		}
+		.attributes thead th, .attributes tbody tr:not(:last-child) > * {
+			border-bottom: 1px solid var(--line);
+		}
+		@media (min-width: 66rem) {
+			.example { grid-template-columns: minmax(14rem, 1fr) minmax(0, 2fr); }
+		}
+		@media (max-width: 48rem) {
+			.layout { display: block; }
+			nav {
+				z-index: 1;
+				padding: 0;
+				overflow: visible;
+				border-bottom: 1px solid var(--line);
+				background: var(--background);
+			}
+			nav ul {
+				display: flex;
+				padding: 0.65rem 1rem;
+				overflow-x: auto;
+				scroll-padding-inline: 1rem;
+			}
+			main { border-inline-start: 0; }
+			.attributes tbody th { width: 42%; }
+		}
+	</style>
+</head>
+<body>
+	<header>
+		<div class="header-inner">
+			<h1><strong>WIC</strong> API Reference</h1>
+		</div>
+	</header>
+	<div class="layout">
+		<nav aria-label="API sections">
+			<ul>
+				<li><a href="#instances" aria-current="location">instances</a></li>
+				<li><a href="#scope-parameters">Dynamic parameter <code>@</code></a></li>
+				<li><a href="#index-parameters">Dynamic parameter <code>$</code></a></li>
+				<li><a href="#wic-clipboard"><code>wic-clipboard</code></a></li>
+				<li><a href="#wic-show"><code>wic-show</code></a></li>
+				<li><a href="#wic-cloner"><code>wic-cloner</code></a></li>
+				<li><a href="#wic-cloner-remover"><code>wic-cloner-remover</code></a></li>
+				<li><a href="#wic-increment"><code>wic-increment</code></a></li>
+				<li><a href="#wic-decrement"><code>wic-decrement</code></a></li>
+				<li><a href="#wic-roll"><code>wic-roll</code></a></li>
+				<li><a href="#wic-summary"><code>wic-summary</code></a></li>
+				<li><a href="#wic-picker"><code>wic-picker</code></a></li>
+				<li><a href="#wic-reset"><code>wic-reset</code></a></li>
+				<li><a href="#wic-debug"><code>wic-debug</code></a></li>
+				<li><a href="#wic-settings"><code>wic-settings</code></a></li>
+			</ul>
+		</nav>
+		<main>
+			<section id="instances">
+				<h2>Instances</h2>
+				<p>A template holds reusable HTML. WIC expands each instance whose tag name matches the template’s ID and applies the instance’s configuration.</p>
+				<div class="example">
+					<div class="preview">
+						<h3>Live example</h3>
+						<p>Toggle Rope and Tent to compare their contributions. Tent uses a specialized template and supplies its label with a replacement.</p>
+						<div class="demo">
+							<template id="example-instances">
+								<template id="trail-item" contributions="supplies += 1">
+									<button type="button"><placeholder for="name">Rope</placeholder></button>
+								</template>
+								<template id="trail-shelter" inherit="trail-item" contributions="supplies += 3"></template>
+
+								<trail-item></trail-item>
+								<trail-shelter>
+									<replacement for="name">Tent</replacement>
+								</trail-shelter>
+								<p>Supplies: <wic-show expression="supplies"></wic-show></p>
+							</template>
+						</div>
+					</div>
+					<figure class="source">
+						<figcaption>HTML</figcaption>
+						<pre><code class="language-html" data-example="example-instances"></code></pre>
+					</figure>
+				</div>
+				<h3>Template attributes</h3>
+				<table class="attributes">
+					<thead><tr><th scope="col">Attribute</th><th scope="col">Description</th></tr></thead>
+					<tbody>
+						<tr><th scope="row"><code>id</code></th><td>Required. Names the template and gives its instances their tag name. The <code>wic-</code> prefix is reserved.</td></tr>
+						<tr><th scope="row"><code>inherit</code></th><td>The exact ID of a base template. A specialization can supply replacements and attribute defaults for its base.</td></tr>
+						<tr><th scope="row"><code>unwrap</code></th><td>Bare. Replaces the instance element with its expanded child nodes. WIC skips configuration of the removed instance element.</td></tr>
+					</tbody>
+				</table>
+				<p>A template can also set defaults for instance attributes. WIC checks the instance first, then its template and the inherited templates in order. A present empty value takes precedence.</p>
+				<h3>Placeholder and replacement attributes</h3>
+				<p><code>for</code> names a slot on both elements. A <code>&lt;placeholder&gt;</code> supplies default content. A direct <code>&lt;replacement&gt;</code> child of the instance supplies content for matching placeholders. When replacements share a name, the last one wins.</p>
+				<h3>Instance attributes</h3>
+				<table class="attributes">
+					<thead><tr><th scope="col">Attribute</th><th scope="col">Description</th></tr></thead>
+					<tbody>
+						<tr><th scope="row"><code>id</code></th><td>Names the instance for references such as <code>selected('rope')</code> and <code>copy('rope', 'contributions')</code>. WIC assigns a missing ID to reactive instances.</td></tr>
+						<tr><th scope="row"><code>selectable</code></th><td>A truthy expression allows selection. For a deselected instance, the expression sees counter totals with that instance’s contributions added. A falsy result deselects it under the selection precedence. Without a valid expression, it defaults to true if <code>selectable</code> or <code>contributions</code> is present and false otherwise.</td></tr>
+						<tr><th scope="row"><code>lock</code></th><td>A truthy expression locks and deselects the instance.</td></tr>
+						<tr><th scope="row"><code>force-select</code></th><td>When the expression becomes truthy, WIC saves the previous selection and forces selection. When it becomes falsy, WIC restores the saved selection subject to the current lock and selectable rules.</td></tr>
+						<tr><th scope="row"><code>freeze</code></th><td>A truthy expression holds selection, lock, forced selection, and colors. It also blocks selection clicks.</td></tr>
+						<tr><th scope="row"><code>hide</code></th><td>A truthy expression hides the instance and removes it from the layout.</td></tr>
+						<tr><th scope="row"><code>contributions</code></th><td>Counter amounts in the form <code>supplies += 2</code>. WIC adds them while the instance is selected and updates them as their expressions change.</td></tr>
+						<tr><th scope="row"><code>exclusive</code></th><td>Group names such as <code>gear</code> or conditional entries such as <code>gear: supplies &gt; 0</code>. Selecting an instance attempts to deselect others in its active groups.</td></tr>
+						<tr><th scope="row"><code>colors</code></th><td>CSS class and expression pairs such as <code>ready: supplies &gt; 0</code>. WIC applies each class while its expression is truthy.</td></tr>
+					</tbody>
+				</table>
+				<p>Separate list entries with semicolons. A <code>copy('source-id', 'attribute')</code> call can reuse an expression or insert a compatible list at the call’s position.</p>
+				<p>Selection precedence runs from <code>freeze</code> to <code>force-select</code>, <code>lock</code>, and <code>selectable</code>. The <code>hide</code> expression acts independently. The <code>freeze</code>, <code>force-select</code>, <code>lock</code>, and <code>hide</code> expressions default to false.</p>
+			</section>
+
+			<section id="scope-parameters" hidden>
+				<h2>Scope parameters <code>@</code></h2>
+				<p>Use <code>@</code> in a supported attribute value to insert a prefix from the nearest ancestor with <code>scope</code>. Use <code>@@</code> for the second-nearest scope. When the requested scope is missing, WIC logs an error and substitutes <code>__</code>.</p>
+				<div class="example">
+					<div class="preview">
+						<h3>Live example</h3>
+						<p>Toggle either button to update that camp’s supply counter. Both camps use the same template and contribution.</p>
+						<div class="demo">
+							<template id="example-scope-parameters">
+								<template id="camp-supply" contributions="@supplies += 1">
+									<button type="button">Pack supplies</button>
+									<p><placeholder for="camp">Camp</placeholder>: <wic-show expression="@supplies"></wic-show></p>
+								</template>
+								<div id="north-camp" scope>
+									<camp-supply><replacement for="camp">North camp</replacement></camp-supply>
+								</div>
+								<div id="south-camp" scope>
+									<camp-supply><replacement for="camp">South camp</replacement></camp-supply>
+								</div>
+							</template>
+						</div>
+					</div>
+					<figure class="source">
+						<figcaption>HTML</figcaption>
+						<pre><code class="language-html" data-example="example-scope-parameters"></code></pre>
+					</figure>
+				</div>
+				<h3>Attributes</h3>
+				<table class="attributes">
+					<thead><tr><th scope="col">Attribute</th><th scope="col">Description</th></tr></thead>
+					<tbody>
+						<tr><th scope="row"><code>scope</code></th><td>Bare. Supplies a prefix to descendants. WIC turns hyphens in the element’s ID into underscores and adds an underscore on each side, so <code>north-camp</code> supplies <code>_north_camp_</code>. WIC assigns an ID when absent.</td></tr>
+						<tr><th scope="row"><code>wic-dynamic</code></th><td>On ordinary HTML elements, lists the attributes to substitute, separated by semicolons. For example, <code>wic-dynamic="id"</code> lets an ordinary element use <code>id="@total"</code>.</td></tr>
+					</tbody>
+				</table>
+			</section>
+
+			<section id="index-parameters" hidden>
+				<h2>Index parameters <code>$</code></h2>
+				<p>Use <code>$</code> in a supported attribute value to read the nearest enclosing index scope’s current number. Use <code>$$</code> for the second-nearest index scope. When the requested index scope is missing, WIC logs an error and substitutes <code>0</code>.</p>
+				<div class="example">
+					<div class="preview">
+						<h3>Live example</h3>
+						<p>Each stop uses the same template. The first gets index 0 and advances the scope to 1 for the second. Toggle either stop to update the count.</p>
+						<div class="demo">
+							<template id="example-index-parameters">
+								<template id="trail-stop" contributions="stops += 1">
+									<button type="button">Stop <wic-show expression="$"></wic-show></button>
+								</template>
+								<div index>
+									<trail-stop id="stop-$" $></trail-stop>
+									<trail-stop id="stop-$" $></trail-stop>
+								</div>
+								<p>Stops selected: <wic-show expression="stops"></wic-show></p>
+							</template>
+						</div>
+					</div>
+					<figure class="source">
+						<figcaption>HTML</figcaption>
+						<pre><code class="language-html" data-example="example-index-parameters"></code></pre>
+					</figure>
+				</div>
+				<h3>Attributes</h3>
+				<table class="attributes">
+					<thead><tr><th scope="col">Attribute</th><th scope="col">Description</th></tr></thead>
+					<tbody>
+						<tr><th scope="row"><code>index</code></th><td>Bare. Starts an index scope at zero for descendants.</td></tr>
+						<tr><th scope="row"><code>$</code>, <code>$$</code>, …</th><td>Bare. If a supported attribute value on the same element uses the matching index parameter, WIC advances that scope once after preparing the element and its children.</td></tr>
+						<tr><th scope="row"><code>wic-dynamic</code></th><td>On ordinary HTML elements, lists the attributes to substitute, separated by semicolons. For example, <code>wic-dynamic="id"</code> lets an ordinary element use <code>id="stop-$"</code>.</td></tr>
+					</tbody>
+				</table>
+			</section>
+
+			<section id="wic-clipboard" hidden>
+				<h2><code>wic-clipboard</code></h2>
+				<p>Stores reusable expressions and lists. Receivers call <code>copy('clipboard-id', 'attribute')</code> to use them.</p>
+				<div class="example">
+					<div class="preview">
+						<h3>Live example</h3>
+						<p>Pack snacks to apply the contribution saved on the clipboard.</p>
+						<div class="demo">
+							<template id="example-clipboard">
+								<wic-clipboard id="snack-rules" contributions-pack="snacks += 2"></wic-clipboard>
+								<wic-increment contributions="copy('snack-rules', 'contributions-pack')">
+									<button type="button">Pack snacks</button>
+								</wic-increment>
+								<p>Snacks: <wic-show expression="snacks"></wic-show></p>
+							</template>
+						</div>
+					</div>
+					<figure class="source">
+						<figcaption>HTML</figcaption>
+						<pre><code class="language-html" data-example="example-clipboard"></code></pre>
+					</figure>
+				</div>
+				<h3>Attributes</h3>
+				<table class="attributes">
+					<thead><tr><th scope="col">Attribute</th><th scope="col">Description</th></tr></thead>
+					<tbody>
+						<tr><th scope="row"><code>id</code></th><td>Names the clipboard for copy calls.</td></tr>
+						<tr><th scope="row"><code>expression-*</code></th><td>A named expression, for example <code>expression-price="2"</code>.</td></tr>
+						<tr><th scope="row"><code>contributions-*</code></th><td>A named list of counter contributions.</td></tr>
+						<tr><th scope="row"><code>exclusive-*</code></th><td>A named list of mutual exclusion groups.</td></tr>
+						<tr><th scope="row"><code>colors-*</code></th><td>A named list of CSS class and expression pairs.</td></tr>
+					</tbody>
+				</table>
+				<p>Replace <code>*</code> with a name you choose. WIC saves each definition under the full attribute name and resolves its dynamic parameters at the receiver.</p>
+			</section>
+
+			<section id="wic-show" hidden>
+				<h2><code>wic-show</code></h2>
+				<p>Displays the current value of an expression as plain text.</p>
+				<div class="example">
+					<div class="preview">
+						<h3>Live example</h3>
+						<p>Add a leg to update the distance. The display changes color at four miles.</p>
+						<div class="demo">
+							<template id="example-show">
+								<wic-increment contributions="legs += 1">
+									<button type="button">Add leg</button>
+								</wic-increment>
+								<p>Distance: <wic-show expression="legs * 2" colors="accent: legs >= 2"></wic-show> miles</p>
+							</template>
+						</div>
+					</div>
+					<figure class="source">
+						<figcaption>HTML</figcaption>
+						<pre><code class="language-html" data-example="example-show"></code></pre>
+					</figure>
+				</div>
+				<h3>Attributes</h3>
+				<table class="attributes">
+					<thead><tr><th scope="col">Attribute</th><th scope="col">Description</th></tr></thead>
+					<tbody>
+						<tr><th scope="row"><code>expression</code></th><td>Required. WIC replaces the element’s contents with the result. A missing or invalid expression clears the text and applies <code>.error</code>.</td></tr>
+						<tr><th scope="row"><code>colors</code></th><td>CSS class and expression pairs, using the same list syntax as instances.</td></tr>
+						<tr><th scope="row"><code>id</code></th><td>Names the display so other elements can copy its saved expression.</td></tr>
+					</tbody>
+				</table>
+			</section>
+
+			<section id="wic-cloner" hidden>
+				<h2><code>wic-cloner</code></h2>
+				<p>Creates a new instance from a saved template on each accepted click.</p>
+				<div class="example">
+					<div class="preview">
+						<h3>Live example</h3>
+						<p>Add up to three markers before the end of the trail. Clear trail resets the example.</p>
+						<div class="demo">
+							<template id="example-cloner">
+								<template id="trail-marker"><span class="marker">Trail marker</span></template>
+								<wic-cloner template="trail-marker" location="#trail-end" mode="sibling" order="before" limit="3">
+									<button type="button">Add marker</button>
+								</wic-cloner>
+								<wic-reset><button type="button">Clear trail</button></wic-reset>
+								<p id="trail-end">End of trail</p>
+							</template>
+						</div>
+					</div>
+					<figure class="source">
+						<figcaption>HTML</figcaption>
+						<pre><code class="language-html" data-example="example-cloner"></code></pre>
+					</figure>
+				</div>
+				<h3>Attributes</h3>
+				<table class="attributes">
+					<thead><tr><th scope="col">Attribute</th><th scope="col">Description</th></tr></thead>
+					<tbody>
+						<tr><th scope="row"><code>location</code></th><td>Required. A CSS selector whose first eligible match determines where WIC inserts clones.</td></tr>
+						<tr><th scope="row"><code>template</code></th><td>Required. The ID of a saved template whose expanded instance retains its element.</td></tr>
+						<tr><th scope="row"><code>limit</code></th><td>An integer expression that caps the number of clones. The cloner starts uncapped and removes the newest clones first when its cap falls.</td></tr>
+						<tr><th scope="row"><code>freeze</code></th><td>A truthy expression holds the current cap and pauses creation and removal. Defaults to false.</td></tr>
+						<tr><th scope="row"><code>mode</code></th><td><code>child</code> (default) inserts into the match. <code>sibling</code> inserts next to it.</td></tr>
+						<tr><th scope="row"><code>order</code></th><td><code>before</code> inserts at the start of the match’s children or immediately before the match. <code>after</code> (default) inserts at the end or immediately after.</td></tr>
+						<tr><th scope="row"><code>id</code></th><td>Names the cloner for a <code>wic-cloner-remover</code> to target.</td></tr>
+					</tbody>
+				</table>
+			</section>
+
+			<section id="wic-cloner-remover" hidden>
+				<h2><code>wic-cloner-remover</code></h2>
+				<p>Removes one clone from a paired cloner on each accepted click.</p>
+				<div class="example">
+					<div class="preview">
+						<h3>Live example</h3>
+						<p>Add a few numbered flags, then remove the oldest one.</p>
+						<div class="demo">
+							<template id="example-cloner-remover">
+								<template id="camp-flag">
+									<span class="marker">Flag <wic-show expression="$ + 1" $></wic-show></span>
+								</template>
+								<wic-cloner id="flags" template="camp-flag" location="#flag-list">
+									<button type="button">Add flag</button>
+								</wic-cloner>
+								<wic-cloner-remover for="flags" order="first">
+									<button type="button">Remove oldest</button>
+								</wic-cloner-remover>
+								<div id="flag-list" index></div>
+							</template>
+						</div>
+					</div>
+					<figure class="source">
+						<figcaption>HTML</figcaption>
+						<pre><code class="language-html" data-example="example-cloner-remover"></code></pre>
+					</figure>
+				</div>
+				<h3>Attributes</h3>
+				<table class="attributes">
+					<thead><tr><th scope="col">Attribute</th><th scope="col">Description</th></tr></thead>
+					<tbody>
+						<tr><th scope="row"><code>for</code></th><td>Required. The saved ID of a live <code>wic-cloner</code>. The remover follows the cloner’s freeze state and locks when the cloner has no retained clones.</td></tr>
+						<tr><th scope="row"><code>order</code></th><td><code>first</code> removes the oldest retained clone. <code>last</code> (default) removes the newest.</td></tr>
+						<tr><th scope="row"><code>id</code></th><td>Names the remover. The ID can use dynamic parameters.</td></tr>
+					</tbody>
+				</table>
+			</section>
+
+			<section id="wic-increment" hidden>
+				<h2><code>wic-increment</code></h2>
+				<p>Counts accepted clicks and applies its current contribution amounts once for each accumulated click.</p>
+				<div class="example">
+					<div class="preview">
+						<h3>Live example</h3>
+						<p>Each torch adds one to the quantity and two to the load. You can carry up to four.</p>
+						<div class="demo">
+							<template id="example-increment">
+								<wic-increment id="add-torch" contributions="torches += 1; load += 2" limit="4">
+									<button type="button">Add torch</button>
+								</wic-increment>
+								<wic-decrement for="add-torch"><button type="button">Remove torch</button></wic-decrement>
+								<p>Torches: <wic-show expression="torches"></wic-show></p>
+								<p>Load: <wic-show expression="load"></wic-show></p>
+							</template>
+						</div>
+					</div>
+					<figure class="source">
+						<figcaption>HTML</figcaption>
+						<pre><code class="language-html" data-example="example-increment"></code></pre>
+					</figure>
+				</div>
+				<h3>Attributes</h3>
+				<table class="attributes">
+					<thead><tr><th scope="col">Attribute</th><th scope="col">Description</th></tr></thead>
+					<tbody>
+						<tr><th scope="row"><code>id</code></th><td>Names the increment for a decrement or a copy call to target.</td></tr>
+						<tr><th scope="row"><code>contributions</code></th><td>Counter amounts per click, using the same list syntax as instances. Defaults to an empty list.</td></tr>
+						<tr><th scope="row"><code>colors</code></th><td>CSS classes and their expressions. Applies to the increment and its paired decrements. Defaults to an empty list.</td></tr>
+						<tr><th scope="row"><code>lock</code></th><td>A truthy expression blocks increment clicks. Defaults to false.</td></tr>
+						<tr><th scope="row"><code>freeze</code></th><td>A truthy expression blocks clicks on the increment and its paired decrements. It holds the current cap, lock, and colors. Defaults to false.</td></tr>
+						<tr><th scope="row"><code>limit</code></th><td>An integer expression that caps the count. The increment starts uncapped and can reduce its count when its cap falls.</td></tr>
+					</tbody>
+				</table>
+			</section>
+
+			<section id="wic-decrement" hidden>
+				<h2><code>wic-decrement</code></h2>
+				<p>Reduces a paired increment’s count and removes one application of its contributions.</p>
+				<div class="example">
+					<div class="preview">
+						<h3>Live example</h3>
+						<p>Fill the canteen twice to reach its cap, then pour out one cup.</p>
+						<div class="demo">
+							<template id="example-decrement">
+								<wic-increment id="fill-canteen" contributions="water += 1" limit="2">
+									<button type="button">Add a cup</button>
+								</wic-increment>
+								<wic-decrement for="fill-canteen"><button type="button">Pour a cup</button></wic-decrement>
+								<p>Cups of water: <wic-show expression="water"></wic-show></p>
+							</template>
+						</div>
+					</div>
+					<figure class="source">
+						<figcaption>HTML</figcaption>
+						<pre><code class="language-html" data-example="example-decrement"></code></pre>
+					</figure>
+				</div>
+				<h3>Attributes</h3>
+				<table class="attributes">
+					<thead><tr><th scope="col">Attribute</th><th scope="col">Description</th></tr></thead>
+					<tbody>
+						<tr><th scope="row"><code>for</code></th><td>The saved ID of the <code>wic-increment</code> to pair with. A blank or absent value leaves the decrement unpaired. A paired decrement locks at zero and follows the increment’s freeze state and colors.</td></tr>
+						<tr><th scope="row"><code>id</code></th><td>Names the decrement. The ID can use dynamic parameters.</td></tr>
+					</tbody>
+				</table>
+			</section>
+
+			<section id="wic-roll" hidden>
+				<h2><code>wic-roll</code></h2>
+				<p>Generates a random number on each accepted click and uses it as the roll’s current contribution to a counter.</p>
+				<div class="example">
+					<div class="preview">
+						<h3>Live example</h3>
+						<p>Roll a six-sided die up to three times. Start over clears the result and lets you roll again.</p>
+						<div class="demo">
+							<template id="example-roll">
+								<wic-roll counter="die" min="1" max="6" limit="3">
+									<button type="button">Roll die</button>
+								</wic-roll>
+								<wic-reset><button type="button">Start over</button></wic-reset>
+								<p>Result: <wic-show expression="die > 0 ? die : '—'"></wic-show></p>
+							</template>
+						</div>
+					</div>
+					<figure class="source">
+						<figcaption>HTML</figcaption>
+						<pre><code class="language-html" data-example="example-roll"></code></pre>
+					</figure>
+				</div>
+				<h3>Attributes</h3>
+				<table class="attributes">
+					<thead><tr><th scope="col">Attribute</th><th scope="col">Description</th></tr></thead>
+					<tbody>
+						<tr><th scope="row"><code>counter</code></th><td>Required. The unquoted counter label that receives the result.</td></tr>
+						<tr><th scope="row"><code>min</code>, <code>max</code></th><td>Required finite numeric bounds, each with magnitude up to <code>Number.MAX_SAFE_INTEGER / 2</code>. Use a minimum at or below the maximum. A present blank value becomes zero.</td></tr>
+						<tr><th scope="row"><code>float</code></th><td>Bare. Uses floating-point draws even with integer bounds. By default, two integer bounds give integer draws that include both endpoints.</td></tr>
+						<tr><th scope="row"><code>limit</code></th><td>An integer expression that caps accepted clicks. The roll starts uncapped. A changing cap can select an earlier saved result.</td></tr>
+						<tr><th scope="row"><code>freeze</code></th><td>A truthy expression holds the cap, active result, and lock state and blocks further clicks. Defaults to false.</td></tr>
+						<tr><th scope="row"><code>id</code></th><td>Names the roll in state-change logs.</td></tr>
+					</tbody>
+				</table>
+			</section>
+
+			<section id="wic-summary" hidden>
+				<h2><code>wic-summary</code></h2>
+				<p>Displays live HTML copies, called mirrors, of selected source instances in document order.</p>
+				<div class="example">
+					<div class="preview">
+						<h3>Live example</h3>
+						<p>Toggle supplies to show or hide their mirrors in the summary.</p>
+						<div class="demo">
+							<template id="example-summary">
+								<template id="camp-supply" selectable>
+									<button type="button"><placeholder for="name"></placeholder></button>
+								</template>
+								<div id="camp-supplies">
+									<camp-supply><replacement for="name">Map</replacement></camp-supply>
+									<camp-supply><replacement for="name">Compass</replacement></camp-supply>
+								</div>
+								<p>Selected supplies</p>
+								<wic-summary selector="#camp-supplies > camp-supply"></wic-summary>
+							</template>
+						</div>
+					</div>
+					<figure class="source">
+						<figcaption>HTML</figcaption>
+						<pre><code class="language-html" data-example="example-summary"></code></pre>
+					</figure>
+				</div>
+				<h3>Attributes</h3>
+				<table class="attributes">
+					<thead><tr><th scope="col">Attribute</th><th scope="col">Description</th></tr></thead>
+					<tbody>
+						<tr><th scope="row"><code>selector</code></th><td>Required. A CSS selector for source instances. When both a parent and a nested instance match, the parent’s mirror already includes the nested content.</td></tr>
+						<tr><th scope="row"><code>id</code></th><td>Prefixes the IDs in each mirror, as in <code>summaryID__originalID</code>. WIC assigns an ID when absent and rewrites internal references accordingly.</td></tr>
+					</tbody>
+				</table>
+			</section>
+
+			<section id="wic-picker" hidden>
+				<h2><code>wic-picker</code></h2>
+				<p>Provides a slot that can hold one option. The element’s authored contents supply the empty slot display.</p>
+				<div class="example">
+					<div class="preview">
+						<h3>Live example</h3>
+						<p>Open the slot and choose a route. Click the filled slot to release its route and reopen the menu.</p>
+						<div class="demo">
+							<template id="example-picker">
+								<template id="trail-option" selectable>
+									<button type="button"><placeholder for="name"></placeholder></button>
+								</template>
+								<template id="trail-options">
+									<trail-option><replacement for="name">Forest</replacement></trail-option>
+									<trail-option><replacement for="name">Ridge</replacement></trail-option>
+								</template>
+								<wic-picker template="trail-options">
+									<button type="button">Choose a route</button>
+								</wic-picker>
+							</template>
+						</div>
+					</div>
+					<figure class="source">
+						<figcaption>HTML</figcaption>
+						<pre><code class="language-html" data-example="example-picker"></code></pre>
+					</figure>
+				</div>
+				<h3>Attributes</h3>
+				<p>Supply <code>selector</code>, <code>template</code>, or both.</p>
+				<table class="attributes">
+					<thead><tr><th scope="col">Attribute</th><th scope="col">Description</th></tr></thead>
+					<tbody>
+						<tr><th scope="row"><code>selector</code></th><td>A CSS selector. On its own, it offers already-selected instances on the page. With a template, it filters instances inside the expansion.</td></tr>
+						<tr><th scope="row"><code>template</code></th><td>The ID of a saved template whose instances retain their elements. WIC expands it off the page. Picking an available unselected option selects the source instance.</td></tr>
+						<tr><th scope="row"><code>repeatable</code></th><td>Bare. Offers options already held by other pickers that use the same source instances.</td></tr>
+						<tr><th scope="row"><code>independent</code></th><td>Bare. Gives this picker its own template expansion and selection states. Pickers using the same template share one expansion by default.</td></tr>
+						<tr><th scope="row"><code>freeze</code></th><td>A truthy expression closes the menu and blocks filling or clearing the slot. Defaults to false.</td></tr>
+						<tr><th scope="row"><code>menu-empty</code></th><td>The ID of a saved template to display when the open menu has zero available options. The open menu is empty by default.</td></tr>
+						<tr><th scope="row"><code>id</code></th><td>Prefixes IDs in the picker’s menu and slot copies. WIC assigns an ID when absent.</td></tr>
+					</tbody>
+				</table>
+				<p>WIC generates a <code>wic-picker-options</code> child for the menu. You can style it with CSS.</p>
+			</section>
+
+			<section id="wic-reset" hidden>
+				<h2><code>wic-reset</code></h2>
+				<p>Restores the document’s initial WIC state from the saved configuration on click. It clears clones, roll results, picker assignments, and accumulated clicks, then settles the reactive configuration again.</p>
+				<div class="example">
+					<div class="preview">
+						<h3>Live example</h3>
+						<p>Raise a few flags, then reset the example to return the count to zero.</p>
+						<div class="demo">
+							<template id="example-reset">
+								<wic-increment contributions="flags += 1"><button type="button">Raise flag</button></wic-increment>
+								<wic-reset><button type="button">Reset</button></wic-reset>
+								<p>Flags: <wic-show expression="flags"></wic-show></p>
+							</template>
+						</div>
+					</div>
+					<figure class="source">
+						<figcaption>HTML</figcaption>
+						<pre><code class="language-html" data-example="example-reset"></code></pre>
+					</figure>
+				</div>
+				<h3>Attributes</h3>
+				<p>Use standard HTML attributes such as <code>id</code> and <code>class</code> on the reset element. The ID can use dynamic parameters. Its authored contents supply the control the player clicks.</p>
+			</section>
+
+			<section id="wic-debug" hidden>
+				<h2><code>wic-debug</code></h2>
+				<p>Controls configuration retention and state logging. WIC reads the first <code>wic-debug</code> in document order before template expansion.</p>
+				<div class="example">
+					<div class="preview">
+						<h3>Live example</h3>
+						<p>Toggle the lantern and check the browser console for state changes. Inspect the lantern instance to see its retained <code>contributions</code>.</p>
+						<div class="demo">
+							<template id="example-debug">
+								<wic-debug keep-configurations state-change></wic-debug>
+								<template id="camp-lantern"><button type="button">Lantern</button></template>
+								<camp-lantern id="lantern" contributions="light += 1"></camp-lantern>
+								<p>Light: <wic-show expression="light"></wic-show></p>
+							</template>
+						</div>
+					</div>
+					<figure class="source">
+						<figcaption>HTML</figcaption>
+						<pre><code class="language-html" data-example="example-debug"></code></pre>
+					</figure>
+				</div>
+				<h3>Attributes</h3>
+				<table class="attributes">
+					<thead><tr><th scope="col">Attribute</th><th scope="col">Description</th></tr></thead>
+					<tbody>
+						<tr><th scope="row"><code>keep-configurations</code></th><td>Retains the evaluated debug element and accepted authored configurations in the DOM so they can be inspected.</td></tr>
+						<tr><th scope="row"><code>state-change</code></th><td>Logs instance state changes, increment count and state changes, and applied limit and contribution changes for increments and rolls.</td></tr>
+					</tbody>
+				</table>
+				<p>A bare flag, a blank value, <code>true</code>, <code>t</code>, or <code>1</code> enables the setting. WIC trims whitespace. All other values and absent flags disable it.</p>
+			</section>
+
+			<section id="wic-settings" hidden>
+				<h2><code>wic-settings</code></h2>
+				<p>Configures the document’s substitution strings. WIC reads the first <code>wic-settings</code> at startup before discovering templates.</p>
+				<div class="example">
+					<div class="preview">
+						<h3>Live example</h3>
+						<p>Pack and unpack a bag. Both controls resolve <code>§pack¤</code> to <code>_camp_pack0</code> using the custom strings.</p>
+						<div class="demo">
+							<template id="example-settings">
+								<wic-settings @="§" $="¤"></wic-settings>
+								<div id="camp" scope index>
+									<wic-increment id="§pack¤" contributions="§packs += 1">
+										<button type="button">Pack a bag</button>
+									</wic-increment>
+									<wic-decrement for="§pack¤"><button type="button">Unpack a bag</button></wic-decrement>
+									<p>Bags: <wic-show expression="§packs"></wic-show></p>
+								</div>
+							</template>
+						</div>
+					</div>
+					<figure class="source">
+						<figcaption>HTML</figcaption>
+						<pre><code class="language-html" data-example="example-settings"></code></pre>
+					</figure>
+				</div>
+				<h3>Attributes</h3>
+				<table class="attributes">
+					<thead><tr><th scope="col">Attribute</th><th scope="col">Description</th></tr></thead>
+					<tbody>
+						<tr><th scope="row"><code>@</code></th><td>Sets the substitution string for scope parameters. The default is <code>@</code>.</td></tr>
+						<tr><th scope="row"><code>$</code></th><td>Sets the substitution string for index parameters and the corresponding bare advancement attribute names. The default is <code>$</code>.</td></tr>
+					</tbody>
+				</table>
+				<p>Blank or invalid values use the corresponding default. A custom string can use multiple Unicode code points outside WIC expression and selector syntax. If the effective strings are equal or one starts with the other, WIC uses both defaults.</p>
+			</section>
+		</main>
+	</div>
+	<script>
+		const sections = Array.from(document.querySelectorAll('main > section'));
+		const links = Array.from(document.querySelectorAll('nav a'));
+		const exampleHead = document.getElementById('example-head').innerHTML;
+
+		function showSection() {
+			const active = sections.find(section => '#' + section.id === location.hash) ?? sections[0];
+			const activeLink = links.find(link => link.hash === '#' + active.id);
+			for (const section of sections) section.hidden = section !== active;
+			for (const link of links) {
+				if (link === activeLink) link.setAttribute('aria-current', 'location');
+				else link.removeAttribute('aria-current');
+			}
+			activeLink.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+
+			// Give each example its own document for startup settings, counters, and reset.
+			const demo = active.querySelector('.demo');
+			if (demo.querySelector('iframe')) return;
+			const frame = document.createElement('iframe');
+			frame.title = active.querySelector('h2').textContent + ' live example';
+			frame.addEventListener('load', () => {
+				const body = frame.contentDocument.body;
+				const observer = new ResizeObserver(() => {
+					frame.style.height = Math.ceil(body.getBoundingClientRect().height) + 'px';
+				});
+				observer.observe(body);
+			}, { once: true });
+
+			const markup = demo.querySelector('template').innerHTML;
+			frame.srcdoc = `<!doctype html><html lang="en"><head><title>${frame.title}</title>
+				${exampleHead}</head><body>${markup}</body></html>`;
+			demo.append(frame);
+		}
+
+		window.addEventListener('hashchange', () => {
+			showSection();
+			window.scrollTo(0, 0);
+		});
+		showSection();
+	</script>
+</body>
+</html>
