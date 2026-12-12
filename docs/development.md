@@ -1,10 +1,17 @@
 # WIC development guide
 
+## Tooling and code formatting conventions
+
+- Use Bun for dependencies and scripts.
+- Do not edit generated `dist/wic.min.js` directly.
+- Use tabs for block indentation and spaces for alignment within a block.
+- Keep code lines at or below 125 characters.
+
 ## Implementation principles
 
 - Prefer small, direct solutions. Avoid speculative abstractions.
 - Minimize object instantiation and prefer updating existing values when they need to pass through transformations and their previous versions will not be consumed.
-- Sequentially executed steps should be invoked in the same scope in a file. The end of a step's execution scope should not be where the invocation of the next is made. This is to provide a view of code sequence while reading without having to read every function called. But given set sequential steps, it is ok slice them into functions that are called sequentially. This is to allow slicing the project into macro steps.
+- Sequentially executed steps should be invoked in the same scope in a file. The end of a step's execution scope should not be where the invocation of the next is made. This is to provide a view of code sequence while reading without having to read every function being called. But given a set of sequential steps, it is ok to slice them into functions that are called sequentially. This is to allow slicing a task into macro steps.
 - Things needing to exist during the whole WIC lifetime should not be saved inside closures. They should live in a global data structure that could be accessed in every function call through out WIC.
 - Design definitions govern requirements. The implementation map summarizes implementation, and actual source resolves stale or incomplete map entries. Historical plans, earlier code, and old test results do not establish current implementation.
 
@@ -23,24 +30,14 @@
 - Function names are a very important decision that should not be taken lightly. Function names should reflect the type of work and the type of data being produced by it. If there is more than one function with the same characteristics, the data it is meant to work should also be taken into consideration when naming.
 - Variable and attribute names are a very important decision that should not be taken lightly. They should reflect the data they reference or are assigned to. If other attributes and variable could receive the same name, they both should also reflect the reason they exist so they can be differentiated.
 
-## Tooling and code formatting conventions
-
-- Use Bun for dependencies and scripts.
-- Do not edit generated `dist/wic.min.js` directly.
-- Use tabs for block indentation and spaces for alignment within a block.
-- Keep code lines at or below 125 characters.
-
 ## Before proposing or implementing a change
 
-Establish the current state from the design docs, implementation map, branch/status, and relevant working changes. Assess what code exists, how it is connected to production, and what verification covers it separately, including partial or unconnected implementations.
-
-Inspect the relevant source, callers, and tests to confirm the required changes and their placement. Use the map to localize reading. Trace actual producers and consumers, data availability, existing traversals, and ownership/lifetime requirements. Base contracts on actual inputs and callers, and identify required creation/capture work before proposing its consumers.
-
-Review execution timing and data flow. Identify existing algorithms and traversals that can perform the work. For each deferred operation, explain what dependency prevents doing it earlier. For each retained value or collection, identify its consumer and required lifetime. Flag conflicts with the governing execution order and propose any necessary specification changes before coding.
+- Establish the current state from the design docs, implementation map, branch/status, and relevant working changes. Assess what code exists, how it is connected to production, and what verification covers it separately, including partial or unconnected implementations.
+- Inspect the relevant source, callers, and tests to confirm the required changes and their placement. Use the map to localize reading. Trace actual producers and consumers, data availability, existing traversals, and ownership/lifetime requirements. Base contracts on actual inputs and callers, and identify required creation/capture work before proposing its consumers.
+- Review execution timing and data flow. Identify existing algorithms and traversals that can perform the work. For each deferred operation, explain what dependency prevents doing it earlier. For each retained value or collection, identify its consumer and required lifetime. Flag conflicts with the governing execution order and propose any necessary specification changes before coding.
 
 ## After implementation
 
-When mapped code or its verification coverage changes, update the implementation map using its [maintenance rules](implementation-map.md#how-to-write-and-maintain-this-file). Record only the current state, keeping implementation, production integration, and verification status separate. Keep task selection, proposals, revision history, superseded verification results, and unresolved implementation decisions in discussions or task records rather than the map.
-
-Update the [Authoring Guide for Agents](authoring-guide-for-agents.md) in the same change whenever WIC changes how designers load or configure it, what HTML elements, attributes, or expression syntax it supports, what CSS classes it applies, or what happens when a game loads or a player acts. Describe the affected syntax or behavior, including changes to defaults, limits, and error handling, and revise affected examples.
+- When mapped code or its verification coverage changes, update the implementation map using its [maintenance rules](implementation-map.md#how-to-write-and-maintain-this-file). Record only the current state, keeping implementation, production integration, and verification status separate. Keep task selection, proposals, revision history, superseded verification results, and unresolved implementation decisions in discussions or task records rather than the map.
+- Update the [Authoring Guide for Agents](authoring-guide-for-agents.md) in the same change whenever WIC changes how designers load or configure it, what HTML elements, attributes, or expression syntax it supports, what CSS classes it applies, or what happens when a game loads or a player acts. Describe the affected syntax or behavior, including changes to defaults, limits, and error handling, and revise affected examples.
 
