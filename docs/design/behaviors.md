@@ -110,7 +110,7 @@ By default, WIC places the expanded content inside the instance element. If the 
 
 The `named-label` instance supplies `Rope` for `text`. Its template inherits `unwrap`, so the result is `<p><strong>Rope</strong></p>`.
 
-WIC determines `unwrap` from the saved template chain. It resolves placeholders throughout the chain before promoting the expanded children. WIC ignores all attributes on the removed instance and skips applying template defaults to it. WIC prepares the promoted elements in their new positions, using the [enclosing scopes](#dynamic-parameters) there. The template invocation remains active until expansion of the promoted descendants finishes.
+WIC determines `unwrap` from the saved template chain. It resolves placeholders throughout the chain before promoting the expanded children. WIC ignores all attributes on the removed instance and skips applying template defaults to it. The template invocation remains active until expansion of the promoted descendants finishes.
 
 A `copy(...)` targeting the removed instance's ID fails as a missing target. A copy targeting the saved template by its own ID uses the template's effective configuration under the [template attribute precedence](#template-attribute-defaults).
 
