@@ -84,7 +84,7 @@ describe('createCopyResolutionBatch', () => {
 		expect(errors).toEqual([expect.objectContaining({
 			source: source.element, attributeName: 'hide', attributeValue: redValue,
 			reason: expect.stringContaining('Copy target is missing.'),
-			details: { id: '_red_gate', attribute: 'expression-_red_rule', expected: 'expression' },
+			details: { id: '_red_gate', attribute: 'expression-_red_rule', expected: 'an expression' },
 		})]);
 	});
 
@@ -223,10 +223,14 @@ describe('createCopyResolutionBatch', () => {
 			['expression', 'expression', '2'], ['colors', 'colors', 'rich: true'],
 		], { tag: 'wic-show', copyable: false });
 		const cases = [
-			["copy('rules', 'colors-base')", 'Copy target has incompatible format; expected contributions.'],
-			["missing += copy('rules', 'expression-missing')", 'Copy target attribute is missing.'],
-			["invalid += copy('rules', 'id')", 'Copy target definition is invalid or is not a configuration.'],
-			["present += copy('presence', 'selectable')", 'The copy target supplies no expression.'],
+			["copy('rules', 'colors-base')", 'The copy target has an incompatible format. Expected a list of counter contributions.',
+				{ id: 'rules', attribute: 'colors-base', expected: 'a list of counter contributions' }],
+			["missing += copy('rules', 'expression-missing')", 'Copy target attribute is missing.',
+				{ id: 'rules', attribute: 'expression-missing', expected: 'an expression' }],
+			["invalid += copy('rules', 'id')", 'Copy target definition is invalid or is not a configuration.',
+				{ id: 'rules', attribute: 'id', expected: 'an expression' }],
+			["present += copy('presence', 'selectable')", 'The copy target supplies no expression.',
+				{ id: 'presence', attribute: 'selectable', expected: 'an expression' }],
 		] as const;
 		rules.attributes.set('id', { kind: undefined, originalValue: 'rules', resolvedValue: 'rules' });
 		const value = [
@@ -234,7 +238,10 @@ describe('createCopyResolutionBatch', () => {
 			...cases.map(([item]) => item),
 		].join('; ');
 		const colors = "copy('counter', 'colors'); warm: true";
-		const receiver = owner('receiver', [['contributions', 'contributions', value], ['colors', 'colors', colors]]);
+		const exclusive = "copy('rules', 'colors-base'); gear";
+		const receiver = owner('receiver', [
+			['contributions', 'contributions', value], ['colors', 'colors', colors], ['exclusive', 'groups', exclusive],
+		]);
 		const batch = createCopyResolutionBatch(registry(rules, presence, counter, receiver), [receiver]);
 
 		expect(materializeConfiguration(batch.get(receiver, 'contributions'))).toMatchObject({
@@ -243,15 +250,24 @@ describe('createCopyResolutionBatch', () => {
 		expect(materializeConfiguration(batch.get(receiver, 'colors'))).toMatchObject({
 			kind: 'colors', items: [{ label: 'warm', expressionText: 'true' }],
 		});
-		expect(errors).toHaveLength(cases.length + 1);
+		expect(materializeConfiguration(batch.get(receiver, 'exclusive'))).toMatchObject({
+			kind: 'groups', items: [{ label: 'gear', expressionText: null }],
+		});
+		expect(errors).toHaveLength(cases.length + 2);
 		expect(errors).toContainEqual(expect.objectContaining({
 			source: receiver.element, attributeName: 'colors', attributeValue: colors,
 			reason: expect.stringContaining('Copy target is not an eligible source.'),
+			details: { id: 'counter', attribute: 'colors', expected: 'a colors list' },
 		}));
-		for (const [item, reason] of cases) {
+		expect(errors).toContainEqual(expect.objectContaining({
+			source: receiver.element, attributeName: 'exclusive', attributeValue: exclusive,
+			reason: expect.stringContaining('Expected a list of mutual exclusion groups.'),
+			details: { id: 'rules', attribute: 'colors-base', expected: 'a list of mutual exclusion groups' },
+		}));
+		for (const [item, reason, details] of cases) {
 			expect(errors).toContainEqual(expect.objectContaining({
 				source: receiver.element, attributeName: 'contributions', attributeValue: value,
-				offendingPart: item.slice(item.indexOf('copy(')), reason: expect.stringContaining(reason),
+				offendingPart: item.slice(item.indexOf('copy(')), reason: expect.stringContaining(reason), details,
 			}));
 		}
 	});

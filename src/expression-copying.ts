@@ -8,6 +8,13 @@ import { diagnostics } from './diagnostics';
 import { parseListLabel } from './label-validation';
 import { parseConfigurationExpression } from './expression-parsing';
 
+const COPY_FORMAT_DESCRIPTIONS: Record<ConfigurationKind, string> = {
+	expression: 'an expression',
+	contributions: 'a list of counter contributions',
+	groups: 'a list of mutual exclusion groups',
+	colors: 'a colors list',
+};
+
 /** A validated operand shared by callers within the same scope. */
 export interface ExpandedExpression {
 	readonly kind: 'expression';
@@ -217,13 +224,13 @@ export function createCopyResolutionBatch(
 			const reason = linked.reason ?? (expected !== 'expression' && !linked.source!.configuration.copyable
 				? 'Copy target is not an eligible source.'
 				: linked.source!.definition.kind !== expected
-					? `Copy target has incompatible format; expected ${expected}.` : undefined);
+					? `The copy target has an incompatible format. Expected ${COPY_FORMAT_DESCRIPTIONS[expected]}.` : undefined);
 			const target = reason ? undefined : nodeFor(linked.source!, node.scope);
 			const edge = { reference, link: linked, target, invalid: !!reason };
 			node.edges.set(reference, edge);
 			if (target) target.incoming.push(node);
 			if (reason) report(node, `${label(node)}: ${reason} (${linked.id}.${linked.name})`, reference,
-				{ id: linked.id, attribute: linked.name, expected });
+				{ id: linked.id, attribute: linked.name, expected: COPY_FORMAT_DESCRIPTIONS[expected] });
 		}
 	}
 
