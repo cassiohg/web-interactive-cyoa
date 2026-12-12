@@ -40,7 +40,10 @@ WIC discovers template definitions once before initial expansion, using `documen
 
 When WIC first reads a discovered template, it saves its ID, attributes, and unexpanded content. It then removes the template element from the document unless [`keep-configurations`](#keep-configurations) is active. With that setting active, WIC retains the element for inspection. Initial expansion, runtime cloning, and configuration copy lookup all use the saved definition. Placeholder replacement and dynamic-parameter substitution operate on copies, preserving the saved template.
 
-After cloning the content of a template to become the instance's content, "placeholder" elements inside the template should be replaced by the contents of the instance's `replacement` element that have matching value for attribute `for`. Only direct `replacement` children of the current instance are sources for its template scope.
+## Placeholder replacement
+
+WIC resolves a `placeholder` in cloned template content using the contents of a supplied `replacement` with the same `for` value. An instance supplies replacements through its direct `replacement` children.
+
 A `replacement` or `placeholder` without `for` attribute is ignored. If several direct `replacement` share a `for`, the last one in DOM order wins. A template may have several same-for placeholders, each receives a deep clone of the source's content. When no replacement matches, WIC removes the placeholder wrapper and promotes its own children as default content. Thus same-for placeholders may offer different defaults while using the same supplied replacement when present.
 
 Placeholder replacement happens before nested instances are expanded. A parent can therefore forward content by placing one of its placeholders inside a replacement intended for a nested instance:
@@ -65,14 +68,70 @@ Placeholder replacement happens before nested instances are expanded. A parent c
 `my-day` first resolves `first-title` while preserving the surrounding `replacement for="title"`. The nested `my-choice` then reads that surviving direct replacement and resolves its own `title` placeholder. Alternating placeholder and replacement layers forward content through nested template scopes without an extra scope attribute.
 
 Every placeholder already in a cloned template scope belongs to that template, including one inside a replacement for a nested instance. The nested expansion then establishes the nested scope from the surviving replacement elements.
-A template supplies an attribute other than `id` only when the instance lacks that attribute. Before passing expression or list defaults to any instance, WIC applies the [source checks](#source-validation-and-receiver-scope) to the template's configurations. It discards a malformed expression or individual invalid list items and preserves valid `copy(...)` calls and dynamic parameters in the accepted definitions. A template's authored `selectable` supplies saved presence to an instance that lacks the attribute even when the source check rejects its expression. In that case, the template supplies no value to copy or publish in HTML. A bare, empty, or whitespace-only `selectable` passes to the instance as the presence-only setting described under [Instance states](#instance-states). An attribute authored on the instance overrides the whole template attribute, even if instance validation later discards its contents.
+
+## Template specialization
+
+A template can specialize another template by naming its exact saved ID in the `inherit` attribute. The specialization can supply replacements and attribute defaults while using the inherited template's markup.
+
+```html
+<template id="base-choice">
+	<placeholder for="name"></placeholder> <placeholder for="value"></placeholder>
+</template>
+<template id="named-choice" inherit="base-choice">
+	<replacement for="name"><placeholder for="salutation">Mr.</placeholder> <placeholder for="name"></placeholder></replacement>
+</template>
+
+<named-choice>
+	<replacement for="name">Bob</replacement>
+	<replacement for="value">10</replacement>
+</named-choice>
+```
+
+`named-choice` fills its `name` placeholder with `Bob` and uses the default `Mr.` for `salutation`. It passes `Mr. Bob` for `name` and the instance's `10` for `value` to `base-choice`. The `named-choice` instance displays `Mr. Bob 10`. A specialization can introduce a placeholder with a name of its own. Supplying `Dr.` for `salutation` on this instance changes the displayed text to `Dr. Bob 10`.
+
+WIC resolves inheritance references after discovering all templates, so the specialization can appear before the template it inherits. A bare, empty, or whitespace-only `inherit` supplies no inheritance reference. WIC logs a [configuration error](#errors) on the template declaration's `inherit` attribute for an unknown saved template ID or a cycle through inheritance references.
+
+WIC discards the saved definition of every template with an invalid inheritance chain. Its instances stay unexpanded because the chain fails to reach a template that can supply their content. A `copy(...)` targeting the discarded template fails as a missing target.
+
+The instance's replacements supply the initial input. At each specialization, WIC resolves placeholders in a copy of that template's saved content against the full set of incoming replacements. It then collects the surviving direct `replacement` children, including replacements promoted from placeholder defaults. These replacements override matching incoming names, including when their content is empty. The last direct replacement for a name wins. WIC forwards the resulting replacements and all incoming replacements for other names to the template named by `inherit`.
+
+WIC repeats this process along the inheritance chain. The final template supplies the resolved content of the original instance's expansion. The chain counts as one template invocation, and any nested instances expand afterward.
+
+## Unwrapping instances
+
+By default, WIC places the expanded content inside the instance element. If the instance's template declares or inherits the [bare `unwrap` attribute](#bare-attributes), WIC replaces the instance element with its expanded child nodes in their original order at the same position.
+
+```html
+<template id="base-label" unwrap><strong><placeholder for="text">Unnamed</placeholder></strong></template>
+<template id="named-label" inherit="base-label"></template>
+
+<p><named-label id="rope"><replacement for="text">Rope</replacement></named-label></p>
+```
+
+The `named-label` instance supplies `Rope` for `text`. Its template inherits `unwrap`, so the result is `<p><strong>Rope</strong></p>`.
+
+WIC determines `unwrap` from the saved template chain. It resolves placeholders throughout the chain before promoting the expanded children. WIC ignores all attributes on the removed instance and skips applying template defaults to it. WIC prepares the promoted elements in their new positions, using the [enclosing scopes](#dynamic-parameters) there. The template invocation remains active until expansion of the promoted descendants finishes.
+
+A `copy(...)` targeting the removed instance's ID fails as a missing target. A copy targeting the saved template by its own ID uses the template's effective configuration under the [template attribute precedence](#template-attribute-defaults).
+
+## Template attribute defaults
+
+A template's `id` identifies its declaration, `inherit` names its base template, and `unwrap` controls whether its instance element is retained. The remaining attributes can supply defaults. For an instance that retains its element, an authored instance value takes precedence over the default. WIC finds the default in the first declaration that authored the attribute, starting with the instance's template and following the inheritance chain. Precedence applies to the whole attribute, including an empty value. The same template precedence applies when a template supplies a configuration to `copy(...)`, starting with the named template.
+
+WIC applies the [source checks](#source-validation-and-receiver-scope) to each template's authored configurations. It discards a malformed expression or individual invalid list items and preserves valid `copy(...)` calls and dynamic parameters in accepted definitions. A rejected winning attribute still overrides lower-priority defaults. It supplies no configuration value to the instance or to copies of that definition. This keeps a malformed override visible as a configuration error.
+
+The template that supplies `selectable` supplies its saved presence even when source validation rejects the expression. A bare, empty, or whitespace-only `selectable` supplies the presence-only setting described under [Instance states](#instance-states).
+
 An instance without an `id` attribute receives an [automatic ID](#automatic-id) when it establishes a [scope](#scope-parameters) or has reactive behavior. A [static instance](#instance-states) without `scope` has an ID only if the designer supplies one.
+
+## Template nesting limit
 
 In order to prevent infinite expansions, WIC limits the current expansion path to 100 active template invocations in total, shared by all saved templates and counting the first instance as 1. This is because predicting whether an expansion would be infinite is too complex.
 An invocation remains active until expansion of its descendants finishes. The limit applies to direct and indirect nesting, including instances introduced through supplied replacement content. Ordinary HTML containers do not count toward the limit.
 If starting an invocation would exceed this limit, WIC logs an error stating that the template nesting limit was exceeded. Its source is the element of the 100th active invocation, regardless of its template; the error also contains the saved template ID of the refused 101st invocation. The refused invocation remains unexpanded and unregistered. The limit applies even when the expansion would otherwise finish.
 Expansions already started are retained. Completed sibling branches do not consume each other's allowance, and later independent expansions, including runtime cloning, are checked against their own active paths. Exceeding the limit does not invalidate saved definitions.
-WIC performs no separate search for template cycles. Only invocations reached during expansion count toward the limit: unused definitions, defaults discarded by replacement, and nested native template content do not trigger nesting-limit errors.
+
+WIC relies on the invocation limit for cycles through nested instances. Only invocations reached during expansion count toward the limit. Unused definitions, nested native template content and defaults discarded by replacement lie outside that expansion path.
 
 # Expressions
 
@@ -249,14 +308,14 @@ When resolving `_red_choice.hide` for red, WIC looks for `_red_gate`. That targe
 
 ## Source validation and receiver scope
 
-An expression copy can target a WIC expression attribute on any element by its saved ID. An instance can supply an authored or inherited definition. A template can be targeted by its own ID even if it has no instances.
+An expression copy can target a WIC expression attribute on any element by its saved ID. An instance or a saved template supplies its effective definition according to [attribute precedence](#template-attribute-defaults), including a definition it inherits. WIC resolves copies after template expansion for the current initialization, so a copy can find a definition that became available to its target during expansion.
 
-- WIC checks the syntax of saved template and inert clipboard configurations. Accepted template definitions can supply [template defaults](#template-expansion).
+- WIC checks the syntax of saved template and inert clipboard configurations. Accepted template definitions can supply [template defaults](#template-attribute-defaults).
 - For templates and inert clipboards, WIC checks each copy call's literal arguments and checks syntax using the authored text and the configured substitution strings. Saved definitions preserve the accepted text, copy calls, parameters, and list order.
 - Configurations authored on receivers must have valid structure and literal copy addresses. WIC discards the affected attribute or list item when either is invalid. The [expression rules](#expressions) apply to the complete expression with copies expanded and parameters substituted.
-- WIC uses the original receiver's saved values for [dynamic parameters](#dynamic-parameters) in every copy address and in local and imported labels and expressions, including through nested copies. Copy addresses identify saved definitions by resolved element ID and attribute name. Other callers can still use a definition that failed at its source or a valid item that lost precedence there. After traversal assigns the values, WIC can resolve receiver configurations in any order with the same results.
+- WIC uses the original receiver's saved values for [dynamic parameters](#dynamic-parameters) in every copy address and in local and imported labels and expressions, including through nested copies. Copy addresses identify saved definitions by resolved element ID and attribute name. Other callers can still use an accepted definition whose resolution or validation failed in its own receiver's scope or a valid list item that lost precedence there. After traversal assigns the values, WIC can resolve receiver configurations in any order with the same results.
 
-A missing target, a missing or incompatible attribute, or a cycle makes the affected copy invalid for that receiver. WIC logs the resolved arguments and reason for failure. When a chain reaches a configuration already active in that chain, WIC logs the whole cycle and invalidates every participating call.
+A missing target, a missing or incompatible attribute, a rejected definition, or a copy cycle makes the affected copy invalid for that receiver. WIC logs the resolved arguments and reason for failure. When a chain reaches a configuration already active in that chain, WIC logs the whole cycle and invalidates every participating call.
 
 ## Copying expressions
 
@@ -421,7 +480,7 @@ During [template expansion](#template-expansion), WIC discards the authored cont
 A `wic-cloner` creates instances from a saved template when clicked. It accepts the following attributes.
 
 - `location` requires a nonempty CSS selector for the clone's destination. WIC chooses the first eligible match in document order.
-- `template` requires the saved ID of a template.
+- `template` requires the saved ID of a template whose instances [retain their element](#unwrapping-instances).
 - `limit` is an optional [expression](#expressions) that reactively sets how many of this cloner's clones can exist in the document at once. See [Evaluating the clone limit](#evaluating-the-clone-limit).
 - `freeze` is an optional [expression](#expressions) that holds the current cap and prevents the player from creating or removing this cloner's clones while truthy. A missing or invalid expression defaults to false. See [Freezing a cloner](#freezing-a-cloner).
 - `mode` expects either `"child"` or `"sibling"`, default is `"child"` for absent or invalid attribute, to define whether clones will be placed as child of, or sibling of, the element defined by `location`.
@@ -433,7 +492,7 @@ A clone is the root instance created by one successful cloner action. Nested ins
 
 WIC keeps the target chosen by the first evaluation of `location` while that target remains in the document. On a click while `freeze` is falsy, WIC reevaluates the saved selector if the current target is absent or has left the document. A well-formed selector remains accepted configuration for retention and reevaluation while it has no eligible match.
 
-WIC logs a configuration error and applies `.error` if `location` is missing, blank, or malformed, or if `template` is missing or fails to name a saved template. These errors prevent cloning.
+WIC logs a configuration error and applies `.error` if `location` is missing, blank, or malformed. It also reports an error and applies `.error` if `template` is missing, names an unknown template, or names a template that declares or inherits `unwrap`. These errors prevent cloning.
 
 The cloner's `locked` state is true when it reaches its clone limit or when a valid `location` has no available insertion parent, including when its selector has no eligible match. The state is false otherwise. WIC applies `.locked` exactly while that state is true. The insertion parent must be outside every mirrored subtree in both child and sibling modes, including when the cloner reuses a retained location target.
 
@@ -625,7 +684,7 @@ Clicking the first slot opens its menu of available selected goalkeepers. Pickin
 Each picker requires a nonempty `selector`, a nonempty `template`, or both. A nonempty `template` determines how picking affects the source instance.
 
 - `selector` on its own is a CSS selector for existing WIC instances. WIC resolves it using the [document selector rules for provided elements](#provided-elements). The picker offers selected matches in document order. Picking an option or clearing the slot by clicking changes only the slot assignment. The source instance continues to determine selection and [counter contributions](#contributions). Removing the picker follows the [removal rules](#removal-and-reset).
-- `template` names a saved template by ID. WIC expands an instance of that template in a detached document fragment and prepares the resulting options, including options produced by nested template expansion. An accompanying `selector` matches instances within that expansion. Omitting `selector` includes every option in the expansion. The picker offers options in their expanded order. By default, it offers unselected instances that can be selected. Picking one selects the instance through the normal [selection rules](#instance-states) and fills the slot. A picker with `repeatable` can fill its slot using an option's existing selection as described below. The [click rules](#display-and-clicks) determine when clearing the slot attempts to deselect the instance.
+- `template` requires the saved ID of a template whose instances [retain their element](#unwrapping-instances). WIC expands an instance of that template in a detached document fragment and prepares the resulting options, including options produced by nested template expansion. An accompanying `selector` matches instances within that expansion. Omitting `selector` includes every option in the expansion. The picker offers options in their expanded order. By default, it offers unselected instances that can be selected. Picking one selects the instance through the normal [selection rules](#instance-states) and fills the slot. A picker with `repeatable` can fill its slot using an option's existing selection as described below. The [click rules](#display-and-clicks) determine when clearing the slot attempts to deselect the instance.
 
 To provide replacements for a template-backed source, define a named template containing an instance of the options template with its `replacement` children. Point each picker at that named template. WIC applies the ordinary [template expansion](#template-expansion) rules to the nested instance, so the replacements are defined once for the shared options.
 
@@ -656,7 +715,7 @@ The picker also accepts these optional attributes.
 - `freeze` is an [expression](#expressions) that prevents the player from filling or clearing this slot when it resolves to a truthy value. A missing or invalid expression defaults to false.
 - `menu-empty` names a saved template by ID. WIC displays its expanded content inside the open menu when there are zero available options. Omitting it leaves the open menu empty when there are zero available options.
 
-WIC saves the configuration and substitutes [dynamic parameters](#dynamic-parameters) in `selector`, `template`, and `menu-empty`. If the source is missing, the `selector` is malformed, or the source template ID is unknown, WIC logs a configuration error, applies `.error`, and leaves the picker without available options. If `menu-empty` names an unknown template, WIC logs a configuration error and discards that attribute. A valid source with zero available options can become usable as WIC state changes.
+WIC saves the configuration and substitutes [dynamic parameters](#dynamic-parameters) in `selector`, `template`, and `menu-empty`. If the source is missing, the `selector` is malformed, or `template` names an unknown template or one that declares or inherits `unwrap`, WIC logs a configuration error, applies `.error`, and leaves the picker without available options. If `menu-empty` names an unknown template, WIC logs a configuration error and discards that attribute. A valid source with zero available options can become usable as WIC state changes.
 
 ### Sharing and availability
 
