@@ -299,6 +299,8 @@
 		<nav aria-label="API sections">
 			<ul>
 				<li><a href="#instances" aria-current="location">instances</a></li>
+				<li><a href="#expressions">expressions</a></li>
+				<li><a href="#copy">copy</a></li>
 				<li><a href="#scope-parameters">Dynamic parameter <code>@</code></a></li>
 				<li><a href="#index-parameters">Dynamic parameter <code>$</code></a></li>
 				<li><a href="#wic-clipboard"><code>wic-clipboard</code></a></li>
@@ -373,6 +375,120 @@
 				</table>
 				<p>Separate list entries with semicolons. A <code>copy('source-id', 'attribute')</code> call can reuse an expression or insert a compatible list at the call’s position.</p>
 				<p>Selection precedence runs from <code>freeze</code> to <code>force-select</code>, <code>lock</code>, and <code>selectable</code>. The <code>hide</code> expression acts independently. The <code>freeze</code>, <code>force-select</code>, <code>lock</code>, and <code>hide</code> expressions default to false.</p>
+				<h3>State classes</h3>
+				<p>Style an instance using the classes WIC applies. On an unfrozen instance, WIC uses the first applicable class among <code>.forceSelected</code>, <code>.locked</code>, and <code>.unselectable</code>, in that order. The <code>.selected</code> class can appear alongside one of these.</p>
+				<table class="attributes">
+					<thead><tr><th scope="col">Class</th><th scope="col">When it applies</th></tr></thead>
+					<tbody>
+						<tr><th scope="row"><code>.selected</code></th><td>The instance is selected.</td></tr>
+						<tr><th scope="row"><code>.forceSelected</code></th><td>The <code>force-select</code> expression forces selection.</td></tr>
+						<tr><th scope="row"><code>.locked</code></th><td>The instance is locked.</td></tr>
+						<tr><th scope="row"><code>.unselectable</code></th><td>The instance is eligible for clicks and its resolved <code>selectable</code> state is false. Eligibility comes from the presence of <code>selectable</code> or <code>contributions</code> after template defaults.</td></tr>
+						<tr><th scope="row"><code>.frozen</code></th><td>The instance is frozen. Freezing preserves the classes already applied by WIC for the other states and <code>colors</code>.</td></tr>
+					</tbody>
+				</table>
+				<p>WIC reserves these names and <code>error</code>, which marks blocking configuration errors on applicable elements. If a <code>colors</code> entry uses a reserved name, WIC logs an error and skips that entry.</p>
+			</section>
+
+			<section id="expressions" hidden>
+				<h2>Expressions</h2>
+				<p>Use expressions to read game state and calculate values. They can use numbers, <code>true</code> and <code>false</code>, quoted strings, counter labels, and calls to WIC functions.</p>
+				<div class="example">
+					<div class="preview">
+						<h3>Live example</h3>
+						<p>Pack the rations to see the selection state and the amount per traveler rounded to two places.</p>
+						<div class="demo">
+							<template id="example-expressions">
+								<template id="ration-pack" contributions="rations += 5">
+									<button type="button">Pack rations</button>
+								</template>
+								<ration-pack id="pack"></ration-pack>
+								<p>Per traveler: <wic-show expression="round(rations / 3, 2)"></wic-show></p>
+								<p>Pack: <wic-show expression="selected('pack') ? 'Packed' : 'Empty'"></wic-show></p>
+							</template>
+						</div>
+					</div>
+					<figure class="source">
+						<figcaption>HTML</figcaption>
+						<pre><code class="language-html" data-example="example-expressions"></code></pre>
+					</figure>
+				</div>
+				<h3>Operators</h3>
+				<table class="attributes">
+					<thead><tr><th scope="col">Use</th><th scope="col">Supported syntax</th></tr></thead>
+					<tbody>
+						<tr><th scope="row">Arithmetic</th><td><code>+</code>, <code>-</code>, <code>*</code>, <code>/</code>, and <code>%</code>. Use <code>**</code> or <code>^</code> for powers. Use <code>+</code> or <code>-</code> before a value as a sign.</td></tr>
+						<tr><th scope="row">Comparison</th><td><code>&lt;</code>, <code>&lt;=</code>, <code>&gt;</code>, <code>&gt;=</code>, <code>==</code>, <code>!=</code>, <code>===</code>, and <code>!==</code>. The <code>=</code> operator is an alias for <code>==</code>.</td></tr>
+						<tr><th scope="row">Logic</th><td><code>!</code> negates a condition. Use <code>&amp;&amp;</code> or <code>&amp;</code> for AND and <code>||</code> or <code>|</code> for OR.</td></tr>
+						<tr><th scope="row">Conditional</th><td><code>condition ? whenTrue : whenFalse</code> chooses a value based on the condition.</td></tr>
+						<tr><th scope="row">Grouping</th><td>Use parentheses to group part of an expression, as in <code>(rations + bonus) / 3</code>.</td></tr>
+					</tbody>
+				</table>
+				<p>In quoted HTML attributes, write <code>&lt;</code> as <code>&amp;lt;</code> and <code>&amp;</code> as <code>&amp;amp;</code>. For example, <code>hide="!selected('pack') &amp;amp;&amp;amp; rations &amp;lt; 2"</code> uses both.</p>
+				<h3>State functions</h3>
+				<p>Pass the target’s saved ID, as in <code>selected('pack')</code>. WIC evaluates the argument and converts it to text. A missing ID or unsupported state makes the expression invalid for that evaluation.</p>
+				<table class="attributes">
+					<thead><tr><th scope="col">Function</th><th scope="col">Reads</th></tr></thead>
+					<tbody>
+						<tr><th scope="row"><code>selected(id)</code></th><td>Whether the instance is selected.</td></tr>
+						<tr><th scope="row"><code>selectable(id)</code></th><td>The instance’s <code>selectable</code> expression or default as a boolean. A frozen instance returns false.</td></tr>
+						<tr><th scope="row"><code>locked(id)</code></th><td>Whether the target is locked.</td></tr>
+						<tr><th scope="row"><code>forceSelected(id)</code></th><td>Whether the instance is force-selected.</td></tr>
+						<tr><th scope="row"><code>frozen(id)</code></th><td>Whether the target is frozen.</td></tr>
+						<tr><th scope="row"><code>hidden(id)</code></th><td>Whether the instance is hidden.</td></tr>
+					</tbody>
+				</table>
+				<p>Instances expose all six states. Cloners, cloner removers, increments, decrements, and rolls expose <code>locked()</code> and <code>frozen()</code>. Pickers expose <code>frozen()</code>.</p>
+				<h3>Rounding</h3>
+				<p><code>round(value, places)</code> rounds to the nearest value at the requested precision, with ties toward positive infinity. <code>floor(value, places)</code> rounds down and <code>ceil(value, places)</code> rounds up. The optional number of decimal places is a nonnegative integer and defaults to zero. For example, <code>round(5 / 3, 2)</code> returns <code>1.67</code>. Invalid arguments make the expression invalid.</p>
+				<h3>Counters</h3>
+				<p>Read a counter by its unquoted label, such as <code>rations</code>. WIC adds the active contributions from selected instances, increments, and rolls. A counter reads as zero until something contributes to it.</p>
+				<p>Counter labels follow JavaScript identifier character rules, with characters written directly. The WIC function names and the boolean literals <code>true</code> and <code>false</code> are reserved.</p>
+				<p>Each element’s final contribution to one counter must be finite and have a magnitude up to <code>Number.MAX_SAFE_INTEGER / 2</code>. WIC logs invalid amounts and uses zero for that evaluation. A counter total can exceed the limit for an individual contribution.</p>
+			</section>
+
+			<section id="copy" hidden>
+				<h2>Copy</h2>
+				<p><code>copy('id', 'attribute')</code> reuses a configuration on the element receiving it. Give the saved element or template ID and the full attribute name as two quoted strings.</p>
+				<div class="example">
+					<div class="preview">
+						<h3>Live example</h3>
+						<p>Pack the canteen. The weight increases by two from the last weight entry, and the item count increases by one from the copied list.</p>
+						<div class="demo">
+							<template id="example-copy">
+								<wic-clipboard id="pack-rules"
+									expression-fits="@weight &lt;= 2"
+									contributions-basic="@weight += 1; @items += 1"></wic-clipboard>
+								<template id="pack-choice"
+									selectable="copy('pack-rules', 'expression-fits')"
+									contributions="copy('pack-rules', 'contributions-basic')">
+									<button type="button">Pack canteen</button>
+								</template>
+								<div id="camp" scope>
+									<pack-choice contributions="copy('pack-choice', 'contributions'); @weight += 2"></pack-choice>
+									<p>Weight: <wic-show expression="@weight"></wic-show></p>
+									<p>Items: <wic-show expression="@items"></wic-show></p>
+								</div>
+							</template>
+						</div>
+					</div>
+					<figure class="source">
+						<figcaption>HTML</figcaption>
+						<pre><code class="language-html" data-example="example-copy"></code></pre>
+					</figure>
+				</div>
+				<p>The canteen copies its saved template’s list, which copies the clipboard’s list. Both copies use the canteen’s <code>camp</code> scope. The template’s <code>selectable</code> default also copies the clipboard’s expression.</p>
+				<h3>Expressions and lists</h3>
+				<table class="attributes">
+					<thead><tr><th scope="col">What to copy</th><th scope="col">How it works</th></tr></thead>
+					<tbody>
+						<tr><th scope="row">Expression</th><td>Any element with a saved, nonempty WIC expression can supply it by ID, including an instance, a saved template, a clipboard, or a named <code>wic-show</code>. The copied expression acts as one grouped operand. If the source defines <code>gold + bonus</code>, <code>2 * copy('rules', 'expression-cost')</code> means <code>2 * (gold + bonus)</code>.</td></tr>
+						<tr><th scope="row">List</th><td>Instances, saved templates, clipboards, and increments can supply compatible lists. Write a standalone <code>copy(...)</code> as a list item to insert entries of the same type at that position. Contributions copy contributions, exclusive groups copy exclusive groups, and colors copy colors.</td></tr>
+					</tbody>
+				</table>
+				<p>An instance or saved template supplies the effective definition, which can come from a template default or inheritance. After substitution and validation, the last valid entry for each label wins. Put a local entry after a copy to override an imported entry for the same label.</p>
+				<h3>Chaining and scope</h3>
+				<p>A copied definition can contain more copy calls. WIC uses the original receiver’s scope IDs and index values throughout the chain, including in copy addresses, labels, and expressions. A failed copy logs an error and discards the affected expression or list item. Other valid list items still apply.</p>
 			</section>
 
 			<section id="scope-parameters" hidden>
@@ -545,7 +661,7 @@
 					<tbody>
 						<tr><th scope="row"><code>location</code></th><td>Required. A CSS selector whose first eligible match determines where WIC inserts clones.</td></tr>
 						<tr><th scope="row"><code>template</code></th><td>Required. The ID of a saved template whose expanded instance retains its element.</td></tr>
-						<tr><th scope="row"><code>limit</code></th><td>An integer expression that caps the number of clones. The cloner starts uncapped and removes the newest clones first when its cap falls.</td></tr>
+						<tr><th scope="row"><code>limit</code></th><td>An expression that caps the number of clones. The cloner stays uncapped until it gets a valid integer result and removes the newest clones first when its cap falls. If evaluation fails or returns a noninteger value, WIC logs an error and keeps the last applied cap.</td></tr>
 						<tr><th scope="row"><code>freeze</code></th><td>A truthy expression holds the current cap and pauses creation and removal. Defaults to false.</td></tr>
 						<tr><th scope="row"><code>mode</code></th><td><code>child</code> (default) inserts into the match. <code>sibling</code> inserts next to it.</td></tr>
 						<tr><th scope="row"><code>order</code></th><td><code>before</code> inserts at the start of the match’s children or immediately before the match. <code>after</code> (default) inserts at the end or immediately after.</td></tr>
@@ -624,7 +740,7 @@
 						<tr><th scope="row"><code>colors</code></th><td>CSS classes and their expressions. Applies to the increment and its paired decrements. Defaults to an empty list.</td></tr>
 						<tr><th scope="row"><code>lock</code></th><td>A truthy expression blocks increment clicks. Defaults to false.</td></tr>
 						<tr><th scope="row"><code>freeze</code></th><td>A truthy expression blocks clicks on the increment and its paired decrements. It holds the current cap, lock, and colors. Defaults to false.</td></tr>
-						<tr><th scope="row"><code>limit</code></th><td>An integer expression that caps the count. The increment starts uncapped and can reduce its count when its cap falls.</td></tr>
+						<tr><th scope="row"><code>limit</code></th><td>An expression that caps the count. The increment stays uncapped until it gets a valid integer result and can reduce its count when its cap falls. If evaluation fails or returns a noninteger value, WIC logs an error and keeps the last applied cap.</td></tr>
 					</tbody>
 				</table>
 			</section>
@@ -690,7 +806,7 @@
 						<tr><th scope="row"><code>counter</code></th><td>Required. The unquoted counter label that receives the result.</td></tr>
 						<tr><th scope="row"><code>min</code>, <code>max</code></th><td>Required finite numeric bounds, each with magnitude up to <code>Number.MAX_SAFE_INTEGER / 2</code>. Use a minimum at or below the maximum. A present blank value becomes zero.</td></tr>
 						<tr><th scope="row"><code>float</code></th><td>Bare. Uses floating-point draws even with integer bounds. By default, two integer bounds give integer draws that include both endpoints.</td></tr>
-						<tr><th scope="row"><code>limit</code></th><td>An integer expression that caps accepted clicks. The roll starts uncapped. A changing cap can select an earlier saved result.</td></tr>
+						<tr><th scope="row"><code>limit</code></th><td>An expression that caps accepted clicks. The roll stays uncapped until it gets a valid integer result. A changing cap can select an earlier saved result. If evaluation fails or returns a noninteger value, WIC logs an error and keeps the last applied cap.</td></tr>
 						<tr><th scope="row"><code>freeze</code></th><td>A truthy expression holds the cap, active result, and lock state and blocks further clicks. Defaults to false.</td></tr>
 						<tr><th scope="row"><code>id</code></th><td>Names the roll in state-change logs.</td></tr>
 					</tbody>
