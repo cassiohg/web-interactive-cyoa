@@ -39,4 +39,4 @@
 ## After implementation
 
 - When mapped code or its verification coverage changes, update the implementation map using its [maintenance rules](implementation-map.md#how-to-write-and-maintain-this-file). Record only the current state, keeping implementation, production integration, and verification status separate. Keep task selection, proposals, revision history, superseded verification results, and unresolved implementation decisions in discussions or task records rather than the map.
-- Update the [Authoring Guide for Agents](authoring-guide-for-agents.md) and the [API reference](../examples/api.html) in the same change whenever it affects how designers use WIC or what designers and players can expect WIC to do. Revise the affected explanations and examples to match.
+- Update the [Authoring Guide for Agents](authoring-guide-for-agents.md) and the [API reference](../learn/api.html) in the same change whenever it affects how designers use WIC or what designers and players can expect WIC to do. Revise the affected explanations and examples to match.

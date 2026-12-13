@@ -226,13 +226,11 @@
 			<p>This tutorial will present the features WIC provide and the basics of how to use them.</p>
 		</header>
 
-
 		<section>
-			<h2>Templates and instances</h2>
-			<p>Instances have the possibility to be selectable, hidden, locked, force-selected and frozen. Each of those behaviors are controlled by an expression.</p>
+			<h2>Example 1</h2>
+			<p>Instances can be selectable, locked, force-selected, frozen and hidden. Each of those behaviors are controlled by an expression. When instances are selected they contribute values to counters. WIC maintain the contributions of all selected instances to each counter.</p>
 			<div class="demo">
 				<h3>Try it</h3>
-				<!-- Edit this markup to update the demo and its code block. -->
 				<div id="example1">
 					<template id="my-choice" contributions="mycost += 1" freeze="stop >= 1">
 						<div>
@@ -280,19 +278,21 @@
 					</div>
 				</div>
 			</div>
-			<p>An instance is a custom element WIC will recognize when a template is defined with an id matching the instance tag name. WIC will copy the template content to each instance in the HTML document. To make each instance unique, templates can have one or more <code>&ltplaceholder for="x"&gt</code> element that will be replaced with the contents of a matching <code>&ltreplacement for="x"&gt</code> in the instance when filling it with a copy of its respective template. When instances are selected they contribute values to counters. WIC maintain the contributions of all selected instances to each counter. A counter total value can be displayed using an element provided by WIC called <code>&ltwic-show&gt</code> that updates its content according to the current value its <code>expression</code> attribute resolves to.</p>
+			<p>An instance is a custom element WIC will recognize when a template is defined with an id matching the instance tag name. WIC will copy the template content to each instance in the HTML document. To make each instance unique, templates can have one or more <code>&ltplaceholder for="x"&gt</code> element that will be replaced with the contents of a matching <code>&ltreplacement for="x"&gt</code> in the instance when filling it with a copy of its respective template. A counter total value can be displayed using an element provided by WIC called <code>&ltwic-show&gt</code> that updates its content according to the current value its <code>expression</code> attribute resolves to.</p>
 			<figure>
 				<figcaption id="htmlcaption1" wic-dynamic="id">HTML</figcaption>
 				<pre tabindex="0" role="region" aria-labelledby="htmlcaption1"><code class="language-html" data-example="example1"></code></pre>
 			</figure>
+			<p>Inside an expression, other elements can be targeted by their id (without '<code>#</code>').</p>
+			<p>Templates are invisible. Their attributes become default values for instances attributes.</p>
+			<p>Styling is completely your choice. It is irrelevant for WIC.</p>
 		</section>
 
 		<section>
-			<h2>Instance attributes and expressions</h2>
-			<p></p>
+			<h2>Example 2</h2>
+			<p>A template specialization can be created by defining <code>inherit="other-template"</code> and this can be chained. The replacements happen by looking for <code>&ltplaceholders&gt</code> along the chain. In an expression, a <code>copy('id', 'attribute')</code> call can be used to target the expression inside an attribute of another element.</p>
 			<div class="demo">
 				<h3>Try it</h3>
-				<!-- Edit this markup to update the demo and its code block. -->
 				<div id="example2">
 					<template id="my-option">
 						<div>
@@ -339,7 +339,7 @@
 						</option-with-description>
 					</div>
 
-					<p>Increase the amount of the options you like.</p>
+					<p>Increase the amount of each option you like.</p>
 					<div class="choices" index>
 						<option-cost-and-description class="red" colors="shine: red > 0">
 							<replacement for="name">Option A</replacement>
@@ -380,10 +380,12 @@
 					</div>
 				</div>
 			</div>
+			<p>Another WIC provided element called <code>&ltwic-increment&gt</code> multiply its contributions by the amount of accumulated clicks. A paired <code>&ltwic-decrement&gt</code> decreases the amount of accumulated clicks.</p>
 			<figure>
 				<figcaption id="htmlcaption2" wic-dynamic="id">HTML</figcaption>
 				<pre tabindex="0" role="region" aria-labelledby="htmlcaption2"><code class="language-html" data-example="example2"></code></pre>
 			</figure>
+			<p>WIC can modify parameters inside attribute values by using a <code>@</code> or <code>$</code> in parameter names, in order to make instance's parameters unique. This examples uses <code>$</code>. When an element has attribute <code>index</code> WIC start a numeric value at 0 and each time it finds <code>$</code> inside any attribute value, it replaces it with the current numeric value. When an element has the attribute named <code>$</code> WIC advances that numeric value by 1. The order elements are found are children first siblings next. This way, every children can use the same numeric index value in their parameters.</p>
 		</section>
 	</main>
 </body>

@@ -7,7 +7,7 @@ import Prism from 'prismjs';
 import { defineConfig, type Plugin } from 'vite';
 
 const bundleName = 'wic.min.js';
-const examplesDirectory = fileURLToPath(new URL('./examples/', import.meta.url));
+const learnDirectory = fileURLToPath(new URL('./learn/', import.meta.url));
 const embeddedScript = /<script id="wic-bundle">[\s\S]*?([ \t]*<\/script>)/;
 
 function hasClass(element: DefaultTreeAdapterTypes.Element, name: string): boolean {
@@ -99,8 +99,8 @@ function highlightExampleCode(html: string, path: string): string {
 	return updated;
 }
 
-const updateExamples: Plugin = {
-	name: 'wic-update-examples',
+const buildLearnPages: Plugin = {
+	name: 'wic-build-learn-pages',
 	apply: 'build',
 	async writeBundle(options, output) {
 		const bundle = output[bundleName];
@@ -111,8 +111,8 @@ const updateExamples: Plugin = {
 
 		// Build the release copies alongside the bundle, preserving the source directory structure.
 		const code = bundle.code.trimEnd();
-		const outputDirectory = join(options.dir, 'examples');
-		const entries = await readdir(examplesDirectory, { recursive: true, withFileTypes: true })
+		const outputDirectory = join(options.dir, 'learn');
+		const entries = await readdir(learnDirectory, { recursive: true, withFileTypes: true })
 			.catch((error: NodeJS.ErrnoException) => {
 				if (error.code === 'ENOENT') return [];
 				throw error;
@@ -125,7 +125,7 @@ const updateExamples: Plugin = {
 			const updated = highlighted.replace(embeddedScript, (_match, closing) => `<script>\n${code}\n${closing}`);
 
 			// Publish the built HTML at its destination only after its contents have been written in full.
-			const destination = join(outputDirectory, relative(examplesDirectory, path));
+			const destination = join(outputDirectory, relative(learnDirectory, path));
 			await mkdir(dirname(destination), { recursive: true });
 			const temporaryPath = `${destination}.${randomUUID()}.tmp`;
 			try {
@@ -140,7 +140,7 @@ const updateExamples: Plugin = {
 
 export default defineConfig(({ command }) => ({
 	root: command === 'serve' ? 'playground' : '.',
-	plugins: [updateExamples],
+	plugins: [buildLearnPages],
 	resolve: {
 		// Keep the playground's source entry connected to the library outside the dev root.
 		alias: {
