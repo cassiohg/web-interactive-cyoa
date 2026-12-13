@@ -6,7 +6,7 @@ Use this guide with a game's rules and any existing HTML and CSS. The designer c
 
 ## Start with a playable page
 
-Put `wic.min.js` next to your HTML file. If you have a WIC checkout, run `bun install` and `bun run build` from its root, then copy `dist/wic.min.js` to your game folder. Save this example as `index.html` and open it in Chrome 132 or later. For local testing with separate files, keep the bundle and any images or stylesheets with the HTML and use relative paths. See [Publish a single-file download](#publish-a-single-file-download) to share a game players can open directly.
+Put `wic.min.js` next to your HTML file. If you have a WIC checkout, run `bun install` and `bun run build` from its root, then copy `dist/wic.min.js` to your game folder. Save this example as `index.html` and open it in Chrome 132 or later. For local testing with separate files, keep the bundle and any images or stylesheets with the HTML and use relative paths. See [Publish as a single file](#publish-as-a-single-file) to share a game players can open directly.
 
 Put the script tag in `<head>` as shown. A plain `<script>` there holds the first paint until WIC finishes initial setup, whether it embeds the bundle or loads it with `src`. At the end of `<body>`, the same tag lets the browser show the page during setup. For an external script in `<head>` that uses `async` or `defer`, add `blocking="render"` to hold the first paint through setup. WIC starts once the HTML is parsed and the bundle can run. If a separate script inserts markup after setup starts, the markup misses initial setup.
 
@@ -340,18 +340,18 @@ Read configuration errors in the browser console. They identify the source eleme
 
 Try every rule in both directions. Select and deselect its choices, change prerequisites while a dependent choice is selected, test the last allowed item, and reset from a populated game. Check that rules settle after each action. A choice that force-selects itself at `gold == 0` while contributing `gold += 1`, for example, can repeatedly select and deselect itself.
 
-## Publish a single-file download
+## Publish as a single file
 
-Package the original game HTML with its templates and WIC attributes so the player can download one `.html` file, open it in Chrome, and start a fresh game without internet.
+Publish your game’s original HTML with its WIC bundle, styles, and assets in the same document. Players can save the published page as an `.html` file and open it in their browser to start a fresh game offline.
 
-1. Resize and compress images before embedding them. Use the largest size at which each image will appear, allowing for the screen density you want to support. An illustration displayed at up to 400 CSS pixels wide can use an 800-pixel-wide image to match a 2× display. Base64 encoding adds about a third to each asset's size in the HTML file, so reducing image size first keeps the download smaller. [Squoosh](https://squoosh.app/) · [Base64 size](https://base64.guru/converter/encode/file)
-2. Minify the CSS before inserting the asset data, then place it in `<style>` in the page. Include rules from any imported stylesheets and preserve their order and conditions. [Toptal CSS Minifier](https://www.toptal.com/developers/cssminifier)
-3. Convert JPEG, PNG, WebP, and font files to `data:` URLs. Choose **Data URI** as the output format and copy the whole URL. Check that the media type matches the file, such as `image/jpeg` for JPEG or `font/woff2` for WOFF2. Use these URLs for images in HTML and for CSS `url(...)` values, including `@font-face` sources and background images. Check asset references in `srcset` and inside templates too. [Base64.Guru File to Base64](https://base64.guru/converter/encode/file)
-4. Paste the contents of the distributed, minified `wic.min.js` bundle into an inline `<script>` in `<head>`. If you built WIC from a checkout, use `dist/wic.min.js`.
+Start with the original game HTML, including its templates and WIC attributes. Save it as a file such as `game.html`.
 
-To keep the download small, embed each repeated image only once where possible. Put a shared `<img>` in a WIC template so each instance receives it. For a repeated background, define `background-image` in one CSS class and apply the class wherever the background is used.
+1. Resize and compress images before embedding them (recommended tool: [Squoosh](https://squoosh.app/)). Base64 encoding adds about a third to each asset’s size in the HTML file, so reducing image size first keeps the download smaller.
+2. Convert required images, fonts, and other assets to `data:` URLs (recommended tool: [Base64.Guru File to Base64](https://base64.guru/converter/encode/file)). Choose **Data URI** in a file-to-Base64 converter and copy the whole URL. Check that the media type matches the file, such as `image/jpeg` for JPEG or `font/woff2` for WOFF2. Use these URLs in HTML and CSS, including in `srcset`, CSS `url(...)`, and templates.
+3. Combine linked and imported CSS in its original order and preserve conditions such as media queries. Minify the CSS (recommended tool: [Toptal CSS Minifier](https://www.toptal.com/developers/cssminifier)) and place it in `<style>` in `<head>` in place of the links and imports.
+4. Paste the contents of the distributed `wic.min.js` bundle into a plain `<script>` in `<head>`, replacing any external WIC script tag. If you build WIC from a checkout, use `dist/wic.min.js`. Include any other scripts the game needs in the document too.
 
-Replace the sample `data:` URLs below with the complete URLs for your images and fonts. The CSS is expanded here for readability.
+Replace the sample `data:` URLs below with the complete URLs for your images and fonts. To keep the download small, embed each repeated image only once where possible. Put a shared `<img>` in a WIC template so each instance receives it. For a repeated background, define `background-image` in one CSS class and apply the class wherever the background is used. The CSS is expanded here for readability.
 
 ```html
 <!-- In <head> -->
@@ -373,12 +373,12 @@ Replace the sample `data:` URLs below with the complete URLs for your images and
 
 Open the packaged file by itself from disk with the network disabled. Check that fonts and images appear, including those used by choices or clones created during play, and that the player can make choices and restart.
 
-### Give players instructions for offline play
+### Tell players how to save the page
 
-Tell players where to download a playable copy and how to open it on their device. A self-contained `.html` file is the simplest download for players because they only need to save and open one file. If you host it at `game.html` on the same site, offer a link such as `<a href="game.html" download>Download for offline play</a>`.
+Publish the self-contained document as the game page itself. Give players these steps for saving the original HTML.
 
-The steps vary by browser and platform. For players who open the self-contained game in desktop Chrome, you can give these instructions.
+1. Open the game and use your browser’s **Save Page As** command. On desktop, the shortcut is often <kbd>Ctrl</kbd>+<kbd>S</kbd> or <kbd>Command</kbd>+<kbd>S</kbd>.
+2. Choose the format that saves the original HTML, such as **HTML Only** or **Page Source**. The original HTML includes the templates and WIC attributes needed to start a fresh game.
+3. Open the saved `.html` file in your browser to play offline.
 
-> Open the game in Chrome. Press **Ctrl+S** on Windows or Linux, or **Command+S** on Mac. In the save dialog, choose **Webpage, HTML Only** as the file type and click **Save**. Open the saved `.html` file in Chrome to play offline.
-
-**Webpage, HTML Only** saves the HTML served by the site, including the original templates and WIC attributes needed to start a fresh game. [Chromium’s save formats](https://chromium.googlesource.com/chromium/src/+/main/content/browser/download/docs/save-page-as.md#html-only)
+If you have a link to the game page, you can also use your browser’s **Save Link As** command to save the same HTML directly.

@@ -203,6 +203,12 @@
 			color: var(--muted);
 			font-size: 0.875rem;
 		}
+		.distribution-steps {
+			max-width: 73ch;
+			padding-inline-start: 1.5rem;
+			color: var(--muted);
+		}
+		.distribution-steps li + li { margin-top: 0.65rem; }
 		.demo iframe {
 			display: block;
 			width: 100%;
@@ -307,6 +313,7 @@
 				<li><a href="#wic-reset"><code>wic-reset</code></a></li>
 				<li><a href="#wic-debug"><code>wic-debug</code></a></li>
 				<li><a href="#wic-settings"><code>wic-settings</code></a></li>
+				<li><a href="#distribution">publishing</a></li>
 			</ul>
 		</nav>
 		<main>
@@ -861,6 +868,55 @@
 				</table>
 				<p>Blank or invalid values use the corresponding default. A custom string can use multiple Unicode code points outside WIC expression and selector syntax. If the effective strings are equal or one starts with the other, WIC uses both defaults.</p>
 			</section>
+
+			<section id="distribution" hidden>
+				<h2>Publish as a single file</h2>
+				<p>Publish your game’s original HTML with its WIC bundle, styles, and assets in the same document. Players can save the published page as an <code>.html</code> file and open it in their browser to start a fresh game offline.</p>
+				<h3>Package the game</h3>
+				<p>Start with the original game HTML, including its templates and WIC attributes. Save it as a file such as <code>game.html</code>.</p>
+				<ol class="distribution-steps">
+					<li>Resize and compress images before embedding them (recommended tool: <a href="https://squoosh.app/">Squoosh</a>). Base64 encoding adds about a third to each asset’s size in the HTML file, so reducing image size first keeps the download smaller.</li>
+					<li>Convert required images, fonts, and other assets to <code>data:</code> URLs (recommended tool: <a href="https://base64.guru/converter/encode/file">Base64.Guru File to Base64</a>). Choose <strong>Data URI</strong> in a file-to-Base64 converter and copy the whole URL. Check that the media type matches the file, such as <code>image/jpeg</code> for JPEG or <code>font/woff2</code> for WOFF2. Use these URLs in HTML and CSS, including in <code>srcset</code>, CSS <code>url(...)</code>, and templates.</li>
+					<li>Combine linked and imported CSS in its original order and preserve conditions such as media queries. Minify the CSS (recommended tool: <a href="https://www.toptal.com/developers/cssminifier">Toptal CSS Minifier</a>) and place it in <code>&lt;style&gt;</code> in <code>&lt;head&gt;</code> in place of the links and imports.</li>
+					<li>Paste the contents of the distributed <code>wic.min.js</code> bundle into a plain <code>&lt;script&gt;</code> in <code>&lt;head&gt;</code>, replacing any external WIC script tag. If you build WIC from a checkout, use <code>dist/wic.min.js</code>. Include any other scripts the game needs in the document too.</li>
+				</ol>
+				<p>Replace the sample <code>data:</code> URLs below with the complete URLs for your images and fonts. To keep the download small, embed each repeated image only once where possible. Put a shared <code>&lt;img&gt;</code> in a WIC template so each instance receives it. For a repeated background, define <code>background-image</code> in one CSS class and apply the class wherever the background is used. The CSS is expanded here for readability.</p>
+				<figure class="source">
+					<figcaption>Single-file structure</figcaption>
+					<pre><code class="language-html">&lt;!doctype html&gt;
+&lt;html lang="en"&gt;
+&lt;head&gt;
+	&lt;meta charset="utf-8"&gt;
+	&lt;meta name="viewport" content="width=device-width, initial-scale=1"&gt;
+	&lt;title&gt;My WIC game&lt;/title&gt;
+	&lt;script&gt;
+		/* Paste the contents of wic.min.js here. */
+	&lt;/script&gt;
+	&lt;style&gt;
+		@font-face {
+			font-family: Game;
+			src: url("data:font/woff2;base64,FONT_DATA") format("woff2");
+		}
+		body { font-family: Game, sans-serif; }
+		.scene { background-image: url("data:image/webp;base64,BACKGROUND_DATA"); }
+	&lt;/style&gt;
+&lt;/head&gt;
+&lt;body&gt;
+	&lt;img src="data:image/webp;base64,IMAGE_DATA" alt="Trail map"&gt;
+	&lt;!-- Place your game content here. --&gt;
+&lt;/body&gt;
+&lt;/html&gt;</code></pre>
+				</figure>
+				<p>Open the packaged file from disk with the network disabled. Check that images and fonts appear, including those used by content created during play. Make a choice and restart the game.</p>
+				<h3>Tell players how to save the page</h3>
+				<p>Publish the self-contained document as the game page itself. Give players these steps for saving the original HTML.</p>
+				<ol class="distribution-steps">
+					<li>Open the game and use your browser’s <strong>Save Page As</strong> command. On desktop, the shortcut is often <kbd>Ctrl</kbd>+<kbd>S</kbd> or <kbd>Command</kbd>+<kbd>S</kbd>.</li>
+					<li>Choose the format that saves the original HTML, such as <strong>HTML Only</strong> or <strong>Page Source</strong>. The original HTML includes the templates and WIC attributes needed to start a fresh game.</li>
+					<li>Open the saved <code>.html</code> file in your browser to play offline.</li>
+				</ol>
+				<p>If you have a link to the game page, you can also use your browser’s <strong>Save Link As</strong> command to save the same HTML directly.</p>
+			</section>
 		</main>
 	</div>
 	<script>
@@ -880,7 +936,7 @@
 
 			// Give each example its own document for startup settings, counters, and reset.
 			const demo = active.querySelector('.demo');
-			if (demo.querySelector('iframe')) return;
+			if (!demo || demo.querySelector('iframe')) return;
 			const frame = document.createElement('iframe');
 			frame.title = active.querySelector('h2').textContent + ' live example';
 			frame.addEventListener('load', () => {
