@@ -526,17 +526,33 @@ Saved wic-clipboard configurations created inside a clone belong to that clone. 
 
 ## wic-cloner-remover
 
+A `wic-cloner-remover` removes retained clones from a paired cloner when clicked. For example, this remover clears every retained clone of a `wic-cloner` with the saved ID `add-crate`.
+
+```html
+<wic-cloner-remover for="add-crate" count="'all'">Remove all crates</wic-cloner-remover>
+```
+
 The required `for` attribute names a `wic-cloner` by its saved ID. WIC resolves the target when initializing the remover. If `for` is missing, blank, or fails to identify a live cloner, WIC logs a configuration error, applies `.error`, and leaves the remover unpaired.
 
-When WIC removes a paired cloner, its surviving removers become unpaired and receive `.error`.
+When WIC removes a paired cloner, its surviving removers become unpaired. WIC logs a [configuration error](#errors) for each surviving remover's `for` attribute and applies `.error` to that remover.
 
-The `order` attribute chooses the `first` or `last` retained clone in creation order when the remover is clicked. An absent or invalid `order` defaults to `last`.
+The optional `count` [expression](#expressions) specifies how many retained clones to remove in one click. WIC uses `1` if it discards the expression or if the attribute is absent or blank.
+
+The `order` attribute selects the oldest retained clones in creation order with `first` or the newest with `last`. An absent or invalid `order` defaults to `last`.
 
 A remover's `locked` state is true when it is paired with a cloner that has no retained clones and false otherwise. WIC applies `.locked` exactly while that state is true. An unpaired element ignores clicks.
 
 A remover's `frozen` state is true exactly while it is paired with a [frozen cloner](#freezing-a-cloner).
 
-On a remover click that selects a clone for removal, WIC pauses reactivity and [removes the clone](#removing-a-clone). After cleanup, WIC resumes reactivity using the same settling sequence as [reset](#wic-reset).
+On a [click](#clicks), WIC settles pending reactive updates before checking whether the remover is paired, unfrozen, and unlocked. On an accepted click, WIC evaluates a saved `count` expression once before removing any clones.
+
+WIC accepts the string `'all'` or a numeric result that passes `Number.isInteger()` and is zero or greater. For an integer result, WIC selects that many retained clones according to `order`, up to the retained clone count. The string `'all'` selects every retained clone.
+
+The quotes around `'all'` make it a string. An unquoted `all` reads the counter named `all`. For example, `count="clearCrates ? 'all' : 1"` removes every retained clone when the `clearCrates` counter is truthy and removes one clone otherwise.
+
+If evaluation fails or the result is invalid, WIC logs a [configuration error](#errors) for the remover's `count` attribute, applies `.error` to the remover, and skips clone removal for that click. A successful evaluation with a valid result clears `.error` when WIC accepts the result, including when the result is `0`.
+
+When there are clones to remove, WIC pauses reactivity and [removes those clones](#removing-a-clone). After all cleanup, WIC resumes reactivity using the same settling sequence as [reset](#wic-reset).
 
 ## wic-increment
 
@@ -757,7 +773,7 @@ Reset proceeds in the following order.
 
 1. Disable WIC click handling, reactive expression evaluation and freeze evaluation. Call Solid's `flush()` so the reactive computations observe the disabled phase before continuing.
 2. Remove all clones using the [normal removal cleanup](#removing-a-clone). Summaries remove the corresponding mirrors. Each remaining cloner's clone count returns to zero.
-3. Set every counter total to zero, clear the stored previous contribution amounts, and restore every remaining [instance](#instance-states), [cloner](#wic-cloner), [remover](#wic-cloner-remover), [increment](#wic-increment), [decrement](#wic-decrement), and [roll](#wic-roll) to its default states, including states previously retained by freezing. Discard selections saved by force-selection. Cloners, increments, and rolls return to their unfrozen, uncapped defaults. Each increment's count returns to zero, and each roll discards all its saved results.
+3. Set every counter total to zero, clear the stored previous contribution amounts, and restore every remaining [instance](#instance-states), [cloner](#wic-cloner), [remover](#wic-cloner-remover), [increment](#wic-increment), [decrement](#wic-decrement), and [roll](#wic-roll) to its default states, including states previously retained by freezing. Discard selections saved by force-selection. Cloners, increments, and rolls return to their unfrozen, uncapped defaults. WIC clears `.error` caused by a `count` failure on removers that remain paired. Each increment's count returns to zero, and each roll discards all its saved results.
 4. Reenable reactive expression evaluation while freeze evaluation remains disabled, then call `flush()` to let instance states, counter contributions, colors, `wic-show` displays, limits, locks, and corresponding DOM effects settle.
 5. Reenable freeze evaluation and call `flush()` again to let its resulting state changes and DOM effects settle. Remaining summary mirrors automatically reflect the DOM changes caused by resetting instance state. Allow those mirror updates to settle.
 6. Reenable WIC click handling. Reset is complete.
