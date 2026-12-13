@@ -57,7 +57,7 @@ There is a game style called "choose your own adventure" (CYOA) which lets playe
 
 17. A `wic-show` element displays the current value of its expression as text. Its `colors` configuration behaves like an instance's.
 
-18. A HTML element, with tag name being "wic-cloner", is provided and, when clicked by the player, will create an instance from a template, during page runtime, at one page location defined by a CSS selector. It can receive a limit of clones to be in the HTML document. Another element, with tag name being "wic-cloner-remover", is provided and, when clicked by the player, will remove a cloned instance from a paired cloner. The remover should target a cloner in order to be paired with it.
+18. A HTML element, with tag name being "wic-cloner", is provided and, when clicked by the player, will create an instance from a template, during page runtime, at one page location defined by a CSS selector. It can receive a limit of clones to be in the HTML document. A `wic-cloner-remover` targets a cloner to pair with it. When clicked, it can remove a configured number of the paired cloner's clones, including all of them.
 
 19. A HTML element, with tag name being "wic-summary", is provided so it can receive a CSS selector and it will mirror all instances selected by it to its own content and makes them all hidden, unhiding each mirror when their original instance is selected. The copies are not instances, just HTML structure copies. No duplicate ids should be produced in the document in order to not conflict with the original instances.
 

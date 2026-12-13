@@ -21,6 +21,7 @@ const fixture = `<!doctype html>
 <wic-cloner id="create" template="clone-choice" location="#destination" order="before" limit="3">Create</wic-cloner>
 <wic-cloner-remover id="first" for="create" order="first">Remove first</wic-cloner-remover>
 <wic-cloner-remover id="last" for="create">Remove last</wic-cloner-remover>
+<wic-cloner-remover id="clear" for="create" count="'all'">Remove all</wic-cloner-remover>
 <div id="destination"></div><wic-show id="total" expression="gold"></wic-show>
 <wic-reset id="reset">Reset</wic-reset>
 <template id="guard-choice"><span>Guard clone</span></template>
@@ -155,6 +156,11 @@ async function liveLimitState(page) {
 		report.observations.counterChildrenSkipped = await page.evaluate(() =>
 			[...document.querySelectorAll('#destination wic-show')].every(counter =>
 				counter.children.length === 0 && counter.textContent === '3'));
+		await page.locator('#create').click();
+		await page.waitForFunction(() => document.getElementById('total').textContent === '6');
+		await page.locator('#clear').click();
+		await page.waitForFunction(() => document.getElementById('total').textContent === '0');
+		report.observations.cleared = await state(page);
 
 		// Keep both resolved targets connected while moving them inside a genuine mirror.
 		await page.waitForFunction(() => document.querySelector('#summary > #summary__guard-source'));
@@ -235,6 +241,8 @@ async function liveLimitState(page) {
 			resetRemovesClonesAndContributions: o.reset.total === '0' && o.reset.clones === 0 &&
 				o.reset.firstLocked && o.reset.lastLocked && !o.reset.createLocked,
 			creationResumesAfterReset: o.afterReset.total === '3' && o.afterReset.clones === 1 && o.afterReset.nested === 1,
+			countAllRemovesRetainedClonesTogether: o.cleared.clones === 0 && o.cleared.nested === 0 &&
+				o.cleared.total === '0' && o.cleared.firstLocked && o.cleared.lastLocked,
 			counterChildrenSkipped: o.counterChildrenSkipped,
 			retainedChildAndSiblingMirrorGuard: o.mirrorGuard.clones === 0 && o.mirrorGuard.locked &&
 				o.mirrorGuard.targetsConnectedInMirror,

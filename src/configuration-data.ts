@@ -133,6 +133,7 @@ export const PROVIDED_ATTRIBUTES = {
 	],
 	'wic-cloner-remover': [
 		['id', undefined, true], ['for', undefined, true, { required: true }], ['order', undefined, false],
+		['count', 'expression', true],
 	],
 	'wic-increment': [
 		['id', undefined, true], ['contributions', 'contributions', true], ['colors', 'colors', true],

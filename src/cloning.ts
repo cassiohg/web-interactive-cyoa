@@ -1,6 +1,8 @@
 import type { CapturedAttributes, WicElementConfiguration } from './configuration-data';
 import { diagnostics } from './diagnostics';
 import { isInDisplayCopy, unobserveDisplayCopies } from './display-copies';
+import { evaluateExpressionResult } from './expression-evaluation';
+import { getExpressionSource } from './expression-readers';
 import { removeDecrement, removeIncrement } from './increments';
 import { ownedPickerExpansion, removePickerElements } from './picker';
 import {
@@ -150,20 +152,33 @@ export function handleClonerClick(
 }
 
 /**
- * Removes the chosen retained clone and settles reactivity after cleanup.
+ * Removes a batch of retained clones from a remover click and settles reactivity after cleanup.
  * @param state Shared state for the current page.
  * @param configuration The clicked remover's saved configuration.
  */
 export function handleClonerRemoverClick(state: WicState, configuration: ClonerRemoverConfiguration): void {
+	// Check the saved pairing after settling, which can remove the clicked control or change which clones are retained.
 	settleReactivity(state);
 	if (state.preparedElements.get(configuration.element) !== configuration) return;
-	const root = findCloneToRemove(state, configuration);
-	if (!root) return;
+	const cloner = configuration.cloner && state.cloners.get(configuration.cloner);
+	if (!cloner || cloner.frozen || cloner.roots.size === 0) return;
+
+	// A change to .error can invoke an authored callback even when the result selects no clones.
+	const { clicksEnabled } = state;
+	state.clicksEnabled = false;
+	let count: number;
+	try {
+		count = evaluateCloneRemovalCount(state, configuration, cloner.roots.size);
+	} finally {
+		state.clicksEnabled = clicksEnabled;
+	}
+	if (count === 0) return;
+	const roots = selectClonesToRemove(cloner.roots, configuration.order, count);
 
 	// WIC pauses once for the entire removal so surviving elements evaluate after all contributions are withdrawn.
 	pauseReactivity();
 	try {
-		removeElements(state, [root]);
+		removeElements(state, roots);
 	} finally {
 		activateReactivity();
 	}
@@ -228,13 +243,18 @@ export function applyClonerFrozen(state: WicState, cloner: Cloner, frozen: boole
 }
 
 /**
- * Restores surviving cloners to their initial cap and freeze values before reactivation.
+ * Restores surviving cloners' cap and freeze defaults and clears count errors on paired removers.
  * @param state The WIC lifetime whose clones have been removed by reset.
  */
 export function resetCloners(state: WicState): void {
 	for (const cloner of state.cloners.values()) {
 		cloner.configuration.limit = null;
 		applyClonerFrozen(state, cloner, false);
+		for (const remover of cloner.removers) {
+			if (remover.attributes.get('count')?.resolved?.kind === 'expression') {
+				remover.element.classList.toggle('error', false);
+			}
+		}
 	}
 }
 
@@ -367,15 +387,43 @@ function registerClone(state: WicState, cloner: Cloner, root: Element, preparati
 	updateRemoverLocks(cloner);
 }
 
-/** Selects one retained clone by creation order, independent of later DOM movement. */
-function findCloneToRemove(state: WicState, remover: ClonerRemoverConfiguration): Element | undefined {
-	const cloner = remover.cloner && state.cloners.get(remover.cloner);
-	if (!cloner || cloner.frozen) return;
-	// Set iteration preserves creation order. Return the first entry directly or walk to the last entry.
-	if (remover.order === 'first') return cloner.roots.values().next().value;
-	let last: Element | undefined;
-	for (const root of cloner.roots) last = root;
-	return last;
+/** Evaluates the saved count once, reports errors, and returns the number of retained clones to remove. */
+function evaluateCloneRemovalCount(
+	state: WicState, remover: ClonerRemoverConfiguration, retainedCount: number,
+): number {
+	const source = getExpressionSource(remover, 'count');
+	if (!source) return 1;
+
+	const result = evaluateExpressionResult(source.expression, state.expressionContext);
+	if (result === 'all' || (typeof result === 'number' && Number.isInteger(result) && result >= 0)) {
+		remover.element.classList.toggle('error', false);
+		return result === 'all' ? retainedCount : Math.min(result, retainedCount);
+	}
+
+	diagnostics.error(typeof result === 'object'
+		? { ...source.diagnostic, reason: result.reason }
+		: {
+			...source.diagnostic,
+			reason: 'The wic-cloner-remover count expression must return a nonnegative integer or the string "all".',
+			details: { value: result },
+		});
+	remover.element.classList.toggle('error', true);
+	return 0;
+}
+
+/** Selects a batch from one end of the retained roots in creation order. */
+function selectClonesToRemove(roots: Set<Element>, order: ClonerRemoverSettings['order'], count: number): Element[] {
+	// The Set starts at the oldest root. For last order, skip the roots older than the requested batch.
+	const newestFirst = order === 'last';
+	const skip = newestFirst ? roots.size - count : 0;
+	const selected: Element[] = [];
+	let index = 0;
+	for (const root of roots) {
+		if (index++ < skip) continue;
+		selected.push(root);
+		if (selected.length === count) break;
+	}
+	return newestFirst ? selected.reverse() : selected;
 }
 
 /**
@@ -447,6 +495,11 @@ export function removeElements(state: WicState, roots: Iterable<Element>): void 
 				if (!elements.has(remover.element)) {
 					applyProvidedState(remover, 'locked', false);
 					applyProvidedState(remover, 'frozen', false);
+					const { originalValue, resolvedValue } = remover.attributes.get('for')!;
+					diagnostics.error({
+						source: remover.element, attributeName: 'for', attributeValue: originalValue,
+						offendingPart: resolvedValue, reason: 'The paired wic-cloner was removed.',
+					});
 					remover.element.classList.add('error');
 				}
 			}

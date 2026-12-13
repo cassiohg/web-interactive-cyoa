@@ -612,6 +612,124 @@ describe('cloner clicks', () => {
 		expect(Array.from(element('slot').children)).toEqual([first]);
 	});
 
+	test.each(['first', 'last'])('removes multiple retained clones in %s creation order', order => {
+		start(`
+			<template id="my-choice" force-select="true" contributions="gold += 1"></template>
+			<div id="slot"></div>
+			<wic-cloner id="create" template="my-choice" location="#slot" order="before"></wic-cloner>
+			<wic-cloner-remover id="remove" for="create" order="${order}" count="gold - 2"></wic-cloner-remover>
+			<wic-show id="total" expression="gold"></wic-show>
+		`);
+		const slot = element('slot');
+		for (let index = 0; index < 4; index += 1) click('create');
+		const [fourth, third, second, first] = Array.from(slot.children);
+		second!.remove();
+		expect(element('total').textContent).toBe('4');
+
+		click('remove');
+		expect(Array.from(slot.children)).toEqual(order === 'first' ? [fourth!, third!] : [first!]);
+		expect(element('total').textContent).toBe('2');
+		expect(errors).not.toHaveBeenCalled();
+	});
+
+	test.each(['5', "'all'"])('count=%s removes every retained clone when it covers the retained count', count => {
+		start(`
+			<template id="my-choice" force-select="true" contributions="gold += 1"></template>
+			<div id="slot"></div>
+			<wic-cloner id="create" template="my-choice" location="#slot"></wic-cloner>
+			<wic-cloner-remover id="remove" for="create" count="${count}"></wic-cloner-remover>
+			<wic-show id="total" expression="gold"></wic-show>
+		`);
+		click('create');
+		click('create');
+		const slot = element('slot');
+		slot.firstElementChild!.remove();
+
+		click('remove');
+		expect(slot.children).toHaveLength(0);
+		expect(element('total').textContent).toBe('0');
+		expect(element('remove').classList.contains('locked')).toBe(true);
+		expect(errors).not.toHaveBeenCalled();
+	});
+
+	test.each([
+		['blank count', '   ', false],
+		['discarded count', '1 +', true],
+	])('removes one clone with a %s', (_, count, discarded) => {
+		start(`
+			<template id="my-choice"></template><div id="slot"></div>
+			<wic-cloner id="create" template="my-choice" location="#slot"></wic-cloner>
+			<wic-cloner-remover id="remove" for="create" count="${count}"></wic-cloner-remover>
+		`);
+		const remover = element('remove');
+		click('create');
+		const first = element('slot').firstElementChild!;
+		click('create');
+		click('remove');
+
+		expect(Array.from(element('slot').children)).toEqual([first]);
+		expect(remover.classList.contains('error')).toBe(false);
+		expect(errors.mock.calls).toEqual(discarded ? [[expect.objectContaining({
+			source: remover, attributeName: 'count', attributeValue: count, reason: expect.stringMatching(/\S/),
+		})]] : []);
+	});
+
+	test.each(['5 / 2', "selected('missing')"])('logs count failure from %s and clears it on zero or reset', failure => {
+		const count = `selected('use-zero') ? 0 : ${failure}`;
+		let errorClassChanges = 0;
+		window.customElements.define('wic-cloner-remover', class extends window.HTMLElement {
+			static observedAttributes = ['class'];
+
+			attributeChangedCallback(_name: string, previous: string | null): void {
+				const hadError = previous?.split(/\s+/).includes('error') ?? false;
+				if (hadError === this.classList.contains('error')) return;
+				errorClassChanges++;
+				element('create').click();
+			}
+		});
+		start(`
+			<template id="my-choice"></template><div id="slot"></div>
+			<my-choice id="use-zero" selectable></my-choice>
+			<wic-cloner id="create" template="my-choice" location="#slot"></wic-cloner>
+			<wic-cloner-remover id="remove" for="create" count="${count}"></wic-cloner-remover>
+			<wic-reset id="reset"></wic-reset>
+		`);
+		const remover = element('remove');
+		const slot = element('slot');
+		click('remove');
+		click('create');
+		click('create');
+		const clones = Array.from(slot.children);
+		expect(clones).toHaveLength(2);
+		expect(remover.classList.contains('error')).toBe(false);
+		expect(errors).not.toHaveBeenCalled();
+
+		click('remove');
+		expect(Array.from(slot.children)).toEqual(clones);
+		expect(remover.classList.contains('error')).toBe(true);
+		expect(errorClassChanges).toBe(1);
+		const diagnostic = expect.objectContaining({
+			source: remover, attributeName: 'count', attributeValue: count, reason: expect.stringMatching(/\S/),
+		});
+		expect(errors.mock.calls).toEqual([[diagnostic]]);
+
+		click('use-zero');
+		expect(remover.classList.contains('error')).toBe(true);
+		click('remove');
+		expect(Array.from(slot.children)).toEqual(clones);
+		expect(remover.classList.contains('error')).toBe(false);
+		expect(errorClassChanges).toBe(2);
+		expect(errors.mock.calls).toEqual([[diagnostic]]);
+
+		click('use-zero');
+		click('remove');
+		expect(remover.classList.contains('error')).toBe(true);
+		click('reset');
+		expect(slot.children).toHaveLength(0);
+		expect(remover.matches('.locked:not(.error)')).toBe(true);
+		expect(errors.mock.calls).toEqual([[diagnostic], [diagnostic]]);
+	});
+
 	test('shares evaluation with a later clone and keeps wic-show active after removal', () => {
 		const rounding = spyOn(Math, 'round');
 		try {
@@ -768,7 +886,10 @@ describe('cloner clicks', () => {
 		expect(element('nested-remover-lock').textContent).toBe('false');
 		click('remove-nested');
 		expect(element('total').textContent).toBe('2');
-		expect(errors).not.toHaveBeenCalled();
+		expect(errors.mock.calls).toEqual([[expect.objectContaining({
+			source: element('remove-nested'), attributeName: 'for', attributeValue: 'nested',
+			reason: expect.stringMatching(/\S/),
+		})]]);
 	});
 
 	test('reset removes retained clones, reevaluates a frozen limit and continues automatic IDs', () => {
