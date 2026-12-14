@@ -228,7 +228,7 @@
 
 		<section>
 			<h2>Example 1</h2>
-			<p>Instances can be selectable, locked, force-selected, frozen and hidden. Each of those behaviors are controlled by an expression. When instances are selected they contribute values to counters. WIC maintain the contributions of all selected instances to each counter.</p>
+			<p>Instances can be selectable, locked, force-selected, frozen and hidden. Each of those behaviors are controlled by an expression. When instances are selected they contribute values to counters. WIC maintain the contributions of all selected instances to each counter. Instances don't need any behavior and can be only reusable HTML.</p>
 			<div class="demo">
 				<h3>Try it</h3>
 				<div id="example1">
@@ -320,7 +320,7 @@
 					<template id="amount-picker">
 						<wic-decrement for="increment$">-</wic-decrement>
 						<wic-show expression="amount$"></wic-show>
-						<wic-increment id="increment$" limt="99" contributions="amount$ += 1; count += 1; cost += copy('show$', 'expression')">+</wic-decrement>
+						<wic-increment id="increment$" max="99" contributions="amount$ += 1; count += 1; cost += copy('show$', 'expression')">+</wic-increment>
 					</template>
 
 					<p>Pick one discount type.</p>
@@ -340,6 +340,10 @@
 					</div>
 
 					<p>Increase the amount of each option you like.</p>
+
+					<template id="my-budget" contributions="budget += 100" force-select="true" hidden=true></template>
+					<my-budget></my-budget>
+
 					<div class="choices" index>
 						<option-cost-and-description class="red" colors="shine: red > 0">
 							<replacement for="name">Option A</replacement>
@@ -374,13 +378,13 @@
 					</div>
 
 					<div class="example-result">
-						<strong>total cost: <wic-show expression="cost"></wic-show></strong>
+						<strong>final budget: <wic-show expression="budget - cost"></wic-show></strong>
 						<strong>total options: <wic-show expression="count"></wic-show></strong>
 						<wic-reset><div>Reset Everything</div></wic-reset>
 					</div>
 				</div>
 			</div>
-			<p>Another WIC provided element called <code>&ltwic-increment&gt</code> multiply its contributions by the amount of accumulated clicks. A paired <code>&ltwic-decrement&gt</code> decreases the amount of accumulated clicks.</p>
+			<p><code>wic-increment</code> multiplies its contributions by the current count. In this example, the plus button can raise the count to <code>99</code>, and the paired <code>wic-decrement</code> can lower it to zero, the default minimum.</p>
 			<figure>
 				<figcaption id="htmlcaption2" wic-dynamic="id">HTML</figcaption>
 				<pre tabindex="0" role="region" aria-labelledby="htmlcaption2"><code class="language-html" data-example="example2"></code></pre>

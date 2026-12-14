@@ -19,6 +19,10 @@
 
 - Do not add runtime operations or change data structures solely to satisfy TypeScript. When the required object is already available and its runtime shape is established by the code, use type narrowing or a local type assertion instead of additional lookups, copies, transformations, or restructuring. Preserve runtime checks needed to distinguish record kinds or validate uncertain data. A type assertion must describe existing data, not assume that missing data exists.
 
+## HTML standards
+
+- Do not escape characters inside element's attribute values.
+
 ## Code documentation
 
 - Document public functions, their parameters, and return values. Explain non-obvious helper behavior and implementation decisions.
