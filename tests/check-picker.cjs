@@ -37,6 +37,7 @@ const fixture = `<!doctype html>
   <label class="message" for="fallback-input">No players <wic-show expression="7"></wic-show></label>
   <input id="fallback-input">
 </template>
+<template id="roster-slot"><wic-picker id="roster-picker" selector="#roster > .keeper">None</wic-picker></template>
 <template id="private-slot"><wic-picker id="clone-picker" template="lineup" independent>None</wic-picker></template>
 <template id="retained-source">
   <retained-player freeze="selected('protect')" contributions="retained_count += 1"></retained-player>
@@ -68,6 +69,8 @@ const fixture = `<!doctype html>
 <wic-picker id="private" template="lineup" independent>None</wic-picker>
 <wic-summary id="no-generated-options" selector="match-player"></wic-summary>
 <div id="clone-location"></div>
+<wic-cloner id="add-roster-slot" template="roster-slot" location="#clone-location">Add roster slot</wic-cloner>
+<wic-cloner-remover id="remove-roster-slot" for="add-roster-slot">Remove roster slot</wic-cloner-remover>
 <wic-cloner id="add-slot" template="private-slot" location="#clone-location">Add slot</wic-cloner>
 <wic-cloner-remover id="remove-slot" for="add-slot">Remove slot</wic-cloner-remover>
 <wic-show id="lineup-count" expression="lineup_count"></wic-show>
@@ -149,6 +152,21 @@ async function runChecks(page) {
 	await settled();
 	await count('#field > roster-player', 0);
 
+	// Removing a selector-only picker releases the assignment and keeps the original selected.
+	await click('#a');
+	await click('#add-roster-slot');
+	await click('#roster-picker');
+	await pick('roster-picker');
+	await page.locator('#roster-picker > #roster-picker__a').waitFor();
+	await click('#remove-roster-slot');
+	await settled();
+	await count('#roster-picker', 0);
+	await count('#a.selected', 1);
+	assert.equal(await text('roster-count'), '1');
+	await click('[data-automatic-picker]');
+	await page.locator('[data-automatic-picker] > wic-picker-options > roster-player').waitFor();
+	await click('#a');
+
 	// Repeated picks share one original and protect selection while another slot holds it.
 	await click('#first');
 	const firstOption = menu('first').locator('match-player');
@@ -213,6 +231,14 @@ async function runChecks(page) {
 	await click('#remove-slot');
 	await settled();
 	assert.equal(await text('lineup-count'), '2');
+
+	// Removing a shared picker deselects an unprotected original.
+	await click('#add-retained');
+	await click('#retained-picker');
+	await pick('retained-picker');
+	assert.equal(await text('retained-count'), '1');
+	await click('#remove-retained');
+	assert.equal(await text('retained-count'), '0');
 
 	// Removing the last picker preserves a shared expansion and the selection of a protected original.
 	await click('#add-retained');

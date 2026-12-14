@@ -774,7 +774,7 @@ Clicking an available option fills the slot and closes its menu. An option click
 
 ### Removal and reset
 
-When WIC removes a picker that holds an option, it releases the assignment and deselects the source instance under the normal [selection rules](#instance-states). A retained source instance protected by `freeze` or `force-select` keeps its state and contributes according to the normal rules.
+When WIC removes a picker that holds an option, it releases the assignment. If the picker uses only `selector`, a surviving source instance's own rules continue to determine its selection and [counter contributions](#contributions). If the picker uses `template`, WIC attempts to deselect a surviving source instance under the normal [selection rules](#instance-states). A retained source instance protected by `freeze` or `force-select` keeps its state and contributes according to the normal rules.
 
 An independent template expansion belongs to its picker. When WIC removes that picker, it deletes the entire expansion, removes its registered behaviors, saved configurations and IDs, and withdraws all active counter contributions from its instances, increments, and rolls.
 

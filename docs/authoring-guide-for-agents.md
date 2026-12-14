@@ -305,7 +305,7 @@ A picker needs a `selector`, a `template`, or both. A missing source, malformed 
 <wic-picker id="right-hand" selector="#gear > .gear-option">Empty hand</wic-picker>
 ```
 
-A picker with only a `selector` offers already-selected matching instances on the page. Select Rope, then click Empty hand to open a menu and assign Rope. By default, the other picker omits Rope while that slot holds it. Clicking a filled slot releases it and reopens the menu. In this mode, assigning or releasing a slot leaves the source choice selected and its contribution intact.
+A picker with only a `selector` offers already-selected matching instances on the page. Select Rope, then click Empty hand to open a menu and assign Rope. By default, the other picker omits Rope while that slot holds it. Clicking a filled slot releases its assignment and reopens the menu. Removing the picker also releases its assignment. The source instance's own rules continue to determine its selection and contributions.
 
 ### Fill slots by selecting new options
 
@@ -335,7 +335,7 @@ Template-backed pickers normally offer unselected choices that can be selected. 
 - Pickers using the same template ID share the same choices by default. Add bare `independent` for a separate expansion with its own choices and contributions.
 - Bare `repeatable` lets a picker offer choices held by other slots using the same instances. A source contributes once even when several slots hold it. When clearing a shared, template-backed `repeatable` slot, WIC keeps the choice selected while another slot holds it.
 - The picker's authored content is the empty slot display. An open menu is a direct `wic-picker-options` child. Use `menu-empty` with a template ID to display the result of expanding an instance of that template when the open menu has no available choices.
-- Opening a picker closes other menus. Picking an option fills the slot and closes its menu. A truthy `freeze` closes the menu and blocks player clicks. If a source becomes deselected or WIC removes it, affected slots clear and close even while frozen. When WIC removes a filled picker, it also attempts to deselect its assigned choice.
+- Opening a picker closes other menus. Picking an option fills the slot and closes its menu. A truthy `freeze` closes the menu and blocks player clicks. If a source becomes deselected or WIC removes it, affected slots clear and close even while frozen. When WIC removes a filled picker that uses `template`, it attempts to deselect its assigned choice if that instance survives removal.
 
 Use stable IDs and classes for summary and picker selectors. WIC matches existing sources during preparation and considers new instances as WIC creates them. Selection then controls what is shown or offered. Keep summary and picker copies out of their own source paths. If displays would copy one another recursively, WIC reports the cycle and omits the copies that would perpetuate it.
 

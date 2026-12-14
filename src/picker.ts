@@ -447,7 +447,9 @@ export function removePickerElements(state: WicState, elements: ReadonlySet<Elem
 		if (removed || (source && elements.has(source))) {
 			setAssignment(state, picker, null);
 			closeMenu(state, picker);
-			if (removed && source && !elements.has(source)) getInstance(state, source)?.changeSelection?.(false);
+			if (removed && source && picker.configuration.template && !elements.has(source)) {
+				getInstance(state, source)?.changeSelection?.(false);
+			}
 		}
 		if (removed) {
 			for (const copy of picker.copies.values()) copy.remove();
