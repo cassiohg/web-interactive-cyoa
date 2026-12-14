@@ -129,7 +129,8 @@ export const PROVIDED_ATTRIBUTES = {
 	'wic-cloner': [
 		['id', undefined, true], ['location', undefined, true, { required: true }],
 		['template', undefined, true, { required: true }],
-		['limit', 'expression', true], ['freeze', 'expression', true], ['mode', undefined, false], ['order', undefined, false],
+		['limit', 'expression', true], ['lock', 'expression', true], ['freeze', 'expression', true],
+		['mode', undefined, false], ['order', undefined, false],
 	],
 	'wic-cloner-remover': [
 		['id', undefined, true], ['for', undefined, true, { required: true }], ['order', undefined, false],

@@ -199,28 +199,100 @@ describe('cloner clicks', () => {
 		original.remove();
 		click('create');
 		expect(earlier.querySelectorAll('my-choice')).toHaveLength(1);
-		expect(element('create').classList.contains('locked')).toBe(false);
+		expect(element('create').classList.contains('error')).toBe(false);
 		earlier.remove();
 		click('create');
-		expect(element('create').classList.contains('locked')).toBe(true);
+		expect(element('create').matches('.error:not(.locked)')).toBe(true);
 		const replacement = document.createElement('div');
 		replacement.className = 'slot';
 		document.body.append(replacement);
 		click('create');
 		expect(replacement.querySelectorAll('my-choice')).toHaveLength(1);
-		expect(element('create').classList.contains('locked')).toBe(false);
+		expect(element('create').classList.contains('error')).toBe(false);
 		expect(errors).not.toHaveBeenCalled();
 	});
 
 	test('recovers from an initially missing location on a later click', () => {
-		start('<template id="my-choice"></template><wic-cloner id="create" template="my-choice" location="#slot"></wic-cloner>');
-		expect(element('create').classList.contains('locked')).toBe(true);
+		start(`
+			<template id="my-choice"></template>
+			<wic-cloner id="create" template="my-choice" location="#slot"></wic-cloner>
+			<wic-show id="lock-state" expression="locked('create')"></wic-show>
+		`);
+		expect(element('create').matches('.error:not(.locked)')).toBe(true);
+		expect(element('lock-state').textContent).toBe('false');
 		click('create');
 		expect(document.querySelector('my-choice')).toBeNull();
 		add('<div id="slot"></div>');
 		click('create');
 		expect(element('slot').querySelectorAll('my-choice')).toHaveLength(1);
-		expect(element('create').classList.contains('locked')).toBe(false);
+		expect(element('create').classList.contains('error')).toBe(false);
+		expect(element('lock-state').textContent).toBe('false');
+		expect(errors).not.toHaveBeenCalled();
+	});
+
+	test('reports an insertion failure independently of the lock and clears the error on retry', () => {
+		start(`
+			<template id="my-choice"></template><div id="slot"></div>
+			<wic-cloner id="create" template="my-choice" location="#slot" limit="1"></wic-cloner>
+			<wic-show id="lock-state" expression="locked('create')"></wic-show>
+		`);
+		const slot = element('slot');
+		const cloner = element('create');
+		const insert = spyOn(slot, 'insertBefore').mockImplementationOnce(() => {
+			throw new Error('Insertion failed');
+		});
+		try {
+			click('create');
+		} finally {
+			insert.mockRestore();
+		}
+		expect(slot.children).toHaveLength(0);
+		expect(cloner.matches('.error:not(.locked)')).toBe(true);
+		expect(element('lock-state').textContent).toBe('false');
+		expect(errors.mock.calls).toEqual([[expect.objectContaining({
+			source: cloner, attributeName: 'location', attributeValue: '#slot',
+			reason: expect.stringContaining('Insertion failed'),
+		})]]);
+
+		add('<div></div>');
+		expect(cloner.matches('.error:not(.locked)')).toBe(true);
+		click('create');
+		expect(slot.querySelectorAll('my-choice')).toHaveLength(1);
+		expect(cloner.matches('.locked:not(.error)')).toBe(true);
+		expect(element('lock-state').textContent).toBe('true');
+		expect(errors).toHaveBeenCalledTimes(1);
+	});
+
+	test('reactively locks an uncapped cloner and leaves its remover able to act', () => {
+		start(`
+			<template id="my-choice"></template><div id="slot"></div>
+			<my-choice id="block" selectable></my-choice>
+			<wic-cloner id="create" template="my-choice" location="#slot" lock="selected('block')"></wic-cloner>
+			<wic-cloner-remover id="remove" for="create"></wic-cloner-remover>
+			<wic-show id="lock-state" expression="locked('create')"></wic-show>
+		`);
+		const cloner = element('create');
+		const slot = element('slot');
+		const lockState = element('lock-state');
+		expect(cloner.classList.contains('locked')).toBe(false);
+		expect(lockState.textContent).toBe('false');
+		click('create');
+		expect(slot.children).toHaveLength(1);
+
+		click('block');
+		expect(cloner.matches('.locked:not(.error)')).toBe(true);
+		expect(lockState.textContent).toBe('true');
+		click('create');
+		expect(slot.children).toHaveLength(1);
+		click('remove');
+		expect(slot.children).toHaveLength(0);
+
+		click('block');
+		expect(cloner.classList.contains('locked')).toBe(false);
+		expect(lockState.textContent).toBe('false');
+		click('create');
+		expect(slot.children).toHaveLength(1);
+		expect(errors).not.toHaveBeenCalled();
 	});
 
 	test.each(['limit', 'limit=""', 'limit=" \t "'])('keeps %s and leaves the cloner uncapped', limitAttribute => {
@@ -430,6 +502,41 @@ describe('cloner clicks', () => {
 		expect(Array.from(slot.children)).toEqual(clones.slice(1, 3));
 		expect(cloner.classList.contains('frozen')).toBe(false);
 		expect(remover.classList.contains('frozen')).toBe(false);
+		expect(errors).not.toHaveBeenCalled();
+	});
+
+	test.each(['lock="tokens"', 'limit="1"'])('holds both locks during frozen clone removal with %s', attribute => {
+		start(`
+			<template id="my-container"><div class="inner-slot"></div></template>
+			<template id="my-choice" force-select="true" contributions="tokens += 1"></template>
+			<template id="my-switch"></template>
+			<my-switch id="hold" selectable></my-switch><div id="slot"></div>
+			<wic-cloner id="create-container" template="my-container" location="#slot"></wic-cloner>
+			<wic-cloner-remover id="remove-container" for="create-container"></wic-cloner-remover>
+			<wic-cloner id="create" template="my-choice" location=".inner-slot" ${attribute}
+				freeze="selected('hold')"></wic-cloner>
+			<wic-cloner-remover id="remove" for="create"></wic-cloner-remover>
+			<wic-show id="locks" expression="locked('create') + ':' + locked('remove')"></wic-show>
+		`);
+		click('create-container');
+		click('create');
+		const cloner = element('create');
+		const remover = element('remove');
+		const locks = element('locks');
+		expect(element('slot').querySelectorAll('my-choice')).toHaveLength(1);
+		expect(locks.textContent).toBe('true:false');
+
+		click('hold');
+		click('remove-container');
+		expect(element('slot').children).toHaveLength(0);
+		expect(cloner.matches('.frozen.locked')).toBe(true);
+		expect(remover.matches('.frozen:not(.locked)')).toBe(true);
+		expect(locks.textContent).toBe('true:false');
+
+		click('hold');
+		expect(cloner.matches(':not(.frozen):not(.locked)')).toBe(true);
+		expect(remover.matches('.locked:not(.frozen)')).toBe(true);
+		expect(locks.textContent).toBe('false:true');
 		expect(errors).not.toHaveBeenCalled();
 	});
 

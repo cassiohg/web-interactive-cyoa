@@ -341,7 +341,7 @@ WIC may share one evaluation among configurations with identical resolved expres
 
 An element's freeze rules govern which changes WIC applies to that element. A shared expression can continue to evaluate for other elements while one is frozen. An element that resumes applying the result may use an already settled shared result.
 
-For example, two rolls use `limit="locked('gate') ? 2 : 5"` in the same evaluation context. Both apply a cap of five while `gate` is unlocked. One roll freezes, then `gate` locks. The unfrozen roll applies a cap of two and the frozen roll holds five. On thaw, the second roll can use the shared result of two. If the current result is invalid when it thaws, the roll keeps its previously applied cap of five.
+For example, two rolls use `limit="locked('gate') ? 2 : 5"` in the same evaluation context. Both apply a cap of five while `gate` is unlocked. One roll freezes, then `gate` locks. The unfrozen roll applies a cap of two and the frozen roll holds five. When the second roll unfreezes, it can use the shared result of two. If the current result is invalid at that point, the roll keeps its previously applied cap of five.
 
 # Dynamic parameters
 
@@ -477,24 +477,27 @@ During [template expansion](#template-expansion), WIC discards the authored cont
 
 ## wic-cloner
 
-A `wic-cloner` creates instances from a saved template when clicked. It accepts the following attributes.
+A `wic-cloner` creates instances from a saved template on accepted clicks. It accepts the following attributes.
 
 - `location` requires a nonempty CSS selector for the clone's destination. WIC chooses the first eligible match in document order.
 - `template` requires the saved ID of a template whose instances [retain their element](#unwrapping-instances).
 - `limit` is an optional [expression](#expressions) that reactively sets how many of this cloner's clones can exist in the document at once. See [Evaluating the clone limit](#evaluating-the-clone-limit).
-- `freeze` is an optional [expression](#expressions) that holds the current cap and prevents the player from creating or removing this cloner's clones while truthy. A missing or invalid expression defaults to false. See [Freezing a cloner](#freezing-a-cloner).
+- `lock` is an optional [expression](#expressions) that locks the cloner while truthy. It defaults to false.
+- `freeze` is an optional [expression](#expressions) that [freezes the cloner and its paired removers](#freezing-a-cloner) while truthy. A missing or invalid expression defaults to false.
 - `mode` expects either `"child"` or `"sibling"`, default is `"child"` for absent or invalid attribute, to define whether clones will be placed as child of, or sibling of, the element defined by `location`.
 - `order` expects either `before` or `after`, default is `after` for absent or invalid attribute, to define whether clones will be placed as first or last child of the element defined by `location` when `mode` is `child` or immediately before or after the element defined by `location` when `mode` is `sibling`.
 
-A user click triggers one instance creation at the defined `location`. WIC disables reactive expression and freeze evaluation for the whole game and calls Solid's `flush()` before initializing the new instance and its nested instances, including [template expansion](#template-expansion) and [copy resolution](#source-validation-and-receiver-scope). Once their reactive behavior has been set up, WIC reenables reactive expression evaluation for all existing and new instances and provided elements together and calls `flush()` to let the game state and DOM effects settle with freeze evaluation still disabled. WIC then reenables freeze evaluation and lets the resulting state changes and DOM effects settle. The cloner ignores additional clicks until initialization is complete.
-
 A clone is the root instance created by one successful cloner action. Nested instances belong to that clone and do not count separately toward the cloner’s limit.
 
-WIC keeps the target chosen by the first evaluation of `location` while that target remains in the document. On a click while `freeze` is falsy, WIC reevaluates the saved selector if the current target is absent or has left the document. A well-formed selector remains accepted configuration for retention and reevaluation while it has no eligible match.
+While the cloner is unfrozen, its `locked` state is true when its `lock` expression is truthy or the number of its clone roots in the document equals or exceeds an applied cap, and false otherwise. WIC applies `.locked` exactly while that state is true. WIC evaluates `lock` reactively using the current counter totals and states. A missing, empty, or discarded expression uses the default. If evaluation fails, WIC logs the error and uses false for that evaluation.
 
-WIC logs a configuration error and applies `.error` if `location` is missing, blank, or malformed. It also reports an error and applies `.error` if `template` is missing, names an unknown template, or names a template that declares or inherits `unwrap`. These errors prevent cloning.
+WIC keeps the target chosen by the first evaluation of `location` while that target remains in the document. On a click while the cloner is unfrozen, WIC reevaluates the saved selector if the current target is absent or has left the document. A well-formed selector remains accepted configuration for retention and reevaluation while it has no eligible match. The insertion parent must be outside every mirrored subtree in both child and sibling modes, including when the cloner reuses a retained location target.
 
-The cloner's `locked` state is true when it reaches its clone limit or when a valid `location` has no available insertion parent, including when its selector has no eligible match. The state is false otherwise. WIC applies `.locked` exactly while that state is true. The insertion parent must be outside every mirrored subtree in both child and sibling modes, including when the cloner reuses a retained location target.
+WIC applies `.error` when it lacks a usable destination or template, when the template declares or inherits `unwrap`, or when creating or inserting a clone fails. WIC logs configuration errors and failed clone attempts. It clears `.error` once the destination and template are usable and any failed attempt has been followed by a successful insertion.
+
+On a [click](#clicks), WIC settles pending reactive updates and cap reductions before checking the cloner. An unfrozen and unlocked cloner with an accepted template and an available insertion parent attempts to create and insert one clone.
+
+WIC disables reactive expression and freeze evaluation for the whole game and calls Solid's `flush()` before initializing the new instance and its nested instances, including [template expansion](#template-expansion) and [copy resolution](#source-validation-and-receiver-scope). Once their reactive behavior has been set up, WIC reenables reactive expression evaluation for all existing and new instances and provided elements together and calls `flush()` to let the game state and DOM effects settle with freeze evaluation still disabled. WIC then reenables freeze evaluation and lets the resulting state changes and DOM effects settle. The cloner ignores additional clicks until initialization is complete.
 
 Clone initialization does not reevaluate debug settings.
 
@@ -508,15 +511,15 @@ A cloner starts uncapped. A missing, empty, or discarded `limit` leaves it uncap
 
 The result must be an integer that passes `Number.isInteger()` directly. For example, `3` supplies a cap of three and `"3"` is an invalid string result. If evaluation fails or the result is invalid, WIC logs the source cloner, the authored `limit`, and the reason, and keeps the previous cap. A cloner stays uncapped until its first valid result. WIC keeps the accepted expression for reevaluation and applies the next valid result.
 
-WIC counts the cloner's clone roots in the document and locks the cloner when that count equals or exceeds the cap. If an unfrozen cloner's cap settles below its count, WIC removes the excess roots in reverse creation order, starting with the newest root still in the document. With a zero or negative cap, this removal takes all in-document clone roots and the cloner stays locked at zero.
+If an unfrozen cloner's cap settles below its count of clone roots in the document, WIC removes the excess roots in reverse creation order, starting with the newest root still in the document. With a zero or negative cap, this removal takes all in-document clone roots.
 
 WIC uses the [normal clone removal cleanup](#removing-a-clone) with reactive expression evaluation enabled. Counter and state changes from cleanup propagate through ordinary reactivity and can change the cap again. WIC rechecks the resulting cap and count before removing any further excess clones.
 
 ### Freezing a cloner
 
-WIC evaluates the cloner's `freeze` expression reactively. Initial evaluation begins in the same phase as instance freeze expressions, after the other reactive effects settle. While the expression is truthy, WIC applies `.frozen` to the cloner and every `wic-cloner-remover` paired with it. The cloner and its paired removers ignore clicks while frozen. WIC holds the last applied cap and suspends automatic removal due to the cap, including any such removal that has yet to start.
+WIC evaluates the cloner's `freeze` expression reactively. Initial evaluation begins in the same phase as instance freeze expressions, after the other reactive effects settle. While the expression is truthy, WIC applies `.frozen` to the cloner and every `wic-cloner-remover` paired with it. The cloner and its paired removers ignore clicks while frozen. WIC holds the cloner's last applied cap and each frozen control's last applied `locked` state and `.locked` class. WIC suspends automatic removal due to the cap, including any such removal that has yet to start.
 
-When `freeze` is falsy, WIC removes `.frozen` from the cloner and its paired removers. When the cloner becomes unfrozen, WIC uses the current `limit` result under the [normal limit rules](#evaluating-the-clone-limit) and enforces the applied cap before the cloner or its paired removers act on another click. The cloner and its removers follow their own `locked` rules, so an element can have both `.locked` and `.frozen`.
+When `freeze` is falsy, WIC removes `.frozen` from the cloner and its paired removers. WIC resumes applying the `lock` result and uses the current `limit` result under the [normal limit rules](#evaluating-the-clone-limit). WIC enforces the applied cap and settles the cloner's and paired removers' locks, including any changes caused by cap-driven removals, before any of those elements acts on another click.
 
 ### Removing a clone
 
@@ -540,7 +543,7 @@ The optional `count` [expression](#expressions) specifies how many retained clon
 
 The `order` attribute selects the oldest retained clones in creation order with `first` or the newest with `last`. An absent or invalid `order` defaults to `last`.
 
-A remover's `locked` state is true when it is paired with a cloner that has no retained clones and false otherwise. WIC applies `.locked` exactly while that state is true. An unpaired element ignores clicks.
+While unfrozen, a remover's `locked` state is true when it is paired with a cloner that has no retained clones and false otherwise. WIC applies `.locked` exactly while that state is true. An unpaired element ignores clicks.
 
 A remover's `frozen` state is true exactly while it is paired with a [frozen cloner](#freezing-a-cloner).
 

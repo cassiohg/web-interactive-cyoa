@@ -28,7 +28,8 @@ const fixture = `<!doctype html>
 <wic-cloner id="child-create" template="guard-choice" location="#child-target">Child create</wic-cloner>
 <wic-cloner id="sibling-create" template="guard-choice" location="#sibling-target" mode="sibling">Sibling create</wic-cloner>
 <div id="guard-targets"><div id="child-target"></div><div id="sibling-target"></div></div>
-<wic-cloner id="retry-create" template="guard-choice" location="#summary__mirrored-placement, #fallback-placement">Retry create</wic-cloner>
+<wic-cloner id="retry-create" template="guard-choice" location="#summary__mirrored-placement, #fallback-placement"
+  lock="selected('freeze-live')">Retry create</wic-cloner>
 <wic-summary id="summary" selector="#guard-source"></wic-summary>
 <template id="guard-source-choice"><div id="mirrored-placement"></div></template>
 <guard-source-choice id="guard-source" force-select="true"></guard-source-choice>
@@ -174,7 +175,8 @@ async function liveLimitState(page) {
 			return { child, sibling, blocked: {
 				clones: mirror.querySelectorAll('guard-choice').length,
 				targetsConnectedInMirror: child.isConnected && sibling.isConnected && mirror.contains(child) && mirror.contains(sibling),
-				locked: ['child-create', 'sibling-create'].every(id => document.getElementById(id).classList.contains('locked')),
+				unlocked: ['child-create', 'sibling-create'].every(id => !document.getElementById(id).classList.contains('locked')),
+				bothHaveErrors: ['child-create', 'sibling-create'].every(id => document.getElementById(id).classList.contains('error')),
 			} };
 		});
 		report.observations.mirrorGuard = await guardReferences.evaluate(({ blocked }) => blocked);
@@ -185,11 +187,13 @@ async function liveLimitState(page) {
 		report.observations.guardRecovery = await page.evaluate(() => ({
 			child: document.querySelectorAll('#child-target > guard-choice').length,
 			sibling: document.getElementById('sibling-target').nextElementSibling?.localName,
-			unlocked: ['child-create', 'sibling-create'].every(id => !document.getElementById(id).classList.contains('locked')),
+			usableAndUnlocked: ['child-create', 'sibling-create'].every(id =>
+				!document.getElementById(id).matches('.error, .locked')),
 		}));
 		await page.locator('#retry-create').click();
 		report.observations.onlyMirrorTarget = await page.evaluate(() => ({
 			locked: document.getElementById('retry-create').classList.contains('locked'),
+			error: document.getElementById('retry-create').classList.contains('error'),
 			clones: document.querySelectorAll('#summary guard-choice').length,
 		}));
 		await page.evaluate(() => {
@@ -200,9 +204,24 @@ async function liveLimitState(page) {
 		await page.locator('#retry-create').click();
 		await page.waitForFunction(() => document.querySelector('#fallback-placement > guard-choice'));
 		report.observations.retryWithFallback = await page.evaluate(() => ({
-			unlocked: !document.getElementById('retry-create').classList.contains('locked'),
+			usableAndUnlocked: !document.getElementById('retry-create').matches('.error, .locked'),
 			fallbackClones: document.querySelectorAll('#fallback-placement > guard-choice').length,
 			mirrorClones: document.querySelectorAll('#summary guard-choice').length,
+		}));
+		await page.locator('#freeze-live').click();
+		await page.waitForFunction(() => document.querySelector('#retry-create.locked'));
+		await page.locator('#retry-create').click();
+		report.observations.retryWhileLocked = await page.evaluate(() => ({
+			lockedWithoutError: Boolean(document.querySelector('#retry-create.locked:not(.error)')),
+			fallbackClones: document.querySelectorAll('#fallback-placement > guard-choice').length,
+		}));
+		await page.locator('#freeze-live').click();
+		await page.waitForFunction(() => !document.getElementById('retry-create').matches('.error, .locked'));
+		await page.locator('#retry-create').click();
+		await page.waitForFunction(() => document.querySelectorAll('#fallback-placement > guard-choice').length === 2);
+		report.observations.retryAfterUnlock = await page.evaluate(() => ({
+			usableAndUnlocked: !document.getElementById('retry-create').matches('.error, .locked'),
+			fallbackClones: document.querySelectorAll('#fallback-placement > guard-choice').length,
 		}));
 		await page.locator('#raise-limit').click();
 		for (let count = 1; count <= 4; count++) {
@@ -244,12 +263,16 @@ async function liveLimitState(page) {
 			countAllRemovesRetainedClonesTogether: o.cleared.clones === 0 && o.cleared.nested === 0 &&
 				o.cleared.total === '0' && o.cleared.firstLocked && o.cleared.lastLocked,
 			counterChildrenSkipped: o.counterChildrenSkipped,
-			retainedChildAndSiblingMirrorGuard: o.mirrorGuard.clones === 0 && o.mirrorGuard.locked &&
-				o.mirrorGuard.targetsConnectedInMirror,
+			retainedChildAndSiblingMirrorGuard: o.mirrorGuard.clones === 0 && o.mirrorGuard.unlocked &&
+				o.mirrorGuard.bothHaveErrors && o.mirrorGuard.targetsConnectedInMirror,
 			retainedTargetsRecover: o.guardRecovery.child === 1 && o.guardRecovery.sibling === 'guard-choice' &&
-				o.guardRecovery.unlocked,
-			locationRetrySkipsMirrorMatches: o.onlyMirrorTarget.locked && o.onlyMirrorTarget.clones === 0 &&
-				o.retryWithFallback.unlocked && o.retryWithFallback.fallbackClones === 1 && o.retryWithFallback.mirrorClones === 0,
+				o.guardRecovery.usableAndUnlocked,
+			locationRetrySkipsMirrorMatches: o.onlyMirrorTarget.error && !o.onlyMirrorTarget.locked &&
+				o.onlyMirrorTarget.clones === 0 && o.retryWithFallback.usableAndUnlocked &&
+				o.retryWithFallback.fallbackClones === 1 && o.retryWithFallback.mirrorClones === 0,
+			lockExpressionControlsCreationWithoutCap: o.retryWhileLocked.lockedWithoutError &&
+				o.retryWhileLocked.fallbackClones === 1 && o.retryAfterUnlock.usableAndUnlocked &&
+				o.retryAfterUnlock.fallbackClones === 2,
 			liveLimitIncreasesCapacity: o.fullLiveLimit.clones.length === 4 && o.fullLiveLimit.total === '4' &&
 				o.fullLiveLimit.createLocked && !o.fullLiveLimit.removeLocked,
 			freezeHoldsLiveLimitAndBlocksClicks: [o.frozenLiveLimit, o.frozenLiveCreate, o.frozenLiveRemove].every(state =>

@@ -1,4 +1,4 @@
-import { handleClonerClick, handleClonerRemoverClick, observeClonerLocks } from './cloning';
+import { handleClonerClick, handleClonerRemoverClick, observeClonerAvailability } from './cloning';
 import { initializeElements } from './elements-initialization';
 import { handleDecrementClick, handleIncrementClick } from './increments';
 import { handlePickerClick, handlePickerOptionClick } from './picker';
@@ -14,7 +14,7 @@ export function initializeClicks(document: Document): void {
 	const wic = getWicState();
 	if (wic.clicksInitialized) return;
 	wic.clicksInitialized = true;
-	observeClonerLocks(wic, document);
+	observeClonerAvailability(wic, document);
 
 	// The first eligible element receives the click, including when its action is unavailable.
 	document.addEventListener('click', event => {

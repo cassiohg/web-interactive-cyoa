@@ -589,15 +589,18 @@ async function observe(page, name) {
 			check('forwardReferencesUseFinalIdsAndSavedDeclaration', forward.id === '_controls_forward'
 				&& target?.querySelector('b')?.textContent === 'Expanded target'
 				&& Boolean(document.getElementById('_controls_Clone-Choice')) === keep
-				&& !isLocked('forward-cloner')
+				&& !isLocked('forward-cloner') && !hasError('forward-cloner')
 				&& retained(source('paired-remover'), 'for', '_controls_forward', keep)
 				&& retained(source('forward-summary'), 'selector', '#_controls_target', keep));
-			check('referencesResolveAfterClipboardCleanup', isLocked('clipboard-child-cloner')
-				&& isLocked('clipboard-wrapper-cloner') === !keep && !document.querySelector('[data-clipboard-target]')
+			check('referencesResolveAfterClipboardCleanup', hasError('clipboard-child-cloner')
+				&& hasError('clipboard-wrapper-cloner') === !keep
+				&& !isLocked('clipboard-child-cloner') && !isLocked('clipboard-wrapper-cloner')
+				&& !document.querySelector('[data-clipboard-target]')
 				&& Boolean(document.querySelector('[data-reference-clipboard]')) === keep);
 			check('referencesResolveBeforeLockAndErrorClassesAreApplied', isLocked('paired-remover')
 				&& hasError('malformed-cloner') && !isLocked('malformed-cloner')
-				&& isLocked('lock-dependent-cloner') && isLocked('error-dependent-cloner')
+				&& hasError('lock-dependent-cloner') && hasError('error-dependent-cloner')
+				&& !isLocked('lock-dependent-cloner') && !isLocked('error-dependent-cloner')
 				&& retained(source('lock-dependent-cloner'), 'location', '#_controls_paired.locked', keep)
 				&& retained(source('error-dependent-cloner'), 'location', '#_controls_malformed.error', keep));
 			check('acceptedSettingsFollowRetention', Object.entries({
@@ -605,8 +608,8 @@ async function observe(page, name) {
 				mode: 'sibling', order: 'before',
 			}).every(([attribute, value]) => retained(forward, attribute, value, keep))
 				&& retained(source('paired-remover'), 'order', 'first', keep));
-			check('wellFormedSelectorsWithoutEligibleMatchesAreRetained', isLocked('unmatched-cloner')
-				&& !hasError('unmatched-cloner') && !hasError('unmatched-summary') && !hasError('ordinary-match-summary')
+			check('wellFormedSelectorsWithoutEligibleMatchesAreRetained', hasError('unmatched-cloner')
+				&& !isLocked('unmatched-cloner') && !hasError('unmatched-summary') && !hasError('ordinary-match-summary')
 				&& retained(source('unmatched-cloner'), 'location', '#_controls_no-match', keep)
 				&& retained(source('unmatched-summary'), 'selector', '#_controls_no-match', keep)
 				&& retained(source('ordinary-match-summary'), 'selector', '#_controls_ordinary', keep));

@@ -620,8 +620,9 @@ describe('initializeElements', () => {
 		expect(getWicState().lookupStates('remover')).toMatchObject({ locked: false });
 		expect(wicElementsWithTargets.get(unmatched)).toMatchObject({ kind: 'cloner', locationTarget: null });
 		expect(unmatched.getAttribute('location')).toBe('#missing');
-		expect(unmatched.classList.contains('error')).toBe(false);
-		expect(unmatched.classList.contains('locked')).toBe(true);
+		expect(unmatched.classList.contains('error')).toBe(true);
+		expect(unmatched.classList.contains('locked')).toBe(false);
+		expect(getWicState().lookupStates('unmatched')).toMatchObject({ locked: false });
 		expect(errorSpy.mock.calls.map(([diagnostic]) => [
 			diagnostic.source.id, diagnostic.attributeName, diagnostic.attributeValue,
 		])).toEqual([['counter', 'expression', ''], ['summary', 'selector', '['], ['remover', 'for', 'summary']]);

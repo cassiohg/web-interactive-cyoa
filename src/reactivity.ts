@@ -1,5 +1,7 @@
 import { createEffect, createRoot, createSignal, createStore, flush, onCleanup, runWithOwner, untrack } from '@solidjs/signals';
-import { applyClonerFrozen, applyClonerLimit, enforceClonerLimit, type ClonerConfiguration } from './cloning';
+import {
+	applyClonerFrozen, applyClonerLimit, applyClonerLock, enforceClonerLimit, type ClonerConfiguration,
+} from './cloning';
 import type { WicElementConfiguration } from './configuration-data';
 import { MAX_COUNTER_CONTRIBUTION } from './constants';
 import { debugName, diagnostics } from './diagnostics';
@@ -148,11 +150,12 @@ export function activateReactivity(): void {
 export function setupReactivity(
 	configuration: PreparedElementConfiguration, state: WicState, removeShowChildren: (element: Element) => void,
 ): void {
-	const hasLimitOrFreeze = (configuration.kind === 'cloner' || configuration.kind === 'roll') && (
+	const hasControlExpression = (configuration.kind === 'cloner' || configuration.kind === 'roll') && (
 		configuration.attributes.get('limit')?.resolved?.kind === 'expression' ||
-		configuration.attributes.get('freeze')?.resolved?.kind === 'expression');
+		configuration.attributes.get('freeze')?.resolved?.kind === 'expression' ||
+		(configuration.kind === 'cloner' && configuration.attributes.get('lock')?.resolved?.kind === 'expression'));
 	const reactive = configuration.kind === 'instance' ? configuration.reactive :
-		hasLimitOrFreeze || configuration.kind === 'increment' || configuration.kind === 'picker' ||
+		hasControlExpression || configuration.kind === 'increment' || configuration.kind === 'picker' ||
 		configuration.element.localName === 'wic-show';
 	if (!reactive) return;
 	const { evaluationEnabled, freezeEnabled } = getReactivityControls(state);
@@ -191,15 +194,19 @@ export function setupReactivity(
 	});
 }
 
-/** Registers the cloner's accepted limit and freeze expressions while evaluation is paused. */
+/** Registers the cloner's accepted limit, lock, and freeze expressions while evaluation is paused. */
 function setupClonerReactivity(
 	configuration: ClonerConfiguration, state: WicState,
 	evaluationEnabled: () => boolean, freezeEnabled: () => boolean,
 ): void {
 	const { element } = configuration;
 	const readLimit = createExpressionReader(configuration, 'limit', state);
+	const readLock = createExpressionReader(configuration, 'lock', state);
 	const readFreeze = createExpressionReader(configuration, 'freeze', state);
+	const isFrozen = readFreeze
+		? () => configuration.state?.frozen === true || (freezeEnabled() && Boolean(readFreeze())) : undefined;
 
+	// WIC holds pending cap and lock updates as freeze begins and resumes them once the applied freeze clears.
 	if (readFreeze) {
 		createEffect(() => freezeEnabled() ? Boolean(readFreeze()) : undefined, frozen => {
 			if (frozen === undefined) return;
@@ -208,14 +215,20 @@ function setupClonerReactivity(
 		}, { name: debugName(configuration, 'Apply cloner freeze') });
 	}
 
-	// Subscribe to the limit result while this cloner can apply changes to its cap.
+	// WIC applies the current cap and lock results even when either one would independently lock the cloner.
 	if (readLimit) {
-		createEffect(() => evaluationEnabled() && !configuration.state?.frozen ? readLimit() : undefined, limit => {
+		createEffect(() => evaluationEnabled() && !isFrozen?.() ? readLimit() : undefined, limit => {
 			if (limit === undefined) return;
 			const cloner = state.cloners.get(element);
 			if (!cloner || cloner.frozen) return;
 			if (validLimit(configuration, limit)) applyClonerLimit(state, cloner, limit);
 		}, { name: debugName(configuration, 'Apply cloner limit') });
+	}
+	if (readLock) {
+		createEffect(() => evaluationEnabled() && !isFrozen?.() ? Boolean(readLock()) : undefined, locked => {
+			const cloner = state.cloners.get(element);
+			if (cloner && !cloner.frozen && locked !== undefined) applyClonerLock(state, cloner, locked);
+		}, { name: debugName(configuration, 'Apply cloner lock') });
 	}
 }
 

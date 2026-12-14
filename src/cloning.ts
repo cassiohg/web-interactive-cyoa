@@ -39,6 +39,9 @@ export interface Cloner {
 	readonly configuration: ClonerConfiguration;
 	/** The applied value is available to callbacks before Solid commits signal writes. */
 	frozen: boolean;
+	lockedByExpression: boolean;
+	/** WIC keeps a failed attempt's error until it successfully inserts a later clone. */
+	insertionFailed: boolean;
 	/** WIC retains roots that page code detaches so a remover can still select them. */
 	readonly roots: Set<Element>;
 	/** WIC refreshes these removers' locks when the retained clone count changes. */
@@ -135,7 +138,7 @@ export function handleClonerClick(
 	state: WicState, configuration: ClonerConfiguration,
 	initializeElements: (root: Element, registerPreparedClone: (preparation: PreparationBatch) => void) => void,
 ): void {
-	// Settling can change the cap or freeze state and can remove the clicked cloner with a clone.
+	// Settling can change the lock, cap, or freeze state and can remove the clicked cloner with a clone.
 	settleReactivity(state);
 	const cloner = state.cloners.get(configuration.element);
 	if (!cloner || cloner.configuration !== configuration || cloner.frozen) return;
@@ -146,7 +149,7 @@ export function handleClonerClick(
 		const root = insertClone(state, cloner);
 		if (root) initializeElements(root, preparation => registerClone(state, cloner, root, preparation));
 	} finally {
-		// WIC also restores clicks when an invalid location or a full cloner prevented insertion.
+		// WIC also restores clicks when a cloner cannot insert a clone.
 		state.clicksEnabled = true;
 	}
 }
@@ -193,15 +196,16 @@ export function handleClonerRemoverClick(state: WicState, configuration: ClonerR
 export function initializeClonersAndRemovers(
 	state: WicState, cloners: readonly ClonerConfiguration[], removers: readonly ClonerRemoverConfiguration[],
 ): void {
-	// Register and lock each cloner before processing removers, which may appear earlier in the document.
+	// Register each cloner and apply its initial classes before processing removers that may appear earlier.
 	for (const configuration of cloners) {
-		const cloner: Cloner = { configuration, roots: new Set(), removers: new Set(), frozen: false };
+		const cloner: Cloner = {
+			configuration, roots: new Set(), removers: new Set(), frozen: false,
+			lockedByExpression: false, insertionFailed: false,
+		};
 		state.cloners.set(configuration.element, cloner);
 		initializeProvidedStates(configuration, { locked: false, frozen: false });
 		applyProvidedState(configuration, 'frozen', false);
-		const location = configuration.attributes.get('location');
-		configuration.element.classList.toggle('error', !configuration.template || !location || !!location.rejected);
-		updateClonerLock(state, cloner);
+		updateClonerAvailability(state, cloner);
 	}
 
 	// Record each pairing and apply the initial lock so the cloner can update its removers later.
@@ -225,11 +229,22 @@ export function initializeClonersAndRemovers(
  */
 export function applyClonerLimit(state: WicState, cloner: Cloner, limit: number): void {
 	cloner.configuration.limit = limit;
-	updateClonerLock(state, cloner);
+	updateClonerAvailability(state, cloner);
 }
 
 /**
- * Applies the cloner's freeze state and lets its limit resume when it becomes unfrozen.
+ * Applies the cloner's lock expression and checks whether the expression or cap locks the cloner.
+ * @param state Shared WIC state for checking placement and scheduling excess removal.
+ * @param cloner The cloner that owns the expression.
+ * @param locked Whether the current expression result is truthy.
+ */
+export function applyClonerLock(state: WicState, cloner: Cloner, locked: boolean): void {
+	cloner.lockedByExpression = locked;
+	updateClonerAvailability(state, cloner);
+}
+
+/**
+ * Applies the cloner's freeze state and resumes its cap checks and locks when it becomes unfrozen.
  * @param state Shared WIC state for refreshing the cloner's lock and checking its cap.
  * @param cloner The cloner and its paired removers.
  * @param frozen The current result of the cloner's freeze expression, or its default on reset.
@@ -238,17 +253,21 @@ export function applyClonerFrozen(state: WicState, cloner: Cloner, frozen: boole
 	cloner.frozen = frozen;
 	applyProvidedState(cloner.configuration, 'frozen', frozen);
 	for (const remover of cloner.removers) applyProvidedState(remover, 'frozen', frozen);
-	// A frozen cap can already be below the count when the cloner becomes unfrozen.
-	if (!frozen) updateClonerLock(state, cloner);
+	// Clone counts can change elsewhere in WIC while the cap and the paired controls' locks are held.
+	if (!frozen) {
+		updateClonerAvailability(state, cloner);
+		updateRemoverLocks(cloner);
+	}
 }
 
 /**
- * Restores surviving cloners' cap and freeze defaults and clears count errors on paired removers.
+ * Restores surviving cloners' cap, lock, and freeze defaults and clears count errors on paired removers.
  * @param state The WIC lifetime whose clones have been removed by reset.
  */
 export function resetCloners(state: WicState): void {
 	for (const cloner of state.cloners.values()) {
 		cloner.configuration.limit = null;
+		cloner.lockedByExpression = false;
 		applyClonerFrozen(state, cloner, false);
 		for (const remover of cloner.removers) {
 			if (remover.attributes.get('count')?.resolved?.kind === 'expression') {
@@ -290,8 +309,8 @@ export function enforceClonerLimit(state: WicState, configuration: ClonerConfigu
 	return true;
 }
 
-/** Publishes the lock from placement and limit, then checks whether the cloner can use the insertion parent. */
-function updateClonerLock(state: WicState, cloner: Cloner, retryLocation = false): Node | null {
+/** Refreshes placement errors and unfrozen locks, then returns the insertion parent when an attempt can proceed. */
+function updateClonerAvailability(state: WicState, cloner: Cloner, retryLocation = false): Node | null {
 	const { configuration } = cloner;
 	const { element, limit, mode, template } = configuration;
 	let target = configuration.locationTarget;
@@ -305,31 +324,34 @@ function updateClonerLock(state: WicState, cloner: Cloner, retryLocation = false
 		}
 	}
 	const parent = target && insertionParent(state, target, mode);
+	const location = configuration.attributes.get('location');
+	const canPlace = !!template && !!location && !location.rejected && !!parent;
+	element.classList.toggle('error', !canPlace || cloner.insertionFailed);
+	if (cloner.frozen) return null;
 
-	// Lock at the cap, and defer removal of any excess until the cap and freeze state settle.
+	// WIC checks the cap independently of the lock expression and defers excess removal until the game state settles.
 	let count = 0;
 	if (limit !== null) {
 		for (const root of cloner.roots) if (isInDocument(root, element.ownerDocument)) count++;
-		if (!cloner.frozen && count > Math.max(0, limit)) queueLimitCheck(state, configuration);
+		if (count > Math.max(0, limit)) queueLimitCheck(state, configuration);
 	}
-	const location = configuration.attributes.get('location');
-	const validLocation = !!location && !location.rejected;
-	const atLimit = limit !== null && count >= limit;
-	applyProvidedState(configuration, 'locked', atLimit || (validLocation && !parent));
-	return validLocation && template && !atLimit ? parent : null;
+	const locked = cloner.lockedByExpression || (limit !== null && count >= limit);
+	applyProvidedState(configuration, 'locked', locked);
+	return canPlace && !locked ? parent : null;
 }
 
-/** Each paired remover stays available while the cloner retains any clone. */
+/** Each unfrozen paired remover stays unlocked while the cloner retains any clone. */
 function updateRemoverLocks(cloner: Cloner): void {
+	if (cloner.frozen) return;
 	for (const remover of cloner.removers) applyProvidedState(remover, 'locked', cloner.roots.size === 0);
 }
 
 /**
- * Refreshes cloner locks when elements enter or leave the document. WIC retains clone records for later cleanup.
- * @param state Shared state containing the cloners whose locks depend on document attachment.
+ * Refreshes cloner placement errors and locks when elements enter or leave the document.
+ * @param state Shared state containing cloners and their retained clones.
  * @param document The document containing their locations and clones.
  */
-export function observeClonerLocks(state: WicState, document: Document): void {
+export function observeClonerAvailability(state: WicState, document: Document): void {
 	const MutationObserver = document.defaultView?.MutationObserver;
 	if (!MutationObserver) return;
 	const observer = new MutationObserver(records => {
@@ -338,7 +360,7 @@ export function observeClonerLocks(state: WicState, document: Document): void {
 			Array.from(record.addedNodes).some(node => node.nodeType === 1) ||
 			Array.from(record.removedNodes).some(node => node.nodeType === 1));
 		// Check saved targets and live clone counts now. A later cloner click can retry a missing target's selector.
-		if (changedElements) for (const cloner of state.cloners.values()) updateClonerLock(state, cloner);
+		if (changedElements) for (const cloner of state.cloners.values()) updateClonerAvailability(state, cloner);
 	});
 	observer.observe(document, { childList: true, subtree: true });
 }
@@ -348,7 +370,7 @@ function insertClone(state: WicState, cloner: Cloner): Element | undefined {
 	const { configuration } = cloner;
 	const { element, template, mode, order } = configuration;
 	const document = element.ownerDocument;
-	const parent = updateClonerLock(state, cloner, true);
+	const parent = updateClonerAvailability(state, cloner, true);
 	const target = configuration.locationTarget;
 	if (!parent || !target || !template) return;
 
@@ -362,9 +384,11 @@ function insertClone(state: WicState, cloner: Cloner): Element | undefined {
 		const clone = document.createElement(template.id);
 		attributeName = 'location';
 		parent.insertBefore(clone, before);
+		cloner.insertionFailed = false;
 		return clone;
 	} catch (error) {
-		updateClonerLock(state, cloner);
+		cloner.insertionFailed = true;
+		updateClonerAvailability(state, cloner);
 		diagnostics.error({
 			source: element, attributeName, attributeValue: configuration.attributes.get(attributeName)?.originalValue ?? null,
 			reason: `Unable to insert the clone. ${String(error)}`,
@@ -380,10 +404,10 @@ function registerClone(state: WicState, cloner: Cloner, root: Element, preparati
 		removeElements(state, [root]);
 		return;
 	}
-	// Save the batch by root for cleanup, and add the root to its cloner's creation order before refreshing locks.
+	// Save the batch by root for cleanup, then refresh the cloner and its removers with the new clone recorded.
 	state.clones.set(root, { cloner, configurations });
 	cloner.roots.add(root);
-	updateClonerLock(state, cloner);
+	updateClonerAvailability(state, cloner);
 	updateRemoverLocks(cloner);
 }
 
@@ -524,12 +548,12 @@ export function removeElements(state: WicState, roots: Iterable<Element>): void 
 	}
 	removeSummaryElements(state, elements);
 
-	// Forget locations WIC just removed and refresh cloner and remover locks.
+	// Forget locations WIC just removed, then refresh placement errors and the unfrozen controls' locks.
 	// The next cloner click can resolve its location again.
 	for (const cloner of state.cloners.values()) {
 		const { locationTarget } = cloner.configuration;
 		if (locationTarget && elements.has(locationTarget)) cloner.configuration.locationTarget = null;
-		updateClonerLock(state, cloner);
+		updateClonerAvailability(state, cloner);
 		updateRemoverLocks(cloner);
 	}
 }
