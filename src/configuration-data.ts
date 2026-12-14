@@ -38,10 +38,12 @@ export type ExtractedConfiguration = ExtractedExpression | ExtractedList;
 
 /** Complete saved strings shared by all present supported attributes. */
 interface CapturedValues {
-	/** The complete value before substitution; missing attributes have no entry in the containing map. */
+	/** The complete value before dynamic substitution, after any template arguments on an instance. */
 	readonly originalValue: string;
-	/** Accepted final text on receivers, reusable text on inert sources, or the substituted nonconfiguration value. */
+	/** Final receiver text, saved source text, or the substituted nonconfiguration value. */
 	resolvedValue: string;
+	/** Only a saved template can require argument substitution before WIC reads the definition on an instance. */
+	readonly deferred?: true;
 	/** Reusable source; null records a rejected definition independently of its receiver result. */
 	definition?: ConfigurationDefinition | null;
 	/** Final receiver text and validated trees for the scalar or winning list entries. */

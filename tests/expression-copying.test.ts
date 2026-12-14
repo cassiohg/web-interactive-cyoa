@@ -272,6 +272,26 @@ describe('createCopyResolutionBatch', () => {
 		}
 	});
 
+	test('reports a deferred template attribute after binding its address and still links other attributes', () => {
+		const template = owner('_shop_rule', [['hide', 'expression', 'soldOut']], { tag: 'template', receiver: false });
+		template.attributes.set('selectable', {
+			kind: 'expression', originalValue: 'price', resolvedValue: 'price', deferred: true,
+		});
+		const call = "copy('@rule', 'SELECTABLE')";
+		const receiver = owner('buyer', [
+			['hide', 'expression', "copy('@rule', 'HIDE')"], ['selectable', 'expression', call],
+		], { scope: extendScope(scopes, EMPTY_SCOPE, 'shop') });
+		const batch = createCopyResolutionBatch(registry(template, receiver), [receiver]);
+
+		expect(batch.get(receiver, 'selectable')).toBeNull();
+		expect(serializeConfiguration(materializeConfiguration(batch.get(receiver, 'hide')))).toBe('(soldOut)');
+		expect(errors).toEqual([expect.objectContaining({
+			source: receiver.element, attributeName: 'selectable', attributeValue: call, offendingPart: call,
+			reason: expect.stringContaining('argument substitution during instance expansion'),
+			details: { id: '_shop_rule', attribute: 'selectable', expected: 'an expression' },
+		})]);
+	});
+
 	test('links against the current registry in each batch without changing an earlier result', () => {
 		const bridge = owner('bridge', [['hide', 'expression', "copy('gate', 'hide') + 1"]]);
 		const first = owner('first', [['hide', 'expression', "copy('bridge', 'hide') * 2"]]);

@@ -4,6 +4,7 @@ import { HTML_NAMESPACE_URI } from './constants';
 import { INSTANCE_ATTRIBUTES, type CapturedAttributes } from './configuration-data';
 import { readConfigurationDefinition } from './configuration-reading';
 import { DEFAULT_DYNAMIC_PARAMETERS } from './configuration-scopes';
+import { prepareTemplateArguments } from './template-arguments';
 
 /** One initial template definition retained independently of its authored declaration. */
 export interface SavedTemplate {
@@ -11,15 +12,17 @@ export interface SavedTemplate {
 	readonly id: string;
 	/** Actual declaration retained for diagnostics and optional inspection after removal. */
 	readonly element: HTMLTemplateElement;
-	/** Saved template that receives replacements from this specialization. */
+	/** Saved template that receives replacements and arguments from this specialization. */
 	readonly baseTemplate?: SavedTemplate;
 	/** Bare setting supplied by this declaration or a template it inherits. */
 	readonly unwrap?: true;
-	/** Ordinary defaults and accepted reusable configuration text, excluding rejected expression defaults. */
+	/** Only this declaration's strings apply to its own defaults and content. */
+	readonly argumentMatcher?: RegExp;
+	/** This declaration's ID and local defaults, including authored text for deferred configurations. */
 	readonly attributes: ReadonlyMap<string, string>;
-	/** Detached attribute nodes for inherited index attributes with names accepted by the HTML parser. */
+	/** This declaration's detached index attribute nodes preserve names accepted by the HTML parser. */
 	readonly indexAttributes?: ReadonlyMap<string, Attr>;
-	/** Effective configuration definitions and rejections, also used for direct template copy targets. */
+	/** Effective checked, rejected and deferred configurations for instance defaults and direct template copies. */
 	readonly configurations: CapturedAttributes;
 	/**
 	 * Copies the saved unexpanded content without exposing the retained snapshot.
@@ -43,28 +46,14 @@ export function findSavedTemplate(templates: ReadonlyMap<string, SavedTemplate>,
 	return template?.id === id ? template : undefined;
 }
 
-/** Applies the base template's defaults wherever the specialization supplies no override. */
-function inheritTemplateDefaults(template: SavedTemplate, baseTemplate: SavedTemplate): SavedTemplate {
-	const attributes = new Map(baseTemplate.attributes);
-	for (const [name, value] of template.attributes) attributes.set(name, value);
-	const indexAttributes = baseTemplate.indexAttributes && template.indexAttributes
-		? new Map([...baseTemplate.indexAttributes, ...template.indexAttributes])
-		: template.indexAttributes ?? baseTemplate.indexAttributes;
-
-	// Share the checked definitions and give each template ID its own records for copy resolution.
-	const configurations: CapturedAttributes = new Map();
+/** Links the specialization to its base and saves each effective configuration under the specialization's ID. */
+function inheritTemplateConfigurations(template: SavedTemplate, baseTemplate: SavedTemplate): SavedTemplate {
+	// Each ID needs distinct records for copy resolution. Even rejected and deferred overrides take precedence.
 	for (const [name, attribute] of baseTemplate.configurations) {
-		if (!template.configurations.has(name)) configurations.set(name, { ...attribute });
+		if (!template.configurations.has(name)) template.configurations.set(name, { ...attribute });
 	}
-	for (const [name, attribute] of template.configurations) {
-		// The source check removed rejected text from the specialization's defaults, but the override still applies.
-		if (attribute.definition === null) attributes.delete(name);
-		configurations.set(name, attribute);
-	}
-	return {
-		...template, baseTemplate, unwrap: template.unwrap ?? baseTemplate.unwrap,
-		attributes, indexAttributes, configurations,
-	};
+	// Expansion needs each declaration's local defaults when its incoming argument values are available.
+	return { ...template, baseTemplate, unwrap: template.unwrap ?? baseTemplate.unwrap };
 }
 
 /** Resolves each inheritance chain once, then discards every definition with an invalid chain. */
@@ -106,10 +95,10 @@ function resolveTemplateInheritance(
 			current = inherited;
 		}
 
-		// Apply defaults from the base toward the specialization, or discard the whole chain when the base is invalid.
+		// Resolve inherited settings from the base outward, or discard the whole chain when the base is invalid.
 		for (let index = chain.length - 1; index >= 0; index--) {
 			const specialization = chain[index]!;
-			base = base && inheritTemplateDefaults(specialization, base);
+			base = base && inheritTemplateConfigurations(specialization, base);
 			resolved.set(specialization, base);
 		}
 	}
@@ -162,6 +151,7 @@ export function discoverTemplates(
 		// Save the declaration's expansion settings separately from the attributes that can supply instance defaults.
 		const inherit = declaration.getAttribute('inherit');
 		const unwrap = declaration.getAttributeNode('unwrap');
+		const argumentMatcher = prepareTemplateArguments(declaration.getAttribute('arguments'));
 		if (unwrap) discardBareAttributeValue(unwrap);
 
 		// Save accepted bare defaults. Index attribute nodes preserve names that the string-based DOM setter can reject.
@@ -169,7 +159,7 @@ export function discoverTemplates(
 		let indexAttributes: Map<string, Attr> | undefined;
 		for (const attribute of declaration.attributes) {
 			const { name } = attribute;
-			if (name === 'inherit' || name === 'unwrap') continue;
+			if (name === 'inherit' || name === 'unwrap' || name === 'arguments') continue;
 			const depth = indexAttributeDepth(name, index);
 			if (depth || name === 'scope' || name === 'index') discardBareAttributeValue(attribute);
 			if (depth) (indexAttributes ??= new Map()).set(name, attribute.cloneNode() as Attr);
@@ -177,11 +167,17 @@ export function discoverTemplates(
 		}
 		// Keep a private content snapshot and expose only fresh copies to expansion.
 		const content = declaration.content.cloneNode(true) as DocumentFragment;
-		// Check configurations before defaults reach instances, retaining source context independently of accepted text.
+		// An argument can supply entire list items or copy calls. Only the instance can read those configurations.
 		const configurations: CapturedAttributes = new Map();
 		for (const [name, kind] of INSTANCE_ATTRIBUTES) {
 			const originalValue = attributes.get(name);
 			if (!kind || originalValue === undefined) continue;
+			if (argumentMatcher && originalValue.search(argumentMatcher) !== -1) {
+				configurations.set(name, { kind, originalValue, resolvedValue: originalValue, deferred: true });
+				continue;
+			}
+
+			// Save the checked definition for reuse and retain only accepted text on the declaration.
 			const definition = readConfigurationDefinition(declaration, name, kind, originalValue, true, parameters);
 			configurations.set(name, { kind, originalValue, resolvedValue: definition?.text ?? '', definition });
 			if (definition) {
@@ -196,6 +192,7 @@ export function discoverTemplates(
 			id,
 			element: declaration,
 			unwrap: unwrap ? true : undefined,
+			argumentMatcher,
 			attributes,
 			indexAttributes,
 			configurations,
