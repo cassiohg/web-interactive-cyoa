@@ -214,7 +214,7 @@ To change the markers for the whole page, use the first `wic-settings` in the do
 Use an increment and a paired decrement when only the quantity needs to change.
 
 ```html
-<wic-increment id="add-ration" contributions="rations += 1" limit="4">
+<wic-increment id="add-ration" contributions="rations += 1" max="4">
   <button type="button">Add ration</button>
 </wic-increment>
 <wic-decrement for="add-ration">
@@ -223,9 +223,13 @@ Use an increment and a paired decrement when only the quantity needs to change.
 <p>Rations <wic-show expression="rations"></wic-show></p>
 ```
 
-Each click accepted by the increment adds one to its count. The decrement takes one away and locks when its paired count reaches zero. WIC multiplies each finite per-click amount by the current count, so adding `gold += -price` charges the current price for every accumulated ration. If a product exceeds the contribution bound, WIC uses zero for that counter until the product becomes valid again. A nonblank `for` that fails to identify a live increment gives the decrement `.error`.
+Each accepted increment click adds one to the count, and each accepted decrement click subtracts one. WIC multiplies each per-click amount by the current count, so adding `gold += -price` charges the current price for every ration. WIC logs an invalid product and contributes zero for that counter until the product is valid again. A nonblank `for` that fails to identify a live increment gives the decrement `.error`.
 
-The increment locks at its `limit` or while its `lock` expression is truthy. A paired decrement can still lower a positive count. Lowering the limit lowers the count as needed. A truthy `freeze` blocks both controls and holds their applied cap, lock, and color states while contributions can still update. Paired decrements also receive the increment's `colors` classes. When the controls thaw, WIC enforces the current cap.
+Use optional reactive `min` and `max` expressions to set inclusive count bounds. Their results must be integers from `-4503599627370495` through `4503599627370495`. Missing, blank, or discarded expressions default to zero for `min` and `4503599627370495` for `max`. The count starts at zero, then WIC adjusts it to the nearest bound whenever it falls outside the applied range while unfrozen. A negative `min` allows a count below zero. Equal bounds hold the count at their shared value and lock both directions.
+
+If a bound's evaluation fails or gives an invalid result, WIC logs an error and uses that bound's last applied value. If the resulting `min` exceeds `max`, WIC logs an error and keeps the last valid pair applied since initialization or reset, using both defaults until a valid pair applies.
+
+The increment locks at its upper bound, and each paired decrement locks at the lower bound. Each control can also use its own reactive `lock` expression to block its clicks while the expression is truthy. It defaults to false. A truthy `freeze` on the increment blocks clicks on both controls, holds the applied bounds and each control's lock and colors, and suspends automatic count adjustments. Paired decrements receive the increment's `colors` classes. Contributions can still update for the held count. When the controls thaw, WIC settles bounds, count, locks, and colors before accepting clicks.
 
 ### Clone a template into the page
 
@@ -253,13 +257,13 @@ Use a cloner for a row or card that contains its own HTML and choices. Its `temp
 
 Each successful cloner click creates one instance of the named template. Use the exact template ID and a CSS `location` selector. The cloner uses the first eligible match and keeps it while it's in the document. An unfrozen click retries the selector if the destination is missing. The default `mode="child"` and `order="after"` append the clone as the last child. With child mode, use `order="before"` for the first child. With `mode="sibling"`, `order` places the clone immediately before or after the location. A truthy `lock` expression or a reached limit locks the cloner and blocks new clones.
 
-The remover's `for` is the cloner's ID. A remover locks when its cloner has no retained clones. WIC evaluates a saved `count` expression once per accepted click. A nonnegative integer removes that many clones, or all retained clones if fewer remain. The string `'all'` clears them. A missing, blank, or discarded `count` defaults to one. Use `order="first"` to remove the oldest clones or the default `last` to remove the newest, using creation order.
+The remover's `for` is the cloner's ID. Each paired remover locks when its own reactive `lock` expression is truthy or its cloner has no retained clones. The expression defaults to false. WIC evaluates a saved `count` expression once per accepted click. A nonnegative integer removes that many clones, or all retained clones if fewer remain. The string `'all'` clears them. A missing, blank, or discarded `count` defaults to one. Use `order="first"` to remove the oldest clones or the default `last` to remove the newest, using creation order.
 
 Removing a clone withdraws its contributions and those of its contents. A cloner's `limit` counts clone roots in the document. When it falls, WIC removes excess clones newest first. A truthy `freeze` holds the cap and the locks on the cloner and its paired removers. It pauses both click actions and cap reductions until the cloner becomes unfrozen.
 
 A cloner receives `.error` when its destination or template is unusable or a clone attempt fails. A valid selector with zero matches stays saved for a later click. A successful insertion clears an earlier creation or insertion failure. A remover with a missing or invalid pairing receives `.error`, including when WIC removes its cloner. If a saved `count` expression fails or returns an invalid result during play, WIC logs an error, applies `.error`, and skips removal for that click. A later valid result, including zero, clears that error. Reset also clears `count` errors from removers that remain paired.
 
-Cloner, increment, and roll limits can read game state. A missing, blank, or discarded `limit` starts uncapped. An accepted limit must evaluate to an integer number. Zero or a negative number allows zero. If evaluation fails during play, WIC keeps the previous cap until a valid result arrives. WIC applies `.locked` and `.frozen` to the relevant controls.
+Cloner and roll limits can read game state. A missing, blank, or discarded `limit` starts uncapped. An accepted limit must evaluate to an integer number. Zero or a negative number allows zero. If evaluation fails during play, WIC keeps the previous cap until a valid result arrives. WIC applies `.locked` and `.frozen` to the relevant controls.
 
 ### Roll a random result
 
@@ -337,7 +341,7 @@ Use stable IDs and classes for summary and picker selectors. WIC matches existin
 
 ## Reset and check the game in play
 
-`wic-reset` clears player selections, picker assignments and menus, clones, increment counts, and roll results. It restores and reevaluates the original rules on surviving elements. A choice that starts force-selected and its contributions can therefore reappear. Automatic IDs and surviving index scopes continue their sequences. Player progress lives in the current page. Reloading starts a fresh game.
+`wic-reset` clears player selections, picker assignments and menus, clones, and roll results. It restores and reevaluates the original rules on surviving elements. Each increment returns to zero and its default bounds before its saved expressions are reevaluated, so a positive minimum can raise its count again during reset. A choice that starts force-selected and its contributions can therefore reappear. Automatic IDs and surviving index scopes continue their sequences. Player progress lives in the current page. Reloading starts a fresh game.
 
 For a page under development, put `<wic-debug keep-configurations state-change></wic-debug>` in the body. WIC reads the first debug element at startup. Each flag is enabled by a bare or blank value or by `true`, `t`, or `1`. `keep-configurations` shows accepted authored attributes in the page inspector, with resolved parameters and copies on the elements that use them. With the flag off, WIC removes processed configuration attributes from the page. `state-change` logs instance states, applied roll and increment limits and contributions, and changes to an increment's count, lock, and freeze. Each log identifies the source element and its saved ID when available.
 

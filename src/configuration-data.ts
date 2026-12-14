@@ -134,13 +134,14 @@ export const PROVIDED_ATTRIBUTES = {
 	],
 	'wic-cloner-remover': [
 		['id', undefined, true], ['for', undefined, true, { required: true }], ['order', undefined, false],
-		['count', 'expression', true],
+		['count', 'expression', true], ['lock', 'expression', true],
 	],
 	'wic-increment': [
 		['id', undefined, true], ['contributions', 'contributions', true], ['colors', 'colors', true],
-		['lock', 'expression', true], ['freeze', 'expression', true], ['limit', 'expression', true],
+		['lock', 'expression', true], ['freeze', 'expression', true], ['min', 'expression', true],
+		['max', 'expression', true],
 	],
-	'wic-decrement': [['id', undefined, true], ['for', undefined, true]],
+	'wic-decrement': [['id', undefined, true], ['for', undefined, true], ['lock', 'expression', true]],
 	'wic-roll': [
 		['id', undefined, true], ['counter', undefined, true, { required: true }],
 		['min', undefined, true, { required: true }], ['max', undefined, true, { required: true }],

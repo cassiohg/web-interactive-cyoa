@@ -1,17 +1,24 @@
 import { createSignal, untrack } from '@solidjs/signals';
 import type { WicElementConfiguration } from './configuration-data';
+import { MAX_COUNTER_CONTRIBUTION } from './constants';
 import { diagnostics } from './diagnostics';
-import { applyProvidedState, initializeProvidedStates, queueLimitCheck, settleReactivity, type ProvidedStates } from './reactivity';
+import type { ExpressionValue } from './expression-evaluation';
+import { getExpressionSource } from './expression-readers';
+import {
+	applyProvidedState, initializeProvidedStates, queueLimitCheck, settleReactivity, type ProvidedStates,
+} from './reactivity';
 import type { WicState } from './wic-state';
+
+const MAX_INCREMENT_COUNT = Math.floor(MAX_COUNTER_CONTRIBUTION);
 
 export type IncrementConfiguration = WicElementConfiguration & ProvidedStates & {
 	readonly kind: 'increment';
-	limit: number | null;
 };
 
 export type DecrementConfiguration = WicElementConfiguration & ProvidedStates & {
 	readonly kind: 'decrement';
 	increment: Element | null;
+	lockedByExpression: boolean;
 };
 
 /** The count, applied states, and elements that follow this increment. */
@@ -21,6 +28,8 @@ export interface Increment {
 	readonly setCount: (count: number) => void;
 	readonly decrements: Set<DecrementConfiguration>;
 	readonly colors: Set<string>;
+	min: number;
+	max: number;
 	frozen: boolean;
 	locked: boolean;
 	lockedByExpression: boolean;
@@ -41,7 +50,7 @@ export function initializeIncrementsAndDecrements(
 		const [readCount, setCount] = createSignal(0, { name: `Accumulated clicks (${name})` });
 		state.increments.set(configuration.element, {
 			configuration, readCount, setCount, decrements: new Set(), colors: new Set(),
-			frozen: false, locked: false, lockedByExpression: false,
+			min: 0, max: MAX_INCREMENT_COUNT, frozen: false, locked: false, lockedByExpression: false,
 		});
 		initializeProvidedStates(configuration, { locked: false, frozen: false });
 		applyProvidedState(configuration, 'locked', false);
@@ -57,7 +66,7 @@ export function initializeIncrementsAndDecrements(
 		} else {
 			configuration.increment = null;
 		}
-		const locked = Boolean(increment && untrack(increment.readCount) === 0);
+		const locked = Boolean(increment && decrementLocked(increment, configuration, untrack(increment.readCount)));
 		const frozen = increment?.frozen ?? false;
 		initializeProvidedStates(configuration, { locked, frozen });
 		applyProvidedState(configuration, 'locked', locked);
@@ -66,13 +75,17 @@ export function initializeIncrementsAndDecrements(
 	}
 }
 
-/** An increment can be locked by its own expression or by a reached cap. */
+/** The upper bound and the increment's own expression determine its lock. */
 function incrementLocked(increment: Increment, count: number): boolean {
-	const { limit } = increment.configuration;
-	return increment.lockedByExpression || (limit !== null && count >= limit);
+	return increment.lockedByExpression || count >= increment.max;
 }
 
-/** Publishes a real count change from a click, limit reduction, or reset. */
+/** The lower bound and the decrement's own expression determine its lock. */
+function decrementLocked(increment: Increment, decrement: DecrementConfiguration, count: number): boolean {
+	return decrement.lockedByExpression || count <= increment.min;
+}
+
+/** Publishes a real count change from a click, an adjustment to a bound, or reset. */
 function applyIncrementCount(increment: Increment, count: number): void {
 	if (untrack(increment.readCount) === count) return;
 	increment.setCount(count);
@@ -89,15 +102,20 @@ function applyIncrementLock(increment: Increment, count: number): void {
 	applyProvidedState(increment.configuration, 'locked', locked);
 }
 
-/** Stores and logs the applied limit, including the uncapped default on reset. */
-function setIncrementLimit(configuration: IncrementConfiguration, limit: number | null): void {
-	if (configuration.limit === limit) return;
-	configuration.limit = limit;
-	diagnostics.providedStateChange(configuration, 'limit', limit);
+/** Stores both bounds together before logging any changes. */
+function setIncrementBounds(increment: Increment, min: number, max: number): boolean {
+	const minChanged = increment.min !== min;
+	const maxChanged = increment.max !== max;
+	if (!minChanged && !maxChanged) return false;
+	increment.min = min;
+	increment.max = max;
+	if (minChanged) diagnostics.providedStateChange(increment.configuration, 'min', min);
+	if (maxChanged) diagnostics.providedStateChange(increment.configuration, 'max', max);
+	return true;
 }
 
 /**
- * Increases a live increment's count after the current cap, lock, and freeze settle.
+ * Increases a live increment's count after the current bounds, lock, and freeze settle.
  * @param state Shared registry and reactivity for this document.
  * @param configuration The clicked increment.
  */
@@ -120,50 +138,99 @@ export function handleDecrementClick(state: WicState, configuration: DecrementCo
 	const increment = configuration.increment && state.increments.get(configuration.increment);
 	if (!increment || increment.frozen) return;
 	const count = untrack(increment.readCount);
-	if (count > 0) applyIncrementCount(increment, count - 1);
+	if (!decrementLocked(increment, configuration, count)) applyIncrementCount(increment, count - 1);
 }
 
-/** Applies an unfrozen increment's lock and the locks determined by its count. */
+/**
+ * Applies a paired decrement's expression result and refreshes its lock against the current count.
+ * @param state Shared registry of active increments.
+ * @param decrement The paired decrement that owns the expression.
+ * @param locked Whether the current expression result is truthy.
+ */
+export function applyDecrementLock(state: WicState, decrement: DecrementConfiguration, locked: boolean): void {
+	const increment = decrement.increment && state.increments.get(decrement.increment);
+	if (!increment || increment.frozen) return;
+	decrement.lockedByExpression = locked;
+	applyProvidedState(decrement, 'locked', decrementLocked(increment, decrement, untrack(increment.readCount)));
+}
+
+/**
+ * Applies the locks of an unfrozen increment and its paired decrements.
+ * @param increment The active increment and its paired decrements.
+ * @param count The count used to check both bounds.
+ * @param lockedByExpression Whether the increment's own lock expression is truthy.
+ */
 export function applyIncrementLocks(increment: Increment, count: number, lockedByExpression: boolean): void {
 	if (increment.frozen) return;
 	increment.lockedByExpression = lockedByExpression;
 	applyIncrementLock(increment, count);
-	for (const decrement of increment.decrements) applyProvidedState(decrement, 'locked', count === 0);
+	for (const decrement of increment.decrements) {
+		applyProvidedState(decrement, 'locked', decrementLocked(increment, decrement, count));
+	}
 }
 
-/** Queues a reduction only when the unfrozen count exceeds the applied cap. */
-function checkIncrementLimit(state: WicState, increment: Increment, count?: number): void {
-	const { limit } = increment.configuration;
-	if (!increment.frozen && limit !== null && (count ?? untrack(increment.readCount)) > Math.max(0, limit)) {
+/** Queues an adjustment when the unfrozen count lies outside the applied bounds. */
+function checkIncrementBounds(state: WicState, increment: Increment, count = untrack(increment.readCount)): void {
+	if (!increment.frozen && (count < increment.min || count > increment.max)) {
 		queueLimitCheck(state, increment.configuration);
 	}
 }
 
-/** Saves a valid cap, refreshes the increment's lock, and queues any excess count. */
-export function applyIncrementLimit(state: WicState, increment: Increment, limit: number): void {
-	setIncrementLimit(increment.configuration, limit);
-	const count = untrack(increment.readCount);
-	applyIncrementLock(increment, count);
-	checkIncrementLimit(state, increment, count);
+/** Validates an evaluated bound and supplies the applied value when evaluation or validation fails. */
+function resolveIncrementBound(increment: Increment, name: 'min' | 'max', value: ExpressionValue | undefined): number {
+	if (value === undefined) return increment[name];
+	if (typeof value === 'number' && Number.isInteger(value) && Math.abs(value) <= MAX_INCREMENT_COUNT) return value;
+	const { diagnostic } = getExpressionSource(increment.configuration, name)!;
+	diagnostics.error({
+		...diagnostic,
+		reason: `The wic-increment ${name} expression must return an integer within ±${MAX_INCREMENT_COUNT}.`,
+		details: { value },
+	});
+	return increment[name];
 }
 
 /**
- * Applies one batch of excess accumulated clicks against the current cap.
+ * Applies both bounds from the same reactive update and queues any required count adjustment.
+ * @param state Shared registry and limit checks.
+ * @param increment The unfrozen increment whose expressions were read.
+ * @param minResult The lower bound result, or undefined if absent or invalid.
+ * @param maxResult The upper bound result, or undefined if absent or invalid.
+ */
+export function applyIncrementBounds(
+	state: WicState, increment: Increment, minResult: ExpressionValue | undefined, maxResult: ExpressionValue | undefined,
+): void {
+	const min = resolveIncrementBound(increment, 'min', minResult);
+	const max = resolveIncrementBound(increment, 'max', maxResult);
+	if (min > max) {
+		// WIC retains the entire applied pair until both values form a valid range.
+		const { diagnostic } = getExpressionSource(increment.configuration, 'max')!;
+		diagnostics.error({ ...diagnostic, reason: 'The wic-increment max must be at least min.', details: { min, max } });
+		return;
+	}
+	if (!setIncrementBounds(increment, min, max)) return;
+	const count = untrack(increment.readCount);
+	// Queue the count adjustment before lock classes can invoke authored callbacks.
+	checkIncrementBounds(state, increment, count);
+	applyIncrementLocks(increment, count, increment.lockedByExpression);
+}
+
+/**
+ * Brings the count within the applied bounds in one update.
  * @param state Shared registry of active increments.
  * @param configuration An increment queued for limit enforcement.
  * @returns Whether this batch changed the count and produced reactive updates to settle.
  */
 export function enforceIncrementLimit(state: WicState, configuration: IncrementConfiguration): boolean {
 	const increment = state.increments.get(configuration.element);
-	const { limit } = configuration;
-	if (!increment || increment.configuration !== configuration || increment.frozen || limit === null) return false;
-	const allowed = Math.max(0, limit);
-	if (untrack(increment.readCount) <= allowed) return false;
-	applyIncrementCount(increment, allowed);
+	if (!increment || increment.configuration !== configuration || increment.frozen) return false;
+	const count = untrack(increment.readCount);
+	const bounded = Math.min(increment.max, Math.max(increment.min, count));
+	if (bounded === count) return false;
+	applyIncrementCount(increment, bounded);
 	return true;
 }
 
-/** Publishes freeze on the increment and its decrements, and resumes cap checks after thawing. */
+/** Publishes freeze on the increment and its decrements, and resumes bound checks after thawing. */
 export function applyIncrementFrozen(state: WicState, increment: Increment, frozen: boolean): void {
 	if (increment.frozen !== frozen) {
 		increment.frozen = frozen;
@@ -171,7 +238,7 @@ export function applyIncrementFrozen(state: WicState, increment: Increment, froz
 	}
 	applyProvidedState(increment.configuration, 'frozen', frozen);
 	for (const decrement of increment.decrements) applyProvidedState(decrement, 'frozen', frozen);
-	if (!frozen) checkIncrementLimit(state, increment);
+	if (!frozen) checkIncrementBounds(state, increment);
 }
 
 /** Publishes an evaluated color on the increment and every paired decrement. */
@@ -212,7 +279,8 @@ export function removeDecrement(state: WicState, configuration: DecrementConfigu
 /** Restores surviving counts and their states while reset has paused reactive evaluation. */
 export function resetIncrements(state: WicState): void {
 	for (const increment of state.increments.values()) {
-		setIncrementLimit(increment.configuration, null);
+		for (const decrement of increment.decrements) decrement.lockedByExpression = false;
+		setIncrementBounds(increment, 0, MAX_INCREMENT_COUNT);
 		applyIncrementCount(increment, 0);
 		applyIncrementFrozen(state, increment, false);
 		applyIncrementLocks(increment, 0, false);

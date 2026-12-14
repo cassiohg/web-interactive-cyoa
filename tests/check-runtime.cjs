@@ -129,7 +129,7 @@ ${indexedMarkup}
 		<reset-choice id="reset-alternate" contributions="gold += 7" exclusive="equipment"></reset-choice>
 		<wic-show id="reset-total" expression="gold" colors="rich: gold > 5"></wic-show>
 		<wic-decrement id="runtime-decrement" for="runtime-increment"><button type="button">Remove</button></wic-decrement>
-		<wic-increment id="runtime-increment" limit="2" contributions="quantity += 1">
+		<wic-increment id="runtime-increment" max="2" contributions="quantity += 1">
 			<button type="button">Add</button>
 		</wic-increment>
 		<wic-show id="runtime-quantity" expression="quantity"></wic-show>

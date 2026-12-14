@@ -1,6 +1,7 @@
 import { createEffect, createRoot, createSignal, createStore, flush, onCleanup, runWithOwner, untrack } from '@solidjs/signals';
 import {
-	applyClonerFrozen, applyClonerLimit, applyClonerLock, enforceClonerLimit, type ClonerConfiguration,
+	applyClonerFrozen, applyClonerLimit, applyClonerLock, applyRemoverLock, enforceClonerLimit,
+	type ClonerConfiguration, type ClonerRemoverConfiguration,
 } from './cloning';
 import type { WicElementConfiguration } from './configuration-data';
 import { MAX_COUNTER_CONTRIBUTION } from './constants';
@@ -12,8 +13,8 @@ import {
 	isValidCounterContribution, registerExpressionEffect,
 } from './expression-readers';
 import {
-	applyIncrementColor, applyIncrementFrozen, applyIncrementLimit, applyIncrementLocks, enforceIncrementLimit,
-	type IncrementConfiguration,
+	applyDecrementLock, applyIncrementBounds, applyIncrementColor, applyIncrementFrozen, applyIncrementLocks,
+	enforceIncrementLimit, type DecrementConfiguration, type IncrementConfiguration,
 } from './increments';
 import { setupInstanceReactivity } from './reactivity-instance';
 import { setPickerFrozen } from './picker';
@@ -31,9 +32,10 @@ export interface ReactivityControls {
 
 type ProvidedStateName = 'locked' | 'frozen';
 
-/** Publishes the states supported by a provided element. */
+/** Provides access to the applied states and the freeze result for the current update. */
 export interface ProvidedStates {
 	setProvidedState?: (name: ProvidedStateName, active: boolean) => void;
+	readFrozen?: () => boolean;
 }
 
 /**
@@ -85,9 +87,9 @@ export function pauseReactivity(): void {
 }
 
 /**
- * Queues a cap check for the current document after Solid applies its pending updates.
+ * Queues a limit check for the current document after Solid applies its pending updates.
  * @param state The shared document state that owns pending checks.
- * @param configuration The cloner or increment whose count may exceed its cap.
+ * @param configuration The cloner or increment whose count may be outside its limits.
  */
 export function queueLimitCheck(state: WicState, configuration: ClonerConfiguration | IncrementConfiguration): void {
 	state.pendingLimitChecks.add(configuration);
@@ -103,17 +105,17 @@ export function queueLimitCheck(state: WicState, configuration: ClonerConfigurat
 }
 
 /**
- * Settles reactive updates and any pending limit reductions before restoring click handling.
+ * Settles reactive updates and any pending count adjustments before restoring click handling.
  * @param state The WIC lifetime whose updates are settling.
  */
 export function settleReactivity(state: WicState): void {
-	// Reactive DOM changes can invoke authored callbacks. Hold WIC clicks until updates and reductions settle.
+	// Reactive DOM changes can invoke authored callbacks. Hold WIC clicks until updates and adjustments settle.
 	const { clicksEnabled } = state;
 	state.clicksEnabled = false;
 	try {
 		flush();
 		if (untrack(() => state.reactivity?.evaluationEnabled())) {
-			// A batch can change either kind of cap. Flush before considering the next queued check.
+			// An adjustment can change either kind of limit. Flush before considering the next queued check.
 			for (const configuration of state.pendingLimitChecks) {
 				state.pendingLimitChecks.delete(configuration);
 				const changed = configuration.kind === 'cloner'
@@ -154,8 +156,10 @@ export function setupReactivity(
 		configuration.attributes.get('limit')?.resolved?.kind === 'expression' ||
 		configuration.attributes.get('freeze')?.resolved?.kind === 'expression' ||
 		(configuration.kind === 'cloner' && configuration.attributes.get('lock')?.resolved?.kind === 'expression'));
+	const hasPairedLock = (configuration.kind === 'cloner-remover' || configuration.kind === 'decrement') &&
+		configuration.attributes.get('lock')?.resolved?.kind === 'expression';
 	const reactive = configuration.kind === 'instance' ? configuration.reactive :
-		hasControlExpression || configuration.kind === 'increment' || configuration.kind === 'picker' ||
+		hasControlExpression || hasPairedLock || configuration.kind === 'increment' || configuration.kind === 'picker' ||
 		configuration.element.localName === 'wic-show';
 	if (!reactive) return;
 	const { evaluationEnabled, freezeEnabled } = getReactivityControls(state);
@@ -180,6 +184,8 @@ export function setupReactivity(
 			setupClonerReactivity(configuration, state, evaluationEnabled, freezeEnabled);
 		} else if (configuration.kind === 'increment') {
 			setupIncrementReactivity(configuration, state, evaluationEnabled, freezeEnabled);
+		} else if (configuration.kind === 'cloner-remover' || configuration.kind === 'decrement') {
+			setupPairedLock(configuration, state, evaluationEnabled);
 		} else if (configuration.kind === 'roll') {
 			setupRollReactivity(configuration, state, evaluationEnabled, freezeEnabled);
 		} else if (configuration.kind === 'picker') {
@@ -205,6 +211,7 @@ function setupClonerReactivity(
 	const readFreeze = createExpressionReader(configuration, 'freeze', state);
 	const isFrozen = readFreeze
 		? () => configuration.state?.frozen === true || (freezeEnabled() && Boolean(readFreeze())) : undefined;
+	configuration.readFrozen = isFrozen;
 
 	// WIC holds pending cap and lock updates as freeze begins and resumes them once the applied freeze clears.
 	if (readFreeze) {
@@ -232,6 +239,26 @@ function setupClonerReactivity(
 	}
 }
 
+/** Evaluates a remover's or decrement's own lock while its paired element is unfrozen. */
+function setupPairedLock(
+	configuration: ClonerRemoverConfiguration | DecrementConfiguration, state: WicState, evaluationEnabled: () => boolean,
+): void {
+	const readLock = createExpressionReader(configuration, 'lock', state);
+	if (!readLock) return;
+	createEffect(() => {
+		if (!evaluationEnabled()) return;
+		const owner = configuration.kind === 'decrement'
+			? configuration.increment && state.increments.get(configuration.increment)
+			: configuration.cloner && state.cloners.get(configuration.cloner);
+		// The owner can be freezing in this update before its applied freeze state changes.
+		if (!owner?.configuration.readFrozen?.()) return Boolean(readLock());
+	}, locked => {
+		if (locked === undefined) return;
+		if (configuration.kind === 'decrement') applyDecrementLock(state, configuration, locked);
+		else applyRemoverLock(state, configuration, locked);
+	}, { name: debugName(configuration, 'Apply paired lock') });
+}
+
 /** Checks the cap without coercion and reports an invalid result at its saved attribute. */
 function validLimit(configuration: WicElementConfiguration, limit: ExpressionValue): limit is number {
 	if (typeof limit === 'number' && Number.isInteger(limit)) return true;
@@ -250,10 +277,12 @@ function setupIncrementReactivity(
 ): void {
 	const { element } = configuration;
 	const readFreeze = createExpressionReader(configuration, 'freeze', state);
-	const readLimit = createExpressionReader(configuration, 'limit', state);
+	const readMin = createExpressionReader(configuration, 'min', state);
+	const readMax = createExpressionReader(configuration, 'max', state);
 	const readLock = createExpressionReader(configuration, 'lock', state);
 	const isFrozen = readFreeze
 		? () => configuration.state?.frozen === true || (freezeEnabled() && Boolean(readFreeze())) : undefined;
+	configuration.readFrozen = isFrozen;
 
 	// The expression prevents pending updates when freeze begins. The applied state holds them until thawing finishes.
 	if (readFreeze) {
@@ -262,12 +291,16 @@ function setupIncrementReactivity(
 			if (increment && frozen !== undefined) applyIncrementFrozen(state, increment, frozen);
 		}, { name: debugName(configuration, 'Apply increment freeze') });
 	}
-	if (readLimit) {
-		createEffect(() => evaluationEnabled() && !isFrozen?.() ? readLimit() : undefined, limit => {
+	if (readMin || readMax) {
+		// Read both bounds in the same update so WIC can check their order before applying either one.
+		createEffect(() => {
+			if (evaluationEnabled() && !isFrozen?.()) return { min: readMin?.(), max: readMax?.() };
+		}, bounds => {
 			const increment = state.increments.get(element);
-			if (!increment || increment.frozen || limit === undefined) return;
-			if (validLimit(configuration, limit)) applyIncrementLimit(state, increment, limit);
-		}, { name: debugName(configuration, 'Apply increment limit') });
+			if (increment && !increment.frozen && bounds) {
+				applyIncrementBounds(state, increment, bounds.min, bounds.max);
+			}
+		}, { name: debugName(configuration, 'Apply increment bounds') });
 	}
 
 	// Count changes update both lock states. Freeze keeps the last states applied to the paired elements.

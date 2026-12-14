@@ -295,6 +295,53 @@ describe('cloner clicks', () => {
 		expect(errors).not.toHaveBeenCalled();
 	});
 
+	test('holds a remover lock through freeze and settles it before evaluating a click count', () => {
+		using rounding = spyOn(Math, 'round');
+		start(`
+			<template id="my-choice" selectable></template><div id="slot"></div>
+			<my-choice id="hold"></my-choice>
+			<my-choice id="block-removal"></my-choice>
+			<my-choice id="block-cloning"></my-choice>
+			<my-choice id="fault"></my-choice>
+			<wic-cloner id="create" template="my-choice" location="#slot"
+				lock="selected('block-cloning')" freeze="selected('hold')"></wic-cloner>
+			<wic-cloner-remover id="remove" for="create" count="round(1.25)"
+				lock="selected('fault') ? selected('missing') : selected('hold') || selected('block-removal')"></wic-cloner-remover>
+			<wic-show id="locks" expression="locked('create') + ':' + locked('remove')"></wic-show>
+		`);
+		const slot = element('slot');
+		const remover = element('remove');
+		const locks = element('locks');
+		click('create');
+		expect(locks.textContent).toBe('false:false');
+		click('hold');
+		expect(remover.matches('.frozen:not(.locked)')).toBe(true);
+		click('block-removal');
+		expect(remover.matches('.frozen:not(.locked)')).toBe(true);
+		expect(locks.textContent).toBe('false:false');
+		click('remove');
+		expect(slot.children).toHaveLength(1);
+		expect(rounding).not.toHaveBeenCalledWith(1.25);
+
+		element('hold').click();
+		click('remove');
+		expect(remover.matches('.locked:not(.frozen)')).toBe(true);
+		expect(locks.textContent).toBe('false:true');
+		expect(slot.children).toHaveLength(1);
+		expect(rounding).not.toHaveBeenCalledWith(1.25);
+		click('create');
+		expect(slot.children).toHaveLength(2);
+
+		click('block-cloning');
+		expect(locks.textContent).toBe('true:true');
+		element('fault').click();
+		click('remove');
+		expect(locks.textContent).toBe('true:false');
+		expect(slot.children).toHaveLength(1);
+		expect(rounding.mock.calls.filter(([value]) => value === 1.25)).toHaveLength(1);
+		expect(errors).toHaveBeenCalledWith(expect.objectContaining({ source: remover, attributeName: 'lock' }));
+	});
+
 	test.each(['limit', 'limit=""', 'limit=" \t "'])('keeps %s and leaves the cloner uncapped', limitAttribute => {
 		start(`
 			<template id="my-choice"></template><div id="slot"></div>

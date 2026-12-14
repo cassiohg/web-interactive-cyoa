@@ -29,6 +29,7 @@ interface ClonerRemoverSettings extends ProvidedStates {
 	readonly kind: 'cloner-remover';
 	readonly order: 'first' | 'last';
 	cloner: Element | null;
+	lockedByExpression: boolean;
 }
 
 export type ClonerConfiguration = WicElementConfiguration & ClonerSettings;
@@ -86,13 +87,14 @@ export function readClonerSettings(
  * Validates the remover's saved order before resolving its pairing.
  * @param element The remover element used for diagnostics.
  * @param attributes Authored and scope-substituted values captured during the element's visit.
- * @returns The effective order and an initially empty pairing.
+ * @returns The effective order, initially empty pairing, and default lock expression result.
  */
 export function readClonerRemoverSettings(element: Element, attributes: CapturedAttributes): ClonerRemoverSettings {
 	return {
 		kind: 'cloner-remover',
 		order: readAttributeChoice(element, attributes, 'order', 'last', 'first'),
 		cloner: null,
+		lockedByExpression: false,
 	};
 }
 
@@ -164,7 +166,7 @@ export function handleClonerRemoverClick(state: WicState, configuration: ClonerR
 	settleReactivity(state);
 	if (state.preparedElements.get(configuration.element) !== configuration) return;
 	const cloner = configuration.cloner && state.cloners.get(configuration.cloner);
-	if (!cloner || cloner.frozen || cloner.roots.size === 0) return;
+	if (!cloner || cloner.frozen || removerLocked(cloner, configuration)) return;
 
 	// A change to .error can invoke an authored callback even when the result selects no clones.
 	const { clicksEnabled } = state;
@@ -212,7 +214,7 @@ export function initializeClonersAndRemovers(
 	for (const configuration of removers) {
 		const cloner = configuration.cloner && state.cloners.get(configuration.cloner);
 		cloner?.removers.add(configuration);
-		const locked = cloner?.roots.size === 0;
+		const locked = cloner ? removerLocked(cloner, configuration) : false;
 		const frozen = cloner?.frozen ?? false;
 		initializeProvidedStates(configuration, { locked, frozen });
 		applyProvidedState(configuration, 'locked', locked);
@@ -244,6 +246,19 @@ export function applyClonerLock(state: WicState, cloner: Cloner, locked: boolean
 }
 
 /**
+ * Applies a paired remover's lock expression against its cloner's retained roots.
+ * @param state Shared registry of active cloners.
+ * @param remover The paired remover whose own lock expression was evaluated.
+ * @param locked Whether the current expression result is truthy.
+ */
+export function applyRemoverLock(state: WicState, remover: ClonerRemoverConfiguration, locked: boolean): void {
+	const cloner = remover.cloner && state.cloners.get(remover.cloner);
+	if (!cloner || cloner.frozen) return;
+	remover.lockedByExpression = locked;
+	applyProvidedState(remover, 'locked', removerLocked(cloner, remover));
+}
+
+/**
  * Applies the cloner's freeze state and resumes its cap checks and locks when it becomes unfrozen.
  * @param state Shared WIC state for refreshing the cloner's lock and checking its cap.
  * @param cloner The cloner and its paired removers.
@@ -261,19 +276,20 @@ export function applyClonerFrozen(state: WicState, cloner: Cloner, frozen: boole
 }
 
 /**
- * Restores surviving cloners' cap, lock, and freeze defaults and clears count errors on paired removers.
+ * Restores the cloners' and removers' defaults and clears count errors on paired removers.
  * @param state The WIC lifetime whose clones have been removed by reset.
  */
 export function resetCloners(state: WicState): void {
 	for (const cloner of state.cloners.values()) {
 		cloner.configuration.limit = null;
 		cloner.lockedByExpression = false;
-		applyClonerFrozen(state, cloner, false);
 		for (const remover of cloner.removers) {
+			remover.lockedByExpression = false;
 			if (remover.attributes.get('count')?.resolved?.kind === 'expression') {
 				remover.element.classList.toggle('error', false);
 			}
 		}
+		applyClonerFrozen(state, cloner, false);
 	}
 }
 
@@ -340,10 +356,15 @@ function updateClonerAvailability(state: WicState, cloner: Cloner, retryLocation
 	return canPlace && !locked ? parent : null;
 }
 
-/** Each unfrozen paired remover stays unlocked while the cloner retains any clone. */
+/** Only the remover's own lock expression and the retained clone count determine its lock. */
+function removerLocked(cloner: Cloner, remover: ClonerRemoverConfiguration): boolean {
+	return remover.lockedByExpression || cloner.roots.size === 0;
+}
+
+/** Refreshes each paired remover's lock once the cloner's retained count changes or the pair thaws. */
 function updateRemoverLocks(cloner: Cloner): void {
 	if (cloner.frozen) return;
-	for (const remover of cloner.removers) applyProvidedState(remover, 'locked', cloner.roots.size === 0);
+	for (const remover of cloner.removers) applyProvidedState(remover, 'locked', removerLocked(cloner, remover));
 }
 
 /**

@@ -196,7 +196,7 @@ Invalid arguments invalidates the expression they are in.
 
 Counters are numeric values that expressions can read by label. Each counter sums the active contributions to its label from [selected instances](#contributions), [increments](#wic-increment), and [rolls](#wic-roll).
 
-Each element's final contribution to one counter must be a finite number with a magnitude of at most `Number.MAX_SAFE_INTEGER / 2`. WIC logs an error for an invalid amount and treats that contribution as zero for the current evaluation. Counter totals can exceed the limit for an individual contribution.
+Each element's final contribution to one counter must be a finite number from `-Number.MAX_SAFE_INTEGER / 2` through `Number.MAX_SAFE_INTEGER / 2`, inclusive. WIC logs an error for an invalid amount and treats that contribution as zero for the current evaluation. Counter totals can exceed the limit for an individual contribution.
 
 To let reactive expressions reevaluate when a counter value changes, the counter values are implemented using solid signals and the expressions context receives the signals getter functions. A signal is read by calling its getter function but a counter is read as a variable. This difference can be resolved by passing, as an expression context, an object where each signal is a property defined using JavaScript `Object.defineProperty()` `get` attribute that becomes the signal getter function so that function will be called when that property is looked up.
 
@@ -519,7 +519,7 @@ WIC uses the [normal clone removal cleanup](#removing-a-clone) with reactive exp
 
 WIC evaluates the cloner's `freeze` expression reactively. Initial evaluation begins in the same phase as instance freeze expressions, after the other reactive effects settle. While the expression is truthy, WIC applies `.frozen` to the cloner and every `wic-cloner-remover` paired with it. The cloner and its paired removers ignore clicks while frozen. WIC holds the cloner's last applied cap and each frozen control's last applied `locked` state and `.locked` class. WIC suspends automatic removal due to the cap, including any such removal that has yet to start.
 
-When `freeze` is falsy, WIC removes `.frozen` from the cloner and its paired removers. WIC resumes applying the `lock` result and uses the current `limit` result under the [normal limit rules](#evaluating-the-clone-limit). WIC enforces the applied cap and settles the cloner's and paired removers' locks, including any changes caused by cap-driven removals, before any of those elements acts on another click.
+When `freeze` is falsy, WIC removes `.frozen` from the cloner and its paired removers. WIC resumes applying their `lock` results and uses the cloner's current `limit` result under the [normal limit rules](#evaluating-the-clone-limit). WIC enforces the applied cap and settles the cloner's and paired removers' locks, including any changes caused by cap-driven removals, before any of those elements acts on another click.
 
 ### Removing a clone
 
@@ -543,7 +543,9 @@ The optional `count` [expression](#expressions) specifies how many retained clon
 
 The `order` attribute selects the oldest retained clones in creation order with `first` or the newest with `last`. An absent or invalid `order` defaults to `last`.
 
-While unfrozen, a remover's `locked` state is true when it is paired with a cloner that has no retained clones and false otherwise. WIC applies `.locked` exactly while that state is true. An unpaired element ignores clicks.
+The remover's optional `lock` [expression](#expressions) follows the [same evaluation and default rules as a cloner's `lock`](#wic-cloner).
+
+While unfrozen, a remover's `locked` state is true exactly when it is paired and either its `lock` expression is truthy or its cloner has no retained clones. WIC applies `.locked` exactly while that state is true. An unpaired element ignores clicks.
 
 A remover's `frozen` state is true exactly while it is paired with a [frozen cloner](#freezing-a-cloner).
 
@@ -559,17 +561,17 @@ When there are clones to remove, WIC pauses reactivity and [removes those clones
 
 ## wic-increment
 
-A `wic-increment` counts accepted clicks and applies its contribution list once for each accumulated click. A paired [`wic-decrement`](#wic-decrement) removes one application at a time. The count starts at zero.
+A `wic-increment` holds a count that scales its counter contributions. Each accepted increment click adds one to the count, and each accepted click on a paired [`wic-decrement`](#wic-decrement) subtracts one. The count starts at zero before WIC applies the limits. A negative lower bound allows the count to go below zero.
 
-For example, this pair tracks up to five items and their cost. The `wic-show` displays the quantity. In this example, other game elements supply the `price` counter.
+For example, this pair tracks the quantity and cost of one to five items. The `wic-show` displays the quantity. Other game elements supply the `price` counter.
 
 ```html
-<wic-increment id="add-item" contributions="quantity += 1; gold += -price" limit="5">Add item</wic-increment>
+<wic-increment id="add-item" contributions="quantity += 1; gold += -price" min="1" max="5">Add item</wic-increment>
 <wic-decrement for="add-item">Remove item</wic-decrement>
 <wic-show expression="quantity"></wic-show>
 ```
 
-If `price` is `2`, clicking Add item twice brings the increment's contributions to `2` for `quantity` and `-4` for `gold`. Clicking Remove item once reduces them to `1` and `-2`. If `price` then rises to `3`, the remaining item contributes `-3` to `gold`.
+The minimum raises the count to one during initialization. If `price` is `2`, the increment contributes `1` to `quantity` and `-2` to `gold`. Clicking Add item raises those contributions to `2` and `-4`. Clicking Remove item returns the count to one and locks that control. If `price` rises to `3`, the remaining item contributes `-3` to `gold`.
 
 A `wic-increment` accepts the following attributes.
 
@@ -577,31 +579,41 @@ A `wic-increment` accepts the following attributes.
 - `colors` defines classes and their expressions as described under [Colors](#colors). It defaults to an empty list.
 - `lock` locks the increment while its expression is truthy. It defaults to false.
 - `freeze` freezes the increment and its paired decrements while its expression is truthy. It defaults to false.
-- `limit` is an optional expression that caps the count. Its evaluation and validation follow the [clone limit rules](#evaluating-the-clone-limit).
+- `min` and `max` are optional expressions that set the lower and upper limits for the count. See [Evaluating the increment limits](#evaluating-the-increment-limits).
 
 The increment's saved expression and list definitions are available to compatible [`copy(...)`](#copying) calls. For example, an instance's `contributions` list can use `copy('add-item', 'contributions')` to reuse the contribution definitions.
 
 ### Changing the count
 
-Increments and decrements are [eligible to receive clicks](#clicks). WIC settles pending reactive updates and limit reductions before checking whether a click can act. An increment click adds one to the count when the increment is unfrozen and unlocked. WIC applies each count change and the updates to the whole contribution list together.
+Increments and decrements are [eligible to receive clicks](#clicks). WIC settles pending reactive updates and any count adjustments before checking whether a click can act. An increment click adds one to the count when the increment is unfrozen and unlocked. WIC applies each count change and the updates to the whole contribution list together.
 
 For each contribution, WIC multiplies the current amount per click by the count and checks the product against the [counter contribution limit](#counters). If the product is invalid, WIC logs the label, count, and calculated amount and applies zero to that contribution for the evaluation. The count and other contributions follow their normal rules. If a later count or amount per click produces a valid product, WIC uses it. When the count reaches zero, WIC withdraws the increment's contributions.
 
+### Evaluating the increment limits
+
+WIC prepares `min` and `max` using the [same expression preparation rules as a cloner's `limit`](#evaluating-the-clone-limit). Each result must be an integer within the [counter contribution bounds](#counters), from `-4503599627370495` through `4503599627370495`. The lower bound defaults to zero and the upper bound defaults to the highest allowed integer. An absent, empty, or discarded expression supplies its default.
+
+WIC applies results from accepted expressions reactively while the increment is unfrozen. If evaluation fails or returns an invalid result, WIC logs the error and uses that bound's last applied value. Each bound starts at its default.
+
+WIC checks both values from the same reactive update and applies them together when `min` is at most `max`. If `min` exceeds `max`, WIC logs a configuration error and keeps the last valid pair applied since initialization or reset. If there is no such pair, WIC uses both defaults. WIC keeps the expressions for reevaluation. Equal bounds set the count to their shared value and lock the increment and every paired decrement.
+
+If the count is below the applied lower bound or above the applied upper bound, WIC moves it to the corresponding bound in one update. WIC settles the resulting changes before checking the bounds again.
+
 ### Limits, locks, and freeze
 
-While the increment is unfrozen, its `locked` state is true when its `lock` expression is truthy or its count equals or exceeds an applied cap, and false otherwise. WIC applies `.locked` exactly while that state is true. A paired decrement can reduce the count of an unfrozen, locked increment while the count is positive.
+While the increment is unfrozen, its `locked` state is true when its `lock` expression is truthy or its count is at or above the applied upper bound, and false otherwise. WIC applies `.locked` exactly while that state is true. A paired decrement uses [its own lock state](#wic-decrement) for clicks.
 
-When a cap settles below the count of an unfrozen increment, WIC reduces the count to the cap in one update. A negative cap reduces the count to zero. WIC settles the resulting changes and rechecks the cap before applying any further reduction.
-
-WIC first evaluates `freeze` after the other reactive effects settle, as for [cloners](#freezing-a-cloner). While frozen, the increment and its paired decrements receive `.frozen` and ignore clicks. WIC holds their applied lock and color states and the increment's cap, and suspends count reductions. Contribution expressions continue to update the totals for the current count. When the increment becomes unfrozen, WIC resumes applying limit, lock, and color results and enforces the applied cap before either element acts on another click.
+WIC first evaluates `freeze` after the other reactive effects settle, as for [cloners](#freezing-a-cloner). While frozen, the increment and its paired decrements receive `.frozen` and ignore clicks. WIC holds the increment's applied bounds and the controls' lock and color states and suspends automatic count adjustments. Contribution expressions continue to update the totals for the current count. When the increment becomes unfrozen, WIC settles the bounds, count, locks, and colors before the increment or any paired decrement acts on another click.
 
 ## wic-decrement
 
 A `wic-decrement` reduces the count of one paired [`wic-increment`](#wic-increment). Its `for` attribute names the increment by saved ID. WIC resolves the pair once when initializing the decrement, using increments prepared earlier or in the same initialization batch. A missing or blank `for` leaves an unpaired element. If a nonblank `for` fails to identify a live increment, WIC logs a configuration error, applies `.error`, and leaves the decrement unpaired.
 
-The decrement's `locked` state is true when it is paired with an increment whose count is zero and false otherwise. WIC applies `.locked` exactly while that state is true. WIC applies the increment's evaluated `colors` classes to its paired decrements. A decrement's `frozen` state is true exactly while it is paired with a [frozen increment](#limits-locks-and-freeze).
+WIC evaluates the optional `lock` [expression](#expressions) reactively. A missing, empty, or discarded expression defaults to false. If evaluation fails, WIC logs the error and uses false for that evaluation.
 
-After pending changes settle, WIC checks the saved pairing, the increment's freeze state, and its current count. If the pair is valid, the increment is unfrozen, and the count is positive, WIC subtracts one from the count and updates the increment's contributions under [Changing the count](#changing-the-count). An unpaired element ignores clicks.
+While the decrement is unfrozen, its `locked` state is true exactly when it has a live pairing and either its `lock` expression is truthy or the increment's count is at or below the applied lower bound. WIC applies `.locked` exactly while that state is true. WIC applies the increment's evaluated `colors` classes to its paired decrements. A decrement's `frozen` state is true exactly while it is paired with a [frozen increment](#limits-locks-and-freeze).
+
+After pending changes settle, WIC accepts a decrement click only when its pairing is live and the decrement is unfrozen and unlocked. WIC subtracts one from the count and updates the increment's contributions under [Changing the count](#changing-the-count).
 
 When WIC removes an increment, it withdraws that increment's active contributions and clears the pairing of each surviving decrement. WIC clears `.locked`, `.frozen`, and the color classes it applied to each decrement through the pairing.
 
@@ -776,7 +788,7 @@ Reset proceeds in the following order.
 
 1. Disable WIC click handling, reactive expression evaluation and freeze evaluation. Call Solid's `flush()` so the reactive computations observe the disabled phase before continuing.
 2. Remove all clones using the [normal removal cleanup](#removing-a-clone). Summaries remove the corresponding mirrors. Each remaining cloner's clone count returns to zero.
-3. Set every counter total to zero, clear the stored previous contribution amounts, and restore every remaining [instance](#instance-states), [cloner](#wic-cloner), [remover](#wic-cloner-remover), [increment](#wic-increment), [decrement](#wic-decrement), and [roll](#wic-roll) to its default states, including states previously retained by freezing. Discard selections saved by force-selection. Cloners, increments, and rolls return to their unfrozen, uncapped defaults. WIC clears `.error` caused by a `count` failure on removers that remain paired. Each increment's count returns to zero, and each roll discards all its saved results.
+3. Set every counter total to zero, clear the stored previous contribution amounts, and restore every remaining [instance](#instance-states), [cloner](#wic-cloner), [remover](#wic-cloner-remover), [increment](#wic-increment), [decrement](#wic-decrement), and [roll](#wic-roll) to its default states, including states previously retained by freezing. Discard selections saved by force-selection. Cloners and rolls return to their unfrozen, uncapped defaults, and rolls discard all saved results. Increments return to their unfrozen state with a count of zero and their [default bounds](#evaluating-the-increment-limits). WIC clears `.error` caused by a `count` failure on removers that remain paired.
 4. Reenable reactive expression evaluation while freeze evaluation remains disabled, then call `flush()` to let instance states, counter contributions, colors, `wic-show` displays, limits, locks, and corresponding DOM effects settle.
 5. Reenable freeze evaluation and call `flush()` again to let its resulting state changes and DOM effects settle. Remaining summary mirrors automatically reflect the DOM changes caused by resetting instance state. Allow those mirror updates to settle.
 6. Reenable WIC click handling. Reset is complete.
@@ -798,7 +810,7 @@ Discarding an expression that occupies an entire attribute removes that attribut
 
 ### `state-change`
 
-When active, WIC logs the instance ID, the state that changed, and its new value. For a `wic-roll` or `wic-increment`, WIC logs changes to the applied limit and active contributions. For a `wic-increment`, WIC also logs changes to its count and its `locked` and `frozen` states. These logs identify the source element and its saved ID when available.
+When active, WIC logs the instance ID, the state that changed, and its new value. For a `wic-roll`, WIC logs changes to its applied limit and active contributions. For a `wic-increment`, WIC logs changes to its applied bounds, active contributions, count, and `locked` and `frozen` states. These logs identify the source element and its saved ID when available.
 
 ## wic-settings
 

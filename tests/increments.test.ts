@@ -4,6 +4,7 @@ import { Window } from 'happy-dom';
 import { initializeClicks } from '../src/clicks.ts';
 import { diagnostics, setStateChangeLogging } from '../src/diagnostics.ts';
 import { initializeElements } from '../src/elements-initialization.ts';
+import { settleReactivity } from '../src/reactivity.ts';
 import { discoverTemplates } from '../src/template-discovery.ts';
 import { getWicState, initializeWicState } from '../src/wic-state.ts';
 
@@ -41,7 +42,7 @@ function element(id: string): HTMLElement {
 
 function click(id: string): void {
 	element(id).click();
-	flush();
+	settleReactivity(getWicState());
 }
 
 function prepare(markup: string): void {
@@ -81,14 +82,14 @@ test('reports a scaled overflow with the count and actual product', () => {
 	expect(getWicState().readCounterTotal('gold')).toBe(0);
 });
 
-test('logs applied increment changes and the contribution withdrawal during reset', () => {
+test('logs applied increment bounds and state changes through reset', () => {
 	using logs = spyOn(console, 'log').mockImplementation(() => {});
 	setStateChangeLogging(true);
 	try {
 		start(`
 			<template id="my-choice"></template>
 			<my-choice id="hold" selectable></my-choice>
-			<wic-increment id="plus" limit="1" freeze="selected('hold')" contributions="gold += 2"></wic-increment>
+			<wic-increment id="plus" min="-1" max="1" freeze="selected('hold')" contributions="gold += 2"></wic-increment>
 			<wic-reset id="reset"></wic-reset>
 		`);
 		const source = element('plus');
@@ -98,14 +99,15 @@ test('logs applied increment changes and the contribution withdrawal during rese
 		click('plus');
 		click('hold');
 		expect(changes()).toEqual(expect.arrayContaining([
-			change('limit', 1), change('count', 1), change('locked', true), change('frozen', true),
+			change('min', -1), change('max', 1), change('count', 1), change('locked', true), change('frozen', true),
 			expect.objectContaining({ source, id: 'plus', state: 'contribution', label: 'gold', value: 2 }),
 		]));
 		expect(changes().filter(({ state }) => state === 'count')).toHaveLength(1);
 		logs.mockClear();
 		click('reset');
 		expect(changes()).toEqual(expect.arrayContaining([
-			change('limit', null), change('count', 0), change('locked', false), change('frozen', false),
+			change('min', 0), change('max', 4503599627370495), change('count', 0),
+			change('locked', false), change('frozen', false),
 		]));
 		expect(changes().filter(({ state }) => state === 'contribution')).toEqual([
 			expect.objectContaining({ source, id: 'plus', state: 'contribution', label: 'gold', value: undefined }),
@@ -115,12 +117,15 @@ test('logs applied increment changes and the contribution withdrawal during rese
 	}
 });
 
-test('pairs a preceding decrement and lets it act through both a cap and an explicit lock', () => {
+test('pairs a preceding decrement and gives each control its own lock', () => {
 	start(`
 		<template id="my-choice"></template>
 		<my-choice id="hold" selectable></my-choice>
+		<my-choice id="fault" selectable></my-choice>
 		<wic-decrement id="minus" for="plus"></wic-decrement>
-		<wic-increment id="plus" limit="2" lock="selected('hold')" contributions="items += 1"></wic-increment>
+		<wic-decrement id="other-minus" for="plus"
+			lock="selected('fault') ? selected('missing') : true"></wic-decrement>
+		<wic-increment id="plus" max="2" lock="selected('hold')" contributions="items += 1"></wic-increment>
 		<wic-show id="display" expression="items + ':' + locked('plus') + ':' + locked('minus')"></wic-show>
 	`);
 	const display = element('display');
@@ -131,15 +136,23 @@ test('pairs a preceding decrement and lets it act through both a cap and an expl
 	click('plus');
 	click('plus');
 	expect(display.textContent).toBe('2:true:false');
+	expect(element('other-minus').classList.contains('locked')).toBe(true);
+	click('other-minus');
+	expect(display.textContent).toBe('2:true:false');
 	click('minus');
 	expect(display.textContent).toBe('1:false:false');
 	click('hold');
 	click('plus');
 	expect(display.textContent).toBe('1:true:false');
-	click('minus');
+	element('fault').click();
+	click('other-minus');
+	expect(display.textContent).toBe('0:true:true');
+	expect(element('other-minus').classList.contains('locked')).toBe(true);
 	click('minus');
 	expect(display.textContent).toBe('0:true:true');
-	expect(errors).not.toHaveBeenCalled();
+	expect(errors.mock.calls).toEqual([[expect.objectContaining({
+		source: element('other-minus'), attributeName: 'lock',
+	})]]);
 });
 
 test('scales all remaining contributions with a live expression shared by a counter display', () => {
@@ -171,14 +184,104 @@ test('scales all remaining contributions with a live expression shared by a coun
 	expect(errors).not.toHaveBeenCalled();
 });
 
-test('shares frozen state and colors, holds the cap, and keeps contribution amounts live', () => {
+test('allows a negative count, clamps to a negative maximum, and pins at zero', () => {
+	start(`
+		<template id="my-choice" selectable></template>
+		<my-choice id="negative"></my-choice>
+		<my-choice id="pin"></my-choice>
+		<wic-increment id="plus" contributions="items += 1; gold += -3"
+			min="selected('pin') ? 0 : selected('negative') ? -4 : -2"
+			max="selected('pin') ? 0 : selected('negative') ? -3 : 2"></wic-increment>
+		<wic-decrement id="minus" for="plus"></wic-decrement>
+		<wic-show id="display"
+			expression="items + ':' + gold + ':' + locked('plus') + ':' + locked('minus')"></wic-show>
+	`);
+	const display = element('display');
+	expect(display.textContent).toBe('0:0:false:false');
+	click('minus');
+	expect(display.textContent).toBe('-1:3:false:false');
+	click('minus');
+	click('minus');
+	expect(display.textContent).toBe('-2:6:false:true');
+
+	click('negative');
+	expect(display.textContent).toBe('-3:9:true:false');
+	click('plus');
+	expect(display.textContent).toBe('-3:9:true:false');
+	click('minus');
+	expect(display.textContent).toBe('-4:12:false:true');
+
+	click('pin');
+	click('plus');
+	click('minus');
+	expect(display.textContent).toBe('0:0:true:true');
+	expect(element('plus').classList.contains('locked')).toBe(true);
+	expect(element('minus').classList.contains('locked')).toBe(true);
+	expect(errors).not.toHaveBeenCalled();
+});
+
+test('applies bounds together and recovers from invalid results using the last applied values', () => {
+	start(`
+		<wic-increment id="advance" contributions="stage += 1"></wic-increment>
+		<wic-increment id="plus" contributions="items += 1"
+			min="stage == 0 ? 6 : stage == 1 ? 1 : stage == 2 ? 4 : stage == 3 ? 7 : stage == 4 ? '4' : 5"
+			max="stage == 0 ? 2 : stage == 1 ? 3 : stage == 2 ? 6 : stage == 5 ? 4503599627370496 : 5"></wic-increment>
+		<wic-decrement id="minus" for="plus"></wic-decrement>
+		<wic-show id="display" expression="items + ':' + locked('plus') + ':' + locked('minus')"></wic-show>
+		<wic-reset id="reset"></wic-reset>
+	`);
+	const display = element('display');
+	const plus = element('plus');
+	expect(display.textContent).toBe('0:false:true');
+	expect(errors).toHaveBeenCalledWith(expect.objectContaining({ source: plus }));
+	errors.mockClear();
+
+	click('advance');
+	expect(display.textContent).toBe('1:false:true');
+	click('advance');
+	expect(display.textContent).toBe('4:false:true');
+	expect(errors).not.toHaveBeenCalled();
+
+	click('advance');
+	expect(display.textContent).toBe('4:false:true');
+	expect(errors).toHaveBeenCalledWith(expect.objectContaining({ source: plus }));
+	click('minus');
+	click('plus');
+	click('plus');
+	click('plus');
+	expect(display.textContent).toBe('6:true:false');
+	errors.mockClear();
+
+	click('advance');
+	expect(display.textContent).toBe('5:true:false');
+	expect(errors).toHaveBeenCalledWith(expect.objectContaining({ source: plus, attributeName: 'min' }));
+	click('minus');
+	click('minus');
+	expect(display.textContent).toBe('4:false:true');
+	errors.mockClear();
+
+	click('advance');
+	click('plus');
+	click('minus');
+	expect(display.textContent).toBe('5:true:true');
+	expect(errors).toHaveBeenCalledWith(expect.objectContaining({ source: plus, attributeName: 'max' }));
+	errors.mockClear();
+
+	click('reset');
+	expect(display.textContent).toBe('0:false:true');
+	expect(errors).toHaveBeenCalledWith(expect.objectContaining({ source: plus }));
+	click('plus');
+	expect(display.textContent).toBe('1:false:false');
+});
+
+test('holds bounds, locks and colors through freeze while contribution amounts stay live', () => {
 	start(`
 		<template id="my-choice"></template>
 		<my-choice id="budget" contributions="budget += 2"></my-choice>
 		<my-choice id="hold" selectable></my-choice>
-		<wic-increment id="plus" limit="2 + budget" freeze="selected('hold')"
+		<wic-increment id="plus" max="2 + budget" freeze="selected('hold')"
 			colors="ample: budget > 0; scarce: budget == 0" contributions="items += 1; gold += 1 + budget"></wic-increment>
-		<wic-decrement id="minus" for="plus"></wic-decrement>
+		<wic-decrement id="minus" for="plus" lock="selected('hold') || budget == 0"></wic-decrement>
 		<wic-decrement id="other-minus" for="plus"></wic-decrement>
 		<wic-show id="display" expression="items + ':' + gold"></wic-show>
 	`);
@@ -196,10 +299,13 @@ test('shares frozen state and colors, holds the cap, and keeps contribution amou
 	expect(element('minus').classList.contains('locked')).toBe(false);
 	expect(display.textContent).toBe('4:4');
 
-	click('hold');
+	element('hold').click();
+	click('minus');
+	expect(display.textContent).toBe('2:2');
+	expect(element('minus').matches('.scarce.locked:not(.frozen, .ample)')).toBe(true);
 	click('other-minus');
 	expect(display.textContent).toBe('1:1');
-	for (const id of ['plus', 'minus', 'other-minus']) {
+	for (const id of ['plus', 'other-minus']) {
 		expect(element(id).matches('.scarce:not(.frozen, .ample, .locked)')).toBe(true);
 	}
 	expect(errors).not.toHaveBeenCalled();
@@ -210,7 +316,7 @@ test('settles pending cap reductions together before a decrement click acts', ()
 		<template id="my-choice"></template>
 		<my-choice id="cut" selectable></my-choice>
 		<wic-increment id="plus" contributions="items += 1"
-			limit="selected('cut') ? (items >= 5 ? 3 : items == 4 ? 4 : 1) : 5"></wic-increment>
+			max="selected('cut') ? (items >= 5 ? 3 : items == 4 ? 4 : 1) : 5"></wic-increment>
 		<wic-decrement id="minus" for="plus"></wic-decrement>
 		<wic-show id="display" expression="items"></wic-show>
 	`);
@@ -229,10 +335,10 @@ test('settles increment and clone caps that change each other before acting on a
 		<template id="my-choice"></template>
 		<template id="capacity-token" force-select="true" contributions="capacity += 1"></template>
 		<my-choice id="cut" selectable></my-choice>
-		<wic-increment id="space" contributions="space += 1" limit="selected('cut') ? 1 : 2"></wic-increment>
+		<wic-increment id="space" contributions="space += 1" max="selected('cut') ? 1 : 2"></wic-increment>
 		<div id="slot"></div>
 		<wic-cloner id="create" template="capacity-token" location="#slot" limit="space"></wic-cloner>
-		<wic-increment id="plus" contributions="items += 1" limit="capacity"></wic-increment>
+		<wic-increment id="plus" contributions="items += 1" max="capacity"></wic-increment>
 		<wic-decrement id="minus" for="plus"></wic-decrement>
 		<wic-show id="display" expression="space + ':' + capacity + ':' + items"></wic-show>
 	`);
@@ -313,7 +419,7 @@ test('resets earned count and frozen states, then accepts new increments', () =>
 		<template id="my-choice"></template>
 		<my-choice id="base" force-select="true" contributions="gold += 10"></my-choice>
 		<my-choice id="hold" selectable></my-choice>
-		<wic-increment id="plus" limit="2" freeze="selected('hold')" colors="earned: gold > 10"
+		<wic-increment id="plus" max="2" freeze="selected('hold')" colors="earned: gold > 10"
 			contributions="gold += 3"></wic-increment>
 		<wic-decrement id="minus" for="plus"></wic-decrement>
 		<wic-show id="display" expression="gold"></wic-show>
@@ -341,12 +447,12 @@ test('copies a later increment definition through its clipboard contribution lis
 	start(`
 		<template id="my-choice"></template>
 		<my-choice id="choice" contributions="copy('plus', 'contributions')"></my-choice>
-		<wic-show id="cap" expression="copy('plus', 'limit')"></wic-show>
-		<wic-increment id="plus" limit="3" contributions="copy('prices', 'contributions-cost')"></wic-increment>
+		<wic-show id="bounds" expression="copy('plus', 'min') + ':' + copy('plus', 'max')"></wic-show>
+		<wic-increment id="plus" min="-1" max="3" contributions="copy('prices', 'contributions-cost')"></wic-increment>
 		<wic-clipboard id="prices" contributions-cost="gold += -2; items += 1"></wic-clipboard>
 		<wic-show id="display" expression="gold + ':' + items"></wic-show>
 	`);
-	expect(element('cap').textContent).toBe('3');
+	expect(element('bounds').textContent).toBe('-1:3');
 	click('choice');
 	expect(element('display').textContent).toBe('-2:1');
 	click('plus');

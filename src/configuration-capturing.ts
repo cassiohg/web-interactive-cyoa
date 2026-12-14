@@ -137,8 +137,8 @@ function readProvidedElementSettings(
 	switch (element.localName) {
 		case 'wic-cloner': return readClonerSettings(element, attributes, templates);
 		case 'wic-cloner-remover': return readClonerRemoverSettings(element, attributes);
-		case 'wic-increment': return { kind: 'increment' as const, limit: null };
-		case 'wic-decrement': return { kind: 'decrement' as const, increment: null };
+		case 'wic-increment': return { kind: 'increment' as const };
+		case 'wic-decrement': return { kind: 'decrement' as const, increment: null, lockedByExpression: false };
 		case 'wic-roll': return readRollSettings(element, attributes);
 		case 'wic-summary': return { kind: 'summary' as const, sources: [] };
 		case 'wic-picker': return readPickerSettings(element, attributes, templates);
