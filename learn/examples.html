@@ -143,6 +143,9 @@
 			background: #24543c !important;
 			color: #fff;
 		}
+		.unselectable, .locked, .frozen {
+			cursor: default;
+		}
 		.unselectable {
 			background: #f2f2ed !important;
 			color: #515a53;
@@ -151,10 +154,18 @@
 			opacity: 50%;
 		}
 		.frozen {
-			box-shadow: inset 10px 10px 50px 5px lightskyblue;
+			position: relative;
+			filter: saturate(0.3) brightness(1.1);
 		}
-		.unselectable, .locked, .frozen {
-			cursor: default;
+		.frozen::after {
+			content: "";
+			position: absolute;
+			inset: 0;
+			border-radius: inherit;
+			background: rgba(150, 210, 255, 0.3);
+			box-shadow: inset 0 0 15px rgba(180, 230, 255, 0.8);
+			backdrop-filter: blur(1px);
+			pointer-events: none;
 		}
 
 		freeze-choices,
@@ -221,9 +232,9 @@
 <body>
 	<main>
 		<header>
-			<h1>WIC Tutorial</h1>
+			<h1>WIC Examples</h1>
 			<p>Web Interactive CYOA adds interactive choices to an HTML page. It is important that you know the basics of HTML and CSS. What an element is, the most common elements, what elements attributes are, styling element, how to define styling rules for the whole document and for a single element, how an HTML page can be composed using elements and styling.</p>
-			<p>This tutorial will present the features WIC provide and the basics of how to use them.</p>
+			<p>The following examples present some features WIC provide and the basics of how to use them.</p>
 		</header>
 
 		<section>
