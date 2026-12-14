@@ -41,12 +41,10 @@ describe('diagnostics', () => {
 		setStateChangeLogging(enabled);
 		diagnostics.error(diagnostic);
 
-		// Required context remains inspectable on the error channel in either debug mode.
+		// The error channel carries the original diagnostic and its reason as text in either debug mode.
 		expect(errorSpy).toHaveBeenCalledTimes(1);
-		expect(errorSpy.mock.calls[0]).toEqual(expect.arrayContaining([
-			diagnostic,
-		]));
 		expect(errorSpy.mock.calls[0]?.[1]).toBe(diagnostic);
+		expect(errorSpy.mock.calls[0]?.[2]).toBe(diagnostic.reason);
 		expect(warnSpy).not.toHaveBeenCalled();
 		expect(logSpy).not.toHaveBeenCalled();
 	});

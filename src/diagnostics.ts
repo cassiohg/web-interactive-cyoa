@@ -44,8 +44,8 @@ export const diagnostics = {
 	 * @param diagnostic Source element, captured attribute context, reason and optional details supplied by the feature.
 	 */
 	error(diagnostic: ConfigurationDiagnostic): void {
-		// Emit every detected error and preserve supplied values without serialization.
-		console.error('[WIC] Configuration error:', diagnostic);
+		// Keep the diagnostic inspectable and make its reason readable in the console text.
+		console.error('[WIC] Configuration error:', diagnostic, diagnostic.reason);
 	},
 	/**
 	 * Reports a configuration warning independently of debug settings.
