@@ -243,26 +243,24 @@ export function traverseElements(
 		if (indexScopeAttribute) discardBareAttributeValue(indexScopeAttribute);
 		const indexAttributeDepths = prepareIndexAttributes(element);
 
-		// Snapshot the enclosing values on entry. Only elements with bare index attributes can advance a counter.
+		// Snapshot the enclosing values before preparing this element and its children.
 		const scope = scopeAtVisit(ancestorScope);
-		const indexDepths = scope.indexValues && indexAttributeDepths ? new Set<number>() : undefined;
-		const capture = { parameters, indexDepths };
 		let ordinaryDirective = false;
 		let configuration: PreparedElementConfiguration | undefined;
 		if (instance) {
-			captureInstanceConfiguration(element, scope, instance.attributes, capture);
+			captureInstanceConfiguration(element, scope, instance.attributes, parameters);
 			configuration = {
 				...instance, kind: 'instance', element, id: instance.attributes.get('id')?.resolvedValue ?? null,
 				scope, copyable: true, receiver: true,
 			};
 		} else if (element.namespaceURI === HTML_NAMESPACE_URI && PROVIDED_ATTRIBUTES[element.localName]) {
 			if (element.localName === 'wic-summary' || element.localName === 'wic-picker') allocateId(element, sources);
-			configuration = processProvidedConfiguration(element, scope, templates, capture);
+			configuration = processProvidedConfiguration(element, scope, templates, parameters);
 			if (configuration.kind !== 'provided' && configuration.kind !== 'increment' && configuration.kind !== 'roll') {
 				wicElementsWithTargets.set(element, configuration);
 			}
 		} else if (element.namespaceURI === HTML_NAMESPACE_URI && !element.localName.startsWith('wic-')) {
-			ordinaryDirective = processOrdinaryAttributes(element, scope, capture);
+			ordinaryDirective = processOrdinaryAttributes(element, scope, parameters);
 		}
 		const clipboard = configuration?.receiver === false;
 		if (configuration) {
@@ -306,10 +304,9 @@ export function traverseElements(
 			visitChildren(element, childScope, indexScope);
 		}
 
-		// The child visit restores the enclosing stack. Advance once per locally used depth with a matching attribute.
-		if (indexDepths && indexAttributeDepths) {
-			for (const depth of indexDepths) {
-				if (!indexAttributeDepths.has(depth)) continue;
+		// The child visit restores the enclosing stack. Advance each scope selected by a bare index attribute.
+		if (indexAttributeDepths) {
+			for (const depth of indexAttributeDepths) {
 				const referenced = indexScopes[indexScopes.length - depth];
 				if (!referenced) continue;
 				referenced.next++;

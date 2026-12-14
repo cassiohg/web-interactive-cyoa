@@ -1015,7 +1015,8 @@ function expectedDiagnostics(name) {
 
 /** The inspector compares a live diagnostic with its actual source before serializing the remaining public fields. */
 async function inspectDiagnostic(message, source, expected) {
-	if (message.args.length !== 2) return { sourceIdentity: false, expectedArgumentCount: false };
+	const warning = expected.type === 'warning';
+	if (message.args.length !== (warning ? 2 : 3)) return { sourceIdentity: false, expectedArgumentCount: false };
 	const prefix = await message.args[0].jsonValue();
 	const observed = await message.args[1].evaluate((payload, source) => {
 		// The browser performs the identity comparison while both values are still actual DOM objects.
@@ -1026,9 +1027,9 @@ async function inspectDiagnostic(message, source, expected) {
 	return {
 		...observed,
 		typeMatches: message.type === expected.type,
-		prefixMatches: prefix === (expected.type === 'warning'
-			? '[WIC] Configuration warning:' : '[WIC] Configuration error:'),
+		prefixMatches: prefix === (warning ? '[WIC] Configuration warning:' : '[WIC] Configuration error:'),
 		payloadMatches: isDeepStrictEqual(observed.fields, expected.payload),
+		readableReasonMatches: warning || await message.args[2].jsonValue() === expected.payload.reason,
 	};
 }
 
@@ -1093,7 +1094,7 @@ async function checkCase(origin, fixture) {
 		}
 		result.checks.exactExpectedDiagnostics = diagnostics.length === expected.length
 			&& result.diagnostics.every(({ observed }) => observed.sourceIdentity && observed.sourceKeyPresent
-				&& observed.typeMatches && observed.prefixMatches && observed.payloadMatches);
+				&& observed.typeMatches && observed.prefixMatches && observed.payloadMatches && observed.readableReasonMatches);
 
 		if (fixture.name === 'scope-diagnostics' || fixture.name.startsWith('parsing-')
 			|| fixture.name.startsWith('empty-configurations-') || fixture.name.startsWith('list-copies-')
@@ -1115,7 +1116,7 @@ async function checkCase(origin, fixture) {
 					? await inspectDiagnostic(diagnostics[index], sources[index], item) : { sourceIdentity: false });
 			}
 			result.checks.sourceAndOriginalPayloadSurviveEdits = result.afterSourceRemoval.every(observed =>
-				observed.sourceIdentity && observed.sourceKeyPresent && observed.payloadMatches);
+				observed.sourceIdentity && observed.sourceKeyPresent && observed.payloadMatches && observed.readableReasonMatches);
 		}
 		if (fixture.name === 'expansion-cleanup') {
 			// The page adds ordinary lookalike markup after startup without calling an internal preparation operation.

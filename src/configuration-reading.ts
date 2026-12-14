@@ -1,9 +1,7 @@
 import type { AnyExpression } from 'jse-eval';
 import { PROVIDED_ATTRIBUTES, type CapturedAttribute, type ConfigurationKind } from './configuration-data';
 import { extractConfigurationAttribute } from './configuration-extraction';
-import {
-	collectIndexDepths, DEFAULT_DYNAMIC_PARAMETERS, maskParameters, type DynamicParameters,
-} from './configuration-scopes';
+import { DEFAULT_DYNAMIC_PARAMETERS, maskParameters, type DynamicParameters } from './configuration-scopes';
 import { INVALID_COPY_CALL, parseConfigurationExpression } from './expression-parsing';
 import { diagnostics } from './diagnostics';
 import { QUOTED_STRING_PATTERN, readListLabel, readQuotedString } from './label-validation';
@@ -60,34 +58,6 @@ const TOKENS = new RegExp([
 	String.raw`(?<malformedCopy>${COPY_START})`,
 ].join('|'), 'gu');
 const INVALID_HTML_ATTRIBUTE_CHARACTER = /[ "'>/=\p{Cc}\p{Cs}\p{Noncharacter_Code_Point}]/u;
-
-/** Records locally authored index parameters, using decoded text for literal copy addresses. */
-export function collectConfigurationIndexDepths(value: string, parameters: DynamicParameters, depths: Set<number>): void {
-	// Without escapes, a quoted address contributes the same runs as the authored text.
-	if (!value.includes('\\') || !value.includes('copy')) {
-		collectIndexDepths(value, parameters, depths);
-		return;
-	}
-	let through = 0;
-	for (const match of value.matchAll(TOKENS)) {
-		const { id, attribute } = match.groups!;
-		if (id === undefined) continue;
-		let decodedId: string;
-		let decodedAttribute: string;
-		try {
-			decodedId = readQuotedString(id);
-			decodedAttribute = readQuotedString(attribute!);
-		} catch {
-			// An invalid string still contributes any authored runs; definition validation reports its error.
-			continue;
-		}
-		collectIndexDepths(value.slice(through, match.index), parameters, depths);
-		collectIndexDepths(decodedId, parameters, depths);
-		collectIndexDepths(decodedAttribute, parameters, depths);
-		through = match.index + match[0].length;
-	}
-	collectIndexDepths(value.slice(through), parameters, depths);
-}
 
 /** Reads the literal address without resolving any receiver's scopes or targets. */
 function readCopy(id: string, attribute: string, text: string, parameters: DynamicParameters): CopyReference {

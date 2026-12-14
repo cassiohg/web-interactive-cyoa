@@ -479,6 +479,22 @@ describe('traverseElements', () => {
 		expect(Array.from(state.sources.keys())).toEqual(['valid-choice', 'valid']);
 	});
 
+	test('advances bare index markers after preparing ordinary and template wrapper children', () => {
+		document.body.innerHTML = `
+			<template id="my-choice"></template>
+			<template id="my-group" $><my-choice id="choice$"></my-choice></template>
+			<div index>
+				<div $><my-choice id="choice$"></my-choice></div>
+				<my-group></my-group>
+				<my-choice id="choice$"></my-choice>
+			</div>
+		`;
+		traverseElements(document, createState());
+
+		expect(Array.from(document.querySelectorAll('my-choice'), choice => choice.id)).toEqual(['choice0', 'choice1', 'choice2']);
+		expect(errors).toEqual([]);
+	});
+
 	test('prepares unwrapped descendants in sibling order and ignores the removed instance attributes', () => {
 		document.body.innerHTML = [
 			'<template id="named-label" inherit="base-label" class="wrapper-default"></template>',

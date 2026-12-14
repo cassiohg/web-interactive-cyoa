@@ -186,11 +186,11 @@ Use bare `scope` on an element to give its descendants a local prefix. In suppor
 </section>
 ```
 
-Use bare `index` to start numbering at `0`. A `$` in an attribute value reads that number. Put a matching bare `$` on an element that also uses the parameter in one of its eligible attribute values to advance after that element and its children. On ordinary HTML, `wic-dynamic` opts existing attributes into substitution. List several as in `wic-dynamic="id; for"`.
+Use bare `index` to start numbering at `0`. A `$` in an attribute value reads that number. A bare `$` advances the nearest enclosing index once after WIC prepares the element and its children. On ordinary HTML, `wic-dynamic` opts existing attributes into substitution. List several as in `wic-dynamic="id; for"`.
 
 ```html
 <div index>
-  <div id="slot$" wic-dynamic="id" $>
+  <div $>
     <label for="note$" wic-dynamic="for">First note</label>
     <input id="note$" wic-dynamic="id">
   </div>
@@ -201,7 +201,7 @@ Use bare `index` to start numbering at `0`. A `$` in an attribute value reads th
 </div>
 ```
 
-The first wrapper and its children use `0`, and the second uses `1`. Each new index scope starts its own sequence. Use `@@` or `$$` to reach the second-nearest scope of that kind, and add another marker for each further level. An element's own attribute values use its ancestors' scopes. WIC logs a missing-scope error and substitutes `__` for a missing scope prefix or `0` for a missing index.
+The first note uses `0`. WIC advances the counter after preparing the first wrapper's children, so the second note uses `1`. Each new index scope starts its own sequence. Use `@@` or `$$` to reach the second-nearest scope of that kind, and add another marker for each further level. An element's own attribute values use its ancestors' scopes. WIC logs a missing-scope error and substitutes `__` for a missing scope prefix or `0` for a missing index.
 
 WIC substitutes parameters in instance and provided-element IDs, expressions, lists, and references such as `selector`, `location`, `template`, and `for`. Give reusable sections distinct scope IDs. For repeated template content, a bare `scope` on the template lets each instance use its own ID as the basis for its descendants' prefix. WIC assigns an ID when you leave it out.
 

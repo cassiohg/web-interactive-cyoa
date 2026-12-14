@@ -409,13 +409,13 @@ During [source validation](#source-validation-and-receiver-scope) of templates a
 
 ## Index parameters
 
-The [bare attribute](#bare-attributes) `index` starts an index scope at `0`. An index parameter reads an enclosing scope's current value. A matching bare attribute on the same element tells WIC to advance that scope after preparing the element's children. This lets a wrapper and its descendants share a number and lets a separate index scope reproduce the sequence.
+The [bare attribute](#bare-attributes) `index` starts an index scope at `0`. An index parameter in an attribute value reads an enclosing scope's current value. With the default substitution string, a bare `$` on an element advances the nearest enclosing index scope after WIC prepares the element and its children. This lets a wrapper advance the sequence after its descendants have used the current value.
 
 ```html
 <template id="my-choice"></template>
 
 <div index>
-	<div id="wrapper$" wic-dynamic="id" $>
+	<div $>
 		<div><my-choice id="choice$" selectable></my-choice></div>
 	</div>
 	<div id="wrapper$" wic-dynamic="id" $>
@@ -428,17 +428,17 @@ The [bare attribute](#bare-attributes) `index` starts an index scope at `0`. An 
 </div>
 ```
 
-WIC visits the first wrapper and its choice while the counter is `0`, producing `wrapper0` and `choice0`. The first wrapper advances the counter to `1` after its children, so the next pair is `wrapper1` and `choice1`. The second scope starts at `0` as well, so its two choices test `selected("choice0")` and `selected("choice1")` in that order.
+WIC visits the first wrapper and its choice while the counter is `0`, producing `choice0`. The wrapper's bare `$` advances the counter to `1` after WIC prepares its children. The next wrapper and choice use that value for `wrapper1` and `choice1`. The second scope starts at `0` as well, so its two choices test `selected("choice0")` and `selected("choice1")` in that order.
 
 WIC assigns index values in preparation order, visiting each element before its children in the expanded markup. An index parameter uses the current value of its enclosing index scope when WIC visits the element. For copy resolution, WIC saves the value of each enclosing index scope at that visit. When a parameter refers to a missing scope, WIC logs an error and substitutes `0`.
 
 A name made up of one or more consecutive copies of the configured index substitution string is a [bare attribute](#bare-attributes) for index advancement. The name selects the same enclosing scope as an index parameter with that run. For example, `$$="1"` produces a warning and WIC treats it as bare `$$`.
 
-After applying template defaults and before resolving copies or validating the receiver's configuration, WIC determines which scopes advance. An existing scope qualifies when the element has both a local index parameter in an eligible attribute value and a bare attribute with the matching name. For example, an element with `id="outer$$-inner$"` and a bare `$$` reads both counters and advances only the second-nearest one.
+After applying template defaults and before resolving copies or validating the receiver's configuration, WIC determines which scopes to advance solely from the element's bare index attributes. In an element with `id="outer$$-inner$"` and a bare `$$`, the ID reads both counters and the bare `$$` advances the second-nearest scope.
 
-WIC advances each qualifying scope once when it finishes preparing the element and its children, even if the same index parameter occurs multiple times. When nested elements both qualify to advance the same scope, the inner element advances it first. Later children in the outer element then read the advanced value.
+WIC advances each existing scope selected by a bare index attribute once when it finishes preparing the element and its children. When nested elements both select the same scope, the inner element advances it first. Later children in the outer element then read the advanced value.
 
-An index parameter in a locally written `copy(...)` argument counts toward advancement after decoding the argument's escapes, even if the copy fails later. A parameter introduced through copied text, including a nested copy address, reads the value saved at the original receiver's visit.
+A parameter introduced through copied text, including a nested copy address, reads the value saved at the original receiver's visit.
 
 During [source validation](#source-validation-and-receiver-scope) of templates and inert clipboards, WIC treats each unquoted run of the index substitution string as `0` for syntax checking. It preserves the index parameters in the saved definition and validates the final receiver configuration after substituting the actual values.
 
@@ -467,7 +467,7 @@ An inert `wic-clipboard` stores reusable configurations for copy calls, one per 
 
 WIC validates each recognized attribute according to its type and discards a malformed expression or individual invalid list items under the [source validation rules](#source-validation-and-receiver-scope). It skips the clipboard's children during preparation. After saving the accepted configurations, WIC removes the clipboard and its children together when [`keep-configurations`](#keep-configurations) is inactive. When the setting is active, WIC discards the children and retains the clipboard with its accepted attributes. The saved definitions remain available for copy calls in either case.
 
-The clipboard's `id` is its only eligible attribute value for [index advancement](#index-parameters). When an element copies from a clipboard, WIC uses the [original receiver's saved values](#source-validation-and-receiver-scope) for the clipboard's copy addresses, labels, and expressions.
+An index parameter in the clipboard's `id` reads the counter when WIC visits the clipboard. The clipboard's [bare index attributes](#index-parameters) advance their selected scopes after preparation. When an element copies from a clipboard, WIC uses the [original receiver's saved values](#source-validation-and-receiver-scope) for the clipboard's copy addresses, labels, and expressions.
 
 ## wic-show
 

@@ -56,14 +56,6 @@ export function extendScope(children: ScopeCache, parent: ScopeContext, id: stri
 	return scope;
 }
 
-/** Records the enclosing depths addressed by index parameters in one original value. */
-export function collectIndexDepths(value: string, parameters: DynamicParameters, depths: Set<number>): void {
-	if (!value.includes(parameters.strings.index)) return;
-	for (const [run, scopeRun] of value.matchAll(parameters.runs)) {
-		if (scopeRun === undefined) depths.add(run!.length / parameters.strings.index.length);
-	}
-}
-
 /** Masks unquoted parameters for source syntax checks without assigning receiver values. */
 export function maskParameters(value: string, parameters: DynamicParameters): string {
 	return value.replace(parameters.runs, (run, scopeRun) =>
