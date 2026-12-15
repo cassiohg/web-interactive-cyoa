@@ -323,19 +323,16 @@
 				<div class="example">
 					<div class="preview">
 						<h3>Live example</h3>
-						<p>Toggle the choices to compare their contributions. Type B uses a specialized template and supplies its label with a replacement.</p>
+						<p>The first button adds 1 point by default. The second overrides that value and adds 2 points.</p>
 						<div class="demo">
 							<template id="example-instances">
-								<template id="type-a" contributions="value += 1">
-									<button type="button"><placeholder for="name">Type A</placeholder></button>
+								<template id="choice-a" contributions="points += 1">
+									<button type="button">Select me</button>
 								</template>
-								<template id="type-b" inherit="type-a" contributions="value += 3"></template>
 
-								<type-a></type-a>
-								<type-b>
-									<replacement for="name">Type B</replacement>
-								</type-b>
-								<p>Value: <wic-show expression="value"></wic-show></p>
+								<choice-a></choice-a>
+								<choice-a contributions="points += 2"></choice-a>
+								<p>Points: <wic-show expression="points"></wic-show></p>
 							</template>
 						</div>
 					</div>
@@ -349,13 +346,12 @@
 					<thead><tr><th scope="col">Attribute</th><th scope="col">Description</th></tr></thead>
 					<tbody>
 						<tr><th scope="row"><code>id</code></th><td>Required. Names the template and gives its instances their tag name. The <code>wic-</code> prefix is reserved.</td></tr>
-						<tr><th scope="row"><code>inherit</code></th><td>The exact ID of a base template. A specialization can supply replacements and attribute defaults for its base. Inheritance can be chained.</td></tr>
-						<tr><th scope="row"><code>unwrap</code></th><td>Bare. Replaces the instance element with its expanded child nodes. WIC skips configuration of the removed instance element.</td></tr>
+						<tr><th scope="row"><code>inherit</code></th><td>The exact ID of a base template. A specialization can supply replacements, arguments, and attribute defaults. Inheritance can be chained.</td></tr>
+						<tr><th scope="row"><code>unwrap</code></th><td>Bare. Replaces the instance element with its expanded child nodes after placeholder and argument substitution. WIC skips attributes and defaults for the removed instance. Specializations inherit this setting.</td></tr>
+						<tr><th scope="row"><code>arguments</code></th><td>A semicolon-separated list of literal strings for this template to substitute. Supply values with direct <code>&lt;arguments&gt;</code> children of the instance.</td></tr>
 					</tbody>
 				</table>
-				<p>A template can also receive attributes that belong to instance to serves as default values for their instances. WIC checks the instance first, then its template and the inherited templates in order. A present empty value takes precedence.</p>
-				<h3>Placeholder and replacement attributes</h3>
-				<p>A <code>&lt;placeholder&gt;</code> supplies default content. A direct <code>&lt;replacement&gt;</code> child of the instance supplies content for matching placeholders with the same <code>for</code> attribute value.</p>
+				<p>Other template attributes provide defaults. WIC checks the instance first, then its template and each base template in order. The first value it finds wins, even if empty.</p>
 				<h3>Instance attributes</h3>
 				<table class="attributes">
 					<thead><tr><th scope="col">Attribute</th><th scope="col">Description</th></tr></thead>
@@ -371,7 +367,7 @@
 						<tr><th scope="row"><code>colors</code></th><td>A list of css class with paired expression in the form <code>class1 : expression1; class2: expression2</code>. WIC applies each class while its expression is truthy.</td></tr>
 					</tbody>
 				</table>
-				<p>A locked instance remains locked even if <code>selectable</code> is truthy. A force selected instance remains selected even if <code>lock</code> is truthy. A frozen instance keeps the other states and makes them stop updating. The hide state acts independently. <code>freeze</code>, <code>force-select</code>, <code>lock</code>, and <code>hide</code> expressions default to false</p>
+				<p>A locked instance remains locked even if <code>selectable</code> is truthy. A force selected instance remains selected even if <code>lock</code> is truthy. A frozen instance keeps the other states and makes them stop updating. The hide state acts independently. <code>freeze</code>, <code>force-select</code>, <code>lock</code>, and <code>hide</code> expressions default to false.</p>
 				<h3>State classes</h3>
 				<p>Style an instance using the classes WIC applies. WIC uses the first applicable class among <code>.forceSelected</code>, <code>.locked</code>, and <code>.unselectable</code>, in that order. <code>.frozen</code> and <code>.selected</code> class can appear alongside one of these.</p>
 				<table class="attributes">
@@ -385,6 +381,101 @@
 					</tbody>
 				</table>
 				<p>WIC reserves these names and <code>error</code>, which marks blocking configuration errors on applicable elements. If a <code>colors</code> entry uses a reserved name, WIC logs an error and skips that entry.</p>
+
+				<h3>Placeholder and replacement attributes</h3>
+				<p>A <code>&lt;placeholder&gt;</code> supplies default content. A direct <code>&lt;replacement&gt;</code> child of the instance supplies content for matching placeholders with the same <code>for</code> attribute value.</p>
+				<div class="example">
+					<div class="preview">
+						<h3>Live example</h3>
+						<p>The first button keeps the default label. The second replaces it with “Option 2”.</p>
+						<div class="demo" data-title="Placeholders and replacements">
+							<template id="example-replacements">
+								<template id="choice-a" contributions="points += 1">
+									<button type="button">
+										<placeholder for="name">Option 1</placeholder>
+									</button>
+								</template>
+
+								<choice-a></choice-a>
+								<choice-a contributions="points += 2">
+									<replacement for="name">Option 2</replacement>
+								</choice-a>
+								<p>Points: <wic-show expression="points"></wic-show></p>
+							</template>
+						</div>
+					</div>
+					<figure class="source">
+						<figcaption>HTML</figcaption>
+						<pre><code class="language-html" data-example="example-replacements"></code></pre>
+					</figure>
+				</div>
+
+				<h3>Template arguments</h3>
+				<p>Use arguments to vary attribute values between instances. Declare the string to replace in the template’s <code>arguments</code> attribute. Each instance supplies its value in a direct <code>&lt;arguments&gt;</code> child.</p>
+				<div class="example">
+					<div class="preview">
+						<h3>Live example</h3>
+						<p>Select each option to add the points shown on its button.</p>
+						<div class="demo" data-title="Template arguments">
+							<template id="example-template-arguments">
+								<template id="choice-a" arguments="x" contributions="points += x">
+									<button type="button">
+										<placeholder for="name">Option 1</placeholder>
+										(+<wic-show expression="x"></wic-show>)
+									</button>
+								</template>
+
+								<choice-a>
+									<arguments x="1"></arguments>
+								</choice-a>
+								<choice-a>
+									<replacement for="name">Option 2</replacement>
+									<arguments x="2"></arguments>
+								</choice-a>
+								<p>Points: <wic-show expression="points"></wic-show></p>
+							</template>
+						</div>
+					</div>
+					<figure class="source">
+						<figcaption>HTML</figcaption>
+						<pre><code class="language-html" data-example="example-template-arguments"></code></pre>
+					</figure>
+				</div>
+				<p>Each instance supplies <code>x</code> once. WIC uses it for both the contribution and the amount displayed by <code>&lt;wic-show&gt;</code> inside the button.</p>
+
+				<h3>Inheritance</h3>
+				<p>Set <code>inherit</code> to the ID of a base template to reuse its HTML and attribute defaults. The new template can supply replacements and arguments for all its instances.</p>
+				<div class="example">
+					<div class="preview">
+						<h3>Live example</h3>
+						<p>Each template supplies its own point value, so both instances can be empty.</p>
+						<div class="demo" data-title="Inheritance">
+							<template id="example-inheritance">
+								<template id="base-choice" arguments="x" contributions="points += x">
+									<button type="button">
+										<placeholder for="name">Option 1</placeholder>
+										(+<wic-show expression="x"></wic-show>)
+									</button>
+								</template>
+								<template id="choice-a" inherit="base-choice">
+									<arguments x="1"></arguments>
+								</template>
+								<template id="choice-b" inherit="base-choice">
+									<replacement for="name">Option 2</replacement>
+									<arguments x="2"></arguments>
+								</template>
+
+								<choice-a></choice-a>
+								<choice-b></choice-b>
+								<p>Points: <wic-show expression="points"></wic-show></p>
+							</template>
+						</div>
+					</div>
+					<figure class="source">
+						<figcaption>HTML</figcaption>
+						<pre><code class="language-html" data-example="example-inheritance"></code></pre>
+					</figure>
+				</div>
 			</section>
 
 			<section id="expressions" hidden>
@@ -440,14 +531,13 @@
 				<p><code>round(value, places)</code> rounds to the nearest value at the requested precision, with ties toward positive infinity. <code>floor(value, places)</code> rounds down and <code>ceil(value, places)</code> rounds up. The optional number of decimal places is a nonnegative integer and defaults to zero. For example, <code>round(5 / 3, 2)</code> returns <code>1.67</code>. Invalid arguments make the expression invalid.</p>
 				<h3>Counters</h3>
 				<p>Counters are values that exist through the whole game. The place in the document where they are defined, or used, don't change how they are accessed, or modified.</p>
-				<p>Read a counter by its unquoted label, such as <code>rations</code>. WIC adds the active contributions from selected instances, increments, and rolls. A counter reads as zero until something contributes to it.</p>
-				<p>Each element's contribution to a counter must be finite and have a magnitude at most <code>Number.MAX_SAFE_INTEGER / 2</code>. WIC logs an invalid amount and uses zero for that contribution. Counter totals can exceed the limit for individual contributions.</p>
+				<p>WIC adds the active contributions from selected instances, increments, and rolls. A counter reads as zero until something contributes to it.</p>
 				<p>Counter labels follow JavaScript identifier character rules, with characters written directly. Using a JavaScript Unicode escape such as in caf\u00E9 is invalid in a WIC counter name. The WIC function names and the boolean literals <code>true</code> and <code>false</code> are reserved.</p>
 			</section>
 
 			<section id="copy" hidden>
 				<h2>Copy</h2>
-				<p><code>copy('id', 'attribute')</code> reuses a configuration on the element receiving it. Give the element's, or template's, ID and the full attribute name as two quoted strings.</p>
+				<p><code>copy('id', 'attribute')</code> brings a configuration into the element that will use it, called the receiver. Pass the source ID and the full attribute name as two quoted strings.</p>
 
 				<div class="example">
 					<div class="preview">
@@ -482,13 +572,17 @@
 				<table class="attributes">
 					<thead><tr><th scope="col">What to copy</th><th scope="col">How it works</th></tr></thead>
 					<tbody>
-						<tr><th scope="row">Expression</th><td>Any element with a nonempty WIC expression can supply it by ID, including an instance, a template, a <code>wic-clipboard</code>, or a named <code>wic-show</code>. The copied expression acts as one grouped operand. If the source defines <code>gold + bonus</code>, <code>2 * copy('rules', 'expression-cost')</code> means <code>2 * (gold + bonus)</code>.</td></tr>
-						<tr><th scope="row">List</th><td>Instances, templates, <code>wic-clipboard</code> and <code>wic-increment</code> can supply compatible lists. Write a standalone <code>copy(...)</code> as a list item to insert entries of the same type at that position. Contributions copy contributions, exclusive groups copy exclusive groups, and colors copy colors. After substitution and validation, the last valid entry for each label wins. Put a local entry after a copy to override an imported entry for the same label.</td></tr>
+						<tr><th scope="row">Expression</th><td>An instance, saved template, or element provided by WIC, such as a named <code>wic-show</code> or a <code>wic-clipboard</code>, can supply an eligible nonempty expression by ID. The copied expression acts as one grouped operand. If the source defines <code>gold + bonus</code>, <code>2 * copy('rules', 'expression-cost')</code> means <code>2 * (gold + bonus)</code>.</td></tr>
+						<tr><th scope="row">List</th><td>Instances, saved templates, <code>wic-clipboard</code> and <code>wic-increment</code> can supply compatible lists. Write a standalone <code>copy(...)</code> as a list item to insert entries of the same type at that position. Contributions copy contributions, exclusive groups copy exclusive groups, and colors copy colors. After substitution and validation, the last valid entry for each label wins. Put a local entry after a copy to override an imported entry for the same label.</td></tr>
 					</tbody>
 				</table>
 
+				<h3>Copying from templates and instances</h3>
+				<p>When a copy targets a template, WIC checks the requested attribute using the nearest declaration in its inheritance chain. If that definition needs argument substitution, the copy fails at that declaration and WIC explains the reason in the console. A template can still supply its eligible definitions even if it unwraps its instances. An expanded instance supplies definitions after applying defaults and substituting its own arguments.</p>
+				<p>In the inheritance example under <a href="#instances">Instances</a>, copying <code>contributions</code> from <code>choice-b</code> fails because <code>base-choice</code> needs <code>x</code>. If you give the <code>&lt;choice-b&gt;</code> instance <code>id="second"</code>, <code>copy('second', 'contributions')</code> supplies <code>points += 2</code>.</p>
+
 				<h3>Chaining and scope</h3>
-				<p>A copied definition can contain more copy calls. WIC uses the original receiver’s <a href="#scope-parameters">scope</a> IDs and <a href="#index-parameters">index</a> values throughout the chain, including in copy addresses, labels, and expressions. A failed copy logs an error and discards the affected expression or list item. Other valid list items still apply.</p>
+				<p>A copied definition can contain more copy calls. Template argument values belong to the instance expansion that used them. During copying, WIC uses the original receiver’s <a href="#scope-parameters">scope</a> IDs and <a href="#index-parameters">index</a> values throughout the chain, including in copy addresses, labels, and expressions. A failed copy logs an error and discards the affected expression or list item. Other valid list items still apply.</p>
 			</section>
 
 			<section id="scope-parameters" hidden>
@@ -676,6 +770,7 @@
 						<tr><th scope="row"><code>freeze</code></th><td>A truthy expression holds the cap and the locks on the cloner and its paired removers. It pauses both click actions and cap reductions. Defaults to false.</td></tr>
 					</tbody>
 				</table>
+				<p>A cloner creates instances without template arguments. To supply values, target a template containing a nested instance with its own <code>&lt;arguments&gt;</code> children.</p>
 				<p>The cloner receives <code>.error</code> for an unusable destination or template or a failed clone attempt. An unfrozen click retries a missing destination. A successful insertion clears an earlier creation or insertion failure.</p>
 				<h3><code>wic-cloner-remover</code> Attributes</h3>
 				<table class="attributes">
@@ -696,7 +791,7 @@
 				<div class="example">
 					<div class="preview">
 						<h3>Live example</h3>
-						<p>The minimum brings the count to one, so A starts at one and B at two. Add up to a count of four, or remove down to one.</p>
+						<p>Add up to a count of four, or remove down to one.</p>
 						<div class="demo">
 							<template id="example-increment">
 								<wic-increment id="my-increment" contributions="value1 += 1; value2 += 2" min="1" max="4">
@@ -713,20 +808,20 @@
 						<pre><code class="language-html" data-example="example-increment"></code></pre>
 					</figure>
 				</div>
+				<p>A <code>wic-increment</code> initializes with a count of zero, but as zero falls bellow the configured minimum, it initializes at the <code>min</code> value. This makes A start at one and B at two.</p>
 				<h3><code>wic-increment</code> Attributes</h3>
 				<table class="attributes">
 					<thead><tr><th scope="col">Attribute</th><th scope="col">Description</th></tr></thead>
 					<tbody>
 						<tr><th scope="row"><code>id</code></th><td>Names the increment for a decrement or a copy call to target.</td></tr>
 						<tr><th scope="row"><code>contributions</code></th><td>Counter amounts per click, using the same list syntax as instances. WIC multiplies each current amount by the count and applies the contribution limit to the product. An invalid amount or product logs an error and contributes zero until valid. Defaults to an empty list.</td></tr>
-						<tr><th scope="row"><code>min</code>, <code>max</code></th><td>Optional reactive expressions for the inclusive lower and upper count bounds. Each result must be an integer from <code>-4503599627370495</code> through <code>4503599627370495</code>. Missing, blank, or discarded expressions default to zero for <code>min</code> and <code>4503599627370495</code> for <code>max</code>.</td></tr>
+						<tr><th scope="row"><code>min</code>, <code>max</code></th><td>Optional reactive expressions for the inclusive lower and upper count bounds. Each result must be an integer. Missing, blank, or discarded expressions default to zero for <code>min</code> and <code>4503599627370495</code> for <code>max</code>.</td></tr>
 						<tr><th scope="row"><code>colors</code></th><td>CSS classes and their expressions. Applies to itself and every paired <code>wic-decrement</code>.</td></tr>
 						<tr><th scope="row"><code>lock</code></th><td>An optional reactive expression that defaults to false. An unfrozen increment receives <code>.locked</code> and ignores clicks while its own expression is truthy or the count is at the upper bound.</td></tr>
 						<tr><th scope="row"><code>freeze</code></th><td>A truthy expression blocks clicks on the increment and every paired <code>wic-decrement</code>. It holds the applied bounds and each control's lock and colors and suspends automatic count adjustments. Contributions can still update for the held count. Defaults to false.</td></tr>
 					</tbody>
 				</table>
-				<p>WIC updates both bounds together while the increment is unfrozen. If a bound's evaluation fails or gives an invalid result, WIC logs an error and uses that bound's last applied value. If <code>min</code> exceeds <code>max</code>, WIC logs an error and keeps the last valid pair applied since initialization or reset, using both defaults until a valid pair applies.</p>
-				<p>When the count falls outside the applied range, WIC moves it to the nearest bound. Equal bounds set the count to their shared value and lock the increment and all paired decrements. After a freeze ends, WIC settles the bounds, count, locks, and colors before accepting clicks again.</p>
+				<p>When the count falls outside the applied range, WIC moves it to the nearest bound. Equal bounds set the count to their shared value and lock the increment and all paired decrements.</p>
 				<h3><code>wic-decrement</code> Attributes</h3>
 				<table class="attributes">
 					<thead><tr><th scope="col">Attribute</th><th scope="col">Description</th></tr></thead>
@@ -856,6 +951,7 @@
 						<tr><th scope="row"><code>freeze</code></th><td>A truthy expression closes the menu and blocks filling or clearing the slot. Defaults to false.</td></tr>
 					</tbody>
 				</table>
+				<p>A picker supplies no arguments to an instance created from <code>template</code> or <code>menu-empty</code>. To supply values, use a template containing a nested instance with its own <code>&lt;arguments&gt;</code> children.</p>
 				<p>WIC generates a <code>wic-picker-options</code> child for the menu. You can style it with CSS.</p>
 			</section>
 
@@ -1016,14 +1112,23 @@
 			activeLink.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 
 			// Give each example its own document for startup settings, counters, and reset.
-			const demo = active.querySelector('.demo');
-			if (!demo || demo.querySelector('iframe')) return;
+			for (const demo of active.querySelectorAll('.demo')) {
+				if (demo.querySelector('iframe')) continue;
+				showExample(demo, demo.dataset.title ?? active.querySelector('h2').textContent);
+			}
+		}
+
+		// Load the same markup the build displays in the adjacent HTML panel.
+		function showExample(demo, title) {
 			const frame = document.createElement('iframe');
-			frame.title = active.querySelector('h2').textContent + ' live example';
+			frame.title = title + ' live example';
 			frame.addEventListener('load', () => {
 				const body = frame.contentDocument.body;
 				const observer = new ResizeObserver(() => {
-					frame.style.height = Math.ceil(body.getBoundingClientRect().height) + 'px';
+					// Resize on the next frame so a scrollbar change cannot trigger another resize in this callback.
+					requestAnimationFrame(() => {
+						frame.style.height = Math.ceil(body.getBoundingClientRect().height) + 'px';
+					});
 				});
 				observer.observe(body);
 			}, { once: true });
