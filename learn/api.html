@@ -582,7 +582,7 @@
 				<p>In the inheritance example under <a href="#instances">Instances</a>, copying <code>contributions</code> from <code>choice-b</code> fails because <code>base-choice</code> needs <code>x</code>. If you give the <code>&lt;choice-b&gt;</code> instance <code>id="second"</code>, <code>copy('second', 'contributions')</code> supplies <code>points += 2</code>.</p>
 
 				<h3>Chaining and scope</h3>
-				<p>A copied definition can contain more copy calls. Template argument values belong to the instance expansion that used them. During copying, WIC uses the original receiver’s <a href="#scope-parameters">scope</a> IDs and <a href="#index-parameters">index</a> values throughout the chain, including in copy addresses, labels, and expressions. A failed copy logs an error and discards the affected expression or list item. Other valid list items still apply.</p>
+				<p>A copied definition can contain more copy calls. Template argument values belong to the instance expansion that used them. During copying, WIC uses the original receiver’s <a href="#scope-parameters">scope</a> IDs and <a href="#index-parameters">index</a> values throughout the chain, including in copy addresses, labels, and expressions. For a failed copy, WIC logs the source element and resolved target in the console and discards the affected expression or list item. Other valid list items still apply.</p>
 			</section>
 
 			<section id="scope-parameters" hidden>
@@ -859,7 +859,7 @@
 				<table class="attributes">
 					<thead><tr><th scope="col">Attribute</th><th scope="col">Description</th></tr></thead>
 					<tbody>
-						<tr><th scope="row"><code>id</code></th><td>Names the roll in state-change logs.</td></tr>
+						<tr><th scope="row"><code>id</code></th><td>Optional. Visible on the roll's source element in state-change logs.</td></tr>
 						<tr><th scope="row"><code>counter</code></th><td>Required. The unquoted counter label that receives the result.</td></tr>
 						<tr><th scope="row"><code>min</code>, <code>max</code></th><td>Required finite numeric bounds. Use a minimum at or below the maximum. A present blank value becomes zero.</td></tr>
 						<tr><th scope="row"><code>float</code></th><td>Bare. Uses floating-point draws even with integer bounds. By default, two integer bounds give integer draws that include both endpoints.</td></tr>
@@ -1004,7 +1004,7 @@
 					<thead><tr><th scope="col">Attribute</th><th scope="col">Description</th></tr></thead>
 					<tbody>
 						<tr><th scope="row"><code>keep-configurations</code></th><td>Retains the evaluated debug element and accepted authored configurations in the DOM so they can be inspected.</td></tr>
-						<tr><th scope="row"><code>state-change</code></th><td>Logs instance state changes, increment count and state changes, and applied limit and contribution changes for increments and rolls.</td></tr>
+						<tr><th scope="row"><code>state-change</code></th><td>Logs changes to instance states, roll limits and contributions, and increment bounds, contributions, count, lock, and freeze. Each log includes the source element.</td></tr>
 					</tbody>
 				</table>
 				<p>A bare attribute, a blank value, <code>true</code>, <code>t</code>, or <code>1</code> enables the setting. WIC trims whitespace. All other values and absent attributes disable it.</p>

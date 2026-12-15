@@ -57,7 +57,7 @@ export const diagnostics = {
 	},
 	/**
 	 * Reports an instance state change when the saved setting enables it.
-	 * @param instanceId Saved ID of the instance whose state changed.
+	 * @param instanceId Saved ID to report when the source element is unavailable.
 	 * @param state Name of the changed state.
 	 * @param value New boolean state value.
 	 * @param source The actual instance element.
@@ -66,12 +66,12 @@ export const diagnostics = {
 		// Apply only the captured setting, without consulting debug elements again.
 		if (!stateChangeEnabled) return;
 
-		// Include the instance, changed state, and new value in the optional message.
-		console.log('[WIC] State change:', { instanceId, state, value, ...(source && { source }) });
+		// Use the source element to identify the instance when the caller supplies it.
+		console.log('[WIC] State change:', source ? { source, state, value } : { instanceId, state, value });
 	},
 	/**
 	 * Reports an applied limit, bound, contribution, or increment state change under the saved debug setting.
-	 * @param configuration Saved identity of the element whose value changed.
+	 * @param configuration Saved configuration of the element whose value changed.
 	 * @param state Name of the changed value.
 	 * @param value Applied value, including an uncapped limit or an absent contribution.
 	 * @param label Counter label, when reporting a contribution.
@@ -81,9 +81,8 @@ export const diagnostics = {
 		value: number | boolean | null | undefined, label?: string,
 	): void {
 		if (!stateChangeEnabled) return;
-		const { element: source, id } = configuration;
 		console.log('[WIC] State change:', {
-			source, ...(id !== null && { id }), state, value, ...(label !== undefined && { label }),
+			source: configuration.element, state, value, ...(label !== undefined && { label }),
 		});
 	},
 };

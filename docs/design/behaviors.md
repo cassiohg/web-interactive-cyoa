@@ -358,7 +358,7 @@ Suppose `my-choice` in the [template arguments example](#template-arguments) als
 - A receiver's configurations must have valid structure and literal copy addresses. This applies to [deferred template defaults](#template-attribute-defaults) after argument substitution. WIC discards the affected attribute or list item when either check fails. The [expression rules](#expressions) apply to the complete expression with copies expanded and dynamic parameters substituted.
 - WIC uses the original receiver's saved values for [dynamic parameters](#dynamic-parameters) in every copy address and in local and imported labels and expressions, including through nested copies. Copy addresses identify saved definitions by resolved element ID and attribute name. Other callers can still use an accepted definition whose resolution or validation failed in its own receiver's scope or a valid list item that lost precedence there. After traversal assigns the values, WIC can resolve receiver configurations in any order with the same results.
 
-A missing target, a missing or incompatible attribute, a deferred template attribute, a rejected definition, or a copy cycle makes the affected copy invalid for that receiver. WIC logs the resolved arguments and reason for failure. For a deferred template attribute, the diagnostic explains that the attribute is unavailable because it requires argument substitution during instance expansion. When a chain reaches a configuration already active in that chain, WIC logs the whole cycle and invalidates every participating call.
+A missing target, a missing or incompatible attribute, a deferred template attribute, a rejected definition, or a copy cycle makes the affected copy invalid for that receiver. WIC logs the source element, the resolved target arguments and the reason for failure. When the reason describes a failure that propagated from a dependency, the path starts at the copy target. For a deferred template attribute, the diagnostic explains that the attribute is unavailable because it requires argument substitution during instance expansion. When a chain reaches a configuration already active in that chain, WIC logs the whole cycle and invalidates every participating call.
 
 ## Copying expressions
 
@@ -858,7 +858,7 @@ Discarding an expression that occupies an entire attribute removes that attribut
 
 ### `state-change`
 
-When active, WIC logs the instance ID, the state that changed, and its new value. For a `wic-roll`, WIC logs changes to its applied limit and active contributions. For a `wic-increment`, WIC logs changes to its applied bounds, active contributions, count, and `locked` and `frozen` states. These logs identify the source element and its saved ID when available.
+When active, WIC logs the source element, the state that changed, and its new value. For a `wic-roll`, WIC logs changes to its applied limit and active contributions. For a `wic-increment`, WIC logs changes to its applied bounds, active contributions, count, and `locked` and `frozen` states.
 
 ## wic-settings
 

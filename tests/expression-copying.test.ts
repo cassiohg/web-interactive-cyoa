@@ -83,7 +83,7 @@ describe('createCopyResolutionBatch', () => {
 		});
 		expect(errors).toEqual([expect.objectContaining({
 			source: source.element, attributeName: 'hide', attributeValue: redValue,
-			reason: expect.stringContaining('Copy target is missing.'),
+			reason: 'Copy target is missing. (_red_gate.expression-_red_rule)',
 			details: { id: '_red_gate', attribute: 'expression-_red_rule', expected: 'an expression' },
 		})]);
 	});
@@ -133,7 +133,7 @@ describe('createCopyResolutionBatch', () => {
 		}));
 		expect(errors).toContainEqual(expect.objectContaining({
 			source: receiver.element, attributeName: 'contributions',
-			reason: expect.stringContaining('receiver.contributions -> bridge.hide -> source.hide'),
+			reason: expect.stringContaining('Copy target expression is invalid for this receiver: bridge.hide -> source.hide:'),
 		}));
 	});
 

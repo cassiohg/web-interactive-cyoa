@@ -94,13 +94,13 @@ test('logs applied increment bounds and state changes through reset', () => {
 		`);
 		const source = element('plus');
 		const changes = () => logs.mock.calls.map(([, payload]) => payload).filter(payload => payload.source === source);
-		const change = (state: string, value: unknown) => expect.objectContaining({ source, id: 'plus', state, value });
+		const change = (state: string, value: unknown) => ({ source, state, value });
 		click('plus');
 		click('plus');
 		click('hold');
 		expect(changes()).toEqual(expect.arrayContaining([
 			change('min', -1), change('max', 1), change('count', 1), change('locked', true), change('frozen', true),
-			expect.objectContaining({ source, id: 'plus', state: 'contribution', label: 'gold', value: 2 }),
+			{ source, state: 'contribution', label: 'gold', value: 2 },
 		]));
 		expect(changes().filter(({ state }) => state === 'count')).toHaveLength(1);
 		logs.mockClear();
@@ -110,7 +110,7 @@ test('logs applied increment bounds and state changes through reset', () => {
 			change('locked', false), change('frozen', false),
 		]));
 		expect(changes().filter(({ state }) => state === 'contribution')).toEqual([
-			expect.objectContaining({ source, id: 'plus', state: 'contribution', label: 'gold', value: undefined }),
+			{ source, state: 'contribution', label: 'gold', value: undefined },
 		]);
 	} finally {
 		setStateChangeLogging(false);
