@@ -118,18 +118,21 @@ const buildLearnPages: Plugin = {
 				throw error;
 			});
 		for (const entry of entries) {
-			if (!entry.isFile() || !entry.name.endsWith('.html')) continue;
+			const isHtml = entry.name.endsWith('.html');
+			if (!entry.isFile() || (!isHtml && !entry.name.endsWith('.css'))) continue;
 			const path = join(entry.parentPath, entry.name);
-			const html = await readFile(path, 'utf8');
-			const highlighted = highlightExampleCode(html, path);
-			const updated = highlighted.replace(embeddedScript, (_match, closing) => `<script>\n${code}\n${closing}`);
+			let contents: Buffer | string = await readFile(path);
+			if (isHtml) {
+				const highlighted = highlightExampleCode(contents.toString('utf8'), path);
+				contents = highlighted.replace(embeddedScript, (_match, closing) => `<script>\n${code}\n${closing}`);
+			}
 
-			// Publish the built HTML at its destination only after its contents have been written in full.
+			// Publish the file at its destination only after its contents have been written in full.
 			const destination = join(outputDirectory, relative(learnDirectory, path));
 			await mkdir(dirname(destination), { recursive: true });
 			const temporaryPath = `${destination}.${randomUUID()}.tmp`;
 			try {
-				await writeFile(temporaryPath, updated, { flag: 'wx' });
+				await writeFile(temporaryPath, contents, { flag: 'wx' });
 				await rename(temporaryPath, destination);
 			} finally {
 				await rm(temporaryPath, { force: true });

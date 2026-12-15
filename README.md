@@ -2,7 +2,7 @@
 
 Web Interactive CYOA (WIC) is a browser library that allows designers to build reusable HTML structures and configure relationship behaviors between them. The designer owns the HTML and CSS, allowing them to produce any webpage layout and style they envision. WIC is an invitation to enter the world of HTML design, so designers could steer away of static image design using image editors, which will give them the possibility to add interactivity without having to write code.
 
-Learn to use WIC with the files in [Lean](learn/) where [API reference](learn/api.html) lives. [Build the standalone pages](#build) to open them in your browser.
+Learn to use WIC with the files in [learn](learn/), including the [API reference](learn/api.html). [Build the pages](#build) to open them in your browser.
 
 If you want a agent helping you in how to use WIC, provide [Authoring Guide for Agents](docs/authoring-guide-for-agents.md) to their context.
 
@@ -42,15 +42,16 @@ The build checks TypeScript and writes the release files under `dist/`.
 
 - `dist/wic.min.js` is the minified WIC bundle for designers to include in their own pages.
 - `dist/learn/examples.html` is a set of working examples.
-- `dist/learn/api.html` is the standalone API reference.
+- `dist/learn/api.html` is the API reference.
+- `dist/learn/learn.css` is the stylesheet used by both pages.
 
-Open either HTML file directly in your browser to use it offline. Build from the release tag and attach the bundle and standalone HTML files as GitHub Release assets.
+Keep `learn.css` next to the HTML files to open either page directly in your browser offline. Build from the release tag and attach the bundle and all three files from `dist/learn/` as GitHub Release assets.
 
-### Standalone HTML pages
+### Examples and API reference
 
-Vite copies HTML files from `learn/` to `dist/learn/` and highlights their code blocks. Put an empty `<script id="wic-bundle"></script>` in the page’s `<head>`. The build replaces it with a plain inline `<script>` containing the WIC bundle.
+The Vite build publishes the HTML and CSS files from `learn/` to `dist/learn/`. It copies CSS files as authored and highlights code blocks in HTML files. Put an empty `<script id="wic-bundle"></script>` in the page’s `<head>`. The build replaces it with a plain inline `<script>` containing the WIC bundle.
 
-Write each live demo as ordinary HTML inside an element with an ID. Set `data-example` on the `<code class="language-html">` block inside `<pre>` to that ID. The build copies and highlights the demo element’s contents. For a standalone snippet, put escaped HTML directly inside `<code class="language-html">`. The pages’ inline stylesheets color the generated tokens.
+Write each live demo as ordinary HTML inside an element with an ID. Set `data-example` on the `<code class="language-html">` block inside `<pre>` to that ID. The build copies and highlights the demo element’s contents. For a standalone snippet, put escaped HTML directly inside `<code class="language-html">`. The shared stylesheet colors the generated tokens.
 
 ## Verification
 

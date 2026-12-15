@@ -4,6 +4,7 @@
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<title>WIC API Reference</title>
+	<link rel="stylesheet" href="learn.css">
 	<!-- The build embeds WIC here for the example documents. -->
 	<template id="example-head">
 		<script id="wic-bundle"></script>
@@ -68,123 +69,11 @@
 		</style>
 	</template>
 	<style>
-		:root {
-			color-scheme: light;
-			--background: #f5f4ed;
-			--surface: #fffefa;
-			--ink: #202c26;
-			--muted: #465b50;
-			--forest: #173c2d;
-			--line: #d1d9ce;
-			--active: #e0ebe0;
-			--focus: #287453;
-			background: var(--background);
-			color: var(--ink);
-			font: 1rem/1.55 system-ui, sans-serif;
-			scrollbar-gutter: stable;
-		}
-		*, *::before, *::after { box-sizing: border-box; }
-		body { margin: 0; }
-		:focus-visible {
-			outline: 2px solid var(--focus);
-			outline-offset: 2px;
-		}
-		code { font-family: ui-monospace, Consolas, monospace; }
-		header {
-			border-bottom: 1px solid var(--line);
-			background: var(--surface);
-		}
-		.header-inner, .layout {
-			max-width: 84rem;
-			margin-inline: auto;
-		}
-		.header-inner {
-			padding: 0.85rem clamp(1rem, 4vw, 3rem);
-			display: flex;
-			justify-content: space-between;
-		}
-		.header-inner a {
-			color: var(--muted);
-			font-size: 0.875rem;
-			font-weight: 600;
-			text-decoration: none;
-		}
-		h1 {
-			display: flex;
-			align-items: center;
-			gap: 0.85rem;
-			margin: 0;
-			color: var(--forest);
-			font-size: 1rem;
-			font-weight: 620;
-		}
-		h1 strong {
-			padding-inline-end: 0.85rem;
-			border-inline-end: 1px solid var(--line);
-			font-size: 1.25rem;
-			font-weight: 800;
-			letter-spacing: -0.04em;
-		}
-		.layout {
-			display: grid;
-			grid-template-columns: 13.5rem minmax(0, 1fr);
-		}
-		nav {
-			position: sticky;
-			top: 0;
-			align-self: start;
-			max-height: 100dvh;
-			padding: 1.85rem 1rem;
-			overflow-y: auto;
-		}
-		nav ul {
-			display: grid;
-			gap: 0.15rem;
-			margin: 0;
-			padding: 0;
-			list-style: none;
-		}
-		nav a {
-			display: block;
-			padding: 0.48rem 0.65rem;
-			border-radius: 0.35rem;
-			color: var(--muted);
-			font-size: 0.875rem;
-			font-weight: 600;
-			text-decoration: none;
-			white-space: nowrap;
-		}
-		nav a:hover { background: #ebeee5; }
-		nav a[aria-current="location"] {
-			box-shadow: inset 3px 0 var(--forest);
-			background: var(--active);
-			color: var(--forest);
-		}
-		main {
-			min-width: 0;
-			min-height: calc(100dvh - 4rem);
-			padding: clamp(1.5rem, 4vw, 3.25rem);
-			border-inline-start: 1px solid var(--line);
-		}
 		main > section { scroll-margin-top: 10rem; }
-		h2 {
-			margin: 0;
-			color: var(--forest);
-			font-size: clamp(2rem, 4vw, 3.15rem);
-			letter-spacing: -0.045em;
-			line-height: 1.1;
-			overflow-wrap: anywhere;
-		}
-		h2 code { font-size: 0.9em; }
-		h3 {
+		main > section > h3 {
 			margin: 1.65rem 0 0.55rem;
 			color: var(--forest);
 			font-size: 1.15rem;
-		}
-		section > p {
-			max-width: 73ch;
-			margin: 0.65rem 0;
-			color: var(--muted);
 		}
 		.example {
 			display: grid;
@@ -192,23 +81,7 @@
 			gap: 0.9rem;
 			margin: 1.55rem 0 1.9rem;
 		}
-		.preview, .source {
-			min-width: 0;
-			margin: 0;
-			border-radius: 0.65rem;
-		}
-		.preview {
-			border: 1px solid var(--line);
-			background: var(--surface);
-		}
-		.preview h3, figcaption {
-			margin: 0;
-			padding: 0.65rem 1rem;
-			border-bottom: 1px solid var(--line);
-			font-size: 0.8125rem;
-			font-weight: 700;
-		}
-		.preview p {
+		.preview > p {
 			margin: 0;
 			padding: 0.75rem 1rem 0;
 			color: var(--muted);
@@ -226,29 +99,10 @@
 			height: 6rem;
 			border: 0;
 		}
-		.source {
-			background: #182d25;
-			color: #f3f8f1;
-		}
-		.source figcaption {
-			border-color: #3a5145;
-			color: #d2ded5;
-		}
-		pre {
-			margin: 0;
-			padding: 0.8rem 1rem 1rem;
-			border-radius: 0 0 0.65rem 0.65rem;
-			font-size: 0.8125rem;
-			tab-size: 2;
+		.source pre {
 			white-space: pre-wrap;
 			overflow-wrap: anywhere;
 		}
-		.language-html .token.comment { color: #adbdad; }
-		.language-html .token.tag { color: #ffbfab; }
-		.language-html .token.attr-name { color: #d5e99c; }
-		.language-html .token.attr-value { color: #b2ddff; }
-		.language-html .token.punctuation { color: #abbfb3; }
-		.language-html .token.entity { color: #f4d184; }
 		.attributes {
 			width: 100%;
 			overflow: hidden;
@@ -281,21 +135,6 @@
 			.example { grid-template-columns: minmax(14rem, 1fr) minmax(0, 2fr); }
 		}
 		@media (max-width: 48rem) {
-			.layout { display: block; }
-			nav {
-				z-index: 1;
-				padding: 0;
-				overflow: visible;
-				border-bottom: 1px solid var(--line);
-				background: var(--background);
-			}
-			nav ul {
-				display: flex;
-				padding: 0.65rem 1rem;
-				overflow-x: auto;
-				scroll-padding-inline: 1rem;
-			}
-			main { border-inline-start: 0; }
 			.attributes tbody th { width: 42%; }
 		}
 	</style>
@@ -304,7 +143,7 @@
 	<header>
 		<div class="header-inner">
 			<h1><strong>WIC</strong> API Reference</h1>
-			<a href="examples.html">examples</a>
+			<a href="examples.html">Examples</a>
 		</div>
 	</header>
 	<div class="layout">
