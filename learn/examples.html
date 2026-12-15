@@ -185,10 +185,10 @@
 			box-shadow: inset 0 2px 5px rgba(0,0,0,0.4); /* Remove outer depth, add inner shadow for "pressed" look */
 		}
 
-		.red .color { color: red; }
-		.blue .color { color: blue; }
-		.green .color { color: green; }
-		option-cost-and-description {
+		.red .circle { color: red; }
+		.blue .circle { color: blue; }
+		.green .circle { color: green; }
+		cost-option {
 			background: #eaf1e7 !important;
 			cursor: default !important;
 		}
@@ -220,13 +220,13 @@
 			cursor: pointer;
 		}
 		.cost { min-width: 4rem; }
-		amount-picker {
+		.amount-picker {
 			display: flex;
 			flex-flow: column;
 			align-items: center;
 			text-align: center;
 		}
-		amount-picker > wic-show { width: 2rem; }
+		.amount-picker > wic-show { width: 2rem; }
 	</style>
 </head>
 <body>
@@ -305,49 +305,54 @@
 			<div class="demo">
 				<h3>Try it</h3>
 				<div id="example2">
-					<template id="my-option">
+					<template id="my-option" arguments="color" class="color">
 						<div>
 							<p class="name"><placeholder for="name">Unnamed</placeholder></p>
-							<p class="color">⬤</p>
+							<p class="circle">⬤</p>
 							<placeholder for="cost"></placeholder>
 						</div>
 						<div>
-							<placeholder for="description"></placeholder>
+							<p><placeholder for="description"></placeholder></p>
 							<placeholder for="amount-picker"></placeholder>
 						</div>
 					</template>
-					<template id="option-with-description" inherit="my-option">
+					<template id="option-with-description" inherit="my-option" arguments="color" contributions="color += 1" exclusive="discount">
+						<replacement for="name">
+							<placeholder for="name"></placeholder> discount
+						</replacement>
 						<replacement for="description">
-							<p><placeholder for="description1"></placeholder><placeholder for="description2"> options become 50% cheaper.</placeholder></p>
+							<placeholder for="name"></placeholder> options become 50% cheaper.
 						</replacement>
 					</template>
-					<template id="option-cost-and-description" inherit="option-with-description" force-select="amount$ > 0" $>
+					<template id="cost-option" inherit="my-option" arguments="color;value" colors="shine: color > 0" force-select="amount$ > 0" $>
 						<replacement for="cost">
-							<p class="cost">cost: <placeholder for="cost"> 0</placeholder></p>
+							<p class="cost">cost: <wic-show id="show$" expression="value/(1+color)"></placeholder></p>
 						</replacement>
-						<replacement for="description2"> option.</replacement>
-						<replacement for="amount-picker"><amount-picker></amount-picker></replacement>
-					</template>
-
-					<template id="amount-picker">
-						<wic-decrement for="increment$">-</wic-decrement>
-						<wic-show expression="amount$"></wic-show>
-						<wic-increment id="increment$" max="99" contributions="amount$ += 1; count += 1; cost += copy('show$', 'expression')">+</wic-increment>
+						<replacement for="description">
+							<placeholder for="description"> </placeholder> option.
+						</replacement>
+						<replacement for="amount-picker">
+							<div class="amount-picker">
+								<wic-decrement for="increment$">-</wic-decrement>
+								<wic-show expression="amount$"></wic-show>
+								<wic-increment id="increment$" max="99" contributions="amount$ += 1; count += 1; cost += copy('show$', 'expression')">+</wic-increment>
+							</div>
+						</replacement>
 					</template>
 
 					<p>Pick one discount type.</p>
 					<div class="choices">
-						<option-with-description class="red" contributions="red += 1" exclusive="discount">
-							<replacement for="name">Red discount</replacement>
-							<replacement for="description1">Red</replacement>
+						<option-with-description>
+							<arguments color="red"></arguments>
+							<replacement for="name">Red</replacement>
 						</option-with-description>
-						<option-with-description class="blue" contributions="blue += 1" exclusive="discount">
-							<replacement for="name">Blue discount</replacement>
-							<replacement for="description1">Blue</replacement>
+						<option-with-description>
+							<arguments color="blue"></arguments>
+							<replacement for="name">Blue</replacement>
 						</option-with-description>
-						<option-with-description class="green" contributions="green += 1" exclusive="discount">
-							<replacement for="name">Green discount</replacement>
-							<replacement for="description1">Green</replacement>
+						<option-with-description>
+							<arguments color="green"></arguments>
+							<replacement for="name">Green</replacement>
 						</option-with-description>
 					</div>
 
@@ -357,36 +362,36 @@
 					<my-budget></my-budget>
 
 					<div class="choices" index>
-						<option-cost-and-description class="red" colors="shine: red > 0">
+						<cost-option>
+							<arguments color="red" value="10"></arguments>
 							<replacement for="name">Option A</replacement>
-							<replacement for="cost"><wic-show id="show$" expression="10/(1+red)"></wic-show></replacement>
-							<replacement for="description1">Cheap</replacement>
-						</option-cost-and-description>
-						<option-cost-and-description class="blue" colors="shine: blue > 0">
+							<replacement for="description">Cheap</replacement>
+						</cost-option>
+						<cost-option>
+							<arguments color="blue" value="10"></arguments>
 							<replacement for="name">Option B</replacement>
-							<replacement for="cost"><wic-show id="show$" expression="10/(1+blue)"></wic-show></replacement>
-							<replacement for="description1">Cheap</replacement>
-						</option-cost-and-description>
-						<option-cost-and-description class="green" colors="shine: green > 0">
+							<replacement for="description">Cheap</replacement>
+						</cost-option>
+						<cost-option>
+							<arguments color="green" value="10"></arguments>
 							<replacement for="name">Option C</replacement>
-							<replacement for="cost"><wic-show id="show$" expression="10/(1+green)"></wic-show></replacement>
-							<replacement for="description1">Cheap</replacement>
-						</option-cost-and-description>
-						<option-cost-and-description class="red" colors="shine: red > 0">
+							<replacement for="description">Cheap</replacement>
+						</cost-option>
+						<cost-option>
+							<arguments color="red" value="20"></arguments>
 							<replacement for="name">Option D</replacement>
-							<replacement for="cost"><wic-show id="show$" expression="20/(1+red)"></wic-show></replacement>
-							<replacement for="description1">Expensive</replacement>
-						</option-cost-and-description>
-						<option-cost-and-description class="blue" colors="shine: blue > 0">
+							<replacement for="description">Expensive</replacement>
+						</cost-option>
+						<cost-option>
+							<arguments color="blue" value="20"></arguments>
 							<replacement for="name">Option E</replacement>
-							<replacement for="cost"><wic-show id="show$" expression="20/(1+blue)"></wic-show></replacement>
-							<replacement for="description1">Expensive</replacement>
-						</option-cost-and-description>
-						<option-cost-and-description class="green" colors="shine: green > 0">
+							<replacement for="description">Expensive</replacement>
+						</cost-option>
+						<cost-option>
+							<arguments color="green" value="20"></arguments>
 							<replacement for="name">Option F</replacement>
-							<replacement for="cost"><wic-show id="show$" expression="20/(1+green)"></wic-show></replacement>
-							<replacement for="description1">Expensive</replacement>
-						</option-cost-and-description>
+							<replacement for="description">Expensive</replacement>
+						</cost-option>
 					</div>
 
 					<div class="example-result">
