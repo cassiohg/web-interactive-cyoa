@@ -407,7 +407,11 @@
 				<pre tabindex="0" role="region" aria-labelledby="htmlcaption2"><code class="language-html" data-example="example2"></code></pre>
 			</figure>
 			<p>WIC can modify parameters inside attribute values by using a <code>@</code> or <code>$</code> in parameter names, in order to make instance's parameters unique. This examples uses <code>$</code>. When an element has attribute <code>index</code> WIC start a numeric value at 0 and each time it finds <code>$</code> inside any attribute value, it replaces it with the current numeric value. When an element has the attribute named <code>$</code> WIC advances that numeric value by 1. The order elements are found are children first siblings next. This way, every children can use the same numeric index value in their parameters.</p>
-			<p>WIC can define parameters inside attribute values by listing them in attribute <code>arguments</code> in templates. This example use <code>color</code> and <code>value</code>. Every occurrence of string color or value, inside any attribute of any element directly defined inside the template where <code>arguments</code> is declared, is replaced by the values of attributes color and value in an <code>&lt;arguments&gt;</code> element defined inside the instance receiving the template content. An instance's <code>&lt;arguments&gt;</code> is passed along the inheritance chain. This way it is not necessary to redefine replacement elements just to change parameters inside element's attributes.</p>
+			<p>WIC can define parameters inside attribute values by listing them in attribute <code>arguments</code> in templates. This example use <code>color</code> and <code>value</code>. Every occurrence of string color or value, inside any attribute of any element directly defined inside the template where <code>arguments</code> is declared, is replaced by the values of attributes color and value from an <code>&lt;arguments&gt;</code> element declared inside the instance receiving the template's content. An instance's <code>&lt;arguments&gt;</code> is passed along the inheritance chain. This way it is not necessary to redefine replacement elements just to change parameters inside element's attributes.</p>
+		</section>
+
+		<section>
+			<p>Read WIC's <a href="api.html">API page</a>.</p>
 		</section>
 	</main>
 </body>

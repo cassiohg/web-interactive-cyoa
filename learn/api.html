@@ -97,7 +97,17 @@
 			max-width: 84rem;
 			margin-inline: auto;
 		}
-		.header-inner { padding: 0.85rem clamp(1rem, 4vw, 3rem); }
+		.header-inner {
+			padding: 0.85rem clamp(1rem, 4vw, 3rem);
+			display: flex;
+			justify-content: space-between;
+		}
+		.header-inner a {
+			color: var(--muted);
+			font-size: 0.875rem;
+			font-weight: 600;
+			text-decoration: none;
+		}
 		h1 {
 			display: flex;
 			align-items: center;
@@ -293,6 +303,7 @@
 	<header>
 		<div class="header-inner">
 			<h1><strong>WIC</strong> API Reference</h1>
+			<a href="examples.html">examples</a>
 		</div>
 	</header>
 	<div class="layout">
