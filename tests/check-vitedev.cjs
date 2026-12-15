@@ -1,17 +1,33 @@
 const { chromium } = require('playwright');
 const { CHROME_VERSION, ensureChrome } = require('./setup-chrome.cjs');
-const { mkdtempSync, readFileSync, writeFileSync } = require('node:fs');
+const { mkdirSync, mkdtempSync, readFileSync, writeFileSync } = require('node:fs');
 const { createHash } = require('node:crypto');
 const { join, resolve } = require('node:path');
 const { tmpdir } = require('node:os');
 
-// Keep diagnostic artifacts outside the checkout and resolve Vite's relative root from the repository.
-const outputDirectory = mkdtempSync(join(tmpdir(), 'wic-check-playground-'));
+const fixture = `<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<title>WIC Vite integration</title>
+	<link rel="icon" href="data:,">
+	<style>
+		my-choice { color: rgb(25, 88, 64); }
+	</style>
+	<script type="module" src="/src/index.ts"></script>
+</head>
+<body>
+	<template id="my-choice"><span>Expanded</span></template>
+	<my-choice></my-choice>
+</body>
+</html>`;
+
+// Serve only the generated page from the fixture directory. Keep the profile, Vite cache and reports beside it.
+const outputDirectory = mkdtempSync(join(tmpdir(), 'wic-check-vitedev-'));
+const fixtureRoot = join(outputDirectory, 'fixture');
 const repo = resolve(__dirname, '..');
-process.chdir(repo);
-const files = ['playground/index.html', 'playground/playground.css', 'src/index.ts', 'vite.config.ts',
-	'package.json', 'bun.lock', 'dist/wic.min.js'];
-// Compare authored inputs and the bundle before and after the browser exercise.
+const files = ['tests/check-vitedev.cjs', 'src/index.ts', 'vite.config.ts', 'package.json', 'bun.lock'];
+// Compare the fixture and project inputs before and after the browser exercise.
 const hashes = () => Object.fromEntries(files.map(file => [file,
 	createHash('sha256').update(readFileSync(join(repo, file))).digest('hex')]));
 const launchArgs = [
@@ -32,7 +48,9 @@ let server;
 		// Prepare the pinned browser before starting Vite.
 		report.browserPath = await ensureChrome();
 
-		// Start the project server with captured diagnostics and a fixed local port.
+		// Vite reads the embedded page as a normal HTML entry and resolves /src through the project's configuration.
+		mkdirSync(fixtureRoot);
+		writeFileSync(join(fixtureRoot, 'index.html'), fixture);
 		const { createServer, createLogger } = await import('vite');
 		const logger = createLogger();
 		for (const level of ['info', 'warn', 'warnOnce', 'error']) {
@@ -43,16 +61,20 @@ let server;
 			};
 		}
 		server = await createServer({
-			configFile: join(repo, 'vite.config.ts'), customLogger: logger,
-			server: { host: '127.0.0.1', port: 3000, strictPort: true, open: false },
+			root: fixtureRoot, configFile: join(repo, 'vite.config.ts'), customLogger: logger,
+			cacheDir: join(outputDirectory, 'vite-cache'),
+			server: { host: '127.0.0.1', port: 0, open: false },
 		});
-		await server.listen();
-		const origin = 'http://127.0.0.1:3000';
-		report.origin = origin;
 		report.vite = {
 			version: require('vite/package.json').version,
 			root: server.config.root, open: server.config.server.open, buildTarget: server.config.build.target,
 		};
+
+		// Let the operating system assign an available loopback port for this run.
+		await server.listen();
+		const origin = `http://127.0.0.1:${server.httpServer.address().port}`;
+		report.origin = origin;
+
 		// Launch the pinned browser with explicit flags and capture browser and network diagnostics.
 		browser = await chromium.launch({
 			executablePath: report.browserPath, ignoreDefaultArgs: true, args: launchArgs, timeout: 20000,
@@ -75,50 +97,30 @@ let server;
 		page.on('pageerror', error => report.pageErrors.push({ message: error.message, stack: error.stack }));
 		page.on('console', message => report.console.push({ type: message.type(), text: message.text() }));
 		page.on('websocket', socket => report.webSockets.push(socket.url()));
-		// Load all authored resources and measure execution of the runtime source module.
-		const cdp = await context.newCDPSession(page);
-		await cdp.send('Profiler.enable');
-		await cdp.send('Profiler.startPreciseCoverage', { callCount: true, detailed: true });
-		const cssPromise = page.waitForResponse(response => new URL(response.url()).pathname === '/playground.css');
-		const sourcePromise = page.waitForResponse(response => new URL(response.url()).pathname === '/src/index.ts');
-		const htmlResponse = await page.goto(origin, { waitUntil: 'networkidle', timeout: 30000 });
-		const [cssResponse, sourceResponse] = await Promise.all([cssPromise, sourcePromise]);
-		report.resourceStatus = { html: htmlResponse.status(), css: cssResponse.status(), source: sourceResponse.status() };
-		report.page = await page.evaluate(() => ({
-			title: document.title, heading: document.querySelector('h1')?.textContent,
-			stylesheet: document.querySelector('link[rel="stylesheet"]')?.getAttribute('href'),
-			sourceScript: [...document.scripts].find(script => script.getAttribute('src') === '/src/index.ts')?.type,
-			rootColor: getComputedStyle(document.documentElement).color,
-			rootBackground: getComputedStyle(document.documentElement).backgroundColor,
-			headingFontSize: getComputedStyle(document.querySelector('h1')).fontSize,
-			bodyMargin: getComputedStyle(document.body).margin,
-			mainWidth: document.querySelector('main').getBoundingClientRect().width,
-			viteErrorOverlay: !!document.querySelector('vite-error-overlay'),
-			readyState: document.readyState,
-		}));
-		report.headingVisible = await page.getByRole('heading', { name: 'Runtime foundation' }).isVisible();
-		const coverage = await cdp.send('Profiler.takePreciseCoverage');
-		const entry = coverage.result.find(script => script.url === `${origin}/src/index.ts`);
-		report.entryCoverage = entry ? {
-			url: entry.url, functions: entry.functions.length,
-			executedFunctions: entry.functions.filter(fn => fn.ranges.some(range => range.count > 0)).length,
-			topLevelCount: entry.functions[0]?.ranges[0]?.count,
-		} : null;
-		await cdp.send('Profiler.stopPreciseCoverage');
-		report.screenshot = join(outputDirectory, 'playground.png');
+
+		// The fixture starts with an empty instance. Only WIC's source entry can expand it after imports resolve.
+		await page.goto(origin, { waitUntil: 'networkidle', timeout: 30000 });
+		const status = path => report.responses.find(response => new URL(response.url).pathname === path)?.status ?? null;
+		report.resourceStatus = { html: status('/'), source: status('/src/index.ts') };
+		report.page = await page.evaluate(() => {
+			const choice = document.querySelector('my-choice');
+			return {
+				color: choice && getComputedStyle(choice).color,
+				expandedText: choice?.querySelector(':scope > span')?.textContent ?? null,
+				sourceScript: document.querySelector('script[src="/src/index.ts"]')?.type,
+				viteErrorOverlay: !!document.querySelector('vite-error-overlay'),
+			};
+		});
+		report.screenshot = join(outputDirectory, 'fixture.png');
 		await page.screenshot({ path: report.screenshot, fullPage: true });
 		// Check the rendered page, runtime execution, browser version, and absence of unexpected traffic or errors.
 		report.checks = {
 			correctBrowser: report.browserVersion === CHROME_VERSION,
-			viteUsesPlayground: server.config.root.endsWith('/playground') && server.config.server.open === false,
+			viteUsesFixture: resolve(server.config.root) === fixtureRoot && server.config.server.open === false,
 			viteTargetsChrome132: server.config.build.target === 'chrome132',
 			resourcesLoaded: Object.values(report.resourceStatus).every(status => status === 200),
-			pageContent: report.page.title === 'WIC exercise page' && report.page.heading === 'Runtime foundation',
-			stylesheetApplied: report.page.stylesheet === '/playground.css' && report.page.rootColor === 'rgb(32, 36, 42)'
-				&& report.page.rootBackground === 'rgb(243, 240, 232)' && report.page.headingFontSize === '80px'
-				&& report.page.bodyMargin === '0px' && report.page.mainWidth === 960 && report.headingVisible,
-			sourceModuleExecuted: report.page.sourceScript === 'module'
-				&& report.entryCoverage?.topLevelCount > 0 && report.entryCoverage?.executedFunctions > 1,
+			embeddedStyleApplied: report.page.color === 'rgb(25, 88, 64)',
+			sourceModuleExecuted: report.page.sourceScript === 'module' && report.page.expandedText === 'Expanded',
 			noBrowserErrors: report.pageErrors.length === 0 && !report.console.some(item => item.type === 'error')
 				&& !report.page.viteErrorOverlay,
 			noViteErrors: !report.viteLogs.some(item => item.level === 'error'),
