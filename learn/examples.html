@@ -43,10 +43,11 @@
 		header p {
 			max-width: 62ch;
 			color: #42564b;
+			margin-top: 0.75rem;
 		}
 
-		header p {
-			margin-top: 0.75rem;
+		section > p {
+			text-indent: 2em;
 		}
 
 		figure {
@@ -185,9 +186,9 @@
 			box-shadow: inset 0 2px 5px rgba(0,0,0,0.4); /* Remove outer depth, add inner shadow for "pressed" look */
 		}
 
-		.red .circle { color: red; }
-		.blue .circle { color: blue; }
-		.green .circle { color: green; }
+		.red { color: red; }
+		.blue { color: blue; }
+		.green { color: green; }
 		cost-option {
 			background: #eaf1e7 !important;
 			cursor: default !important;
@@ -233,7 +234,7 @@
 	<main>
 		<header>
 			<h1>WIC Examples</h1>
-			<p>Web Interactive CYOA adds interactive choices to an HTML page. It is important that you know the basics of HTML and CSS. What an element is, the most common elements, what elements attributes are, styling element, how to define styling rules for the whole document and for a single element, how an HTML page can be composed using elements and styling.</p>
+			<p>Web Interactive CYOA adds interactive choices to an HTML page. It is important that you know the basics of HTML and CSS. What an element is, the most common elements, what elements attributes are, styling elements, how to define styling rules for the whole document and for a single element, how an HTML page can be composed using elements and styling.</p>
 			<p>The following examples present some features WIC provide and the basics of how to use them.</p>
 		</header>
 
@@ -294,9 +295,7 @@
 				<figcaption id="htmlcaption1" wic-dynamic="id">HTML</figcaption>
 				<pre tabindex="0" role="region" aria-labelledby="htmlcaption1"><code class="language-html" data-example="example1"></code></pre>
 			</figure>
-			<p>Inside an expression, other elements can be targeted by their id (without '<code>#</code>').</p>
-			<p>Templates are invisible. Their attributes become default values for instances attributes.</p>
-			<p>Styling is completely your choice. It is irrelevant for WIC.</p>
+			<p>Templates are removed to leave a cleaner HTML. Template attributes become default values for instances attributes. Inside an expression, other elements can be targeted by their id (without '<code>#</code>'). Styling is completely your choice. It is irrelevant for WIC.</p>
 		</section>
 
 		<section>
@@ -305,10 +304,10 @@
 			<div class="demo">
 				<h3>Try it</h3>
 				<div id="example2">
-					<template id="my-option" arguments="color" class="color">
+					<template id="my-option" arguments="color">
 						<div>
 							<p class="name"><placeholder for="name">Unnamed</placeholder></p>
-							<p class="circle">⬤</p>
+							<p class="color">⬤</p>
 							<placeholder for="cost"></placeholder>
 						</div>
 						<div>
