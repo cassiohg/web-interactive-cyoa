@@ -15,22 +15,23 @@ const fixture = `<!doctype html>
   wic-picker > div { display: flex !important }
 </style>
 <script defer src="/wic.min.js"></script>
-<template id="roster-player" class="player" selectable force-select="true" contributions="roster_count += 1">
+<template id="roster-player" class="player" selectable force-select="true" contributions="roster_count += 1"
+  arguments="position" data-position="position">
   <span class="name"><placeholder for="name">New player</placeholder></span>
 </template>
-<template id="match-player" selectable>
+<template id="match-player" selectable arguments="position" data-position="position">
   <label wic-dynamic="id; for" id="@label" for="@badge">Player badge</label>
   <input wic-dynamic="id" id="@badge">
   <wic-show expression="roster_count"></wic-show>
 </template>
-<template id="lineup" scope>
+<template id="lineup" scope arguments="team">
   <lineup-options><replacement for="player">
     <match-player id="@original" contributions="lineup_count += 1" freeze="selected('protect')"
-      lock="selected('lock-options')"></match-player>
+      lock="selected('lock-options')" data-team="team"><arguments position="keeper"></arguments></match-player>
   </replacement></lineup-options>
 </template>
 <template id="lineup-options"><placeholder for="player"></placeholder></template>
-<template id="empty-menu" class="fallback"><empty-message></empty-message></template>
+<template id="empty-menu" class="fallback" arguments="team" data-team="team"><empty-message></empty-message></template>
 <template id="empty-message"><span class="message">No players</span></template>
 <template id="empty-lineup" inherit="empty-lineup-display"></template>
 <template id="empty-lineup-display" unwrap>
@@ -49,6 +50,7 @@ const fixture = `<!doctype html>
 
 <div id="roster">
   <roster-player id="a" class="player keeper" force-select="false">
+    <arguments position="keeper"></arguments>
     <replacement for="name">Player A</replacement>
   </roster-player>
   <roster-player id="b" force-select="false"><replacement for="name">Player B</replacement></roster-player>
@@ -115,6 +117,7 @@ async function runChecks(page) {
 	assert.equal(await menu('keeper').evaluate(element => getComputedStyle(element).display), 'none');
 	await click('#keeper');
 	await menu('keeper').locator(':scope > empty-menu.fallback > empty-message > .message').waitFor();
+	assert.equal(await menu('keeper').locator('empty-menu').getAttribute('data-team'), '');
 	assert.equal(await menu('keeper').evaluate(element => getComputedStyle(element).gap), '7px');
 	await click('#a');
 	await menu('keeper').locator('#keeper__a').waitFor();
@@ -147,6 +150,8 @@ async function runChecks(page) {
 	await click('#field');
 	await click('#add-player');
 	await menu('field').locator('roster-player').waitFor();
+	assert.equal(await page.locator('#a').getAttribute('data-position'), 'keeper');
+	assert.equal(await page.locator('#roster > roster-player:not(#a, #b)').getAttribute('data-position'), '');
 	await pick('field');
 	await click('#remove-player');
 	await settled();
@@ -171,6 +176,8 @@ async function runChecks(page) {
 	await click('#first');
 	const firstOption = menu('first').locator('match-player');
 	await firstOption.waitFor();
+	assert.equal(await firstOption.getAttribute('data-team'), '');
+	assert.equal(await firstOption.getAttribute('data-position'), 'keeper');
 	await click('#lock-options');
 	await menu('first').locator('.message').waitFor();
 	await count('#first wic-picker-options match-player', 0);

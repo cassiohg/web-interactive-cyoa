@@ -140,9 +140,8 @@ export function createCopyResolutionBatch(
 	const fixedLinks = new Map<CopyReference, LinkedTarget>();
 	const scopedLinks = new Map<CopyReference, Map<ScopeContext, LinkedTarget>>();
 
-	function sourceFor(configuration: WicElementConfiguration, name: string): Source | undefined {
-		const attribute = configuration.attributes.get(name);
-		if (!attribute?.definition) return;
+	function sourceFor(configuration: WicElementConfiguration, name: string, attribute: CapturedAttribute): Source | undefined {
+		if (!attribute.definition) return;
 		let source = sources.get(attribute);
 		if (!source) {
 			source = { configuration, name, attribute, definition: attribute.definition };
@@ -197,10 +196,14 @@ export function createCopyResolutionBatch(
 		const id = dynamic ? bind(reference.id, node) : reference.id;
 		const name = (dynamic ? bind(reference.attribute, node) : reference.attribute)
 			.replace(/[A-Z]/g, character => character.toLowerCase());
+
+		// The saved record already identifies the winning attribute. Only an instance can supply a deferred value.
 		const configuration = registry.get(id);
-		const source = configuration && sourceFor(configuration, name);
+		const attribute = configuration?.attributes.get(name);
+		const source = configuration && attribute && sourceFor(configuration, name, attribute);
 		const reason = !configuration ? 'Copy target is missing.' :
-			!configuration.attributes.has(name) ? 'Copy target attribute is missing.' :
+			!attribute ? 'Copy target attribute is missing.' :
+			attribute.deferred ? 'The template attribute requires argument substitution during instance expansion.' :
 			!source ? 'Copy target definition is invalid or is not a configuration.' :
 			source.definition.kind === 'expression' && !source.definition.parts
 				? 'The copy target supplies no expression.' : undefined;
@@ -212,8 +215,8 @@ export function createCopyResolutionBatch(
 
 	// Discover only source/context combinations reachable from this batch's receivers, allowing forward references.
 	for (const configuration of receivers) {
-		for (const name of configuration.attributes.keys()) {
-			const source = sourceFor(configuration, name);
+		for (const [name, attribute] of configuration.attributes) {
+			const source = sourceFor(configuration, name, attribute);
 			if (source) nodeFor(source, configuration.scope);
 		}
 	}

@@ -127,6 +127,45 @@ describe('discoverTemplates', () => {
 		expect(errors).toEqual([]);
 	});
 
+	test.each([false, true])('defers whole matching attributes only at their declaration (keep=%j)', keep => {
+		document.body.innerHTML = `
+			<template id="shop-choice" inherit="base-choice" arguments="stock" class="stock"></template>
+			<template id="base-choice" arguments=" price ; items ; params " title="price" $ unwrap
+				selectable="  gold >= price  " hide="stock" lock="copy(params)" freeze
+				contributions="  items; invalid; wood += 1 " colors="ready: true; bad"></template>
+		`;
+		const templates = discoverTemplates(document, keep);
+		const base = templates.get('base-choice')!;
+		const shop = templates.get('shop-choice')!;
+
+		// Only declaration-local maps supply defaults. Copy lookup has a separate effective record for each ID.
+		expect(shop.baseTemplate).toBe(base);
+		expect(shop.unwrap).toBe(true);
+		expect(shop.attributes.has('title')).toBe(false);
+		expect(shop.attributes.has('arguments')).toBe(false);
+		expect(shop.indexAttributes).toBeUndefined();
+		expect(base.indexAttributes?.get('$')?.ownerElement).toBeNull();
+		expect(shop.configurations.get('hide')?.definition).toBe(base.configurations.get('hide')?.definition);
+		expect(shop.configurations.get('hide')?.definition?.text).toBe('stock');
+		expect(base.configurations.get('freeze')?.definition).toMatchObject({ text: '', parts: null });
+		expect(base.attributes.get('colors')).toBe('ready: true');
+		expect(errors.map(error => error.attributeName)).toEqual(['colors']);
+
+		// Neither the malformed copy nor any list item can be read until expansion supplies the values.
+		for (const [name, text] of [
+			['selectable', '  gold >= price  '], ['lock', 'copy(params)'], ['contributions', '  items; invalid; wood += 1 '],
+		] as const) {
+			const attribute = base.configurations.get(name)!;
+			expect(attribute).toMatchObject({ originalValue: text, deferred: true });
+			expect(attribute.definition).toBeUndefined();
+			expect(base.attributes.get(name)).toBe(text);
+			expect(shop.configurations.get(name)).toEqual(attribute);
+			expect(shop.configurations.get(name)).not.toBe(attribute);
+			if (keep) expect(base.element.getAttribute(name)).toBe(text);
+		}
+		expect(base.element.isConnected).toBe(keep);
+	});
+
 	test.each(['inherit', 'inherit=""', 'inherit="  "'])('accepts %s without a base template', inherit => {
 		document.body.innerHTML = `<template id="standalone-choice" ${inherit}><p>Saved content</p></template>`;
 		const saved = discoverTemplates(document).get('standalone-choice');

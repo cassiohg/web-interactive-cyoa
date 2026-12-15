@@ -46,6 +46,16 @@ function fixture(keep, receiverFirst) {
 	<my-choice id="@credit" force-select="true" contributions="@base += 3"></my-choice>
 	<wic-show id="@total" expression="2 * copy('_red_price', 'expression')"></wic-show>
 </section>`;
+	const rope = `
+<template id="base-choice" arguments="price" selectable="gold >= price" hide="soldOut"></template>
+<template id="half-price" inherit="base-choice" arguments="price" data-original-price="price">
+	<arguments price="price / 2"></arguments>
+</template>
+<half-price id="rope"><arguments price="10"></arguments></half-price>`;
+	const ropeCopies = `
+<my-choice id="copy-template-hide" hide="copy('half-price', 'hide')"></my-choice>
+<wic-show id="copy-template-selectable" expression="copy('half-price', 'selectable')">Pending</wic-show>
+<wic-show id="copy-rope-selectable" expression="copy('rope', 'selectable')"></wic-show>`;
 	return `<!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><title>WIC copy check</title><link rel="icon" href="data:,">
@@ -61,6 +71,9 @@ function fixture(keep, receiverFirst) {
 <template id="unused-choice" hide="@gold + 1"></template>
 <wic-clipboard id="rules" contributions-kit="gold += 2; @gold += 2"><span data-clipboard-child>Rules</span></wic-clipboard>
 ${receiverFirst ? blue + red : red + blue}
+${receiverFirst ? ropeCopies + rope : rope + ropeCopies}
+<my-choice id="starting-gold" force-select="true" contributions="gold += 4"></my-choice>
+<wic-increment id="gain-gold" contributions="gold += 1; soldOut += 1"><button>Gain gold</button></wic-increment>
 <section id="kit-room" scope><kit-choice id="kit" hide="copy('unused-choice', 'hide')"></kit-choice></section>
 <my-choice id="outside" contributions="copy('cycle-a', 'contributions'); tail += 4"></my-choice>
 <my-choice id="cycle-a" contributions="alpha += 1; copy('cycle-b', 'contributions')"></my-choice>
@@ -96,6 +109,7 @@ async function checkCase(origin, name, keep) {
 		result.servedBundleHash = hash(await response.body());
 		result.observed = await page.evaluate(() => {
 			const attribute = (id, name) => document.getElementById(id)?.getAttribute(name) ?? null;
+			const text = id => document.getElementById(id)?.textContent;
 			const contributions = id => attribute(id, 'contributions')?.split(';').map(item => item.trim()).sort() ?? null;
 			return {
 				generatedId: document.querySelector('[data-generated]')?.id,
@@ -113,9 +127,31 @@ async function checkCase(origin, name, keep) {
 				clipboardChildPresent: Boolean(document.querySelector('[data-clipboard-child]')),
 				kitExpanded: Boolean(document.querySelector('#kit > [data-kit]')),
 				templates: document.querySelectorAll('template[id]').length,
+				baseSelectable: attribute('base-choice', 'selectable'),
+				halfOriginalPrice: attribute('half-price', 'data-original-price'),
+				ropeOriginalPrice: attribute('rope', 'data-original-price'), ropeSelectable: attribute('rope', 'selectable'),
+				ropeArguments: attribute('rope', 'arguments'),
+				ropeArgumentChild: Boolean(document.querySelector('#rope > arguments')),
+				ropeUnselectable: Boolean(document.querySelector('#rope.unselectable')),
+				templateHideCopy: attribute('copy-template-hide', 'hide'),
+				templateHideApplied: Boolean(document.querySelector('#copy-template-hide[hidden]')),
+				templateSelectableCopy: attribute('copy-template-selectable', 'expression'),
+				templateSelectableText: text('copy-template-selectable'),
+				templateSelectableError: Boolean(document.querySelector('#copy-template-selectable.error')),
+				ropeSelectableCopy: attribute('copy-rope-selectable', 'expression'),
+				ropeSelectableText: text('copy-rope-selectable'),
 				a: contributions('cycle-a'), b: contributions('cycle-b'), outside: contributions('outside'),
 			};
 		});
+		// Cross the substituted price and activate the copied hide expression in both retention modes.
+		await page.locator('#gain-gold button').click({ timeout: 10000 });
+		await page.waitForFunction(() => document.getElementById('copy-rope-selectable')?.textContent === 'true',
+			undefined, { timeout: 10000 });
+		result.afterGain = await page.evaluate(() => ({
+			ropeUnselectable: Boolean(document.querySelector('#rope.unselectable')),
+			templateHideApplied: Boolean(document.querySelector('#copy-template-hide[hidden]')),
+			ropeSelectableText: document.getElementById('copy-rope-selectable')?.textContent,
+		}));
 		for (const message of messages) {
 			const [prefix, payload] = message.args();
 			result.diagnostics.push({
@@ -136,7 +172,14 @@ async function checkCase(origin, name, keep) {
 			clipboardContributions: keep ? 'gold += 2; @gold += 2' : null,
 			clipboardChildCount: keep ? 0 : null,
 			clipboardChildPresent: false,
-			kitExpanded: true, templates: keep ? 4 : 0,
+			kitExpanded: true, templates: keep ? 6 : 0,
+			baseSelectable: keep ? 'gold >= price' : null,
+			halfOriginalPrice: keep ? 'price' : null,
+			ropeOriginalPrice: '10', ropeSelectable: keep ? 'gold >= 10 / 2' : null,
+			ropeArguments: null, ropeArgumentChild: false, ropeUnselectable: true,
+			templateHideCopy: keep ? '(soldOut)' : null, templateHideApplied: false,
+			templateSelectableCopy: null, templateSelectableText: '', templateSelectableError: true,
+			ropeSelectableCopy: keep ? '(gold >= 10 / 2)' : null, ropeSelectableText: 'false',
 			a: keep ? ['alpha += 1'] : null, b: keep ? ['beta += 2'] : null,
 			outside: keep ? ['alpha += 1', 'tail += 4'] : null,
 		};
@@ -145,15 +188,22 @@ async function checkCase(origin, name, keep) {
 				&& (text === undefined || JSON.stringify(item).includes(text)));
 		result.checks = {
 			preparedDom: isDeepStrictEqual(result.observed, result.expected),
+			argumentCopyReactivity: isDeepStrictEqual(result.afterGain, {
+				ropeUnselectable: false, templateHideApplied: true, ropeSelectableText: 'true',
+			}),
 			exactServedBundle: response.ok() && result.servedBundleHash === report.bundleHash,
 			redFailure: matchingDiagnostic('_red_choice', 'hide', '_red_gate'),
 			noBlueFailure: result.diagnostics.every(item => item.id !== '_blue_choice'),
+			deferredCopyFailure: result.diagnostics.some(item => item.type === 'error'
+				&& item.id === 'copy-template-selectable' && item.attributeName === 'expression'
+				&& item.details?.id === 'half-price' && item.details?.attribute === 'selectable'
+				&& /argument substitution/i.test(item.reason)),
 			listCycle: result.diagnostics.some(item => item.attributeName === 'contributions' && /cycl/i.test(item.reason)),
 			badTemplateDefaults: matchingDiagnostic('kit-choice', 'lock') && matchingDiagnostic('kit-choice', 'contributions'),
 			noUnexpectedErrors: [result.pageErrors, result.failedRequests, result.externalRequests]
 				.every(items => items.length === 0)
 				&& result.diagnostics.every(item => item.prefix === '[WIC] Configuration error:'
-					&& ['_red_choice', 'cycle-a', 'cycle-b', 'kit-choice'].includes(item.id)),
+					&& ['_red_choice', 'cycle-a', 'cycle-b', 'kit-choice', 'copy-template-selectable'].includes(item.id)),
 		};
 	} catch (error) {
 		result.error = error.stack;

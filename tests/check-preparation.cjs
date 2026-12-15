@@ -306,6 +306,28 @@ const fixtures = [
 	{ name: 'controls-cleanup', markup: controlMarkup(false) },
 	{ name: 'controls-keep', markup: controlMarkup(true) },
 	{
+		name: 'forwarded-arguments',
+		markup: `
+<template id="priced-label" arguments="cost" inherit="base-label">
+	<arguments amount="cost + 1"></arguments>
+</template>
+<template id="base-label" unwrap arguments="amount;target">
+	<inner-label id="target">
+		<arguments value="amount"></arguments>
+		<replacement for="note"><placeholder for="note"></placeholder></replacement>
+	</inner-label>
+</template>
+<template id="inner-label" arguments="value">
+	<wic-show expression="value"></wic-show><placeholder for="note"></placeholder>
+</template>
+<section id="trip" scope index>
+	<priced-label>
+		<arguments cost="2" target="@label$"></arguments>
+		<replacement for="note"><b title="amount">amount</b></replacement>
+	</priced-label>
+</section>`,
+	},
+	{
 		name: 'forwarded-placeholders',
 		markup: `
 <template id="forward-parent" scope>
@@ -722,6 +744,12 @@ async function observe(page, name) {
 				&& retained(document.querySelector('[data-parsing-later]'), 'expression', '(_parse_area_points) + ceil(2.5)', keep));
 			check('savedDebugPolicyStillApplies', document.getElementById('parse-area').hasAttribute('scope') === keep
 				&& document.querySelectorAll('wic-debug').length === Number(keep));
+		} else if (name === 'forwarded-arguments') {
+			const label = document.getElementById('_trip_label0');
+			check('promotedScopedId', label?.matches('#trip > inner-label') && !document.querySelector('priced-label'));
+			check('nestedValue', label?.querySelector('wic-show')?.textContent === '3');
+			const note = label?.querySelector('b');
+			check('suppliedAttributeOnly', attr(note, 'title') === '2 + 1' && note?.textContent === 'amount');
 		} else if (name === 'forwarded-placeholders') {
 			const parent = document.querySelector('forward-parent');
 			const child = parent.querySelector('forward-child');

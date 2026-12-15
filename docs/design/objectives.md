@@ -47,7 +47,7 @@ There is a game style called "choose your own adventure" (CYOA) which lets playe
 
 15. Configuration that causes game state to keep changing without settling, including unstable choice contributions, is a designer error.
 
-16. Designers can reuse a configuration by copying it from an instance, a saved template, or a `wic-clipboard`. A copy gives the target element ID and attribute name as string literals. Any expression, including one within a contribution, group, or color item, can copy another expression. A standalone list item can copy a list of the same type.
+16. Designers can reuse a configuration by copying it from an instance, a template, or an element provided by WIC. A copy gives the target element ID and attribute name as string literals. Any expression, including one within a contribution, group, or color item, can copy another expression. A standalone list item can copy a list of the same type.
 
     A `wic-clipboard` stores definitions for other elements to use. It holds expressions in `expression-*` attributes, contributions in `contributions-*`, exclusive groups in `exclusive-*`, and colors in `colors-*`. The clipboard itself is inert.
 

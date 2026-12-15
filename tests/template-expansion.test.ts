@@ -120,6 +120,96 @@ describe('expandInstance', () => {
 		expect(record.template).toBe(saved);
 	});
 
+	test('keeps arguments local and substitutes only defaults and cloned attribute values', () => {
+		document.body.innerHTML = `
+			<template id="tag-choice" arguments="Name;name;names;cost" title="Name, name, names" data-cost="cost">
+				<p data-name="Name" data-cost="cost">Name <placeholder for="name">name</placeholder></p>
+			</template>
+			<tag-choice id="name" data-cost="cost">
+				<arguments name="first" cost="1"></arguments>
+				<arguments NAME="John" names="name" cost="" extra="ignored"></arguments>
+				<div><arguments name="nested"></arguments></div>
+				<replacement for="name"><i title="name">name</i></replacement>
+			</tag-choice>
+			<tag-choice title=""><arguments name="second" cost="2"></arguments></tag-choice>
+			<tag-choice></tag-choice>
+		`;
+		const saved = discoverTemplates(document).get('tag-choice')!;
+		const [first, second, missing] = Array.from(document.querySelectorAll('tag-choice'));
+		const supplied = first!.querySelector('i')!;
+		saved.element.setAttribute('arguments', 'other');
+		expandInstance(first!, saved);
+		expandInstance(second!, saved);
+		expandInstance(missing!, saved);
+
+		// The placeholder matched its original name. Its replacement participates in substitution as a clone.
+		expect(first!.id).toBe('name');
+		expect(first!.getAttribute('data-cost')).toBe('cost');
+		expect(first!.getAttribute('title')).toBe('John, John, name');
+		expect(first!.querySelector('p')?.getAttribute('data-name')).toBe('John');
+		expect(first!.querySelector('p')?.getAttribute('data-cost')).toBe('');
+		expect(first!.querySelector('i')?.getAttribute('title')).toBe('John');
+		expect(first!.querySelector('p')?.textContent).toBe('Name name');
+		expect(supplied.getAttribute('title')).toBe('name');
+		expect(first!.hasAttribute('arguments')).toBe(false);
+		expect(first!.querySelector('arguments')).toBeNull();
+
+		expect(second!.getAttribute('title')).toBe('');
+		expect(second!.getAttribute('data-cost')).toBe('2');
+		expect(second!.querySelector('p')?.getAttribute('data-name')).toBe('second');
+		expect(missing!.getAttribute('title')).toBe(', , ');
+		expect(missing!.getAttribute('data-cost')).toBe('');
+		expect(saved.cloneContent().querySelector('p')?.getAttribute('data-name')).toBe('Name');
+		expect(errorSpy).not.toHaveBeenCalled();
+	});
+
+	test('applies defaults with each declaration’s incoming values and forwards surviving inputs', () => {
+		document.body.innerHTML = `
+			<template id="half-price" inherit="middle-choice" arguments="price;kind;note"
+				data-original-price="price" class="kind" title="note">
+				<arguments price="price / 3" note="earlier"></arguments>
+				<placeholder for="discount"><arguments price="price / 2" note=""></arguments></placeholder>
+				<div><arguments price="nested"></arguments></div>
+				<replacement for="label"><em data-kind="kind" data-price="price"></em></replacement>
+			</template>
+			<template id="middle-choice" inherit="base-choice" data-literal="price" $></template>
+			<template id="base-choice" arguments="price;note;kind;unit" class="base" title="base"
+				selectable="gold >= price" hide="soldOut" data-price="price" data-info="kind|note|unit">
+				<placeholder for="label"></placeholder>
+			</template>
+			<half-price>
+				<arguments price="10" kind="rope" unit="m"></arguments>
+			</half-price>
+			<half-price selectable="" class="">
+				<arguments price="20" kind="silk" unit="yd" note="initial"></arguments>
+				<replacement for="discount"><arguments price="price / 4" note="later"></arguments></replacement>
+			</half-price>
+		`;
+		const saved = discoverTemplates(document).get('half-price')!;
+		const [first, second] = Array.from(document.querySelectorAll('half-price'));
+		const record = expandInstance(first!, saved);
+		expandInstance(second!, saved);
+
+		// An empty default blocks the base, and the intermediate declaration forwards arguments without using them.
+		expect(first!.getAttribute('title')).toBe('');
+		expect(first!.getAttribute('class')).toBe('rope');
+		expect(first!.getAttribute('data-original-price')).toBe('10');
+		expect(first!.getAttribute('data-literal')).toBe('price');
+		expect(first!.getAttribute('data-info')).toBe('rope||m');
+		expect(first!.getAttribute('selectable')).toBe('gold >= 10 / 2');
+		expect(first!.querySelector('em')?.getAttribute('data-kind')).toBe('rope');
+		expect(first!.querySelector('em')?.getAttribute('data-price')).toBe('10');
+		expect(first!.getAttributeNode('$')).not.toBe(second!.getAttributeNode('$'));
+		expect(record.attributes.has('selectable')).toBe(false);
+		expect(record.attributes.get('hide')?.definition).toBe(saved.configurations.get('hide')?.definition);
+		expect(second!.getAttribute('selectable')).toBe('');
+		expect(second!.getAttribute('class')).toBe('');
+		expect(second!.getAttribute('title')).toBe('initial');
+		expect(second!.getAttribute('data-price')).toBe('20 / 4');
+		expect(second!.getAttribute('data-info')).toBe('silk|later|yd');
+		expect(errorSpy).not.toHaveBeenCalled();
+	});
+
 	test('uses only direct sources, takes the last duplicate, and distinguishes missing from empty for', () => {
 		// Nested sources and a source without for must not compete with direct named or empty-name sources.
 		document.body.innerHTML = `
@@ -538,6 +628,40 @@ describe('traverseElements', () => {
 		expect(state.sources.has('wrapper1')).toBe(false);
 		expect(errors).toEqual([]);
 		expect(warnings).toEqual([]);
+	});
+
+	test('substitutes forwarded arguments before promoting and expanding nested instances', () => {
+		document.body.innerHTML = `
+			<template id="priced-label" arguments="cost" inherit="base-label" title="cost" lock="cost">
+				<arguments amount="cost + 1"></arguments>
+			</template>
+			<template id="base-label" unwrap arguments="amount;target" class="wrapper">
+				<inner-label id="target" title="Cost amount">
+					<arguments value="amount"></arguments>
+				</inner-label>
+			</template>
+			<template id="inner-label" arguments="value" title="value" selectable="value > 0">
+				<wic-show expression="value"></wic-show>
+			</template>
+			<section id="trip" scope index>
+				<priced-label id="wrapper"><arguments cost="2" target="@label$"></arguments></priced-label>
+			</section>
+		`;
+		const wrapper = document.getElementById('wrapper')!;
+		const state = createState(true);
+		const { wicElementsConfigurations } = traverseElements(document, state);
+
+		expect(wrapper.hasAttribute('class')).toBe(false);
+		expect(wrapper.hasAttribute('title')).toBe(false);
+		expect(wrapper.hasAttribute('lock')).toBe(false);
+		expect(state.sources.has('wrapper')).toBe(false);
+		const label = document.querySelector('inner-label')!;
+		expect(label.id).toBe('_trip_label0');
+		expect(state.sources.get(label.id)?.element).toBe(label);
+		expect(label.getAttribute('title')).toBe('Cost 2 + 1');
+		expect(wicElementsConfigurations.get(label)?.attributes.get('selectable')?.definition?.text).toBe('2 + 1 > 0');
+		expect(label.querySelector('wic-show')?.getAttribute('expression')).toBe('2 + 1');
+		expect(errors).toEqual([]);
 	});
 
 	test('keeps an unwrapped invocation active while expanding promoted children', () => {
