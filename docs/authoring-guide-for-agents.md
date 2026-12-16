@@ -101,11 +101,11 @@ WIC fills the `name` placeholder with `Rope` and substitutes `2` into the contri
 
 Separate declarations with semicolons. WIC trims each entry, ignores empty entries and exact duplicates, and keeps distinct capitalizations. It finds literal, case-sensitive matches in each attribute value from left to right and uses the longest match at each position. WIC inserts each value as literal text and continues scanning the original value. Argument names on direct children are looked up case-insensitively. The last supplied value for a name wins, including an empty value. A missing argument supplies an empty string, and an undeclared argument is allowed.
 
-The template substitutes its arguments in the defaults it supplies and in the attribute values of its cloned content, including markup supplied by replacements. It leaves its declaration settings and any attributes authored on the instance itself unchanged. A parent can substitute values on a nested instance and its `<arguments>` children before the nested instance expands.
+The template's arguments apply to the defaults it supplies and to the attribute values in its cloned content, including markup supplied by replacements. When you author an attribute directly on an instance, the enclosing template's arguments can apply to it if the instance is in that template's content. Arguments on a nested instance's `<arguments>` children can also receive values from the enclosing template before the nested instance expands.
 
 Choose values that are safe for each destination attribute. Substitution preserves attribute names and keeps attributes whose values become empty. WIC never parses inserted text as HTML. Use placeholders and replacements to supply text and markup.
 
-If a template configuration contains a string declared by that template, WIC checks the whole attribute after substituting arguments for the instance. This allows `contributions="items"` with `arguments="items"` and `<arguments items="gold += 2; wood += 1"></arguments>` to supply an entire list. An argument can also provide a `copy(...)` call. The result follows the usual configuration rules.
+For expressions and lists, WIC resolves [copies](#reuse-rules-with-a-clipboard) first, then substitutes the applicable arguments throughout the result, including in copied text, and validates the final attribute. This allows `contributions="items"` with `arguments="items"` and `<arguments items="gold += 2; wood += 1"></arguments>` to supply an entire list. Put copy calls and their addresses in the attribute or in a saved source string so WIC can resolve them before inserting the argument values. For other attributes, including IDs and values forwarded through `<arguments>` children, WIC substitutes arguments during expansion after filling placeholders.
 
 ### Specialize and unwrap a template
 
@@ -187,28 +187,32 @@ For `contributions`, `exclusive`, and `colors`, semicolons separate list items o
 
 ## Reuse rules with a clipboard
 
-An inert `wic-clipboard` can hold named expressions and lists for other elements to use. Its supported attribute prefixes are `expression-`, `contributions-`, `exclusive-`, and `colors-`. The following snippet adds a canteen to the gear example and displays its item count.
+An inert `wic-clipboard` stores strings for other elements to copy. Give it an `id` and choose one attribute name for each string, such as `fits` or `supplies`. The following snippet adds a canteen to the gear example and displays its item count.
 
 ```html
 <wic-clipboard id="bag-rules"
-  expression-fits="weight &lt;= 3"
-  contributions-basic="weight += 1; items += 1"></wic-clipboard>
+  fits="weight <= 3"
+  supplies="1; items += 1"></wic-clipboard>
 
 <gear-choice id="canteen"
-  selectable="copy('bag-rules', 'expression-fits')"
-  contributions="copy('bag-rules', 'contributions-basic'); weight += 2">
+  selectable="copy('bag-rules', 'fits')"
+  contributions="weight += copy('bag-rules', 'supplies'); weight += 2">
   <replacement for="name">Canteen (2)</replacement>
 </gear-choice>
 <p>Items <wic-show expression="items"></wic-show></p>
 ```
 
-`copy('id', 'attribute')` takes two quoted strings. An expression copy acts as one grouped expression. A standalone copy in a list inserts entries of the same type at that position. The canteen adds `1` to `items` and `2` to `weight`, because its local weight entry comes after the copied one.
+`copy('id', 'attribute')` takes two quoted strings and inserts the saved text at the call's position without adding parentheses or separators. The canteen's list becomes `weight += 1; items += 1; weight += 2`. Its last valid weight entry wins, so selecting the canteen adds `1` to `items` and `2` to `weight`.
 
-An instance, saved template, or element provided by WIC can supply a saved expression by ID. For example, `copy('count-display', 'expression')` reuses the expression of a named `wic-show`. Instances, saved templates, clipboards, and increments can supply compatible standalone lists. A copy reuses the definition for the receiving element, called the receiver.
+The element using a copy is its **receiver**. A copy can supply a whole configuration or part of one. For example, if `bag-rules` has `cost="gold + bonus"`, then `2 * copy('bag-rules', 'cost')` becomes `2 * gold + bonus`. Write `2 * (copy('bag-rules', 'cost'))` to multiply the sum. The receiving attribute determines whether WIC validates the result as an expression or a list. A present empty source attribute supplies an empty string.
 
-When you copy from a saved template ID, WIC checks the requested attribute separately, using the nearest declaration of that attribute in the inheritance chain. If that definition needs argument substitution, WIC reports a failed copy and stops at that definition. A saved template can still supply its eligible definitions even if it unwraps its instances. In the [weighted gear example](#supply-values-with-template-arguments), `copy('weighted-gear', 'hide')` supplies `soldOut`. Copying `contributions` from `weighted-gear` fails because the definition needs `item-weight`. A standalone `copy('weighted-rope', 'contributions')` supplies `weight += 2` from the expanded instance.
+Instances, saved templates, and elements provided by WIC can supply saved configuration strings by ID. For example, `copy('count-display', 'expression')` copies the saved expression of a named `wic-show`. For a template or instance, the copy reads the attribute that wins under the usual template defaults and instance overrides. A saved template remains a source even if it unwraps its instances.
 
-An instance supplies its saved definition after argument substitution. Template arguments stay with the expansion that received them. The original receiver's scope and index values apply throughout any nested copies. For failed copies, including missing targets, incompatible attributes and cycles, WIC shows the source element and resolved copy target in the console and discards the affected expression or list item.
+In the [weighted gear example](#supply-values-with-template-arguments), both `copy('weighted-gear', 'contributions')` and `copy('weighted-rope', 'contributions')` supply `weight += item-weight`. The rope's own contribution uses its argument value `2`. A receiving template can declare `item-weight` and use either copy as its `contributions` default. An instance of that template supplying `item-weight="3"` contributes `3` to `weight` when selected.
+
+Saved strings can contain incomplete configurations, dynamic parameters, or more copy calls. WIC uses the original receiver's scope and index values for its own text, every copy address, and every copied string. Once all copies have resolved, WIC substitutes the arguments that apply to the receiving attribute and validates its result. Each source remains available as saved even if WIC discards its own local configuration.
+
+An invalid copy address, a missing target or attribute, or a cycle causes a copy failure. WIC reports the source, copy chain, reason, and resolved target when available. It marks the failed position and continues resolving other copies. WIC discards an expression containing a failed copy or, in a list, only the items containing failures. For example, add `bonus="weight += copy('missing', 'cost'); items += 1"` to `bag-rules`. An instance with `contributions="copy('bag-rules', 'bonus')"` still contributes `1` to `items` when `missing` is absent.
 
 ## Reuse sections with dynamic parameters
 
@@ -242,7 +246,7 @@ The first note uses `0`. WIC advances the counter after preparing the first wrap
 
 WIC substitutes parameters in instance and provided-element IDs, expressions, lists, and references such as `selector`, `location`, `template`, and `for`. Give reusable sections distinct scope IDs. For repeated template content, a bare `scope` on the template lets each instance use its own ID as the basis for its descendants' prefix. WIC assigns an ID when you leave it out.
 
-Template argument substitution runs before dynamic parameter resolution. For example, an argument value containing `@weight` can supply the scoped counter label in a contribution.
+For IDs and references such as `selector`, WIC substitutes arguments during expansion, then resolves dynamic parameters when it visits each element. In expressions and lists, WIC resolves dynamic parameters while processing the text and its copies, then resolves dynamic parameters in each argument value as it inserts that value. For example, an argument value containing `@weight` can supply the scoped counter label in a contribution.
 
 To change the markers for the whole page, use the first `wic-settings` in the document at startup. For example, `<wic-settings $="§"></wic-settings>` makes `§` both the index marker and the bare attribute for advancement. Use symbols outside expression and selector syntax. Blank or invalid settings use their defaults. If one effective marker is equal to or begins with the other, WIC restores both defaults.
 
@@ -399,7 +403,11 @@ Include the `wic-cloner` to remove all its clones, even ones placed elsewhere. T
 
 WIC clears player selections and roll results on the elements being reset, then reevaluates their saved rules. Each affected increment returns to zero and its default bounds before reevaluation, so a positive minimum can raise its count again. A force-selected choice and its contributions can reappear. Automatic IDs and surviving index scopes continue their sequences. Player progress lives in the current page. Reloading starts a fresh game.
 
-For a page under development, put `<wic-debug keep-configurations state-change></wic-debug>` in the body. WIC reads the first debug element at startup. Each flag is enabled by a bare or blank value or by `true`, `t`, or `1`. `keep-configurations` shows accepted attributes on the elements that use them after resolving arguments, dynamic parameters, and copies where applicable. A retained template shows configurations that require argument substitution as authored and keeps dynamic parameters and copy calls in its accepted reusable definitions. With the flag off, WIC removes processed configuration attributes from the page. `state-change` logs instance states, applied roll limits and increment bounds, active contributions from both, and changes to an increment's count, lock, and freeze. Each log includes the source element so you can inspect it in the browser console.
+For a page under development, put `<wic-debug keep-configurations state-change></wic-debug>` in the body. WIC reads the first debug element at startup. Each flag is enabled by a bare or blank value or by `true`, `t`, or `1`.
+
+`keep-configurations` shows saved strings on templates and clipboards, including argument names, dynamic parameters, and copy calls. On receivers it shows final accepted configurations after copies, substitutions, validation, and list precedence. WIC removes the attribute when it discards an entire expression and keeps the valid items when it discards part of a list. With the flag off, WIC removes processed configuration attributes, template elements, and clipboards from the page.
+
+`state-change` logs instance states, applied roll limits and increment bounds, active contributions from both, and changes to an increment's count, lock, and freeze. Each log includes the source element so you can inspect it in the browser console.
 
 Read configuration errors in the browser console. They identify the source element and, where applicable, the original attribute and the rejected value. Edit the source HTML and reload to try a changed rule. WIC uses the settings it read at startup through the rest of play, including reset.
 

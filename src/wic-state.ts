@@ -80,7 +80,7 @@ export function initializeWicState(
 	for (const template of templates.values()) {
 		sources.set(template.id, {
 			element: template.element, id: template.id, attributes: template.configurations, scope: EMPTY_SCOPE,
-			copyable: true, receiver: false,
+			receiver: false,
 		});
 		if (!keepConfigurations) template.element.remove();
 	}

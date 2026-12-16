@@ -131,7 +131,7 @@ function controlMarkup(keep) {
 <template id="target-choice"><b>Expanded target</b></template>`;
 }
 
-/** Both debug modes exercise source validation and receiver resolution through the distributed script. */
+/** Both debug modes exercise receiver validation and retention of reusable strings. */
 function parsingMarkup(keep) {
 	return `
 <wic-debug keep-configurations="${keep}"></wic-debug>
@@ -160,12 +160,12 @@ function listCopyValue(attribute) {
 	const target = attribute.startsWith('contributions') ? 'contributions-list'
 		: attribute.startsWith('exclusive') ? 'exclusive-list' : 'colors-list';
 	return `before ${separator} 1; (copy(@target, contributions)); copy('other', attribute + suffix); `
-		+ `copy(1, contributions); copy('other', false ? a : b); (copy('@rules', '${target}')); `
+		+ `copy(1, contributions); copy('other', false ? a : b); copy('@rules', '${target}'); `
 		+ `dynamic ${separator} copy(@target, @attribute); after ${separator} true`;
 }
 
 const listCopyOwners = [
-	['copy-template', ['contributions', 'exclusive', 'colors']],
+	['copy-instance', ['contributions', 'exclusive', 'colors']],
 	['copy-counter', ['colors']],
 	['copy-clipboard', ['contributions-test', 'exclusive-test', 'colors-test']],
 ];
@@ -180,9 +180,11 @@ function listCopyMarkup(keep) {
 		${attributes(listCopyOwners[1][1])}></wic-show>
 	<a data-copy-link href="#@target" wic-dynamic="href">Prepared descendant</a>
 </template>
+<template id="misc-copy"></template>
 <section id="copy-area" scope>
 	<copy-choice data-source="copy-instance" id="@choice"></copy-choice>
-	<wic-clipboard data-source="copy-clipboard" expression-test="copy(@target, @attribute)"
+	<misc-copy id="misc-copies" contributions="copy('bad-rules', 'contributions-errors')"></misc-copy>
+	<wic-clipboard id="bad-rules" data-source="copy-clipboard" expression-test="copy(@target, @attribute)"
 		${attributes(listCopyOwners[2][1])} contributions-errors="${listCopyGeneric}"></wic-clipboard>
 	<wic-show data-copy-later expression="copy('@rules', 'expression-value')"></wic-show>
 	<wic-clipboard id="@rules" expression-value="@points"
@@ -265,11 +267,11 @@ function labelMarkup(keep) {
 
 /** Empty list spellings all supply zero entries, including when an instance has a template default. */
 const emptyVariants = [
-	{ name: 'bare', suffix: '' },
-	{ name: 'empty', suffix: '=""' },
-	{ name: 'whitespace', suffix: '=" \t "' },
-	{ name: 'separators', suffix: '=" ; \t ;; "' },
-];
+	{ name: 'bare', value: '' },
+	{ name: 'empty', value: '' },
+	{ name: 'whitespace', value: ' \t ' },
+	{ name: 'separators', value: ' ; \t ;; ' },
+].map(({ name, value }) => ({ name, value, suffix: name === 'bare' ? '' : `="${value}"` }));
 function emptyConfigurationMarkup(keep) {
 	return `
 <wic-debug keep-configurations="${keep}"></wic-debug>
@@ -508,7 +510,7 @@ server.on('error', error => report.serverErrors.push({ message: error.message, s
 
 /** The observer checks public DOM results without importing product modules or exposing a production test API. */
 async function observe(page, name) {
-	return page.evaluate(({ name, labelValues }) => {
+	return page.evaluate(({ name, labelValues, copyClipboardValues, emptyClipboardValues }) => {
 		const checks = {};
 		const check = (label, condition) => { checks[label] = Boolean(condition); };
 		const attr = (element, name) => element?.getAttribute(name);
@@ -659,16 +661,16 @@ async function observe(page, name) {
 				.every(attribute => !source('clipboard-wrapper-cloner').hasAttribute(attribute)));
 		} else if (name === 'empty-configurations-cleanup' || name === 'empty-configurations-keep') {
 			const keep = name === 'empty-configurations-keep';
-			for (const variant of ['bare', 'empty', 'whitespace', 'separators']) {
+			for (const [variant, saved] of emptyClipboardValues) {
 				const instance = document.querySelector(`[data-source="empty-instance-${variant}"]`);
 				const counter = document.querySelector(`[data-source="empty-counter-${variant}"]`);
 				const clipboard = document.querySelector(`[data-source="empty-clipboard-${variant}"]`);
 				check(`${variant}:presenceOnlySelectablePresentation`, retained(instance, 'selectable', '', keep));
 				check(`${variant}:emptyListPresentation`, ['contributions', 'exclusive', 'colors']
 					.every(attribute => retained(instance, attribute, '', keep))
-					&& retained(counter, 'colors', '', keep)
-					&& (keep ? ['contributions-test', 'exclusive-test', 'colors-test']
-						.every(attribute => attr(clipboard, attribute) === '') : !clipboard));
+					&& retained(counter, 'colors', '', keep));
+				check(`${variant}:clipboardKeepsSavedStrings`, keep ? ['contributions-test', 'exclusive-test', 'colors-test']
+					.every(attribute => attr(clipboard, attribute) === saved) : !clipboard);
 				check(`${variant}:emptyColorsOverrideDefault`, !instance.classList.contains('warm'));
 				check(`${variant}:preparationContinues`, instance.id === `_empty_area_${variant}`
 					&& instance.querySelector('b')?.textContent === 'Expanded empty configuration'
@@ -692,7 +694,7 @@ async function observe(page, name) {
 			const link = instance.querySelector('[data-label-link]');
 			for (const { owner, attribute, value } of labelValues) {
 				const element = document.querySelector(`[data-source="${owner}"]`);
-				check(`${owner}:${attribute}:acceptedAttributePresentation`,
+				check(`${owner}:${attribute}:attributePresentation`,
 					element ? retained(element, attribute, value, keep) : !keep && owner !== 'label-instance' && owner !== 'label-counter');
 			}
 			check('nullAndThisScalarExpressionsAccepted', retained(instance, 'selectable', 'null + this', keep)
@@ -708,23 +710,26 @@ async function observe(page, name) {
 			const counter = instance.querySelector('[data-source="copy-counter"]');
 			const clipboard = document.querySelector('[data-source="copy-clipboard"]');
 			const link = instance.querySelector('[data-copy-link]');
-			check('invalidScalarCopiesRemoved', !instance.hasAttribute('selectable') && !counter.hasAttribute('expression')
-				&& (keep ? !clipboard.hasAttribute('expression-test') : !clipboard));
+			check('invalidScalarCopiesRemoved', !instance.hasAttribute('selectable') && !counter.hasAttribute('expression'));
+			check('providedReceiverShowsCopyError', counter.classList.contains('error'));
+			const sameEntries = (element, attribute, expected) => {
+				const value = attr(element, attribute);
+				return keep ? value !== null && value.split('; ').sort().join('; ') === expected.split('; ').sort().join('; ')
+					: value === null;
+			};
 			for (const [attribute, expected] of [
 				['contributions', 'before += 2; imported += 3; after += true'],
 				['exclusive', 'before: false; imported; after: true'],
 				['colors', 'before: false; imported: true; after: true'],
-			]) check(`receiver:${attribute}:copyResolved`, retained(instance, attribute, expected, keep));
-			check('counterListCopyResolved', retained(counter, 'colors', 'before: false; imported: true; after: true', keep));
-			if (keep) {
-				check('clipboardListCopiesRemainReusable', attr(clipboard, 'contributions-test') ===
-					"before += 1; (copy('@rules', 'contributions-list')); after += true"
-					&& attr(clipboard, 'exclusive-test') === "before: 1; (copy('@rules', 'exclusive-list')); after: true"
-					&& attr(clipboard, 'colors-test') === "before: 1; (copy('@rules', 'colors-list')); after: true");
-			}
+			]) check(`receiver:${attribute}:copyResolved`, sameEntries(instance, attribute, expected));
+			check('counterListCopyResolved', sameEntries(counter, 'colors', 'before: false; imported: true; after: true'));
+			check('clipboardKeepsSavedStrings', keep ? attr(clipboard, 'expression-test') === 'copy(@target, @attribute)'
+				&& copyClipboardValues.every(([attribute, value]) => attr(clipboard, attribute) === value) : !clipboard);
+			check('malformedCallsInCopiedListPreserveValidItem',
+				retained(document.getElementById('misc-copies'), 'contributions', 'after += 1', keep));
 			check('descendantsAndLaterOwnersPreparedAfterCopyErrors', instance.id === '_copy_area_choice'
 				&& attr(link, 'href') === '#_copy_area_target' && link.hasAttribute('wic-dynamic') === keep
-				&& retained(document.querySelector('[data-copy-later]'), 'expression', '(_copy_area_points)', keep));
+				&& retained(document.querySelector('[data-copy-later]'), 'expression', '_copy_area_points', keep));
 			check('savedDebugPolicyStillApplies', document.getElementById('copy-area').hasAttribute('scope') === keep
 				&& document.querySelectorAll('wic-debug').length === Number(keep));
 		} else if (name === 'parsing-cleanup' || name === 'parsing-keep') {
@@ -740,14 +745,15 @@ async function observe(page, name) {
 				&& retained(instance, 'colors', 'warm: _parse_area_points > 0; cool: false', keep));
 			check('descendantsPreparedAfterOwnerErrors', !counter.hasAttribute('expression')
 				&& attr(link, 'href') === '#_parse_area_target' && link.hasAttribute('wic-dynamic') === keep);
-			check('clipboardShowsOnlyReusableSource', keep ? !clipboard.hasAttribute('expression-bad')
-				&& attr(clipboard, 'contributions-bad') === '' && attr(clipboard, 'exclusive-bad') === 'club'
-				&& attr(clipboard, 'colors-bad') === '' && attr(clipboard, 'expression-valid') === '2 ^ 3 ^ 2'
+			check('clipboardKeepsSavedStrings', keep ? attr(clipboard, 'expression-bad') === 'unknown(@bad)'
+				&& attr(clipboard, 'contributions-bad') === 'clipboard_points += unknown(@bad)'
+				&& attr(clipboard, 'exclusive-bad') === 'club; gated: [1]'
+				&& attr(clipboard, 'colors-bad') === 'broken: @points.value' && attr(clipboard, 'expression-valid') === '2 ^ 3 ^ 2'
 				&& attr(clipboard, 'contributions-valid') === "points += copy('other', 'contributions')"
 				&& attr(clipboard, 'exclusive-valid') === 'club; gated: true'
 				&& attr(clipboard, 'colors-valid') === "warm: selected('other') & true" : !clipboard);
 			check('validConfigurationsAndLaterOwnersRemain', retained(instance, 'selectable', 'true', keep)
-				&& retained(document.querySelector('[data-parsing-later]'), 'expression', '(_parse_area_points) + ceil(2.5)', keep));
+				&& retained(document.querySelector('[data-parsing-later]'), 'expression', '_parse_area_points + ceil(2.5)', keep));
 			check('savedDebugPolicyStillApplies', document.getElementById('parse-area').hasAttribute('scope') === keep
 				&& document.querySelectorAll('wic-debug').length === Number(keep));
 		} else if (name === 'forwarded-arguments') {
@@ -871,11 +877,16 @@ async function observe(page, name) {
 		return checks;
 	}, {
 		name,
+		emptyClipboardValues: emptyVariants.map(({ name, value }) => [name, value]),
+		copyClipboardValues: name.startsWith('list-copies-') ? [
+			...listCopyOwners[2][1].map(attribute => [attribute, listCopyValue(attribute)]),
+			['contributions-errors', listCopyGeneric],
+		] : [],
 		labelValues: name.startsWith('labels-') ? labelOwners.flatMap(([owner, attributes]) =>
 			attributes.map(([attribute, kind]) => ({ owner, attribute,
-				value: acceptedLabelValue(kind, owner === 'label-clipboard' ? '' : '_label_area_'),
+				value: owner === 'label-clipboard' ? labelAttributeValue(kind) : acceptedLabelValue(kind, '_label_area_'),
 			}))).concat(labelOwners[0][1].map(([attribute, kind]) => ({
-				owner: 'label-template', attribute, value: acceptedLabelValue(kind),
+				owner: 'label-template', attribute, value: labelAttributeValue(kind),
 			}))) : [],
 	});
 }
@@ -938,7 +949,6 @@ function expectedDiagnostics(name) {
 		const owners = [
 			['instance', ['contributions', 'exclusive', 'colors']],
 			['counter', ['colors']],
-			['clipboard', ['contributions-test', 'exclusive-test', 'colors-test']],
 		];
 		expected.push({
 			type: 'error', selector: '[data-source="empty-missing-counter"]', payload: {
@@ -951,7 +961,7 @@ function expectedDiagnostics(name) {
 				const group = attribute.startsWith('exclusive');
 				const separator = attribute.startsWith('contributions') ? '+=' : ':';
 				const reason = group ? 'Expected a nonempty label and expression on either side of the list separator.'
-					: `Expected a label followed by ${separator} and an expression, or a standalone copy call.`;
+					: `Expected a label followed by ${separator} and an expression.`;
 				expected.push(listError(`[data-source="empty-malformed-${owner}"]`, attribute, group ? ':' : 'broken',
 					reason));
 			}
@@ -963,68 +973,64 @@ function expectedDiagnostics(name) {
 			attributeName, attributeValue, offendingPart, reason, ...(details && { details }),
 		},
 	});
+	const unknown = 'Unsupported function "unknown".';
+	const unknownDetails = { node: { type: 'Identifier', name: 'unknown' } };
 	if (name === 'labels-cleanup' || name === 'labels-keep') {
-		// Reusable sources are checked before receiver labels are bound and validated.
-		const owners = ['label-instance', 'label-clipboard', 'label-counter'].map(
-			name => labelOwners.find(([owner]) => owner === name));
+		const owners = labelOwners.filter(([owner]) => owner !== 'label-clipboard');
 		return owners.flatMap(([owner, attributes]) => attributes.flatMap(([attributeName, kind]) =>
 			labelItems(kind).filter(item => item.reason).map(({ labelText, expressionText, reason }) => {
-				const separator = kind === 'contributions' ? ' += ' : owner === 'label-counter' ? ' : ' : ': ';
-				const item = expressionText === null ? labelText : labelText + separator + expressionText;
-				return syntaxError(owner === 'label-instance' ? 'label-template' : owner, attributeName,
-					labelAttributeValue(kind), item, reason);
+				const separator = kind === 'contributions' ? ' += ' : reason === unknown ? ': ' : ' : ';
+				const item = (expressionText === null ? labelText : labelText + separator + expressionText)
+					.replaceAll('@', '_label_area_');
+				return syntaxError(owner, attributeName, labelAttributeValue(kind), item, reason,
+					reason === unknown ? unknownDetails : undefined);
 			})));
 	}
 	const invalidCopy = 'Expected a direct copy call with a quoted ID and a quoted attribute name.';
+	const malformedCopy = (owner, attribute, value, call) => ({
+		...syntaxError(owner, attribute, value, call, invalidCopy), copyFailure: true,
+	});
 	if (name === 'list-copies-cleanup' || name === 'list-copies-keep') {
 		const invalidExpression = 'copy(@target, @attribute)';
-		const scalarAttributes = ['selectable', 'expression', 'expression-test'];
+		const scalarAttributes = ['selectable', 'expression'];
 		const expected = [];
-		for (const [index, [owner, attributes]] of listCopyOwners.entries()) {
-			expected.push(syntaxError(owner, scalarAttributes[index], invalidExpression, invalidExpression, invalidCopy));
+		for (const [index, [owner, attributes]] of listCopyOwners.slice(0, 2).entries()) {
+			expected.push(malformedCopy(owner, scalarAttributes[index], invalidExpression, invalidExpression));
 			for (const attribute of attributes) {
-				const separator = attribute.startsWith('contributions') ? ' += ' : ': ';
-				for (const part of [
-					'(copy(@target, contributions))', "copy('other', attribute + suffix)", 'copy(1, contributions)',
-					"copy('other', false ? a : b)", 'dynamic' + separator + invalidExpression,
-				]) expected.push(syntaxError(owner, attribute, listCopyValue(attribute), part, invalidCopy));
+				for (const call of [
+					'copy(@target, contributions)', "copy('other', attribute + suffix)", 'copy(1, contributions)',
+					"copy('other', false ? a : b)", invalidExpression,
+				]) expected.push(malformedCopy(owner, attribute, listCopyValue(attribute), call));
 			}
 		}
-		for (const part of ['copy(1 +)', 'copy(1)', 'copy(@target, unknown(1))']) {
-			expected.push(syntaxError('copy-clipboard', 'contributions-errors', listCopyGeneric, part, invalidCopy));
+		for (const call of ['copy(1 +)', 'copy(1)', 'copy(@target, unknown(1))']) {
+			expected.push(malformedCopy('copy-clipboard', 'contributions-errors', listCopyGeneric, call));
 		}
 		return expected;
 	}
 	if (name === 'parsing-cleanup' || name === 'parsing-keep') {
-		const unknown = 'Unsupported function "unknown".';
 		const member = 'Unsupported expression node "MemberExpression".';
 		const array = 'Unsupported expression node "ArrayExpression".';
+		const memberDetails = {
+			node: {
+				type: 'MemberExpression', computed: false,
+				object: { type: 'Identifier', name: '_parse_area_points' },
+				property: { type: 'Identifier', name: 'value' },
+			},
+		};
+		const contributions = "before += 1; bad_points += unknown(@bad); after += round(2.5); copy('other')";
 		return [
-			syntaxError('parsing-template', 'lock', 'unknown(@bad)', 'unknown(@bad)', unknown),
-			syntaxError('parsing-template', 'freeze', '1 +', '1 +',
+			syntaxError('parsing-instance', 'lock', 'unknown(@bad)', 'unknown(_parse_area_bad)', unknown, unknownDetails),
+			syntaxError('parsing-instance', 'freeze', '1 +', '1 +',
 				'Unable to parse expression: Expected expression after + at character 3'),
-			syntaxError('parsing-template', 'contributions',
-				"before += 1; bad_points += unknown(@bad); after += round(2.5); copy('other')",
-				'bad_points += unknown(@bad)', unknown),
-			syntaxError('parsing-template', 'contributions',
-				"before += 1; bad_points += unknown(@bad); after += round(2.5); copy('other')",
-				"copy('other')", invalidCopy),
-			syntaxError('parsing-template', 'exclusive', "club; gated: [1]; later: true; copy('other', 'exclusive-groups')",
-				'gated: [1]', array),
-			syntaxError('parsing-template', 'colors', 'warm: @points > 0; broken: @points.value; cool: false',
-				'broken: @points.value', member),
-			syntaxError('clipboard', 'expression-bad', 'unknown(@bad)', 'unknown(@bad)', unknown),
-			syntaxError('clipboard', 'contributions-bad', 'clipboard_points += unknown(@bad)',
-				'clipboard_points += unknown(@bad)', unknown),
-			syntaxError('clipboard', 'exclusive-bad', 'club; gated: [1]', 'gated: [1]', array),
-			syntaxError('clipboard', 'colors-bad', 'broken: @points.value', 'broken: @points.value', member),
-			syntaxError('counter', 'expression', '@points.value', '@points.value', member, {
-				node: {
-					type: 'MemberExpression', computed: false,
-					object: { type: 'Identifier', name: '_parse_area_points' },
-					property: { type: 'Identifier', name: 'value' },
-				},
-			}),
+			syntaxError('parsing-instance', 'contributions', contributions,
+				'bad_points += unknown(_parse_area_bad)', unknown, unknownDetails),
+			malformedCopy('parsing-instance', 'contributions', contributions, "copy('other')"),
+			syntaxError('parsing-instance', 'exclusive', "club; gated: [1]; later: true; copy('other', 'exclusive-groups')",
+				'gated: [1]', array, { node: { type: 'ArrayExpression', elements: [{ type: 'Literal', value: 1, raw: '1' }] } }),
+			syntaxError('parsing-instance', 'colors', 'warm: @points > 0; broken: @points.value; cool: false',
+				'broken: _parse_area_points.value', member, memberDetails),
+			syntaxError('counter', 'expression', '@points.value', '_parse_area_points.value', member, memberDetails),
 		];
 	}
 	if (name !== 'scope-diagnostics') return [];
@@ -1049,6 +1055,26 @@ function expectedDiagnostics(name) {
 	];
 }
 
+/** Pairs receiver diagnostics by source and offending text when their emission order can vary. */
+async function pairReceiverDiagnostics(diagnostics, expected) {
+	const remaining = await Promise.all(diagnostics.map(async message => ({
+		message, summary: await message.args[1]?.evaluate(payload => ({
+			// Clipboard cleanup removes all saved strings, including the fixture's data-source attribute.
+			marker: payload?.source?.getAttribute('data-source') ??
+				[...window.fixtureSources].find(([, element]) => element === payload?.source)?.[0],
+			attributeName: payload?.attributeName, attributeValue: payload?.attributeValue,
+			offendingPart: payload?.offendingPart,
+		})),
+	})));
+	return expected.map(({ selector, payload }) => {
+		const index = remaining.findIndex(({ summary }) => summary && selector === `[data-source="${summary.marker}"]`
+			&& payload.attributeName === summary.attributeName && payload.attributeValue === summary.attributeValue
+			&& payload.offendingPart === summary.offendingPart);
+		if (index < 0) return undefined;
+		return remaining.splice(index, 1)[0].message;
+	});
+}
+
 /** The inspector compares a live diagnostic with its actual source before serializing the remaining public fields. */
 async function inspectDiagnostic(message, source, expected) {
 	const warning = expected.type === 'warning';
@@ -1060,11 +1086,13 @@ async function inspectDiagnostic(message, source, expected) {
 		const { source: ignored, ...fields } = payload;
 		return { sourceIdentity, fields, sourceKeyPresent: Object.hasOwn(payload, 'source') };
 	}, source);
+	const { details, ...configurationFields } = observed.fields;
 	return {
 		...observed,
 		typeMatches: message.type === expected.type,
 		prefixMatches: prefix === (warning ? '[WIC] Configuration warning:' : '[WIC] Configuration error:'),
-		payloadMatches: isDeepStrictEqual(observed.fields, expected.payload),
+		payloadMatches: expected.copyFailure ? Array.isArray(details?.chain)
+			&& isDeepStrictEqual(configurationFields, expected.payload) : isDeepStrictEqual(observed.fields, expected.payload),
 		readableReasonMatches: warning || await message.args[2].jsonValue() === expected.payload.reason,
 	};
 }
@@ -1117,6 +1145,8 @@ async function checkCase(origin, fixture) {
 
 		// The harness compares each expected console object with the real reached source Element and its full public payload.
 		const diagnostics = messages.filter(message => message.type === 'error' || message.type === 'warning');
+		const receiverDiagnostics = ['parsing-', 'list-copies-', 'labels-'].some(prefix => fixture.name.startsWith(prefix));
+		const pairedDiagnostics = receiverDiagnostics ? await pairReceiverDiagnostics(diagnostics, expected) : diagnostics;
 		result.diagnostics = [];
 		for (const [index, item] of expected.entries()) {
 			const source = await page.evaluateHandle(selector => {
@@ -1124,8 +1154,8 @@ async function checkCase(origin, fixture) {
 				return document.querySelector(selector) ?? window.fixtureSources.get(marker);
 			}, item.selector);
 			sources.push(source);
-			const observation = diagnostics[index] && source
-				? await inspectDiagnostic(diagnostics[index], source, item) : { sourceIdentity: false };
+			const observation = pairedDiagnostics[index] && source
+				? await inspectDiagnostic(pairedDiagnostics[index], source, item) : { sourceIdentity: false };
 			result.diagnostics.push({ expected: item, observed: observation });
 		}
 		result.checks.exactExpectedDiagnostics = diagnostics.length === expected.length
@@ -1148,8 +1178,8 @@ async function checkCase(origin, fixture) {
 			});
 			result.afterSourceRemoval = [];
 			for (const [index, item] of expected.entries()) {
-				result.afterSourceRemoval.push(diagnostics[index]
-					? await inspectDiagnostic(diagnostics[index], sources[index], item) : { sourceIdentity: false });
+				result.afterSourceRemoval.push(pairedDiagnostics[index]
+					? await inspectDiagnostic(pairedDiagnostics[index], sources[index], item) : { sourceIdentity: false });
 			}
 			result.checks.sourceAndOriginalPayloadSurviveEdits = result.afterSourceRemoval.every(observed =>
 				observed.sourceIdentity && observed.sourceKeyPresent && observed.payloadMatches && observed.readableReasonMatches);

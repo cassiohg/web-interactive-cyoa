@@ -128,7 +128,7 @@ describe('configuration extraction', () => {
 		expect(errors).toEqual([]);
 	});
 
-	test('extracts quoted and unquoted groups without confusing quoted names with standalone copies', () => {
+	test('preserves quoted and unquoted group labels after copying', () => {
 		const attribute = extract('groups', String.raw` hand; tool: ready ? true : false; hand;
 			'group:;name'; "escaped\";:": unknown; ''; "  ": false;
 			"copy('source', 'exclusive')"; copy('source', 'exclusive'); 'copy': true `);
@@ -142,7 +142,7 @@ describe('configuration extraction', () => {
 			{ kind: 'entry', labelText: "''", expressionText: null },
 			{ kind: 'entry', labelText: '"  "', expressionText: 'false' },
 			{ kind: 'entry', labelText: `"copy('source', 'exclusive')"`, expressionText: null },
-			{ kind: 'copy', expressionText: "copy('source', 'exclusive')" },
+			{ kind: 'entry', labelText: "copy('source', 'exclusive')", expressionText: null },
 			{ kind: 'entry', labelText: "'copy'", expressionText: 'true' },
 		] });
 		expect(errors).toEqual([]);
@@ -170,25 +170,18 @@ describe('configuration extraction', () => {
 		expect(errors).toEqual([]);
 	});
 
-	test.each(['contributions', 'groups', 'colors'] as const)(
-		'retains standalone %s copies without validating their arguments or resolving targets', kind => {
-			const value = `copy('missing', 'attribute'); (( copy(dynamic) )); copy(); copy('a', 'b', 'c');
-				copy('rules;)', 'colors-look'); copy(flag ? 'a' : 'b', 'contributions')`;
-			const attribute = extract(kind, value);
-
-			// Extraction distinguishes standalone calls from local pairs without imposing later copy contracts.
-			expect(attribute.kind).toBe(kind);
-			expect(attribute.extracted).toEqual({ items: [
-				{ kind: 'copy', expressionText: "copy('missing', 'attribute')" },
-				{ kind: 'copy', expressionText: '(( copy(dynamic) ))' },
-				{ kind: 'copy', expressionText: 'copy()' },
-				{ kind: 'copy', expressionText: "copy('a', 'b', 'c')" },
-				{ kind: 'copy', expressionText: "copy('rules;)', 'colors-look')" },
-				{ kind: 'copy', expressionText: "copy(flag ? 'a' : 'b', 'contributions')" },
-			] });
-			expect(errors).toEqual([]);
-		},
-	);
+	test('skips marked entries before checking pairs, including a label or a tail with bad syntax', () => {
+		const attribute: CapturedAttribute = { kind: 'colors', originalValue: 'rules', resolvedValue: 'rules' };
+		extractConfigurationAttribute(source, 'colors', attribute, [
+			'first: true; invalid', ': ; "a;b": 1; ', '', 'missing; last: false; "unfinished', 'still failed',
+		]);
+		expect(attribute.extracted).toEqual({ items: [
+			{ kind: 'entry', labelText: 'first', expressionText: 'true' },
+			{ kind: 'entry', labelText: '"a;b"', expressionText: '1' },
+			{ kind: 'entry', labelText: 'last', expressionText: 'false' },
+		] });
+		expect(errors).toEqual([]);
+	});
 
 	test.each([
 		{

@@ -1,9 +1,9 @@
 import type { AnyExpression } from 'jse-eval';
-import type { ConfigurationDefinition } from './configuration-reading';
+import type { TemplateArguments } from './template-arguments';
 import type { ScopeContext } from './configuration-scopes';
 import type { InstanceStateName } from './expression-evaluation';
 
-/** Supported reusable-definition and resolved-receiver formats. */
+/** Formats applied to receivers after copying and substitution. */
 export type ConfigurationKind = 'expression' | 'contributions' | 'groups' | 'colors';
 
 /** One scalar's source text, retained independently of live attributes. */
@@ -22,33 +22,22 @@ export interface ExtractedListEntry {
 	readonly expressionText: string | null;
 }
 
-/** A structurally standalone copy call whose literal address is checked during definition preparation. */
-export interface ExtractedListCopy {
-	readonly kind: 'copy';
-	readonly expressionText: string;
-}
-
-/** Entries and copies in authored order, before label validation and precedence. */
+/** Entries in receiver order, before label validation and precedence. */
 export interface ExtractedList {
-	readonly items: (ExtractedListEntry | ExtractedListCopy)[];
+	readonly items: ExtractedListEntry[];
 }
-
-/** Structured source content used to read reusable definitions. */
-export type ExtractedConfiguration = ExtractedExpression | ExtractedList;
 
 /** Complete saved strings shared by all present supported attributes. */
 interface CapturedValues {
-	/** The complete value before dynamic substitution, after any template arguments on an instance. */
+	/** Saved value before resolving copies or substituting parameters for the receiver. */
 	readonly originalValue: string;
 	/** Final receiver text, saved source text, or the substituted nonconfiguration value. */
 	resolvedValue: string;
-	/** Only a saved template can require argument substitution before WIC reads the definition on an instance. */
-	readonly deferred?: true;
-	/** Reusable source; null records a rejected definition independently of its receiver result. */
-	definition?: ConfigurationDefinition | null;
+	/** Declarations that apply to this attribute in expansion order, needed only until receiver validation. */
+	templateArguments?: readonly TemplateArguments[];
 	/** Final receiver text and validated trees for the scalar or winning list entries. */
 	resolved?: ResolvedConfiguration | null;
-	/** An authored attribute value rejected during capture or reference resolution. */
+	/** An attribute rejected during capture, receiver validation or reference resolution. */
 	rejected?: true;
 }
 
@@ -67,7 +56,7 @@ export type ResolvedConfiguration =
 	| { readonly kind: Exclude<ConfigurationKind, 'expression'>; readonly items: readonly ResolvedListEntry[] };
 
 /**
- * Definition preparation uses extracted content temporarily. Validated receiver trees belong to resolved records.
+ * Receiver validation uses extracted content temporarily. Validated receiver trees belong to resolved records.
  * Containing maps retain source elements and names without duplicating them in each record.
  */
 export type CapturedAttribute = CapturedValues & (
@@ -85,8 +74,6 @@ export interface WicElementConfiguration {
 	readonly id: string | null;
 	readonly attributes: CapturedAttributes;
 	readonly scope: ScopeContext;
-	/** Whether the element may supply a standalone list copy. */
-	readonly copyable: boolean;
 	readonly receiver: boolean;
 	state?: Readonly<Partial<Record<InstanceStateName, boolean>>>;
 }
@@ -158,16 +145,3 @@ export const PROVIDED_ATTRIBUTES = {
 	'wic-reset': [['id', undefined, true], ['selector', undefined, true]],
 } satisfies Record<string, readonly ConfigurationAttributeDefinition[] | null> as unknown as
 	Readonly<Record<string, readonly ConfigurationAttributeDefinition[] | undefined>>;
-
-/**
- * Classifies a clipboard configuration using its authored attribute name.
- * @param attributeName Full attribute name whose suffix remains designer supplied.
- * @returns The supported format, or undefined for attributes outside the four configuration prefixes.
- */
-export function clipboardConfigurationKind(attributeName: string): ConfigurationKind | undefined {
-	if (attributeName.startsWith('expression-')) return 'expression';
-	if (attributeName.startsWith('contributions-')) return 'contributions';
-	if (attributeName.startsWith('exclusive-')) return 'groups';
-	if (attributeName.startsWith('colors-')) return 'colors';
-	return undefined;
-}

@@ -259,8 +259,8 @@ test('shares a state-dependent limit while frozen receivers keep and later updat
 		<my-choice id="hold-roll"></my-choice>
 		<my-choice id="hold-increment"></my-choice>
 		<my-choice id="lower"></my-choice>
-		<wic-roll id="roll" counter="gold" min="1" max="6" limit="(${limit})" freeze="selected('hold-roll')"></wic-roll>
-		<wic-roll id="live-roll" counter="silver" min="1" max="6" limit="(${limit})"></wic-roll>
+		<wic-roll id="roll" counter="gold" min="1" max="6" limit="${limit}" freeze="selected('hold-roll')"></wic-roll>
+		<wic-roll id="live-roll" counter="silver" min="1" max="6" limit="${limit}"></wic-roll>
 		<wic-clipboard id="rules" expression-limit="${limit}"></wic-clipboard>
 		<wic-increment id="plus" contributions="items += 1" max="copy('rules', 'expression-limit')"
 			freeze="selected('hold-increment')"></wic-increment>

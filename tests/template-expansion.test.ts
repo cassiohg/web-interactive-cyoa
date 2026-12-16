@@ -55,7 +55,6 @@ describe('expandInstance', () => {
 			kind: 'contributions', originalValue: 'gold += 2', resolvedValue: 'gold += 2',
 		});
 		expect(inheritedRecord.attributes.get('contributions')).not.toBe(saved.configurations.get('contributions'));
-		expect(inheritedRecord.attributes.get('contributions')?.definition).toBe(saved.configurations.get('contributions')?.definition);
 		expect(overrideRecord.attributes.size).toBe(0);
 	});
 
@@ -86,17 +85,23 @@ describe('expandInstance', () => {
 
 	test.each([
 		{ name: 'no behavior', defaults: '', attributes: '', selectable: false, contributions: false },
-		{ name: 'rejected template lock', defaults: 'lock="("', attributes: '', selectable: false, contributions: false },
-		{ name: 'rejected template selectable', defaults: 'selectable="("', attributes: '', selectable: true, contributions: false },
+		{ name: 'incomplete template lock', defaults: 'lock="("', attributes: '', selectable: false, contributions: false },
+		{
+			name: 'incomplete template selectable',
+			defaults: 'selectable="("', attributes: '', selectable: true, contributions: false,
+		},
 		{ name: 'bare template selectable', defaults: 'selectable', attributes: '', selectable: true, contributions: false },
-		{ name: 'rejected instance selectable', defaults: '', attributes: 'selectable="("', selectable: true, contributions: false },
+		{
+			name: 'incomplete instance selectable',
+			defaults: '', attributes: 'selectable="("', selectable: true, contributions: false,
+		},
 		{ name: 'empty instance contributions', defaults: '', attributes: 'contributions=""', selectable: false, contributions: true },
 		{
 			name: 'template contributions and instance selectable',
 			defaults: 'contributions="invalid expression"', attributes: 'selectable=""', selectable: true, contributions: true,
 		},
 	])('retains post-default presence and assigns IDs based on it for $name', scenario => {
-		// Discovery checks defaults before expansion records the resulting presence.
+		// Presence determines reactivity before a receiver validates the supplied values.
 		document.body.innerHTML = `
 			<template id="my-choice" ${scenario.defaults}></template>
 			<my-choice ${scenario.attributes}></my-choice>
@@ -105,8 +110,9 @@ describe('expandInstance', () => {
 		const instance = document.querySelector('my-choice')!;
 		const record = expandInstance(instance, saved);
 
-		if (scenario.selectable || scenario.contributions) expect(instance.id).toMatch(/^my-choice_\d+$/);
-		else expect(instance.hasAttribute('id')).toBe(false);
+		if (scenario.defaults || scenario.attributes) {
+			expect(instance.id).toMatch(/^my-choice_\d+$/);
+		} else expect(instance.hasAttribute('id')).toBe(false);
 
 		// Both removals and later additions leave the lifetime configuration presence unchanged.
 		instance.removeAttribute('selectable');
@@ -196,12 +202,12 @@ describe('expandInstance', () => {
 		expect(first!.getAttribute('data-original-price')).toBe('10');
 		expect(first!.getAttribute('data-literal')).toBe('price');
 		expect(first!.getAttribute('data-info')).toBe('rope||m');
-		expect(first!.getAttribute('selectable')).toBe('gold >= 10 / 2');
+		expect(first!.getAttribute('selectable')).toBe('gold >= price');
 		expect(first!.querySelector('em')?.getAttribute('data-kind')).toBe('rope');
 		expect(first!.querySelector('em')?.getAttribute('data-price')).toBe('10');
 		expect(first!.getAttributeNode('$')).not.toBe(second!.getAttributeNode('$'));
-		expect(record.attributes.has('selectable')).toBe(false);
-		expect(record.attributes.get('hide')?.definition).toBe(saved.configurations.get('hide')?.definition);
+		expect(record.attributes.get('selectable')?.templateArguments?.[0]?.values?.get('price')).toBe('10 / 2');
+		expect(record.attributes.get('hide')?.originalValue).toBe('soldOut');
 		expect(second!.getAttribute('selectable')).toBe('');
 		expect(second!.getAttribute('class')).toBe('');
 		expect(second!.getAttribute('title')).toBe('initial');
@@ -630,7 +636,7 @@ describe('traverseElements', () => {
 		expect(warnings).toEqual([]);
 	});
 
-	test('substitutes forwarded arguments before promoting and expanding nested instances', () => {
+	test('keeps forwarded arguments for configurations on promoted descendants', () => {
 		document.body.innerHTML = `
 			<template id="priced-label" arguments="cost" inherit="base-label" title="cost" lock="cost">
 				<arguments amount="cost + 1"></arguments>
@@ -659,8 +665,10 @@ describe('traverseElements', () => {
 		expect(label.id).toBe('_trip_label0');
 		expect(state.sources.get(label.id)?.element).toBe(label);
 		expect(label.getAttribute('title')).toBe('Cost 2 + 1');
-		expect(wicElementsConfigurations.get(label)?.attributes.get('selectable')?.definition?.text).toBe('2 + 1 > 0');
-		expect(label.querySelector('wic-show')?.getAttribute('expression')).toBe('2 + 1');
+		const selectable = wicElementsConfigurations.get(label)?.attributes.get('selectable');
+		expect(selectable?.originalValue).toBe('value > 0');
+		expect(selectable?.templateArguments?.[0]?.values?.get('value')).toBe('2 + 1');
+		expect(label.querySelector('wic-show')?.getAttribute('expression')).toBe('value');
 		expect(errors).toEqual([]);
 	});
 
@@ -774,7 +782,7 @@ describe('traverseElements', () => {
 	});
 
 	test.each(['lock', 'force-select', 'freeze', 'hide', 'exclusive', 'colors'])(
-		'assigns an ID before rejecting the instance %s configuration', attribute => {
+		'assigns an ID without validating the instance %s configuration', attribute => {
 			document.body.innerHTML = `
 				<template id="my-choice"></template>
 				<my-choice ${attribute}="copy(missing)"></my-choice>
@@ -784,8 +792,8 @@ describe('traverseElements', () => {
 			traverseElements(document, createState());
 
 			expect(instance.id).toMatch(/^my-choice_\d+$/);
-			expect(errors).toHaveLength(1);
-			expect(errors[0]).toMatchObject({ source: instance, attributeName: attribute });
+			expect(instance.getAttribute(attribute)).toBe('copy(missing)');
+			expect(errors).toEqual([]);
 		},
 	);
 
@@ -864,11 +872,11 @@ describe('traverseElements', () => {
 		expect(choice.id).toBe('edited');
 		expect(choice.getAttribute('contributions')).toBe('gold += 99');
 		expect(instance.attributes.get('contributions')?.originalValue).toBe('gold += 1');
-		expect(Array.from(wicElementsConfigurations.values(), ({ element, id, copyable, receiver }) =>
-			[element, id, copyable, receiver])).toEqual([
-			[choice, 'rope', true, true],
-			[clipboard, 'rules', true, false],
-			[reset, null, false, true],
+		expect(Array.from(wicElementsConfigurations.values(), ({ element, id, receiver }) =>
+			[element, id, receiver])).toEqual([
+			[choice, 'rope', true],
+			[clipboard, 'rules', false],
+			[reset, null, true],
 		]);
 		expect(clipboard.isConnected).toBe(false);
 		expect(wicElementsConfigurations.get(reset)?.attributes.size).toBe(0);

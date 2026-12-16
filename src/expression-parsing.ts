@@ -29,7 +29,6 @@ const BINARY_OPERATORS = new Set([
 const UNARY_OPERATORS = new Set(['!', '+', '-']);
 const UNSUPPORTED_TOKEN = new RegExp(`${QUOTED_STRING_PATTERN}|(?<operator>\\+\\+|--)`, 'gu');
 const CLOSE_PARENTHESIS = ')'.charCodeAt(0);
-export const INVALID_COPY_CALL = 'Expected a direct copy call with a quoted ID and a quoted attribute name.';
 
 /** Uses jsep's operators and expression nodes with WIC's stricter expression and argument boundaries. */
 class SyntaxParser extends Jsep {
@@ -65,7 +64,7 @@ interface InvalidExpression {
 }
 
 /** Checks every reachable node without evaluating branches, function arguments or target references. */
-function validateExpression(expression: AnyExpression, remainingCopies: number): InvalidExpression | undefined {
+function validateExpression(expression: AnyExpression): InvalidExpression | undefined {
 	// An explicit stack checks nested nodes without imposing the JavaScript call stack's depth on validation.
 	const pending = [expression];
 	while (pending.length) {
@@ -120,14 +119,7 @@ function validateExpression(expression: AnyExpression, remainingCopies: number):
 					return { reason: 'Only direct calls to WIC functions are allowed.', node: call.callee };
 				}
 				const name = (call.callee as jsep.Identifier).name;
-				if (name === 'copy') {
-					// The tree loses parentheses around a callee. Every copy must also match the source scan.
-					if (remainingCopies === 0 || call.arguments.length !== 2 || !call.arguments.every(
-						argument => argument.type === 'Literal' && typeof (argument as jsep.Literal).value === 'string',
-					)) return { reason: INVALID_COPY_CALL, node };
-					remainingCopies--;
-					break;
-				}
+				if (name === 'copy') return { reason: 'A copy call cannot be evaluated after substitution.', node };
 				const arities = FUNCTION_ARITIES[name];
 				if (!arities) return { reason: `Unsupported function "${name}".`, node: call.callee };
 				if (!arities.includes(call.arguments.length)) {
@@ -142,16 +134,14 @@ function validateExpression(expression: AnyExpression, remainingCopies: number):
 				return { reason: `Unsupported expression node "${node.type}".`, node };
 		}
 	}
-	if (remainingCopies !== 0) return { reason: INVALID_COPY_CALL, node: expression };
 }
 
 /**
  * Parses and validates one complete expression in the strict WIC dialect.
- * @param text Expression text with parameters bound or masked.
- * @param copyCount Number of direct copy calls checked during source extraction. Defaults to zero for final parsing.
+ * @param text Receiver expression after copying and substitution.
  * @returns The validated AST or the reason the expression was rejected.
  */
-export function parseConfigurationExpression(text: string, copyCount = 0): { expression: AnyExpression } | {
+export function parseConfigurationExpression(text: string): { expression: AnyExpression } | {
 	reason: string; node?: AnyExpression;
 } {
 	// The parser splits ++/-- into adjacent operators instead of rejecting increment and decrement.
@@ -160,7 +150,7 @@ export function parseConfigurationExpression(text: string, copyCount = 0): { exp
 	}
 	try {
 		const expression = new SyntaxParser(text).parse();
-		return validateExpression(expression, copyCount) ?? { expression };
+		return validateExpression(expression) ?? { expression };
 	} catch (error) {
 		return { reason: `Unable to parse expression: ${error instanceof Error ? error.message : String(error)}` };
 	}

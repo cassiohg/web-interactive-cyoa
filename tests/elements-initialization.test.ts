@@ -53,7 +53,7 @@ describe('initializeElements', () => {
 		const source = wicElementsConfigurations.get(clipboard)!.attributes;
 		expect(wicElementsWithTargets.size).toBe(0);
 		expect(instance.attributes.get('hide')).toMatchObject({
-			originalValue: "copy('rules', 'expression-cost')", resolvedValue: '(_trip_cost + 2)',
+			originalValue: "copy('rules', 'expression-cost')", resolvedValue: '_trip_cost + 2',
 		});
 		expect(instance.attributes.get('lock')?.resolved).toBeNull();
 		expect(instance.attributes.get('selectable')?.resolved).toBeNull();
@@ -61,20 +61,21 @@ describe('initializeElements', () => {
 		expect(source.get('expression-cost')).toMatchObject({
 			originalValue: '@cost + 2', resolvedValue: '@cost + 2',
 		});
+		expect(source.get('expression-bad')?.originalValue).toBe('[1]');
 		expect(wicElementsConfigurations.get(counter)?.attributes.get('expression')?.resolvedValue).toBe('_trip_cost');
 
 		// Publication distinguishes accepted receivers, reusable definitions, and rejected scalars.
-		expect(choice.getAttribute('hide')).toBe(keepConfigurations ? '(_trip_cost + 2)' : null);
+		expect(choice.getAttribute('hide')).toBe(keepConfigurations ? '_trip_cost + 2' : null);
 		expect(choice.getAttribute('lock')).toBeNull();
 		expect(choice.getAttribute('selectable')).toBe(keepConfigurations ? '' : null);
 		expect(choice.getAttribute('contributions')).toBe(keepConfigurations ? '' : null);
 		expect(choice.hasAttribute('freeze')).toBe(false);
 		expect(choice.id).toBe('choice');
 		expect(clipboard.getAttribute('expression-cost')).toBe(keepConfigurations ? '@cost + 2' : null);
-		expect(clipboard.hasAttribute('expression-bad')).toBe(false);
+		expect(clipboard.getAttribute('expression-bad')).toBe(keepConfigurations ? '[1]' : null);
 		expect(counter.getAttribute('expression')).toBe(keepConfigurations ? '_trip_cost' : null);
 		expect(errorSpy.mock.calls.map(([diagnostic]) => diagnostic.attributeName).sort()).toEqual([
-			'contributions', 'expression-bad', 'lock',
+			'contributions', 'lock',
 		]);
 
 		expect(notes.id).toBe('@notes');
@@ -111,7 +112,9 @@ describe('initializeElements', () => {
 			expect(choice.hasAttribute('hidden')).toBe(false);
 			expect(choice.getAttribute('colors')).toBe(keepConfigurations ? '' : null);
 			expect(choice.getAttribute('hide')).toBe(keepConfigurations ? '' : null);
-			expect(attributes.get('hide')?.definition).toEqual({ kind: 'expression', text: '', parts: null });
+			expect(attributes.get('hide')).toMatchObject({
+				originalValue: id === 'explicit' ? ' ' : '', resolvedValue: '', resolved: null,
+			});
 		}
 		const required = document.getElementById('required')!;
 		expect(required.textContent).toBe('');
@@ -134,10 +137,12 @@ describe('initializeElements', () => {
 				<wic-show id="inherited-copy" expression="copy('unwrapped-choice', 'hide')"></wic-show>
 				<wic-show id="masked-template-copy" expression="copy('broken-choice', 'hide')"></wic-show>
 				<wic-show id="masked-instance-copy" expression="copy('masked', 'hide')"></wic-show>
+				<wic-show id="completed-copy" expression="copy('masked', 'hide')1)"></wic-show>
 			</section>
 		`;
 		const brokenTemplate = document.getElementById('broken-choice')!;
 		initializeWicState(discoverTemplates(document, keepConfigurations), keepConfigurations);
+		expect(errorSpy).not.toHaveBeenCalled();
 		const { wicElementsConfigurations } = initializeElements(document);
 
 		const inherited = document.getElementById('inherited')!;
@@ -145,108 +150,112 @@ describe('initializeElements', () => {
 		expect(inherited.hasAttribute('hidden')).toBe(true);
 		expect(inheritedCopy.textContent).toBe('true');
 		expect(wicElementsConfigurations.get(inheritedCopy)?.attributes.get('expression')?.resolvedValue)
-			.toBe('(_trip_cost === 0)');
+			.toBe('_trip_cost === 0');
 		const masked = document.getElementById('masked')!;
 		expect(masked.querySelector('strong')?.textContent).toBe('Choice');
 		expect(masked.hasAttribute('hide')).toBe(false);
 		expect(masked.hasAttribute('hidden')).toBe(false);
+		expect(wicElementsConfigurations.get(masked)?.attributes.get('hide')).toMatchObject({
+			originalValue: '(', resolved: null,
+		});
+		expect(brokenTemplate.getAttribute('hide')).toBe('(');
+		expect(document.getElementById('completed-copy')?.textContent).toBe('1');
 		expect(errorSpy).toHaveBeenCalledWith(expect.objectContaining({
-			source: brokenTemplate, attributeName: 'hide', attributeValue: '(',
+			source: masked, attributeName: 'hide', attributeValue: '(', offendingPart: '(',
 		}));
-		for (const id of ['masked-template-copy', 'masked-instance-copy']) {
+		for (const [id, target] of [['masked-template-copy', 'broken-choice'], ['masked-instance-copy', 'masked']] as const) {
 			const copy = document.getElementById(id)!;
 			expect(copy.classList.contains('error')).toBe(true);
 			expect(copy.hasAttribute('expression')).toBe(false);
-			expect(errorSpy).toHaveBeenCalledWith(expect.objectContaining({ source: copy, attributeName: 'expression' }));
+			expect(errorSpy).toHaveBeenCalledWith(expect.objectContaining({
+				source: copy, attributeName: 'expression', attributeValue: `copy('${target}', 'hide')`, offendingPart: '(',
+			}));
 		}
 		expect(errorSpy).toHaveBeenCalledTimes(3);
 	});
 
-	test.each([false, true])('resolves substituted definitions in each receiver scope (keep=%j)', keep => {
+	test.each([false, true])('uses the arguments and scope of each receiver when copying a saved string (keep=%j)', keep => {
 		document.body.innerHTML = `
-			<template id="base-choice" selectable="true" contributions="base += 9" hide="soldOut" colors="tagged: true">
-			</template>
-			<template id="offer-choice" inherit="base-choice" arguments="address;items"
-				selectable="copy(address)" contributions="items"></template>
-			<template id="shop-choice" inherit="offer-choice" arguments="soldOut;tagged"></template>
+			<template id="base-choice" arguments="soldOut;tagged" selectable="true" contributions="base += 9"
+				hide="soldOut" colors="tagged: true"></template>
+			<template id="offer-choice" inherit="base-choice" arguments="price;reward"
+				selectable="copy('@rules$', 'check')" contributions="copy('@rules$', 'rewards')"></template>
+			<template id="shop-choice" inherit="offer-choice"></template>
 			<template id="label-choice" inherit="shop-choice" unwrap></template>
-			<template id="reader-choice" arguments="soldOut;tagged"></template>
+			<template id="reader-choice" arguments="price;reward;soldOut;tagged"
+				selectable="copy('bridge', 'rule')" contributions="copy('offer', 'contributions')"
+				hide="copy('shop-choice', 'hide')" colors="copy('label-choice', 'colors')"></template>
 			<section id="red" scope index>
 				<shop-choice id="offer">
-					<arguments address="'@rules$', 'expression-test'"
-						items="@gold$ += 2; copy('@rules$', 'contributions-extra')"></arguments>
+					<arguments price="@floor$" reward="@gold$" soldout="false" tagged="red-tag"></arguments>
 				</shop-choice>
 			</section>
 			<section id="blue" scope index>
 				<span $></span>
-				<reader-choice id="buyer" selectable="copy('bridge', 'expression-rule')"
-					contributions="copy('offer', 'contributions')" hide="copy('shop-choice', 'hide')"
-					colors="copy('label-choice', 'colors')">
-					<arguments soldOut="true" tagged="changed"></arguments>
+				<reader-choice id="buyer">
+					<arguments price="@target$" reward="@silver$" soldout="true" tagged="blue-tag"></arguments>
 				</reader-choice>
-				<reader-choice id="blocked" selectable="copy('shop-choice', 'selectable')"
-					contributions="copy('label-choice', 'contributions'); tail += 1"></reader-choice>
+				<reader-choice id="peer" hide="copy('offer', 'hide')">
+					<arguments price="4" reward="@gold$" soldout="true" tagged="peer-tag"></arguments>
+				</reader-choice>
 			</section>
-			<wic-clipboard id="bridge" expression-rule="copy('offer', 'selectable')"></wic-clipboard>
-			<wic-clipboard id="_red_rules0" expression-test="@cost$ > 0" contributions-extra="@wood$ += 1"></wic-clipboard>
-			<wic-clipboard id="_blue_rules1" expression-test="@cost$ > 1" contributions-extra="@wood$ += 3"></wic-clipboard>
+			<wic-clipboard id="bridge" rule="copy('offer', 'selectable')"></wic-clipboard>
+			<wic-clipboard id="_red_rules0" check="@cost$ > price" rewards="reward += 2; @wood$ += 1"></wic-clipboard>
+			<wic-clipboard id="_blue_rules1" check="@cost$ >= price" rewards="reward += 2; @wood$ += 3"></wic-clipboard>
 		`;
 		const templates = discoverTemplates(document, keep);
 		expect(errorSpy).not.toHaveBeenCalled();
 		initializeWicState(templates, keep);
 		initializeElements(document);
 
-		// The instance supplies its substituted definition, including copy addresses that still need a receiver.
 		const { sources } = getWicState();
 		const offer = sources.get('offer')!.attributes;
-		const buyer = sources.get('buyer')!.attributes;
-		expect(offer.get('selectable')?.definition?.text).toBe("copy('@rules$', 'expression-test')");
-		expect(offer.get('selectable')?.resolvedValue).toBe('(_red_cost0 > 0)');
+		expect(offer.get('selectable')).toMatchObject({
+			originalValue: "copy('@rules$', 'check')", resolvedValue: '_red_cost0 > _red_floor0',
+		});
+		expect(offer.get('hide')).toMatchObject({ originalValue: 'soldOut', resolvedValue: 'false' });
+		expect(offer.get('colors')?.resolvedValue).toBe('red-tag: true');
 		expect(offer.get('contributions')?.resolvedValue).toBe('_red_gold0 += 2; _red_wood0 += 1');
-		expect(buyer.get('selectable')?.resolvedValue).toBe('(((_blue_cost1 > 1)))');
-		expect(buyer.get('contributions')?.resolvedValue).toBe('_blue_gold1 += 2; _blue_wood1 += 3');
-		expect(document.getElementById('buyer')?.getAttribute('selectable')).toBe(keep ? '(((_blue_cost1 > 1)))' : null);
+		expect(sources.get('label-choice')?.attributes.get('contributions')?.originalValue).toBe("copy('@rules$', 'rewards')");
 
-		// Neither the specialization's declarations nor the buyer's arguments affect an eligible base definition.
-		expect(buyer.get('hide')?.resolvedValue).toBe('(soldOut)');
-		expect(buyer.get('colors')?.resolvedValue).toBe('tagged: true');
-		expect(offer.get('hide')?.definition).toBe(sources.get('base-choice')?.attributes.get('hide')?.definition);
-		expect(sources.get('shop-choice')?.attributes.get('selectable')?.definition).toBeUndefined();
-		expect(sources.get('label-choice')?.attributes.get('contributions')?.originalValue).toBe('items');
-
-		// A deferred winner blocks even a checked base definition. Only the failed list item is discarded.
-		const blocked = sources.get('blocked')!;
-		expect(blocked.attributes.get('selectable')?.resolved).toBeNull();
-		expect(blocked.attributes.get('contributions')?.resolvedValue).toBe('tail += 1');
-		expect(errorSpy).toHaveBeenCalledTimes(2);
-		for (const [id, attribute] of [['shop-choice', 'selectable'], ['label-choice', 'contributions']]) {
-			expect(errorSpy).toHaveBeenCalledWith(expect.objectContaining({
-				source: blocked.element, attributeName: attribute, reason: expect.stringContaining('argument substitution'),
-				details: expect.objectContaining({ id, attribute }),
-			}));
+		for (const [id, price, reward, tag] of [
+			['buyer', '_blue_target1', '_blue_silver1', 'blue-tag'], ['peer', '4', '_blue_gold1', 'peer-tag'],
+		] as const) {
+			const { element, attributes } = sources.get(id)!;
+			const resolved = `_blue_cost1 >= ${price}`;
+			expect(attributes.get('selectable')).toMatchObject({
+				originalValue: "copy('bridge', 'rule')", resolvedValue: resolved,
+			});
+			expect(attributes.get('contributions')?.resolvedValue).toBe(`${reward} += 2; _blue_wood1 += 3`);
+			expect(attributes.get('colors')?.resolvedValue).toBe(`${tag}: true`);
+			expect(element.getAttribute('selectable')).toBe(keep ? resolved : null);
+			expect(element.classList.contains(tag)).toBe(true);
 		}
+		expect(sources.get('buyer')?.attributes.get('hide')?.resolvedValue).toBe('true');
+		expect(sources.get('peer')?.attributes.get('hide')?.resolvedValue).toBe('soldOut');
+		expect(errorSpy).not.toHaveBeenCalled();
 	});
 
-	test('keeps deferred defaults independent across empty, invalid, overridden and valid instances', () => {
+	test('validates defaults after argument substitution for empty, invalid, overridden and valid instances', () => {
 		document.body.innerHTML = `
 			<template id="base-choice" selectable="false" contributions="base += 1" lock="true"></template>
-			<template id="item-choice" inherit="base-choice" arguments="gate;items"
-				selectable="gate" contributions="items" lock="("></template>
+			<template id="item-choice" inherit="base-choice" arguments="gate;items;target"
+				selectable="gate" contributions="items" lock="(" hide="copy('target', 'flag')"></template>
 			<item-choice id="missing"></item-choice>
-			<item-choice id="invalid"><arguments gate="copy(bad)" items="bad; gold += 1"></arguments></item-choice>
+			<item-choice id="invalid">
+				<arguments gate="copy('rules', 'gate')" items="bad; gold += 1"></arguments>
+			</item-choice>
 			<item-choice id="overridden" selectable contributions>
 				<arguments gate="copy(bad)" items="bad"></arguments>
 			</item-choice>
 			<item-choice id="valid">
-				<arguments gate="copy('rules', 'expression-gate')" items="gold += 2; wood += 1"></arguments>
+				<arguments gate="true" items="gold += 2; wood += 1" target="rules"></arguments>
 			</item-choice>
-			<wic-clipboard id="rules" expression-gate="true"></wic-clipboard>
+			<wic-clipboard id="target" flag="false"></wic-clipboard>
+			<wic-clipboard id="rules" gate="true" flag="true"></wic-clipboard>
 		`;
-		const templates = discoverTemplates(document);
-		expect(errorSpy).toHaveBeenCalledTimes(1);
-		expect(errorSpy).toHaveBeenCalledWith(expect.objectContaining({
-			source: templates.get('item-choice')!.element, attributeName: 'lock', attributeValue: '(',
-		}));
+		const templates = discoverTemplates(document, true);
+		expect(errorSpy).not.toHaveBeenCalled();
 		initializeWicState(templates, true);
 		initializeElements(document);
 		const { sources } = getWicState();
@@ -256,6 +265,10 @@ describe('initializeElements', () => {
 			const record = sources.get(id)!;
 			expect(record).toMatchObject({ selectablePresent: true, contributionsPresent: true, reactive: true });
 			expect(record.element.hasAttribute('lock')).toBe(false);
+			expect(record.attributes.get('lock')).toMatchObject({ originalValue: '(', resolved: null });
+			expect(errorSpy).toHaveBeenCalledWith(expect.objectContaining({
+				source: record.element, attributeName: 'lock', attributeValue: '(', offendingPart: '(',
+			}));
 			if (id === 'missing' || id === 'overridden') {
 				expect(record.element.getAttribute('selectable')).toBe('');
 				expect(record.element.getAttribute('contributions')).toBe('');
@@ -264,15 +277,63 @@ describe('initializeElements', () => {
 		const invalid = sources.get('invalid')!;
 		expect(invalid.element.hasAttribute('selectable')).toBe(false);
 		expect(invalid.element.getAttribute('contributions')).toBe('gold += 1');
-		expect(errorSpy).toHaveBeenCalledTimes(3);
-		for (const [name, value] of [['selectable', 'copy(bad)'], ['contributions', 'bad; gold += 1']]) {
+		expect(errorSpy).toHaveBeenCalledTimes(6);
+		for (const [name, originalValue, offendingPart] of [
+			['selectable', 'gate', "copy('rules', 'gate')"], ['contributions', 'items', 'bad'],
+		]) {
 			expect(errorSpy).toHaveBeenCalledWith(expect.objectContaining({
-				source: invalid.element, attributeName: name, attributeValue: value,
+				source: invalid.element, attributeName: name, attributeValue: originalValue, offendingPart,
 			}));
 		}
-		expect(sources.get('valid')!.element.getAttribute('selectable')).toBe('(true)');
+		expect(sources.get('valid')!.element.getAttribute('selectable')).toBe('true');
 		expect(sources.get('valid')!.element.getAttribute('contributions')).toBe('gold += 2; wood += 1');
+		expect(sources.get('valid')!.element.getAttribute('hide')).toBe('false');
 		expect(templates.get('item-choice')!.element.getAttribute('contributions')).toBe('items');
+	});
+
+	test('applies late arguments in expansion order across a forwarded replacement and an unwrap', () => {
+		document.body.innerHTML = `
+			<template id="wrapper-base" unwrap arguments="forwarded"><placeholder for="content"></placeholder></template>
+			<template id="wrapper-choice" inherit="wrapper-base" arguments="parent;slug">
+				<arguments forwarded="@amount$"></arguments>
+				<replacement for="content">
+					<child-choice id="@slug$" colors="copy('parts', 'colors')">
+						<arguments child="@bonus$"></arguments>
+						<replacement for="view"><placeholder for="caller-view"></placeholder></replacement>
+					</child-choice>
+				</replacement>
+			</template>
+			<template id="child-choice" arguments="child" selectable="copy('parts', 'check')">
+				<placeholder for="view"></placeholder>
+			</template>
+			<wic-clipboard id="parts" colors="tag: parent === 5 && child === 0" check="child === 4"
+				value="parent * child + @bonus$"></wic-clipboard>
+			<section id="trip" scope index>
+				<child-choice selectable="" force-select="true" contributions="@amount$ += 5; @bonus$ += 4"></child-choice>
+				<wrapper-choice id="discarded">
+					<arguments parent="forwarded" slug="card"></arguments>
+					<replacement for="caller-view">
+						<wic-show id="@slug$-text" expression="copy('parts', 'value')"></wic-show>
+					</replacement>
+				</wrapper-choice>
+			</section>
+		`;
+		initializeWicState(discoverTemplates(document, true), true);
+		const { wicElementsConfigurations } = initializeElements(document);
+		const choice = document.querySelector<HTMLElement>('#_trip_card0')!;
+		const display = document.querySelector('#_trip_card0-text')!;
+
+		expect(getWicState().sources.has('discarded')).toBe(false);
+		expect(choice.parentElement?.id).toBe('trip');
+		expect(display.parentElement).toBe(choice);
+		expect(choice.classList.contains('tag')).toBe(true);
+		expect(choice.getAttribute('colors')).toBe('tag: _trip_amount0 === 5 && child === 0');
+		expect(choice.getAttribute('selectable')).toBe('_trip_bonus0 === 4');
+		expect(display.textContent).toBe('24');
+		expect(wicElementsConfigurations.get(display)?.attributes.get('expression')).toMatchObject({
+			originalValue: "copy('parts', 'value')", resolvedValue: '_trip_amount0 * _trip_bonus0 + _trip_bonus0',
+		});
+		expect(errorSpy).not.toHaveBeenCalled();
 	});
 
 	test.each([false, true])('validates empty provided settings by element with keepConfigurations=%j', keepConfigurations => {
@@ -448,7 +509,7 @@ describe('initializeElements', () => {
 		expect(status.classList.contains('error')).toBe(false);
 	});
 
-	test('checks copy addresses during traversal and parses receiver expressions afterward', () => {
+	test('checks copy addresses and receiver expressions after traversal', () => {
 		document.body.innerHTML = `
 			<template id="my-choice" selectable="true"></template>
 			<section id="trip" scope>
@@ -466,8 +527,8 @@ describe('initializeElements', () => {
 		});
 		const instance = initializeElements(document).wicElementsConfigurations.get(choice)!;
 
-		expect(observations).toEqual([
-			['hide', '_trip_choice', '@link'],
+		expect(observations.sort()).toEqual([
+			['hide', '_trip_choice', '_trip_link'],
 			['selectable', '_trip_choice', '_trip_link'],
 		]);
 		expect(errorSpy).toHaveBeenCalledWith(expect.objectContaining({
@@ -504,7 +565,7 @@ describe('initializeElements', () => {
 		const resolved = choices.slice(0, 3)
 			.map(choice => wicElementsConfigurations.get(choice)?.attributes.get('selectable')?.resolvedValue);
 		expect(resolved)
-			.toEqual(["((selected('_team$_choice0')))", "((selected('_team$_choice1')))", "((selected('_team$_choice2')))"]);
+			.toEqual(["selected('_team$_choice0')", "selected('_team$_choice1')", "selected('_team$_choice2')"]);
 		expect(errorSpy).not.toHaveBeenCalled();
 	});
 
@@ -512,24 +573,28 @@ describe('initializeElements', () => {
 		document.body.innerHTML = String.raw`
 			<template id="my-choice"></template>
 			<wic-clipboard id="gate0" expression-check="true"></wic-clipboard>
+			<wic-clipboard id="bridge" expression-check="copy('missing$$', 'expression-check')"></wic-clipboard>
 			<div index>
 				<div index>
 					<my-choice id="receiver" $$ hide="copy('gate$\u0024', 'expression-check')"></my-choice>
-					<my-choice id="missing" $$ hide="copy('missing$\u0024', 'expression-check')"></my-choice>
+					<my-choice id="missing" $$ hide="copy('bridge', 'expression-check')"></my-choice>
 					<my-choice id="inner$"></my-choice>
 				</div>
 				<my-choice id="fallback$$" $$></my-choice>
 				<my-choice id="outer$"></my-choice>
 			</div>
 		`;
+		const bridge = document.getElementById('bridge')!;
 		initializeWicState(discoverTemplates(document, false), false);
 		const { wicElementsConfigurations } = initializeElements(document);
 		const choices = Array.from(document.querySelectorAll('my-choice'));
 		expect(choices.map(choice => choice.id)).toEqual(['receiver', 'missing', 'inner0', 'fallback0', 'outer2']);
-		expect(wicElementsConfigurations.get(choices[0]!)?.attributes.get('hide')?.resolvedValue).toBe('(true)');
+		expect(wicElementsConfigurations.get(choices[0]!)?.attributes.get('hide')?.resolvedValue).toBe('true');
+		expect(wicElementsConfigurations.get(choices[1]!)?.attributes.get('hide')?.resolved).toBeNull();
 		expect(errorSpy).toHaveBeenCalledTimes(2);
 		expect(errorSpy).toHaveBeenCalledWith(expect.objectContaining({
-			source: choices[1], attributeName: 'hide',
+			source: bridge, attributeName: 'expression-check', attributeValue: "copy('missing$$', 'expression-check')",
+			details: expect.objectContaining({ id: 'missing1', attribute: 'expression-check' }),
 		}));
 		expect(errorSpy).toHaveBeenCalledWith(expect.objectContaining({
 			source: choices[3], attributeName: 'id', offendingPart: '$$', details: { requestedDepth: 2, availableDepth: 1 },
@@ -561,7 +626,7 @@ describe('initializeElements', () => {
 		expect(choices.map(choice => choice.id)).toEqual([
 			'outer0-group0-again0', 'before0-0', 'tick0-0', 'after1-0', 'next2-1', 'tail3-1', 'outer1',
 		]);
-		expect(wicElementsConfigurations.get(choices[0]!)?.attributes.get('hide')?.resolvedValue).toBe('(0 === 0)');
+		expect(wicElementsConfigurations.get(choices[0]!)?.attributes.get('hide')?.resolvedValue).toBe('0 === 0');
 		expect(errorSpy).not.toHaveBeenCalled();
 	});
 
@@ -588,7 +653,7 @@ describe('initializeElements', () => {
 
 		expect(choices.map(choice => choice.id)).toEqual(['start0', 'receiver2', 'end4']);
 		expect(getWicState().sources.has('named3')).toBe(true);
-		expect(wicElementsConfigurations.get(choices[1]!)?.attributes.get('hide')?.resolvedValue).toBe('((2 === 2))');
+		expect(wicElementsConfigurations.get(choices[1]!)?.attributes.get('hide')?.resolvedValue).toBe('2 === 2');
 		expect(document.querySelector('wic-show')?.textContent).toBe('2');
 		expect(errorSpy).not.toHaveBeenCalled();
 	});
@@ -672,7 +737,7 @@ describe('initializeElements', () => {
 		expect(cloner.classList.contains('frozen')).toBe(true);
 		expect(remover.matches('.locked.frozen')).toBe(true);
 		expect(cloner.getAttribute('limit')).toBe(keepConfigurations
-			? "selected('_trip_card') ? (_trip_capacity) : 0" : null);
+			? "selected('_trip_card') ? _trip_capacity : 0" : null);
 		expect(cloner.getAttribute('freeze')).toBe(keepConfigurations ? '_trip_capacity >= 0' : null);
 		expect(cloner.getAttribute('template')).toBe(keepConfigurations ? 'Choice-Card' : null);
 		expect(remover.getAttribute('for')).toBe(keepConfigurations ? '_trip_cloner' : null);
@@ -832,7 +897,7 @@ describe('initializeElements', () => {
 		const initial = initializeElements(document).wicElementsConfigurations.get(first)!;
 		const hide = initial.attributes.get('hide')!;
 		const resolved = hide.resolved;
-		expect(hide.resolvedValue).toBe('(3)');
+		expect(hide.resolvedValue).toBe('3');
 		expect(document.querySelector('template, wic-clipboard')).toBeNull();
 
 		// Repeated preparation must ignore later edits to already published attributes.
@@ -849,8 +914,8 @@ describe('initializeElements', () => {
 		const { wicElementsConfigurations } = initializeElements(fragment);
 
 		expect(Array.from(wicElementsConfigurations.keys())).toEqual([later]);
-		expect(wicElementsConfigurations.get(later)?.attributes.get('hide')?.resolvedValue).toBe('(3)');
-		expect(wicElementsConfigurations.get(later)?.attributes.get('lock')?.resolvedValue).toBe('(2)');
+		expect(wicElementsConfigurations.get(later)?.attributes.get('hide')?.resolvedValue).toBe('3');
+		expect(wicElementsConfigurations.get(later)?.attributes.get('lock')?.resolvedValue).toBe('2');
 		expect(initial.attributes.get('hide')).toBe(hide);
 		expect(hide.resolved).toBe(resolved);
 		expect(first.getAttribute('hide')).toBe('edited');

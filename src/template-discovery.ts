@@ -2,7 +2,6 @@ import { discardBareAttributeValue, indexAttributeDepth } from './bare-attribute
 import { diagnostics } from './diagnostics';
 import { HTML_NAMESPACE_URI } from './constants';
 import { INSTANCE_ATTRIBUTES, type CapturedAttributes } from './configuration-data';
-import { readConfigurationDefinition } from './configuration-reading';
 import { DEFAULT_DYNAMIC_PARAMETERS } from './configuration-scopes';
 import { prepareTemplateArguments } from './template-arguments';
 
@@ -18,11 +17,11 @@ export interface SavedTemplate {
 	readonly unwrap?: true;
 	/** Only this declaration's strings apply to its own defaults and content. */
 	readonly argumentMatcher?: RegExp;
-	/** This declaration's ID and local defaults, including authored text for deferred configurations. */
+	/** This declaration's ID and local defaults, including unprocessed expression and list strings. */
 	readonly attributes: ReadonlyMap<string, string>;
 	/** This declaration's detached index attribute nodes preserve names accepted by the HTML parser. */
 	readonly indexAttributes?: ReadonlyMap<string, Attr>;
-	/** Effective checked, rejected and deferred configurations for instance defaults and direct template copies. */
+	/** Winning configuration strings for copies targeting this template, including inherited defaults. */
 	readonly configurations: CapturedAttributes;
 	/**
 	 * Copies the saved unexpanded content without exposing the retained snapshot.
@@ -48,7 +47,7 @@ export function findSavedTemplate(templates: ReadonlyMap<string, SavedTemplate>,
 
 /** Links the specialization to its base and saves each effective configuration under the specialization's ID. */
 function inheritTemplateConfigurations(template: SavedTemplate, baseTemplate: SavedTemplate): SavedTemplate {
-	// Each ID needs distinct records for copy resolution. Even rejected and deferred overrides take precedence.
+	// A local attribute always wins, even if it cannot form a complete expression on its own.
 	for (const [name, attribute] of baseTemplate.configurations) {
 		if (!template.configurations.has(name)) template.configurations.set(name, { ...attribute });
 	}
@@ -117,7 +116,7 @@ function resolveTemplateInheritance(
  *
  * @param document Initial document whose template declarations are captured before expansion.
  * @param keepConfigurations Whether saved declarations remain in the document for inspection.
- * @param parameters Saved substitution strings for template source checks.
+ * @param parameters Saved substitution strings for recognizing bare index attributes.
  * @returns Usable saved definitions keyed by browser-normalized HTML tag names.
  */
 export function discoverTemplates(
@@ -167,25 +166,12 @@ export function discoverTemplates(
 		}
 		// Keep a private content snapshot and expose only fresh copies to expansion.
 		const content = declaration.content.cloneNode(true) as DocumentFragment;
-		// An argument can supply entire list items or copy calls. Only the instance can read those configurations.
+		// A receiver can use any part of a configuration. Save even incomplete and empty strings verbatim.
 		const configurations: CapturedAttributes = new Map();
 		for (const [name, kind] of INSTANCE_ATTRIBUTES) {
 			const originalValue = attributes.get(name);
-			if (!kind || originalValue === undefined) continue;
-			if (argumentMatcher && originalValue.search(argumentMatcher) !== -1) {
-				configurations.set(name, { kind, originalValue, resolvedValue: originalValue, deferred: true });
-				continue;
-			}
-
-			// Save the checked definition for reuse and retain only accepted text on the declaration.
-			const definition = readConfigurationDefinition(declaration, name, kind, originalValue, true, parameters);
-			configurations.set(name, { kind, originalValue, resolvedValue: definition?.text ?? '', definition });
-			if (definition) {
-				attributes.set(name, definition.text);
-				if (keepConfigurations) declaration.setAttribute(name, definition.text);
-			} else {
-				attributes.delete(name);
-				if (keepConfigurations) declaration.removeAttribute(name);
+			if (kind && originalValue !== undefined) {
+				configurations.set(name, { kind, originalValue, resolvedValue: originalValue });
 			}
 		}
 		const template: SavedTemplate = {

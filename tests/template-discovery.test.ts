@@ -127,7 +127,7 @@ describe('discoverTemplates', () => {
 		expect(errors).toEqual([]);
 	});
 
-	test.each([false, true])('defers whole matching attributes only at their declaration (keep=%j)', keep => {
+	test.each([false, true])('keeps all winning configuration strings intact through inheritance (keep=%j)', keep => {
 		document.body.innerHTML = `
 			<template id="shop-choice" inherit="base-choice" arguments="stock" class="stock"></template>
 			<template id="base-choice" arguments=" price ; items ; params " title="price" $ unwrap
@@ -145,19 +145,16 @@ describe('discoverTemplates', () => {
 		expect(shop.attributes.has('arguments')).toBe(false);
 		expect(shop.indexAttributes).toBeUndefined();
 		expect(base.indexAttributes?.get('$')?.ownerElement).toBeNull();
-		expect(shop.configurations.get('hide')?.definition).toBe(base.configurations.get('hide')?.definition);
-		expect(shop.configurations.get('hide')?.definition?.text).toBe('stock');
-		expect(base.configurations.get('freeze')?.definition).toMatchObject({ text: '', parts: null });
-		expect(base.attributes.get('colors')).toBe('ready: true');
-		expect(errors.map(error => error.attributeName)).toEqual(['colors']);
+		expect(shop.configurations.get('hide')?.originalValue).toBe('stock');
+		expect(base.configurations.get('freeze')?.originalValue).toBe('');
+		expect(base.attributes.get('colors')).toBe('ready: true; bad');
+		expect(errors).toEqual([]);
 
-		// Neither the malformed copy nor any list item can be read until expansion supplies the values.
 		for (const [name, text] of [
 			['selectable', '  gold >= price  '], ['lock', 'copy(params)'], ['contributions', '  items; invalid; wood += 1 '],
 		] as const) {
 			const attribute = base.configurations.get(name)!;
-			expect(attribute).toMatchObject({ originalValue: text, deferred: true });
-			expect(attribute.definition).toBeUndefined();
+			expect(attribute).toMatchObject({ originalValue: text, resolvedValue: text });
 			expect(base.attributes.get(name)).toBe(text);
 			expect(shop.configurations.get(name)).toEqual(attribute);
 			expect(shop.configurations.get(name)).not.toBe(attribute);
@@ -261,7 +258,7 @@ describe('discoverTemplates', () => {
 		expect(errors).toEqual([]);
 	});
 
-	test.each([true, false])('saves accepted defaults and source context with retention %j', keep => {
+	test.each([true, false])('saves even incomplete defaults verbatim with retention %j', keep => {
 		document.body.innerHTML = `
 			<template id="gear-choice" selectable="(" contributions=" gold += 2; invalid expression "></template>
 		`;
@@ -269,24 +266,15 @@ describe('discoverTemplates', () => {
 		const saved = discoverTemplates(document, keep).get('gear-choice')!;
 
 		expect(saved.element).toBe(declaration);
-		expect(saved.attributes.has('selectable')).toBe(false);
-		expect(saved.attributes.get('contributions')).toBe('gold += 2');
-		expect(saved.configurations.get('selectable')).toEqual({
-			kind: 'expression', originalValue: '(', resolvedValue: '', definition: null,
-		});
-		expect(saved.configurations.get('contributions')).toMatchObject({
-			kind: 'contributions', originalValue: ' gold += 2; invalid expression ',
-			resolvedValue: 'gold += 2', definition: { text: 'gold += 2' },
-		});
-		expect(declaration.isConnected).toBe(keep);
-		if (keep) {
-			expect(declaration.hasAttribute('selectable')).toBe(false);
-			expect(declaration.getAttribute('contributions')).toBe('gold += 2');
-		}
-		expect(errors.map(error => [error.attributeName, error.attributeValue])).toEqual([
+		for (const [name, value] of [
 			['selectable', '('], ['contributions', ' gold += 2; invalid expression '],
-		]);
-		for (const error of errors) expect(error.source).toBe(declaration);
+		] as const) {
+			expect(saved.attributes.get(name)).toBe(value);
+			expect(saved.configurations.get(name)).toMatchObject({ originalValue: value, resolvedValue: value });
+			expect(declaration.getAttribute(name)).toBe(value);
+		}
+		expect(declaration.isConnected).toBe(keep);
+		expect(errors).toEqual([]);
 	});
 
 	test('returns independent deep content copies, including nested native template content', () => {

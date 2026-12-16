@@ -54,8 +54,22 @@ function fixture(keep, receiverFirst) {
 <half-price id="rope"><arguments price="10"></arguments></half-price>`;
 	const ropeCopies = `
 <my-choice id="copy-template-hide" hide="copy('half-price', 'hide')"></my-choice>
-<wic-show id="copy-template-selectable" expression="copy('half-price', 'selectable')">Pending</wic-show>
+<wic-show id="copy-template-selectable" expression="copy('half-price', 'selectable')"></wic-show>
 <wic-show id="copy-rope-selectable" expression="copy('rope', 'selectable')"></wic-show>`;
+	const shopChoices = `
+<section id="shop" scope index>
+	<shop-choice id="@first"><arguments price="@low$"></arguments></shop-choice>
+	<shop-choice id="@second" $><arguments price="@high$"></arguments></shop-choice>
+	<shop-choice id="@third"><arguments price="@low$"></arguments></shop-choice>
+	<my-choice force-select="true" contributions="@gold += 4; @fee += 1; @low0 += 3; @high0 += 5; @low1 += 3"></my-choice>
+</section>`;
+	const shopRules = `
+<wic-clipboard id="shop-rules" affordable="@gold >= copy('shop-rules', 'cost$')"
+	cost0="price + @fee" cost1="price + @fee + 1"></wic-clipboard>
+<template id="shop-choice" arguments="price" selectable="copy('shop-rules', 'affordable')">
+	<wic-show expression="copy('half-price', 'selectable')"></wic-show>
+	<wic-show expression="copy('rope', 'selectable')"></wic-show>
+</template>`;
 	return `<!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><title>WIC copy check</title><link rel="icon" href="data:,">
@@ -65,16 +79,24 @@ function fixture(keep, receiverFirst) {
 <template id="my-choice"><placeholder for="body"></placeholder></template>
 <template id="my-choice_1" hide="7"></template>
 <my-choice data-generated hide="copy('my-choice_1', 'hide')"></my-choice>
-<template id="kit-choice" lock="1 +" contributions="gold += 1; bad += 1 +; copy('rules', 'CONTRIBUTIONS-KIT'); @gold += 3">
+<template id="kit-choice" lock="1 +"
+	contributions="supplies += 5; bad += 1 +; supplies += copy('rules', 'REWARDS'); @gold += 3">
 	<b data-kit>Kit</b>
 </template>
 <template id="unused-choice" hide="@gold + 1"></template>
-<wic-clipboard id="rules" contributions-kit="gold += 2; @gold += 2"><span data-clipboard-child>Rules</span></wic-clipboard>
+<wic-clipboard id="rules" rewards="2; supplies += copy('missing', 'cost'); silver += 3; @gold += 2"
+	join="+ ':' +" empty><span data-clipboard-child>Rules</span></wic-clipboard>
 ${receiverFirst ? blue + red : red + blue}
 ${receiverFirst ? ropeCopies + rope : rope + ropeCopies}
+${receiverFirst ? shopChoices + shopRules : shopRules + shopChoices}
 <my-choice id="starting-gold" force-select="true" contributions="gold += 4"></my-choice>
 <wic-increment id="gain-gold" contributions="gold += 1; soldOut += 1"><button>Gain gold</button></wic-increment>
-<section id="kit-room" scope><kit-choice id="kit" hide="copy('unused-choice', 'hide')"></kit-choice></section>
+<section id="kit-room" scope>
+	<kit-choice id="kit" force-select="true" hide="copy('unused-choice', 'hide')"></kit-choice>
+</section>
+<wic-show id="kit-total"
+	expression="supplies copy('rules', 'join') silver copy('rules', 'join') _kit_room_gold copy('rules', 'empty')"></wic-show>
+<wic-show id="kit-cost" expression="copy('kit', 'lock') 2"></wic-show>
 <my-choice id="outside" contributions="copy('cycle-a', 'contributions'); tail += 4"></my-choice>
 <my-choice id="cycle-a" contributions="alpha += 1; copy('cycle-b', 'contributions')"></my-choice>
 <my-choice id="cycle-b" contributions="beta += 2; copy('cycle-a', 'contributions')"></my-choice>
@@ -121,8 +143,11 @@ async function checkCase(origin, name, keep) {
 				panelHref: document.querySelector('#_blue_panel a')?.getAttribute('href'),
 				directive: attribute('_blue_panel', 'wic-dynamic'),
 				kitHide: attribute('kit', 'hide'), kitLock: attribute('kit', 'lock'),
-				kitContributions: contributions('kit'), templateContributions: contributions('kit-choice'),
-				clipboardContributions: attribute('rules', 'contributions-kit'),
+				kitContributions: contributions('kit'), kitTemplateLock: attribute('kit-choice', 'lock'),
+				kitTemplateContributions: attribute('kit-choice', 'contributions'),
+				kitTotal: text('kit-total'), kitTotalExpression: attribute('kit-total', 'expression'),
+				kitCost: text('kit-cost'), kitCostExpression: attribute('kit-cost', 'expression'),
+				clipboardRewards: attribute('rules', 'rewards'),
 				clipboardChildCount: document.getElementById('rules')?.childNodes.length ?? null,
 				clipboardChildPresent: Boolean(document.querySelector('[data-clipboard-child]')),
 				kitExpanded: Boolean(document.querySelector('#kit > [data-kit]')),
@@ -137,20 +162,29 @@ async function checkCase(origin, name, keep) {
 				templateHideApplied: Boolean(document.querySelector('#copy-template-hide[hidden]')),
 				templateSelectableCopy: attribute('copy-template-selectable', 'expression'),
 				templateSelectableText: text('copy-template-selectable'),
-				templateSelectableError: Boolean(document.querySelector('#copy-template-selectable.error')),
 				ropeSelectableCopy: attribute('copy-rope-selectable', 'expression'),
 				ropeSelectableText: text('copy-rope-selectable'),
+				shopTemplateSelectable: attribute('shop-choice', 'selectable'),
+				shopClipboardAffordable: attribute('shop-rules', 'affordable'),
+				shopClipboardCost: attribute('shop-rules', 'cost0'),
+				shop: Array.from(document.querySelectorAll('#shop > shop-choice'), option => ({
+					id: option.id, selectable: option.getAttribute('selectable'),
+					unselectable: option.classList.contains('unselectable'),
+					shows: Array.from(option.querySelectorAll('wic-show'), show => [
+						show.getAttribute('expression'), show.textContent,
+					]),
+				})),
 				a: contributions('cycle-a'), b: contributions('cycle-b'), outside: contributions('outside'),
 			};
 		});
 		// Cross the substituted price and activate the copied hide expression in both retention modes.
 		await page.locator('#gain-gold button').click({ timeout: 10000 });
-		await page.waitForFunction(() => document.getElementById('copy-rope-selectable')?.textContent === 'true',
+		await page.waitForFunction(() => document.querySelector('#_shop_second > wic-show:last-child')?.textContent === 'true',
 			undefined, { timeout: 10000 });
 		result.afterGain = await page.evaluate(() => ({
 			ropeUnselectable: Boolean(document.querySelector('#rope.unselectable')),
 			templateHideApplied: Boolean(document.querySelector('#copy-template-hide[hidden]')),
-			ropeSelectableText: document.getElementById('copy-rope-selectable')?.textContent,
+			shopSecondShows: Array.from(document.querySelectorAll('#_shop_second > wic-show'), show => show.textContent),
 		}));
 		for (const message of messages) {
 			const [prefix, payload] = message.args();
@@ -162,24 +196,39 @@ async function checkCase(origin, name, keep) {
 		}
 
 		result.expected = {
-			generatedId: 'my-choice_2', generatedHide: keep ? '(7)' : null,
-			redHide: null, blueHide: keep ? '((_blue_gold < 1) && _blue_wood < 1)' : null,
-			blueTotalExpression: keep ? '2 * (_blue_base + 2)' : null, redPrice: '2', blueTotal: '10',
+			generatedId: 'my-choice_2', generatedHide: keep ? '7' : null,
+			redHide: null, blueHide: keep ? '_blue_gold < 1 && _blue_wood < 1' : null,
+			blueTotalExpression: keep ? '2 * _blue_base + 2' : null, redPrice: '2', blueTotal: '8',
 			panelHref: '#__blue_panel_gate', directive: keep ? 'id' : null,
-			kitHide: keep ? '(_kit_room_gold + 1)' : null, kitLock: null,
-			kitContributions: keep ? ['_kit_room_gold += 3', 'gold += 2'] : null,
-			templateContributions: keep ? ['@gold += 3', "copy('rules', 'CONTRIBUTIONS-KIT')", 'gold += 1'] : null,
-			clipboardContributions: keep ? 'gold += 2; @gold += 2' : null,
+			kitHide: keep ? '_kit_room_gold + 1' : null, kitLock: null,
+			kitContributions: keep ? ['_kit_room_gold += 3', 'silver += 3', 'supplies += 2'] : null,
+			kitTemplateLock: keep ? '1 +' : null,
+			kitTemplateContributions: keep ? "supplies += 5; bad += 1 +; supplies += copy('rules', 'REWARDS'); @gold += 3" : null,
+			kitTotal: '2:3:3', kitTotalExpression: keep ? "supplies + ':' + silver + ':' + _kit_room_gold" : null,
+			kitCost: '3', kitCostExpression: keep ? '1 + 2' : null,
+			clipboardRewards: keep ? "2; supplies += copy('missing', 'cost'); silver += 3; @gold += 2" : null,
 			clipboardChildCount: keep ? 0 : null,
 			clipboardChildPresent: false,
-			kitExpanded: true, templates: keep ? 6 : 0,
+			kitExpanded: true, templates: keep ? 7 : 0,
 			baseSelectable: keep ? 'gold >= price' : null,
 			halfOriginalPrice: keep ? 'price' : null,
 			ropeOriginalPrice: '10', ropeSelectable: keep ? 'gold >= 10 / 2' : null,
 			ropeArguments: null, ropeArgumentChild: false, ropeUnselectable: true,
-			templateHideCopy: keep ? '(soldOut)' : null, templateHideApplied: false,
-			templateSelectableCopy: null, templateSelectableText: '', templateSelectableError: true,
-			ropeSelectableCopy: keep ? '(gold >= 10 / 2)' : null, ropeSelectableText: 'false',
+			templateHideCopy: keep ? 'soldOut' : null, templateHideApplied: false,
+			templateSelectableCopy: keep ? 'gold >= price' : null, templateSelectableText: 'true',
+			ropeSelectableCopy: keep ? 'gold >= price' : null, ropeSelectableText: 'true',
+			shopTemplateSelectable: keep ? "copy('shop-rules', 'affordable')" : null,
+			shopClipboardAffordable: keep ? "@gold >= copy('shop-rules', 'cost$')" : null,
+			shopClipboardCost: keep ? 'price + @fee' : null,
+			shop: [
+				['_shop_first', '_shop_low0', '', true, 'true'],
+				['_shop_second', '_shop_high0', '', false, 'false'],
+				['_shop_third', '_shop_low1', ' + 1', false, 'true'],
+			].map(([id, price, surcharge, selectable, show]) => ({
+				id, selectable: keep ? `_shop_gold >= ${price} + _shop_fee${surcharge}` : null,
+				unselectable: !selectable,
+				shows: [[keep ? `gold >= ${price}` : null, show], [keep ? `gold >= ${price}` : null, show]],
+			})),
 			a: keep ? ['alpha += 1'] : null, b: keep ? ['beta += 2'] : null,
 			outside: keep ? ['alpha += 1', 'tail += 4'] : null,
 		};
@@ -189,21 +238,23 @@ async function checkCase(origin, name, keep) {
 		result.checks = {
 			preparedDom: isDeepStrictEqual(result.observed, result.expected),
 			argumentCopyReactivity: isDeepStrictEqual(result.afterGain, {
-				ropeUnselectable: false, templateHideApplied: true, ropeSelectableText: 'true',
+				ropeUnselectable: false, templateHideApplied: true, shopSecondShows: ['true', 'true'],
 			}),
 			exactServedBundle: response.ok() && result.servedBundleHash === report.bundleHash,
 			redFailure: matchingDiagnostic('_red_choice', 'hide', 'Copy target is missing. (_red_gate.hide)'),
 			noBlueFailure: result.diagnostics.every(item => item.id !== '_blue_choice'),
-			deferredCopyFailure: result.diagnostics.some(item => item.type === 'error'
-				&& item.id === 'copy-template-selectable' && item.attributeName === 'expression'
-				&& item.details?.id === 'half-price' && item.details?.attribute === 'selectable'
-				&& /argument substitution/i.test(item.reason)),
-			listCycle: result.diagnostics.some(item => item.attributeName === 'contributions' && /cycl/i.test(item.reason)),
-			badTemplateDefaults: matchingDiagnostic('kit-choice', 'lock') && matchingDiagnostic('kit-choice', 'contributions'),
+			nestedListCopyFailure: result.diagnostics.some(item => item.type === 'error'
+				&& item.id === 'rules' && item.attributeName === 'rewards' && item.offendingPart === "copy('missing', 'cost')"
+				&& item.details?.id === 'missing' && item.details?.attribute === 'cost' && Array.isArray(item.details?.chain)
+				&& /Copy target is missing/.test(item.reason)),
+			listCycle: result.diagnostics.some(item => item.attributeName === 'contributions' && /cycl/i.test(item.reason)
+				&& Array.isArray(item.details?.chain) && ['cycle-a', 'cycle-b'].every(id =>
+					JSON.stringify(item.details.chain).includes(id))),
+			badTemplateDefaults: matchingDiagnostic('kit', 'lock') && matchingDiagnostic('kit', 'contributions'),
 			noUnexpectedErrors: [result.pageErrors, result.failedRequests, result.externalRequests]
 				.every(items => items.length === 0)
 				&& result.diagnostics.every(item => item.prefix === '[WIC] Configuration error:'
-					&& ['_red_choice', 'cycle-a', 'cycle-b', 'kit-choice', 'copy-template-selectable'].includes(item.id)),
+					&& ['_red_choice', 'cycle-a', 'cycle-b', 'kit', 'rules'].includes(item.id)),
 		};
 	} catch (error) {
 		result.error = error.stack;
