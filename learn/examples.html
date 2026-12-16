@@ -13,15 +13,14 @@
 			padding-block: 1rem;
 			scroll-margin-top: 1rem;
 		}
-		main > section > p { text-indent: 2em; }
 		.preview, .source { margin-block: 1rem; }
 		.source pre { overflow-x: auto; }
 
-		.demo {
-			padding: clamp(1rem, 4vw, 1.5rem);
-		}
+		.demo { padding: clamp(1rem, 4vw, 1.5rem); }
+		.demo *:first-child { margin-top: 0; }
+		.demo *:last-child { margin-bottom: 0; }
 		.demo p { margin: 0; }
-		.demo > p { margin-top: 1.7rem; }
+		.demo > p { margin-top: 1.5rem; }
 
 		.choices {
 			margin-block: 0.85rem;
@@ -61,6 +60,7 @@
 			justify-content: space-between;
 			align-items: center;
 			gap: 0.65rem;
+			margin: 0.85rem 0;
 		}
 
 		.name {
