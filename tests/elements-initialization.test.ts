@@ -658,10 +658,98 @@ describe('initializeElements', () => {
 		expect(errorSpy).not.toHaveBeenCalled();
 	});
 
+	test.each([false, true])('starts present index scopes and advances the largest initial value with retention=%j', keep => {
+		document.body.innerHTML = `
+			<section index="8">
+				<div><wic-show expression="$"></wic-show></div>
+				<div index><wic-show expression="$"></wic-show></div>
+				<div index=""><wic-show expression="$"></wic-show></div>
+				<div index="   "><wic-show expression="$"></wic-show></div>
+				<div index="0"><wic-show expression="$"></wic-show></div>
+				<div index="4503599627370495">
+					<wic-show expression="$" $></wic-show>
+					<wic-show expression="$"></wic-show>
+				</div>
+			</section>
+		`;
+		initializeWicState(discoverTemplates(document, keep), keep);
+		initializeElements(document);
+
+		const shows = Array.from(document.querySelectorAll('wic-show'));
+		expect(shows.map(show => show.textContent)).toEqual(['8', '0', '0', '0', '0', '4503599627370495', '4503599627370496']);
+		const groups = Array.from(document.querySelectorAll('section > div'));
+		expect(groups.map(group => group.getAttribute('index'))).toEqual(keep
+			? [null, '', '', '', '0', '4503599627370495']
+			: [null, null, null, null, null, null]);
+		expect(errorSpy).not.toHaveBeenCalled();
+		expect(warnSpy).not.toHaveBeenCalled();
+	});
+
+	test.each([false, true])('starts rejected index scopes at zero with retention=%j', keep => {
+		const invalidValues = [' -1 ', '+1', '1.0', '1e2', '0x10', '1_0', '９', '4503599627370496', '$'];
+		document.body.innerHTML = `
+			<section index="8">
+				${invalidValues.map(value => `<div index="${value}"><wic-show expression="$"></wic-show></div>`).join('')}
+			</section>
+		`;
+		initializeWicState(discoverTemplates(document, keep), keep);
+		initializeElements(document);
+
+		const groups = Array.from(document.querySelectorAll('section > div'));
+		expect(errorSpy).toHaveBeenCalledTimes(invalidValues.length);
+		for (const [position, group] of groups.entries()) {
+			expect(group.textContent).toBe('0');
+			expect(group.getAttribute('index')).toBe(keep ? '' : null);
+			expect(errorSpy).toHaveBeenCalledWith(expect.objectContaining({
+				source: group, attributeName: 'index', attributeValue: invalidValues[position],
+			}));
+		}
+		expect(warnSpy).not.toHaveBeenCalled();
+	});
+
+	test.each([false, true])('binds initial indexes and saves receiver values with retention=%j', keep => {
+		document.body.innerHTML = `
+			<wic-clipboard id="index-rule" index="22" numbers="$$ * 100 + $"></wic-clipboard>
+			<section index=" 005 ">
+				<div id="inner$" index="$" wic-dynamic="id; index" $="old-nearest">
+					<wic-show id="before$$-$" expression="copy('index-rule', 'numbers')" $></wic-show>
+					<wic-show id="both$$-$" expression="copy('index-rule', 'numbers')" $$="old-outer"></wic-show>
+					<wic-show id="after$$-$" expression="copy('index-rule', 'numbers')"></wic-show>
+				</div>
+				<wic-reset id="provided$" index="$">
+					<wic-show id="provided$$-$" expression="copy('index-rule', 'numbers')"></wic-show>
+				</wic-reset>
+				<wic-show id="outer$" expression="$"></wic-show>
+			</section>
+		`;
+		const clipboard = document.querySelector('wic-clipboard')!;
+		initializeWicState(discoverTemplates(document, keep), keep);
+		const { wicElementsConfigurations } = initializeElements(document);
+
+		const section = document.querySelector('section')!;
+		const [ordinary, provided] = section.children;
+		const shows = Array.from(section.querySelectorAll('wic-show'));
+		expect(shows.map(show => [show.id, show.textContent])).toEqual([
+			['before5-5', '505'], ['both5-6', '506'], ['after6-6', '606'], ['provided7-7', '707'], ['outer7', '7'],
+		]);
+		expect(ordinary!.id).toBe('inner5');
+		expect(provided!.id).toBe('provided7');
+		expect([section, ordinary!, provided!].map(element => element.getAttribute('index'))).toEqual(keep
+			? ['005', '5', '7']
+			: [null, null, null]);
+		expect(wicElementsConfigurations.get(clipboard)?.attributes.has('index')).toBe(false);
+		expect(ordinary!.getAttribute('$')).toBe(keep ? '' : null);
+		expect(shows[1]!.getAttribute('$$')).toBe(keep ? '' : null);
+		expect(warnSpy.mock.calls.map(([{ attributeName, attributeValue }]) => [attributeName, attributeValue])).toEqual([
+			['$', 'old-nearest'], ['$$', 'old-outer'],
+		]);
+		expect(errorSpy).not.toHaveBeenCalled();
+	});
+
 	test.each([false, true])('clears nonempty bare attributes with keepConfigurations=%j', keepConfigurations => {
 		document.body.innerHTML = `
 			<template id="my-choice"></template>
-			<section id="trip" scope="  old-scope  " index="9">
+			<section id="trip" scope="  old-scope  " index>
 				<div id="@group$" wic-dynamic="id" $="old-marker"></div>
 				<wic-picker template="my-choice" $ repeatable="false $" independent="false"></wic-picker>
 				<my-choice id="tail$"></my-choice>
@@ -683,9 +771,9 @@ describe('initializeElements', () => {
 		expect(picker.getAttribute('independent')).toBe(emptyOrRemoved);
 		expect(wicElementsConfigurations.get(picker)).toMatchObject({ kind: 'picker', repeatable: true, independent: true });
 		expect(document.querySelector('section > my-choice')?.id).toBe('tail2');
-		expect(warnSpy).toHaveBeenCalledTimes(5);
+		expect(warnSpy).toHaveBeenCalledTimes(4);
 		for (const [source, attributeName, attributeValue] of [
-			[group, '$', 'old-marker'], [picker, 'independent', 'false'], [section, 'index', '9'],
+			[group, '$', 'old-marker'], [picker, 'independent', 'false'],
 			[picker, 'repeatable', 'false $'], [section, 'scope', '  old-scope  '],
 		]) {
 			expect(warnSpy).toHaveBeenCalledWith(expect.objectContaining({ source, attributeName, attributeValue }));

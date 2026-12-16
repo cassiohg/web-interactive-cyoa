@@ -227,10 +227,10 @@ Use bare `scope` on an element to give its descendants a local prefix. In suppor
 </section>
 ```
 
-Use bare `index` to start numbering at `0`. A `$` in an attribute value reads that number. A bare `$` advances the nearest enclosing index once after WIC prepares the element and its children. On ordinary HTML, `wic-dynamic` opts existing attributes into substitution. List several as in `wic-dynamic="id; for"`.
+Use `index="1"` to start numbering descendants at `1`, or leave `index` bare to start at `0`. A `$` in an attribute value reads the nearest enclosing index. A bare `$` advances that index once after WIC prepares the element and its children. On ordinary HTML, `wic-dynamic` opts existing attributes into substitution. List several as in `wic-dynamic="id; for"`.
 
 ```html
-<div index>
+<div index="1">
   <div $>
     <label for="note$" wic-dynamic="for">First note</label>
     <input id="note$" wic-dynamic="id">
@@ -242,7 +242,9 @@ Use bare `index` to start numbering at `0`. A `$` in an attribute value reads th
 </div>
 ```
 
-The first note uses `0`. WIC advances the counter after preparing the first wrapper's children, so the second note uses `1`. Each new index scope starts its own sequence. Use `@@` or `$$` to reach the second-nearest scope of that kind, and add another marker for each further level. An element's own attribute values use its ancestors' scopes. WIC logs a missing-scope error and substitutes `__` for a missing scope prefix or `0` for a missing index.
+The first input and its label use `note1`. WIC advances the index after preparing the first wrapper's children, so the second input and its label use `note2`. Each new index scope starts its own sequence. Use `@@` or `$$` to reach the second-nearest scope of that kind, and add another marker for each further level. An element's own attribute values use its ancestors' scopes. WIC logs a missing-scope error and substitutes `__` for a missing scope prefix or `0` for a missing index.
+
+Use only decimal digits for an initial index from `0` through `4503599627370495`. WIC trims surrounding whitespace and substitutes the index without leading zeros. A blank value starts at `0`, and an invalid value logs an error and starts at `0`. Template defaults and arguments can supply the value. To start from the current value of an enclosing index on ordinary HTML, use `<div index="$" wic-dynamic="index">`. The two scopes then advance independently.
 
 WIC substitutes parameters in instance and provided-element IDs, expressions, lists, and references such as `selector`, `location`, `template`, and `for`. Give reusable sections distinct scope IDs. For repeated template content, a bare `scope` on the template lets each instance use its own ID as the basis for its descendants' prefix. WIC assigns an ID when you leave it out.
 

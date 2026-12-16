@@ -591,6 +591,38 @@ describe('traverseElements', () => {
 		expect(errors).toEqual([]);
 	});
 
+	test('starts template index scopes from the winning defaults after arguments and dynamic substitution', () => {
+		document.body.innerHTML = `
+			<template id="my-choice"></template>
+			<template id="numbered-group" arguments="start" index="start">
+				<my-choice id="item$-$$"></my-choice>
+			</template>
+			<template id="inherited-group" inherit="numbered-group" arguments="offset">
+				<arguments start="offset"></arguments>
+			</template>
+			<template id="fixed-group" inherit="numbered-group" index=" 005 "></template>
+			<section index="12">
+				<inherited-group id="inherited$" $><arguments offset="$"></arguments></inherited-group>
+				<inherited-group id="empty$" index $><arguments offset="17"></arguments></inherited-group>
+				<fixed-group id="fixed$" $><arguments start="19"></arguments></fixed-group>
+				<numbered-group id="missing$"></numbered-group>
+				<numbered-group id="explicit$" index="3"><arguments start="99"></arguments></numbered-group>
+			</section>
+		`;
+		const state = createState(true);
+		traverseElements(document, state);
+
+		const groups = Array.from(document.querySelector('section')!.children);
+		expect(groups.map(group => group.id)).toEqual(['inherited12', 'empty13', 'fixed14', 'missing15', 'explicit15']);
+		expect(groups.map(group => group.firstElementChild?.id)).toEqual([
+			'item12-12', 'item0-13', 'item5-14', 'item0-15', 'item3-15',
+		]);
+		expect(groups.map(group => group.getAttribute('index'))).toEqual(['12', '', '005', '', '3']);
+		expect(state.templates.get('numbered-group')?.element.getAttribute('index')).toBe('start');
+		expect(errors).toEqual([]);
+		expect(warnings).toEqual([]);
+	});
+
 	test('prepares unwrapped descendants in sibling order and ignores the removed instance attributes', () => {
 		document.body.innerHTML = [
 			'<template id="named-label" inherit="base-label" class="wrapper-default"></template>',

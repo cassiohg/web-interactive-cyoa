@@ -151,7 +151,7 @@ describe('cloner clicks', () => {
 		expect(element('create').classList.contains('error')).toBe(false);
 	});
 
-	test('continues an enclosing index scope through clone insertion, removal and reset', () => {
+	test('continues an enclosing index scope with a nonzero start through clone insertion, removal and reset', () => {
 		start(`
 			<template id="my-choice"></template>
 			<template id="my-branch"><my-choice id="leaf$"></my-choice></template>
@@ -159,26 +159,27 @@ describe('cloner clicks', () => {
 				<my-branch id="branch$" $></my-branch>
 				<my-choice id="sibling$" $></my-choice>
 			</template>
-			<div id="slot" index><my-choice id="initial$" $></my-choice></div>
-			<wic-cloner id="create" template="my-clone" location="#initial0" mode="sibling" order="before"></wic-cloner>
+			<div id="slot" index="5"><my-choice id="initial$" $></my-choice></div>
+			<wic-cloner id="create" template="my-clone" location="#initial5" mode="sibling" order="before"></wic-cloner>
 			<wic-cloner-remover id="remove" for="create"></wic-cloner-remover>
 			<wic-reset id="reset"></wic-reset>
 		`);
 		const slot = element('slot');
 		const instanceIds = () => Array.from(slot.querySelectorAll('my-branch, my-choice'), instance => instance.id);
 		expect(slot.hasAttribute('index')).toBe(false);
-		expect(instanceIds()).toEqual(['initial0']);
+		expect(instanceIds()).toEqual(['initial5']);
 
+		slot.setAttribute('index', '42');
 		click('create');
-		expect(instanceIds()).toEqual(['branch1', 'leaf1', 'sibling2', 'initial0']);
+		expect(instanceIds()).toEqual(['branch6', 'leaf6', 'sibling7', 'initial5']);
 		click('remove');
-		expect(instanceIds()).toEqual(['initial0']);
+		expect(instanceIds()).toEqual(['initial5']);
 		click('create');
-		expect(instanceIds()).toEqual(['branch3', 'leaf3', 'sibling4', 'initial0']);
+		expect(instanceIds()).toEqual(['branch8', 'leaf8', 'sibling9', 'initial5']);
 		click('reset');
-		expect(instanceIds()).toEqual(['initial0']);
+		expect(instanceIds()).toEqual(['initial5']);
 		click('create');
-		expect(instanceIds()).toEqual(['branch5', 'leaf5', 'sibling6', 'initial0']);
+		expect(instanceIds()).toEqual(['branch10', 'leaf10', 'sibling11', 'initial5']);
 		expect(errors).not.toHaveBeenCalled();
 	});
 

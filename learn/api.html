@@ -480,13 +480,13 @@
 				<div class="example">
 					<div class="preview">
 						<h3>Live example</h3>
-						<p>Each choice uses the same template. The first gets index 0 and advances the index to 1 for the second. Toggle either choice to update the count.</p>
+						<p>The choices start at 1. Preparing the first choice advances the index to 2 for the second. Toggle either choice to update the count.</p>
 						<div class="demo">
 							<template id="example-index-parameters">
 								<template id="index-choice" contributions="choices += 1">
 									<button type="button">Choice <wic-show expression="$"></wic-show></button>
 								</template>
-								<div index>
+								<div index="1">
 									<index-choice id="choice-$" $></index-choice>
 									<index-choice id="choice-$" $></index-choice>
 								</div>
@@ -503,7 +503,7 @@
 				<table class="attributes">
 					<thead><tr><th scope="col">Attribute</th><th scope="col">Description</th></tr></thead>
 					<tbody>
-						<tr><th scope="row"><code>index</code></th><td>Bare. Starts an index scope at zero for descendants.</td></tr>
+						<tr><th scope="row"><code>index</code></th><td>Starts an index scope for descendants. A bare or blank value starts at <code>0</code>. An invalid value logs an error and starts at <code>0</code>.</td></tr>
 						<tr><th scope="row"><code>$</code>, <code>$$</code>, …</th><td>Bare. Advances the corresponding enclosing index once after WIC prepares the element and its children.</td></tr>
 						<tr><th scope="row"><code>wic-dynamic</code></th><td>On ordinary HTML elements, lists the attributes to substitute, separated by semicolons. For example, <code>wic-dynamic="id"</code> substitutes <code>$</code> in <code>id="stop-$"</code>.</td></tr>
 					</tbody>

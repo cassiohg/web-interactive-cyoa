@@ -153,14 +153,14 @@ export function discoverTemplates(
 		const argumentMatcher = prepareTemplateArguments(declaration.getAttribute('arguments'));
 		if (unwrap) discardBareAttributeValue(unwrap);
 
-		// Save accepted bare defaults. Index attribute nodes preserve names that the string-based DOM setter can reject.
+		// Save defaults for expansion. Bare index attribute nodes preserve names that the string-based DOM setter can reject.
 		const attributes = new Map<string, string>();
 		let indexAttributes: Map<string, Attr> | undefined;
 		for (const attribute of declaration.attributes) {
 			const { name } = attribute;
 			if (name === 'inherit' || name === 'unwrap' || name === 'arguments') continue;
 			const depth = indexAttributeDepth(name, index);
-			if (depth || name === 'scope' || name === 'index') discardBareAttributeValue(attribute);
+			if (depth || name === 'scope') discardBareAttributeValue(attribute);
 			if (depth) (indexAttributes ??= new Map()).set(name, attribute.cloneNode() as Attr);
 			attributes.set(name, attribute.value);
 		}

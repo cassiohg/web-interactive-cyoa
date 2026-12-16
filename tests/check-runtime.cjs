@@ -48,9 +48,11 @@ const editedContent = [
 const indexToken = '👩‍💻';
 const indexedMarkup = `
 		<template id="indexed-choice" ${indexToken}="template-marker" hide="10${indexToken} < 1">
-			<span id="label${indexToken}" wic-dynamic="id"></span>
+			<span id="label${indexToken}" index="${indexToken}" wic-dynamic="id; index">
+				<span id="nested${indexToken}" wic-dynamic="id"></span>
+			</span>
 		</template>
-		<div index="9" id="numbered">
+		<div index=" 009 " id="numbered">
 			<indexed-choice id="choice${indexToken}"></indexed-choice>
 			<indexed-choice id="choice${indexToken}" ${indexToken}="old-marker"></indexed-choice>
 		</div>`;
@@ -253,10 +255,13 @@ function snapshotNumbered(token) {
 	return {
 		index: scope.getAttribute('index'),
 		templateMarker: document.getElementById('indexed-choice')?.getAttribute(token) ?? null,
-		groups: [...scope.children].map(element => ({
-			id: element.id, childId: element.firstElementChild?.id,
-			marker: element.getAttribute(token), hide: element.getAttribute('hide'),
-		})),
+		groups: [...scope.children].map(element => {
+			const child = element.firstElementChild;
+			return {
+				id: element.id, childId: child?.id, childIndex: child?.getAttribute('index'),
+				nestedId: child?.firstElementChild?.id, marker: element.getAttribute(token), hide: element.getAttribute('hide'),
+			};
+		}),
 	};
 }
 
@@ -265,7 +270,7 @@ async function checkStrippedIndexMarkers(context) {
 	try {
 		await page.setContent(`<!doctype html><wic-settings $="${indexToken}"></wic-settings>${indexedMarkup}`);
 		await page.addScriptTag({ content: bundle.toString() });
-		await page.waitForFunction(() => document.getElementById('label1') !== null);
+		await page.waitForFunction(() => document.getElementById('nested10') !== null);
 		report.strippedIndexMarkers = await page.evaluate(snapshotNumbered, indexToken);
 	} finally {
 		await page.close();
@@ -558,12 +563,12 @@ async function checkCase(context, origin, name) {
 			lateFixtureStillAuthored: !result.beforeLateEntry || stillAuthored(result.beforeLateEntry),
 			initialDebugProcessed: isDeepStrictEqual(result.initialized.debug, initialized),
 			substitutionStringsReadBeforeTemplateDiscovery: isDeepStrictEqual(result.initialized.settings, [['§', indexToken]]),
-			retainsEmptyIndexMarkersAndNumbersGroups: isDeepStrictEqual(result.numbered, {
-				index: '',
+			retainsInitialIndexesAndBareMarkers: isDeepStrictEqual(result.numbered, {
+				index: '009',
 				templateMarker: '',
 				groups: [
-					{ id: 'choice0', childId: 'label0', marker: '', hide: '100 < 1' },
-					{ id: 'choice1', childId: 'label1', marker: '', hide: '101 < 1' },
+					{ id: 'choice9', childId: 'label9', childIndex: '9', nestedId: 'nested9', marker: '', hide: '109 < 1' },
+					{ id: 'choice10', childId: 'label10', childIndex: '10', nestedId: 'nested10', marker: '', hide: '1010 < 1' },
 				],
 			}),
 			initialTemplateExpanded: isDeepStrictEqual(initialTemplate, {
@@ -654,12 +659,12 @@ async function checkCase(context, origin, name) {
 			noExperimentalFlags: Boolean(report.commandLine) && !report.commandLine.some(argument =>
 				/^--(enable-features|enable-blink-features|js-flags|enable-experimental)/.test(argument)),
 			allCasesPassed: report.cases.length === cases.length && report.cases.every(item => item.passed),
-			stripsIndexMarkersAndNumbersGroups: isDeepStrictEqual(report.strippedIndexMarkers, {
+			stripsIndexSettingsAndBareMarkers: isDeepStrictEqual(report.strippedIndexMarkers, {
 				index: null,
 				templateMarker: null,
 				groups: [
-					{ id: 'choice0', childId: 'label0', marker: null, hide: null },
-					{ id: 'choice1', childId: 'label1', marker: null, hide: null },
+					{ id: 'choice9', childId: 'label9', childIndex: null, nestedId: 'nested9', marker: null, hide: null },
+					{ id: 'choice10', childId: 'label10', childIndex: null, nestedId: 'nested10', marker: null, hide: null },
 				],
 			}),
 			unchangedBundle: report.finalBundleHash === expectedHash,

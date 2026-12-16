@@ -9,7 +9,10 @@ import {
 import { substituteTemplateArguments, type TemplateArguments } from './template-arguments';
 import { createTemplateNestingGuard } from './template-nesting';
 import type { SavedTemplate } from './template-discovery';
-import { extendScope, EMPTY_SCOPE, type IndexScope, type ScopeCache, type ScopeContext } from './configuration-scopes';
+import {
+	extendScope, EMPTY_SCOPE, substituteParameterValue, type IndexScope, type ScopeCache, type ScopeContext,
+} from './configuration-scopes';
+import { diagnostics } from './diagnostics';
 import { allocateId, type ReservedIds } from './id-allocator';
 import { isInDisplayCopy } from './display-copies';
 import type { IncrementConfiguration } from './increments';
@@ -18,6 +21,8 @@ import type { RollConfiguration } from './rolls';
 import type { WicElementWithTargets } from './wic-elements-with-targets';
 import type { WicState } from './wic-state';
 import type { InstanceStateName } from './expression-evaluation';
+
+const MAX_INITIAL_INDEX = Math.floor(Number.MAX_SAFE_INTEGER / 2);
 
 /** One instance's captured attributes and expansion metadata, keyed by its actual element in preparation. */
 export interface PreparedInstance {
@@ -313,15 +318,14 @@ export function traverseElements(
 	}
 
 	function visitUnpreparedElement(element: Element, ancestorScope: ScopeContext, instance?: PreparedInstance): void {
-		// Bare attributes establish scopes by presence. Clear ignored values before ordinary attribute substitution.
+		// Clear ignored values on bare attributes before ordinary attribute substitution.
 		const scopeAttribute = element.getAttributeNode('scope');
 		if (scopeAttribute) {
 			allocateId(element, sources);
 			discardBareAttributeValue(scopeAttribute);
 		}
 		const indexScopeAttribute = element.getAttributeNode('index');
-		const indexScope: IndexScope | undefined = indexScopeAttribute ? { next: 0 } : undefined;
-		if (indexScopeAttribute) discardBareAttributeValue(indexScopeAttribute);
+		const originalIndexValue = indexScopeAttribute?.value ?? '';
 		const indexAttributeDepths = prepareIndexAttributes(element);
 
 		// Snapshot the enclosing values before preparing this element and its children.
@@ -343,6 +347,11 @@ export function traverseElements(
 		} else if (element.namespaceURI === HTML_NAMESPACE_URI && !element.localName.startsWith('wic-')) {
 			ordinaryDirective = processOrdinaryAttributes(element, scope, parameters);
 		}
+
+		// Ordinary markup has already applied its opt-in substitutions. Instances and provided elements apply them here.
+		const indexScope = indexScopeAttribute
+			? prepareIndexScope(indexScopeAttribute, originalIndexValue, scope, configuration !== undefined)
+			: undefined;
 		const clipboard = configuration?.receiver === false;
 		if (configuration) {
 			wicElementsConfigurations.set(element, configuration);
@@ -395,6 +404,26 @@ export function traverseElements(
 				indexedContexts.clear();
 			}
 		}
+	}
+
+	/** Reads the initial value using the enclosing context before traversal enters the new index scope. */
+	function prepareIndexScope(attribute: Attr, originalValue: string, scope: ScopeContext, dynamic: boolean): IndexScope {
+		const element = attribute.ownerElement!;
+		const value = dynamic
+			? substituteParameterValue(originalValue, scope, element, attribute.name, originalValue, parameters)
+			: attribute.value;
+		const initialValue = value.trim();
+		const next = Number(initialValue);
+		if (!/^[0-9]*$/.test(initialValue) || next > MAX_INITIAL_INDEX) {
+			diagnostics.error({
+				source: element, attributeName: attribute.name, attributeValue: originalValue, offendingPart: initialValue,
+				reason: `The index attribute must contain only decimal digits and be between 0 and ${MAX_INITIAL_INDEX}.`,
+			});
+			if (keepConfigurations) attribute.value = '';
+			return { next: 0 };
+		}
+		if (keepConfigurations && attribute.value !== initialValue) attribute.value = initialValue;
+		return { next };
 	}
 
 	/** Accepts each bare index attribute and saves its depth for cleanup and advancement on exit. */

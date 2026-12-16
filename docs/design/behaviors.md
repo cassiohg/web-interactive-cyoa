@@ -24,7 +24,7 @@ Vite serves the root [index.html](../playground/index.html) as an exercise page 
 
 For a WIC configuration attribute defined as bare, presence supplies the setting. WIC logs a warning for a nonempty value, reports the original value in the warning, and discards that value. With [`keep-configurations`](#keep-configurations) active, WIC keeps the attribute present with an empty value. Otherwise, WIC removes the attribute during preparation.
 
-For example, when WIC finds `index="1"`, it logs a warning and starts an [index scope](#index-parameters) at `0`. With `keep-configurations` active, WIC retains it as a bare `index` attribute. HTML serialization represents that empty value as `index=""`.
+For example, when WIC finds `<section id="red" scope="blue">`, it logs a warning and uses `red` as the [scope ID](#scope-parameters). With `keep-configurations` active, WIC retains the bare `scope` attribute. HTML serialization represents that empty value as `scope=""`.
 
 # Optional attributes
 
@@ -489,12 +489,14 @@ An element with `scope` and no `id` attribute receives an [automatic ID](#automa
 
 ## Index parameters
 
-The [bare attribute](#bare-attributes) `index` starts an index scope at `0`. An index parameter in an attribute value reads an enclosing scope's current value. With the default substitution string, a bare `$` on an element advances the nearest enclosing index scope after WIC prepares the element and its children. This lets a wrapper advance the sequence after its descendants have used the current value.
+The `index` attribute establishes an index scope for the element's descendants. Its [optional value](#optional-attributes) sets the initial index number. A bare `index`, an empty value or a whitespace-only value starts the scope at `0`.
+
+An index parameter in an attribute value reads an enclosing scope's current value. With the default substitution string, a bare `$` on an element advances the nearest enclosing index scope by one after WIC prepares the element and its children. This lets a wrapper advance the sequence after its descendants have used the current value.
 
 ```html
 <template id="my-choice"></template>
 
-<div index>
+<div index="005">
 	<div $>
 		<div><my-choice id="choice$" selectable></my-choice></div>
 	</div>
@@ -502,13 +504,19 @@ The [bare attribute](#bare-attributes) `index` starts an index scope at `0`. An 
 		<div><my-choice id="choice$" selectable></my-choice></div>
 	</div>
 </div>
-<div index>
+<div index="5">
 	<my-choice selectable='selected("choice$")' $></my-choice>
 	<my-choice selectable='selected("choice$")' $></my-choice>
 </div>
 ```
 
-WIC visits the first wrapper and its choice while the counter is `0`, producing `choice0`. The wrapper's bare `$` advances the counter to `1` after WIC prepares its children. The next wrapper and choice use that value for `wrapper1` and `choice1`. The second scope starts at `0` as well, so its two choices test `selected("choice0")` and `selected("choice1")` in that order.
+The first scope starts at `5`, so the first choice receives the ID `choice5`. The wrapper's bare `$` advances the index to `6` after WIC prepares its children. The next wrapper and choice use that value for `wrapper6` and `choice6`. The second scope also starts at `5`, so its two choices test `selected("choice5")` and `selected("choice6")` in that order.
+
+WIC reads the initial value once, applying the usual rules for [template defaults](#template-attribute-defaults), [template arguments](#template-arguments) and [dynamic parameters](#dynamic-parameters).
+
+WIC trims surrounding whitespace from the resulting value. A nonempty initial value must consist of decimal digits and be at most `4503599627370495`. For an invalid value, WIC logs a [configuration error](#errors) and starts the scope at `0`.
+
+WIC removes `index` during preparation unless [`keep-configurations`](#keep-configurations) is active.
 
 WIC assigns index values in preparation order, visiting each element before its children in the expanded markup. An index parameter uses the current value of its enclosing index scope when WIC visits the element. For copy resolution, WIC saves the value of each enclosing index scope at that visit. When a parameter refers to a missing scope, WIC logs an error and substitutes `0`.
 
