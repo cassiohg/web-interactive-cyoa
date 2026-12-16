@@ -81,6 +81,11 @@ const fixture = `<!doctype html>
 <wic-cloner-remover id="remove-retained" for="add-retained">Remove retained slot</wic-cloner-remover>
 <wic-show id="retained-count" expression="retained_count"></wic-show>
 <wic-reset id="reset">Reset</wic-reset>
+<wic-reset id="reset-field-copy" selector="#field__a, #field__a .name">Reset displayed player</wic-reset>
+<wic-reset id="reset-field" selector="#field">Reset field slot</wic-reset>
+<wic-reset id="reset-keeper-source" selector="#a.selected">Reset selected keeper</wic-reset>
+<wic-reset id="reset-first" selector="#first">Reset first slot</wic-reset>
+<wic-reset id="reset-second" selector="#second">Reset second slot</wic-reset>
 
 <source-card id="free" force-select="true"></source-card>
 <source-card id="mixed-a" force-select="true"><replacement for="nested">
@@ -265,6 +270,68 @@ async function runChecks(page) {
 	assert.equal(await text('roster-count'), '0');
 	assert.equal(await text('retained-count'), '0');
 	await count('#private > match-player', 0);
+
+	// A bounded reset ignores display copies and releases only the matched slot's assignment.
+	await click('#a');
+	await click('#keeper');
+	await pick('keeper');
+	await click('#field');
+	await pick('field');
+	await click('#freeze');
+	await page.locator('#field > #field__a .name').waitFor();
+	await click('#reset-field-copy');
+	await settled();
+	await count('#field > #field__a', 1);
+	await count('#a.selected', 1);
+	await click('#reset-field');
+	await settled();
+	await count('#field > #field__a', 0);
+	await count('#field > div:not([hidden])', 1);
+	await count('#field > wic-picker-options[hidden]', 1);
+	await count('#keeper.frozen > #keeper__a', 1);
+	await count('#a.selected', 1);
+	assert.equal(await text('roster-count'), '1');
+
+	// Resetting the selected source clears its assignment even in an unmatched frozen picker.
+	await click('#reset-keeper-source');
+	await settled();
+	await count('#keeper > #keeper__a', 0);
+	await count('#keeper.frozen > wic-picker-options[hidden]', 1);
+	await count('#a.selected', 0);
+	assert.equal(await text('roster-count'), '0');
+
+	// Repeated template picks contribute once until the last slot releases the shared instance.
+	await click('#first');
+	await pick('first');
+	await click('#second');
+	await pick('second');
+	assert.equal(await text('lineup-count'), '1');
+	await click('#reset-first');
+	await settled();
+	await count('#first > match-player', 0);
+	await count('#first > wic-picker-options[hidden]', 1);
+	await count('#second > match-player', 1);
+	assert.equal(await text('lineup-count'), '1');
+	await click('#first');
+	await click('#reset-second');
+	await settled();
+	await count('#second > match-player', 0);
+	await count('#second > wic-picker-options[hidden]', 1);
+	await count('#first > wic-picker-options:not([hidden]) > match-player', 1);
+	assert.equal(await text('lineup-count'), '0');
+	await click('#reset-first');
+	await settled();
+	await count('#first > wic-picker-options[hidden]', 1);
+
+	// A protected template source stays selected after the reset clears its slot and closes the menu.
+	await click('#second');
+	await pick('second');
+	await click('#protect');
+	await click('#reset-second');
+	await settled();
+	await count('#second > match-player', 0);
+	await count('#second > wic-picker-options[hidden]', 1);
+	assert.equal(await text('lineup-count'), '1');
 
 	// Ancestor matches and indirect picker cycles suppress just the affected copy.
 	await click('#mixed-picker');

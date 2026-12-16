@@ -176,11 +176,13 @@ export function removeRoll(state: WicState, configuration: RollConfiguration): v
 }
 
 /**
- * Restores each surviving roll while reset has paused reactivity and before it clears contributions.
+ * Restores the included rolls while reset has paused reactivity.
  * @param state The WIC lifetime being reset.
+ * @param elements The matched subtrees, or undefined for a global reset.
  */
-export function resetRolls(state: WicState): void {
-	for (const roll of state.rolls.values()) {
+export function resetRolls(state: WicState, elements?: ReadonlySet<Element>): void {
+	for (const [element, roll] of state.rolls) {
+		if (elements && !elements.has(element)) continue;
 		if (roll.results) roll.results.length = 0;
 		roll.latest = undefined;
 		if (roll.limit !== null) {

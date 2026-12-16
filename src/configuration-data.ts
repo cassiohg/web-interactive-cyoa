@@ -155,7 +155,7 @@ export const PROVIDED_ATTRIBUTES = {
 		['menu-empty', undefined, true], ['repeatable', undefined, false, { bare: true }],
 		['independent', undefined, false, { bare: true }], ['freeze', 'expression', true],
 	],
-	'wic-reset': [['id', undefined, true]],
+	'wic-reset': [['id', undefined, true], ['selector', undefined, true]],
 } satisfies Record<string, readonly ConfigurationAttributeDefinition[] | null> as unknown as
 	Readonly<Record<string, readonly ConfigurationAttributeDefinition[] | undefined>>;
 

@@ -245,16 +245,24 @@ export function setPickerFrozen(state: WicState, configuration: PickerConfigurat
 	requestDisplayUpdate(state);
 }
 
+/** A click and a bounded reset release the slot under the same source selection rules. */
+function clearPickerSlot(state: WicState, picker: Picker): void {
+	const source = picker.assigned;
+	if (!source) return;
+	setAssignment(state, picker, null);
+	const { template, repeatable, independent } = picker.configuration;
+	if (template && (!repeatable || independent || !state.pickers.assignments.has(source))) {
+		getInstance(state, source)?.changeSelection?.(false);
+	}
+}
+
 /** Clears a filled slot or toggles an empty slot using the current applied picker state. */
 export function handlePickerClick(state: WicState, configuration: PickerConfiguration): void {
 	flush();
 	const picker = state.pickers.entries.get(configuration.element);
 	if (!picker || picker.frozen) return;
 	if (picker.assigned) {
-		const source = picker.assigned;
-		setAssignment(state, picker, null);
-		if (configuration.template && (!configuration.repeatable || configuration.independent ||
-			!state.pickers.assignments.has(source))) getInstance(state, source)?.changeSelection?.(false);
+		clearPickerSlot(state, picker);
 		state.pickers.open = picker;
 	} else {
 		state.pickers.open = state.pickers.open === picker ? null : picker;
@@ -461,14 +469,21 @@ export function removePickerElements(state: WicState, elements: ReadonlySet<Elem
 	requestDisplayUpdate(state);
 }
 
-/** Clears surviving slot assignments and menus before reset restores all original instance states. */
-export function resetPickers(state: WicState): void {
-	state.pickers.open = null;
-	for (const picker of state.pickers.entries.values()) {
-		picker.assigned = null;
+/**
+ * Clears assignments and closes menus even for frozen pickers. A global reset restores all sources separately.
+ * @param state The shared picker and assignment records.
+ * @param elements The matched subtrees, or undefined for a global reset.
+ */
+export function resetPickers(state: WicState, elements?: ReadonlySet<Element>): void {
+	for (const [element, picker] of state.pickers.entries) {
+		if (elements && !elements.has(element)) continue;
+		if (elements) clearPickerSlot(state, picker);
+		else picker.assigned = null;
+		closeMenu(state, picker);
 		picker.frozen = false;
 		applyProvidedState(picker.configuration, 'frozen', false);
 	}
-	state.pickers.assignments.clear();
+	if (!elements) state.pickers.assignments.clear();
+	// A picker outside the reset can also lose its assigned source when that instance is reset.
 	requestDisplayUpdate(state);
 }

@@ -129,6 +129,7 @@ function readProvidedElementSettings(
 		case 'wic-roll': return readRollSettings(element, attributes);
 		case 'wic-summary': return { kind: 'summary' as const, sources: [] };
 		case 'wic-picker': return readPickerSettings(element, attributes, templates);
+		case 'wic-reset': return { kind: 'reset' as const };
 	}
 }
 
