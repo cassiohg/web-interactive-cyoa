@@ -170,7 +170,7 @@
 		<main>
 			<section id="instances">
 				<h2>Instances</h2>
-				<p>A template holds reusable HTML. WIC expands each instance whose tag name matches the template’s ID and applies the instance’s configuration.</p>
+				<p>A template holds reusable HTML. WIC expands each instance whose tag name matches the template's ID and applies the instance's configuration.</p>
 				<div class="example">
 					<div class="preview">
 						<h3>Live example</h3>
@@ -262,7 +262,7 @@
 				</div>
 
 				<h3>Template arguments</h3>
-				<p>Use arguments to vary attribute values between instances. Declare the string to replace in the template’s <code>arguments</code> attribute. Each instance supplies its value in a direct <code>&lt;arguments&gt;</code> child.</p>
+				<p>Use arguments to vary attribute values between instances. Declare the string to replace in the template's <code>arguments</code> attribute. Each instance supplies its value in a direct <code>&lt;arguments&gt;</code> child.</p>
 				<div class="example">
 					<div class="preview">
 						<h3>Live example</h3>
@@ -417,7 +417,7 @@
 						<pre><code class="language-html" data-example="example-copy"></code></pre>
 					</figure>
 				</div>
-				<p>The instance copies its template's list, which copies the clipboard’s list. The template’s <code>selectable</code> also copies the clipboard’s expression and is passed as a default <code>selectable</code> attribute to the instance.</p>
+				<p>The instance copies its template's list, which copies the clipboard's list. The template's <code>selectable</code> also copies the clipboard's expression and is passed as a default <code>selectable</code> attribute to the instance.</p>
 
 				<h3>Expressions and lists</h3>
 				<table class="attributes">
@@ -433,7 +433,7 @@
 				<p>In the inheritance example under <a href="#instances">Instances</a>, copying <code>contributions</code> from <code>choice-b</code> fails because <code>base-choice</code> needs <code>x</code>. If you give the <code>&lt;choice-b&gt;</code> instance <code>id="second"</code>, <code>copy('second', 'contributions')</code> supplies <code>points += 2</code>.</p>
 
 				<h3>Chaining and scope</h3>
-				<p>A copied definition can contain more copy calls. Template argument values belong to the instance expansion that used them. During copying, WIC uses the original receiver’s <a href="#scope-parameters">scope</a> IDs and <a href="#index-parameters">index</a> values throughout the chain, including in copy addresses, labels, and expressions. For a failed copy, WIC logs the source element and resolved target in the console and discards the affected expression or list item. Other valid list items still apply.</p>
+				<p>A copied definition can contain more copy calls. Template argument values belong to the instance expansion that used them. During copying, WIC uses the original receiver's <a href="#scope-parameters">scope</a> IDs and <a href="#index-parameters">index</a> values throughout the chain, including in copy addresses, labels, and expressions. For a failed copy, WIC logs the source element and resolved target in the console and discards the affected expression or list item. Other valid list items still apply.</p>
 			</section>
 
 			<section id="scope-parameters" hidden>
@@ -467,7 +467,7 @@
 				<table class="attributes">
 					<thead><tr><th scope="col">Attribute</th><th scope="col">Description</th></tr></thead>
 					<tbody>
-						<tr><th scope="row"><code>scope</code></th><td>Bare. Supplies the element's ID as prefix to descendants. WIC turns hyphens in the element’s ID into underscores and adds an underscore on each side, so <code>fist-section</code> supplies <code>_first_section_</code>. WIC assigns an ID when absent.</td></tr>
+						<tr><th scope="row"><code>scope</code></th><td>Bare. Supplies the element's ID as prefix to descendants. WIC turns hyphens in the element's ID into underscores and adds an underscore on each side, so <code>fist-section</code> supplies <code>_first_section_</code>. WIC assigns an ID when absent.</td></tr>
 						<tr><th scope="row"><code>wic-dynamic</code></th><td>On ordinary HTML elements, lists the attributes, separated by semicolons, where substitution can happen. For example, <code>wic-dynamic="id"</code> lets an ordinary element use <code>id="@total"</code>.</td></tr>
 					</tbody>
 				</table>
@@ -475,7 +475,7 @@
 
 			<section id="index-parameters" hidden>
 				<h2>Index parameters <code>$</code></h2>
-				<p>Use <code>$</code> in a supported attribute value to read the nearest enclosing index scope’s current number. Use <code>$$</code> for the second-nearest index scope. When the requested index scope is missing, WIC logs an error and substitutes <code>0</code>.</p>
+				<p>Use <code>$</code> in a supported attribute value to read the nearest enclosing index scope's current number. Use <code>$$</code> for the second-nearest index scope. When the requested index scope is missing, WIC logs an error and substitutes <code>0</code>.</p>
 				<div class="example">
 					<div class="preview">
 						<h3>Live example</h3>
@@ -571,7 +571,7 @@
 					<thead><tr><th scope="col">Attribute</th><th scope="col">Description</th></tr></thead>
 					<tbody>
 						<tr><th scope="row"><code>id</code></th><td>Names the display so other elements can copy its saved expression.</td></tr>
-						<tr><th scope="row"><code>expression</code></th><td>Required. WIC replaces the element’s contents with the result. A missing or invalid expression clears the text and applies class <code>.error</code>.</td></tr>
+						<tr><th scope="row"><code>expression</code></th><td>Required. WIC replaces the element's contents with the result. A missing or invalid expression clears the text and applies class <code>.error</code>.</td></tr>
 						<tr><th scope="row"><code>colors</code></th><td>CSS class and expression pairs, using the same list syntax as instances.</td></tr>
 					</tbody>
 				</table>
@@ -616,7 +616,7 @@
 						<tr><th scope="row"><code>location</code></th><td>Required. A CSS selector whose first eligible match determines where WIC inserts clones.</td></tr>
 						<tr><th scope="row"><code>limit</code></th><td>An expression that caps the number of clones. The cloner stays uncapped until it gets a valid integer result and removes the newest clones first when its cap falls. If evaluation fails or returns a noninteger value, WIC logs an error and keeps the last applied cap.</td></tr>
 						<tr><th scope="row"><code>mode</code></th><td><code>child</code> (default) inserts into the match. <code>sibling</code> inserts next to it.</td></tr>
-						<tr><th scope="row"><code>order</code></th><td><code>before</code> inserts at the start of the match’s children or immediately before the match's sibling. <code>after</code> (default) inserts at the end or immediately after.</td></tr>
+						<tr><th scope="row"><code>order</code></th><td><code>before</code> inserts at the start of the match's children or immediately before the match's sibling. <code>after</code> (default) inserts at the end or immediately after.</td></tr>
 						<tr><th scope="row"><code>lock</code></th><td>An expression that defaults to false. The cloner receives <code>.locked</code> and blocks new clones when the expression is truthy or the limit is reached.</td></tr>
 						<tr><th scope="row"><code>freeze</code></th><td>A truthy expression holds the cap and the locks on the cloner and its paired removers. It pauses both click actions and cap reductions. Defaults to false.</td></tr>
 					</tbody>
@@ -628,7 +628,7 @@
 					<thead><tr><th scope="col">Attribute</th><th scope="col">Description</th></tr></thead>
 					<tbody>
 						<tr><th scope="row"><code>id</code></th><td>Names the remover. The ID can use dynamic parameters.</td></tr>
-						<tr><th scope="row"><code>for</code></th><td>Required. The saved ID of a live <code>wic-cloner</code>. The remover follows the cloner’s freeze state.</td></tr>
+						<tr><th scope="row"><code>for</code></th><td>Required. The saved ID of a live <code>wic-cloner</code>. The remover follows the cloner's freeze state.</td></tr>
 						<tr><th scope="row"><code>order</code></th><td><code>first</code> removes the oldest retained clones in creation order. <code>last</code> removes the newest and is the default for an absent or invalid value.</td></tr>
 						<tr><th scope="row"><code>count</code></th><td>An optional expression. A nonnegative integer removes that many clones, or all retained clones if fewer remain. The string <code>'all'</code> removes every retained clone. If the attribute is missing or blank, or WIC discards the expression during preparation, the count defaults to one.</td></tr>
 						<tr><th scope="row"><code>lock</code></th><td>An optional reactive expression that defaults to false. An unfrozen paired remover receives <code>.locked</code> and ignores clicks while its own expression is truthy or its cloner has no retained clones. If evaluation fails, WIC logs an error and uses false for that evaluation.</td></tr>
@@ -686,7 +686,7 @@
 
 			<section id="wic-roll" hidden>
 				<h2><code>wic-roll</code></h2>
-				<p>Generates a random number on each accepted click and uses it as the roll’s current contribution to a counter.</p>
+				<p>Generates a random number on each accepted click and uses it as the roll's current contribution to a counter.</p>
 				<div class="example">
 					<div class="preview">
 						<h3>Live example</h3>
@@ -753,7 +753,7 @@
 				<table class="attributes">
 					<thead><tr><th scope="col">Attribute</th><th scope="col">Description</th></tr></thead>
 					<tbody>
-						<tr><th scope="row"><code>selector</code></th><td>Required. A CSS selector for source instances. When both a parent and a nested instance match, the parent’s mirror already includes the nested content.</td></tr>
+						<tr><th scope="row"><code>selector</code></th><td>Required. A CSS selector for source instances. When both a parent and a nested instance match, the parent's mirror already includes the nested content.</td></tr>
 						<tr><th scope="row"><code>id</code></th><td>Prefixes the IDs in each mirror, as in <code>summaryID__originalID</code>. WIC assigns an ID when absent and rewrites internal references accordingly.</td></tr>
 					</tbody>
 				</table>
@@ -761,7 +761,7 @@
 
 			<section id="wic-picker" hidden>
 				<h2><code>wic-picker</code></h2>
-				<p>Provides a slot that can hold one option. The element’s authored contents supply the empty slot display.</p>
+				<p>Provides a slot that can hold one option. The element's authored contents supply the empty slot display.</p>
 				<div class="example">
 					<div class="preview">
 						<h3>Live example</h3>
@@ -793,7 +793,7 @@
 				<table class="attributes">
 					<thead><tr><th scope="col">Attribute</th><th scope="col">Description</th></tr></thead>
 					<tbody>
-						<tr><th scope="row"><code>id</code></th><td>Prefixes IDs in the picker’s menu and slot copies. WIC assigns an ID when absent.</td></tr>
+						<tr><th scope="row"><code>id</code></th><td>Prefixes IDs in the picker's menu and slot copies. WIC assigns an ID when absent.</td></tr>
 						<tr><th scope="row"><code>selector</code></th><td>A CSS selector. On its own, it offers already-selected instances on the page. With a template, it filters instances inside the expansion.</td></tr>
 						<tr><th scope="row"><code>template</code></th><td>The ID of a saved template whose instances retain their elements (no attribute <code>unwrap</code>). WIC expands it off the page. Picking an available unselected option selects the source instance.</td></tr>
 						<tr><th scope="row"><code>menu-empty</code></th><td>The ID of a saved template to display when the open menu has zero available options. The open menu is empty by default.</td></tr>
@@ -872,7 +872,7 @@
 
 			<section id="wic-settings" hidden>
 				<h2><code>wic-settings</code></h2>
-				<p>Configures the document’s substitution strings. WIC reads the first <code>wic-settings</code> at startup before discovering templates.</p>
+				<p>Configures the document's substitution strings. WIC reads the first <code>wic-settings</code> at startup before discovering templates.</p>
 				<div class="example">
 					<div class="preview">
 						<h3>Live example</h3>
@@ -908,11 +908,11 @@
 
 			<section id="distribution" hidden>
 				<h2>Publish as a single file</h2>
-				<p>Publish your game’s original HTML with its WIC bundle, styles, and assets in the same document. Players can save the published page as an <code>.html</code> file and open it in their browser to start a fresh game offline.</p>
+				<p>Publish your game's original HTML with its WIC bundle, styles, and assets in the same document. Players can save the published page as an <code>.html</code> file and open it in their browser to start a fresh game offline.</p>
 				<h3>Package the game</h3>
 				<p>Start with the original game HTML, including its templates and WIC attributes. Save it as a file such as <code>game.html</code>.</p>
 				<ol class="distribution-steps">
-					<li>Resize and compress images before embedding them (recommended tool: <a href="https://squoosh.app/">Squoosh</a>). Base64 encoding adds about a third to each asset’s size in the HTML file, so reducing image size first keeps the download smaller.</li>
+					<li>Resize and compress images before embedding them (recommended tool: <a href="https://squoosh.app/">Squoosh</a>). Base64 encoding adds about a third to each asset's size in the HTML file, so reducing image size first keeps the download smaller.</li>
 					<li>Convert required images, fonts, and other assets to <code>data:</code> URLs (recommended tool: <a href="https://base64.guru/converter/encode/file">Base64.Guru File to Base64</a>). Choose <strong>Data URI</strong> in a file-to-Base64 converter and copy the whole URL. Check that the media type matches the file, such as <code>image/jpeg</code> for JPEG or <code>font/woff2</code> for WOFF2. Use these URLs in HTML and CSS, including in <code>srcset</code>, CSS <code>url(...)</code>, and templates.</li>
 					<li>Combine linked and imported CSS in its original order and preserve conditions such as media queries. Minify the CSS (recommended tool: <a href="https://www.toptal.com/developers/cssminifier">Toptal CSS Minifier</a>) and place it in <code>&lt;style&gt;</code> in <code>&lt;head&gt;</code> in place of the links and imports.</li>
 					<li>Paste the contents of the distributed <code>wic.min.js</code> bundle into a plain <code>&lt;script&gt;</code> in <code>&lt;head&gt;</code>, replacing any external WIC script tag. If you build WIC from a checkout, use <code>dist/wic.min.js</code>. Include any other scripts the game needs in the document too.</li>
@@ -948,11 +948,11 @@
 				<h3>Tell players how to save the page</h3>
 				<p>Publish the self-contained document as the game page itself. Give players these steps for saving the original HTML.</p>
 				<ol class="distribution-steps">
-					<li>Open the game and use your browser’s <strong>Save Page As</strong> command. On desktop, the shortcut is often <kbd>Ctrl</kbd>+<kbd>S</kbd> or <kbd>Command</kbd>+<kbd>S</kbd>.</li>
+					<li>Open the game and use your browser's <strong>Save Page As</strong> command. On desktop, the shortcut is often <kbd>Ctrl</kbd>+<kbd>S</kbd> or <kbd>Command</kbd>+<kbd>S</kbd>.</li>
 					<li>Choose the format that saves the original HTML, such as <strong>HTML Only</strong> or <strong>Page Source</strong>. The original HTML includes the templates and WIC attributes needed to start a fresh game.</li>
 					<li>Open the saved <code>.html</code> file in your browser to play offline.</li>
 				</ol>
-				<p>If you have a link to the game page, you can also use your browser’s <strong>Save Link As</strong> command to save the same HTML directly.</p>
+				<p>If you have a link to the game page, you can also use your browser's <strong>Save Link As</strong> command to save the same HTML directly.</p>
 			</section>
 		</main>
 	</div>

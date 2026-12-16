@@ -379,7 +379,7 @@
 						<div class="example-result">
 							<strong>final budget: <wic-show expression="budget - cost"></wic-show></strong>
 							<strong>total options: <wic-show expression="count"></wic-show></strong>
-							<wic-reset><div>Reset Everything</div></wic-reset>
+							<wic-reset>Reset Everything</wic-reset>
 						</div>
 					</div>
 				</div>
@@ -446,7 +446,10 @@
 							</div>
 						</div>
 
-						<strong>Collected points: <wic-show expression="points"></wic-show></strong>
+						<div class="example-result">
+							<strong>Collected points: <wic-show expression="points"></wic-show></strong>
+							<wic-reset selector=".board-row">Reset board game</wic-reset>
+						</div>
 					</div>
 				</div>
 				<figure class="source">
