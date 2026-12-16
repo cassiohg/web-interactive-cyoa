@@ -405,7 +405,7 @@ test('copies limit and freeze expressions through a roll to a preceding receiver
 	expect(errors).not.toHaveBeenCalled();
 });
 
-test('logs applied limit and contribution changes with the roll source and saved ID', () => {
+test('logs applied limit and contribution changes with the roll source', () => {
 	using logs = spyOn(console, 'log').mockImplementation(() => {});
 	setStateChangeLogging(true);
 	start(`
@@ -423,14 +423,14 @@ test('logs applied limit and contribution changes with the roll source and saved
 		.filter(([message, change]) => message === '[WIC] State change:' && change.source === roll)
 		.map(([, change]) => change);
 	expect(messages.filter(change => change.state === 'limit')).toEqual([
-		{ source: roll, id: 'roll', state: 'limit', value: 3 },
-		{ source: roll, id: 'roll', state: 'limit', value: 0 },
-		{ source: roll, id: 'roll', state: 'limit', value: 3 },
+		{ source: roll, state: 'limit', value: 3 },
+		{ source: roll, state: 'limit', value: 0 },
+		{ source: roll, state: 'limit', value: 3 },
 	]);
 	expect(messages.filter(change => change.state === 'contribution')).toEqual([
-		{ source: roll, id: 'roll', state: 'contribution', value: 2, label: 'gold' },
-		{ source: roll, id: 'roll', state: 'contribution', value: undefined, label: 'gold' },
-		{ source: roll, id: 'roll', state: 'contribution', value: 2, label: 'gold' },
+		{ source: roll, state: 'contribution', value: 2, label: 'gold' },
+		{ source: roll, state: 'contribution', value: undefined, label: 'gold' },
+		{ source: roll, state: 'contribution', value: 2, label: 'gold' },
 	]);
 	expect(errors).not.toHaveBeenCalled();
 });

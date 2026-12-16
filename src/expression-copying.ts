@@ -232,7 +232,7 @@ export function createCopyResolutionBatch(
 			const edge = { reference, link: linked, target, invalid: !!reason };
 			node.edges.set(reference, edge);
 			if (target) target.incoming.push(node);
-			if (reason) report(node, `${label(node)}: ${reason} (${linked.id}.${linked.name})`, reference,
+			if (reason) report(node, `${reason} (${linked.id}.${linked.name})`, reference,
 				{ id: linked.id, attribute: linked.name, expected: COPY_FORMAT_DESCRIPTIONS[expected] });
 		}
 	}
@@ -272,8 +272,10 @@ export function createCopyResolutionBatch(
 		}
 		const target = edge.target!;
 		if (!target.result) {
-			node.failure = `${label(node)} -> ${target.failure ?? label(target)}`;
-			report(node, `Copy target expression is invalid for this receiver: ${node.failure}`, reference,
+			const targetFailure = target.failure ?? label(target);
+			// Include this configuration in the failure path passed to its callers.
+			node.failure = `${label(node)} -> ${targetFailure}`;
+			report(node, `Copy target expression is invalid for this receiver: ${targetFailure}`, reference,
 				{ id: edge.link.id, attribute: edge.link.name });
 			return null;
 		}

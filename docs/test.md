@@ -1,6 +1,6 @@
 # Running WIC tests
 
-WIC enhances designer-authored HTML. Its tests cover source components, the script a designer receives, and the Vite exercise page used during development.
+Tests cover source components, the script a designer receives, and loading WIC from source through Vite during development.
 Use this guide to select and execute those checks. Product behavior is defined in [behaviors.md](design/behaviors.md#runtime); assertions live in the test files.
 
 ## Prerequisites
@@ -28,7 +28,7 @@ export WIC_CHROME_PATH=/absolute/path/to/chrome
 
 Every browser check verifies the actual launched version, including overrides. Unset `WIC_CHROME_PATH` to return to the project-local browser.
 
-The playground check also requires the local `playground/` files and a free `127.0.0.1:3000` port.
+The [Vite integration check](../tests/check-vitedev.cjs) writes its embedded HTML and CSS to a temporary `index.html`. Vite serves that directory on an automatically assigned port on `127.0.0.1`. This check loads WIC from source and can run before building the distribution.
 
 ## Run the foundation checks
 
@@ -42,12 +42,12 @@ bun run tests/check-cloning.cjs
 bun run tests/check-summary.cjs
 bun run tests/check-copies.cjs
 bun run tests/check-picker.cjs
-bun run tests/check-playground.cjs
+bun run tests/check-vitedev.cjs
 ```
 
-`build` includes TypeScript checking and regenerates `dist/wic.min.js`. Build before checking the distribution whenever source or build configuration changes; the browser scripts do not rebuild it. The playground script serves current source through Vite.
+`bun run build` checks TypeScript and regenerates `dist/wic.min.js`. Run it before checking the distribution whenever source or build configuration changes. The browser scripts do not rebuild the bundle.
 
-Each root `*.test.ts` suite shares its basename with a `src/` module and exercises that module's exported functions. When a function calls another module, assert the caller's behavior and leave the dependency's detailed cases in its own suite. The standalone `check-*.cjs` browser scripts run separately and cover startup through the distributed script and the Vite playground.
+Each root `*.test.ts` suite shares its basename with a `src/` module and exercises that module's exported functions. When a function calls another module, assert the caller's behavior and leave the dependency's detailed cases in its own suite. The standalone `check-*.cjs` browser scripts run separately and cover startup through the distributed script and the Vite development server.
 
 ## Run source checks
 
@@ -73,7 +73,7 @@ Change the file arguments to select other suites. Run typechecking as well becau
 | `bun run tests/check-summary.cjs` | Verify mirror rendering, DOM synchronization, cycle exclusions, and clone and reset integration using the built script. |
 | `bun run tests/check-copies.cjs` | Verify receiver-scoped copies, reusable definitions, list precedence, cycles and ordinary replacement markup through built-script startup. |
 | `bun run tests/check-picker.cjs` | Verify picker selection, copied displays, source availability and independent cleanup using the built script. |
-| `bun run tests/check-playground.cjs` | Verify Vite serves and executes the current exercise page, styles and source modules. |
+| `bun run tests/check-vitedev.cjs` | Verify Vite serves the embedded page at `/` and loads `/src/index.ts` and its dependencies. Chrome checks that the inline CSS applies and WIC places a span containing `Expanded` inside the empty `my-choice` instance. |
 
 Development loading can work while production bundling is broken. A correct final page can also hide initialization at the wrong time. These checks keep those questions separate.
 

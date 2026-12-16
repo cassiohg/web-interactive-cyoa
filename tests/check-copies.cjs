@@ -183,16 +183,16 @@ async function checkCase(origin, name, keep) {
 			a: keep ? ['alpha += 1'] : null, b: keep ? ['beta += 2'] : null,
 			outside: keep ? ['alpha += 1', 'tail += 4'] : null,
 		};
-		const matchingDiagnostic = (id, attributeName, text) => result.diagnostics.some(item =>
+		const matchingDiagnostic = (id, attributeName, reason) => result.diagnostics.some(item =>
 			item.id === id && item.attributeName === attributeName && item.type === 'error'
-				&& (text === undefined || JSON.stringify(item).includes(text)));
+				&& (reason === undefined || item.reason === reason));
 		result.checks = {
 			preparedDom: isDeepStrictEqual(result.observed, result.expected),
 			argumentCopyReactivity: isDeepStrictEqual(result.afterGain, {
 				ropeUnselectable: false, templateHideApplied: true, ropeSelectableText: 'true',
 			}),
 			exactServedBundle: response.ok() && result.servedBundleHash === report.bundleHash,
-			redFailure: matchingDiagnostic('_red_choice', 'hide', '_red_gate'),
+			redFailure: matchingDiagnostic('_red_choice', 'hide', 'Copy target is missing. (_red_gate.hide)'),
 			noBlueFailure: result.diagnostics.every(item => item.id !== '_blue_choice'),
 			deferredCopyFailure: result.diagnostics.some(item => item.type === 'error'
 				&& item.id === 'copy-template-selectable' && item.attributeName === 'expression'

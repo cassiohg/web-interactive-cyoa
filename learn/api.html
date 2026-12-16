@@ -4,6 +4,7 @@
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<title>WIC API Reference</title>
+	<link rel="stylesheet" href="learn.css">
 	<!-- The build embeds WIC here for the example documents. -->
 	<template id="example-head">
 		<script id="wic-bundle"></script>
@@ -68,112 +69,11 @@
 		</style>
 	</template>
 	<style>
-		:root {
-			color-scheme: light;
-			--background: #f5f4ed;
-			--surface: #fffefa;
-			--ink: #202c26;
-			--muted: #465b50;
-			--forest: #173c2d;
-			--line: #d1d9ce;
-			--active: #e0ebe0;
-			--focus: #287453;
-			background: var(--background);
-			color: var(--ink);
-			font: 1rem/1.55 system-ui, sans-serif;
-		}
-		*, *::before, *::after { box-sizing: border-box; }
-		body { margin: 0; }
-		:focus-visible {
-			outline: 2px solid var(--focus);
-			outline-offset: 2px;
-		}
-		code { font-family: ui-monospace, Consolas, monospace; }
-		header {
-			border-bottom: 1px solid var(--line);
-			background: var(--surface);
-		}
-		.header-inner, .layout {
-			max-width: 84rem;
-			margin-inline: auto;
-		}
-		.header-inner { padding: 0.85rem clamp(1rem, 4vw, 3rem); }
-		h1 {
-			display: flex;
-			align-items: center;
-			gap: 0.85rem;
-			margin: 0;
-			color: var(--forest);
-			font-size: 1rem;
-			font-weight: 620;
-		}
-		h1 strong {
-			padding-inline-end: 0.85rem;
-			border-inline-end: 1px solid var(--line);
-			font-size: 1.25rem;
-			font-weight: 800;
-			letter-spacing: -0.04em;
-		}
-		.layout {
-			display: grid;
-			grid-template-columns: 13.5rem minmax(0, 1fr);
-		}
-		nav {
-			position: sticky;
-			top: 0;
-			align-self: start;
-			max-height: 100dvh;
-			padding: 1.85rem 1rem;
-			overflow-y: auto;
-		}
-		nav ul {
-			display: grid;
-			gap: 0.15rem;
-			margin: 0;
-			padding: 0;
-			list-style: none;
-		}
-		nav a {
-			display: block;
-			padding: 0.48rem 0.65rem;
-			border-radius: 0.35rem;
-			color: var(--muted);
-			font-size: 0.875rem;
-			font-weight: 600;
-			text-decoration: none;
-			white-space: nowrap;
-		}
-		nav a:hover { background: #ebeee5; }
-		nav a[aria-current="location"] {
-			box-shadow: inset 3px 0 var(--forest);
-			background: var(--active);
-			color: var(--forest);
-		}
-		main {
-			min-width: 0;
-			min-height: calc(100dvh - 4rem);
-			padding: clamp(1.5rem, 4vw, 3.25rem);
-			border-inline-start: 1px solid var(--line);
-		}
 		main > section { scroll-margin-top: 10rem; }
-		h2 {
-			margin: 0;
-			color: var(--forest);
-			font-size: clamp(2rem, 4vw, 3.15rem);
-			letter-spacing: -0.045em;
-			line-height: 1.1;
-			overflow-wrap: anywhere;
-		}
-		h2 code { font-size: 0.9em; }
-		h3 {
+		main > section > h3 {
 			margin: 1.65rem 0 0.55rem;
 			color: var(--forest);
 			font-size: 1.15rem;
-		}
-		section > p {
-			max-width: 73ch;
-			margin: 0.65rem 0;
-			color: var(--muted);
 		}
 		.example {
 			display: grid;
@@ -181,23 +81,7 @@
 			gap: 0.9rem;
 			margin: 1.55rem 0 1.9rem;
 		}
-		.preview, .source {
-			min-width: 0;
-			margin: 0;
-			border-radius: 0.65rem;
-		}
-		.preview {
-			border: 1px solid var(--line);
-			background: var(--surface);
-		}
-		.preview h3, figcaption {
-			margin: 0;
-			padding: 0.65rem 1rem;
-			border-bottom: 1px solid var(--line);
-			font-size: 0.8125rem;
-			font-weight: 700;
-		}
-		.preview p {
+		.preview > p {
 			margin: 0;
 			padding: 0.75rem 1rem 0;
 			color: var(--muted);
@@ -215,29 +99,10 @@
 			height: 6rem;
 			border: 0;
 		}
-		.source {
-			background: #182d25;
-			color: #f3f8f1;
-		}
-		.source figcaption {
-			border-color: #3a5145;
-			color: #d2ded5;
-		}
-		pre {
-			margin: 0;
-			padding: 0.8rem 1rem 1rem;
-			border-radius: 0 0 0.65rem 0.65rem;
-			font-size: 0.8125rem;
-			tab-size: 2;
+		.source pre {
 			white-space: pre-wrap;
 			overflow-wrap: anywhere;
 		}
-		.language-html .token.comment { color: #adbdad; }
-		.language-html .token.tag { color: #ffbfab; }
-		.language-html .token.attr-name { color: #d5e99c; }
-		.language-html .token.attr-value { color: #b2ddff; }
-		.language-html .token.punctuation { color: #abbfb3; }
-		.language-html .token.entity { color: #f4d184; }
 		.attributes {
 			width: 100%;
 			overflow: hidden;
@@ -270,21 +135,6 @@
 			.example { grid-template-columns: minmax(14rem, 1fr) minmax(0, 2fr); }
 		}
 		@media (max-width: 48rem) {
-			.layout { display: block; }
-			nav {
-				z-index: 1;
-				padding: 0;
-				overflow: visible;
-				border-bottom: 1px solid var(--line);
-				background: var(--background);
-			}
-			nav ul {
-				display: flex;
-				padding: 0.65rem 1rem;
-				overflow-x: auto;
-				scroll-padding-inline: 1rem;
-			}
-			main { border-inline-start: 0; }
 			.attributes tbody th { width: 42%; }
 		}
 	</style>
@@ -293,6 +143,7 @@
 	<header>
 		<div class="header-inner">
 			<h1><strong>WIC</strong> API Reference</h1>
+			<a href="examples.html">Examples</a>
 		</div>
 	</header>
 	<div class="layout">
@@ -582,7 +433,7 @@
 				<p>In the inheritance example under <a href="#instances">Instances</a>, copying <code>contributions</code> from <code>choice-b</code> fails because <code>base-choice</code> needs <code>x</code>. If you give the <code>&lt;choice-b&gt;</code> instance <code>id="second"</code>, <code>copy('second', 'contributions')</code> supplies <code>points += 2</code>.</p>
 
 				<h3>Chaining and scope</h3>
-				<p>A copied definition can contain more copy calls. Template argument values belong to the instance expansion that used them. During copying, WIC uses the original receiver’s <a href="#scope-parameters">scope</a> IDs and <a href="#index-parameters">index</a> values throughout the chain, including in copy addresses, labels, and expressions. A failed copy logs an error and discards the affected expression or list item. Other valid list items still apply.</p>
+				<p>A copied definition can contain more copy calls. Template argument values belong to the instance expansion that used them. During copying, WIC uses the original receiver’s <a href="#scope-parameters">scope</a> IDs and <a href="#index-parameters">index</a> values throughout the chain, including in copy addresses, labels, and expressions. For a failed copy, WIC logs the source element and resolved target in the console and discards the affected expression or list item. Other valid list items still apply.</p>
 			</section>
 
 			<section id="scope-parameters" hidden>
@@ -859,7 +710,7 @@
 				<table class="attributes">
 					<thead><tr><th scope="col">Attribute</th><th scope="col">Description</th></tr></thead>
 					<tbody>
-						<tr><th scope="row"><code>id</code></th><td>Names the roll in state-change logs.</td></tr>
+						<tr><th scope="row"><code>id</code></th><td>Optional. Visible on the roll's source element in state-change logs.</td></tr>
 						<tr><th scope="row"><code>counter</code></th><td>Required. The unquoted counter label that receives the result.</td></tr>
 						<tr><th scope="row"><code>min</code>, <code>max</code></th><td>Required finite numeric bounds. Use a minimum at or below the maximum. A present blank value becomes zero.</td></tr>
 						<tr><th scope="row"><code>float</code></th><td>Bare. Uses floating-point draws even with integer bounds. By default, two integer bounds give integer draws that include both endpoints.</td></tr>
@@ -1004,7 +855,7 @@
 					<thead><tr><th scope="col">Attribute</th><th scope="col">Description</th></tr></thead>
 					<tbody>
 						<tr><th scope="row"><code>keep-configurations</code></th><td>Retains the evaluated debug element and accepted authored configurations in the DOM so they can be inspected.</td></tr>
-						<tr><th scope="row"><code>state-change</code></th><td>Logs instance state changes, increment count and state changes, and applied limit and contribution changes for increments and rolls.</td></tr>
+						<tr><th scope="row"><code>state-change</code></th><td>Logs changes to instance states, roll limits and contributions, and increment bounds, contributions, count, lock, and freeze. Each log includes the source element.</td></tr>
 					</tbody>
 				</table>
 				<p>A bare attribute, a blank value, <code>true</code>, <code>t</code>, or <code>1</code> enables the setting. WIC trims whitespace. All other values and absent attributes disable it.</p>

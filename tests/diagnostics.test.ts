@@ -209,15 +209,19 @@ describe('diagnostics', () => {
 	});
 
 	test.each([true, false])('logs an enabled state change with value %j', value => {
-		// Supply a saved instance ID, state name, and boolean transition value.
+		// Exercise the source element and saved ID fallback for the same transition.
+		const source = document.createElement('my-choice');
+		source.id = 'choice-6';
 		setStateChangeLogging(true);
-		diagnostics.stateChange('choice-6', 'selected', value);
+		diagnostics.stateChange(source.id, 'selected', value, source);
+		diagnostics.stateChange(source.id, 'selected', value);
 
-		// Both boolean values must remain visible with the instance and state context.
-		expect(logSpy).toHaveBeenCalledTimes(1);
-		expect(logSpy.mock.calls[0]).toEqual(expect.arrayContaining([
-			expect.objectContaining({ instanceId: 'choice-6', state: 'selected', value }),
-		]));
+		// A single field identifies the instance in each message.
+		expect(logSpy.mock.calls).toEqual([
+			['[WIC] State change:', { source, state: 'selected', value }],
+			['[WIC] State change:', { instanceId: 'choice-6', state: 'selected', value }],
+		]);
+		expect(logSpy.mock.calls[0]?.[1].source).toBe(source);
 		expect(errorSpy).not.toHaveBeenCalled();
 		expect(warnSpy).not.toHaveBeenCalled();
 	});
