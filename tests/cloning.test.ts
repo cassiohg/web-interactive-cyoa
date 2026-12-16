@@ -1092,6 +1092,124 @@ describe('cloner clicks', () => {
 		expect(errors).not.toHaveBeenCalled();
 	});
 
+	test('a bounded reset clears a count error only when it includes the paired remover', () => {
+		start(`
+			<template id="my-choice"></template>
+			<div id="slot"></div>
+			<wic-cloner id="create" template="my-choice" location="#slot"></wic-cloner>
+			<wic-cloner-remover id="remove" for="create" count="-1"></wic-cloner-remover>
+			<wic-reset id="reset-owner" selector="#create"></wic-reset>
+			<wic-reset id="reset-remover" selector="#remove"></wic-reset>
+		`);
+		click('create');
+		click('remove');
+		expect(element('remove').matches('.error')).toBe(true);
+		click('reset-owner');
+		expect(element('remove').matches('.error.locked')).toBe(true);
+		click('create');
+		click('reset-remover');
+		expect(element('remove').matches('.error, .locked')).toBe(false);
+		expect(element('slot').children).toHaveLength(1);
+		expect(errors).toHaveBeenCalledTimes(1);
+	});
+
+	test('bounded reset restores a clone in place when its cloner is outside the matched subtree', () => {
+		start(`
+			<template id="my-choice"></template>
+			<template id="my-root" contributions="gold += 1">
+				<my-choice id="leaf" contributions="gold += 2"></my-choice>
+				<my-choice id="sibling" contributions="gold += 4"></my-choice>
+			</template>
+			<section id="slot"></section>
+			<wic-cloner id="create" template="my-root" location="#slot" limit="1"></wic-cloner>
+			<wic-cloner-remover id="remove" for="create"></wic-cloner-remover>
+			<my-choice id="outside" contributions="gold += 8"></my-choice>
+			<wic-reset id="reset-leaf" selector="#leaf"></wic-reset>
+			<wic-reset id="reset-slot" selector="#slot, #leaf"></wic-reset>
+			<wic-show id="total" expression="gold"></wic-show>
+		`);
+		click('create');
+		const root = element('slot').firstElementChild!;
+		const leaf = element('leaf');
+		const state = getWicState();
+		const ownership = state.clones.get(root)!;
+		for (const id of [root.id, leaf.id, 'sibling', 'outside']) click(id);
+		expect(element('total').textContent).toBe('15');
+
+		click('reset-leaf');
+		expect(leaf.classList.contains('selected')).toBe(false);
+		expect(element('total').textContent).toBe('13');
+		click(leaf.id);
+		expect(element('total').textContent).toBe('15');
+
+		click('reset-slot');
+		expect(element('slot').firstElementChild).toBe(root);
+		expect(element('leaf')).toBe(leaf);
+		expect(element('slot').querySelectorAll('.selected')).toHaveLength(0);
+		expect(element('total').textContent).toBe('8');
+		expect(state.sources.get(root.id)?.element).toBe(root);
+		expect(state.clones.get(root)).toBe(ownership);
+		expect(ownership.cloner.roots.has(root)).toBe(true);
+		expect(element('create').classList.contains('locked')).toBe(true);
+		expect(element('remove').classList.contains('locked')).toBe(false);
+		click(root.id);
+		expect(element('total').textContent).toBe('9');
+		click('remove');
+		expect(element('slot').children).toHaveLength(0);
+		expect(element('total').textContent).toBe('8');
+		expect(errors).not.toHaveBeenCalled();
+	});
+
+	test('bounded reset removes every clone of an included cloner and cleans up their owned clones', () => {
+		start(`
+			<template id="my-leaf" force-select="true" contributions="gold += 4"></template>
+			<template id="my-root" scope force-select="true" contributions="gold += 2">
+				<wic-cloner id="@nested" template="my-leaf" location="#elsewhere"></wic-cloner>
+			</template>
+			<section id="controls">
+				<wic-cloner id="create" template="my-root" location="#slot" limit="2"></wic-cloner>
+			</section>
+			<div id="slot"></div><div id="elsewhere"></div>
+			<wic-reset id="reset" selector="#controls, .reset-also"></wic-reset>
+			<wic-show id="total" expression="gold"></wic-show>
+		`);
+		click('create');
+		click('create');
+		const slot = element('slot');
+		const first = slot.firstElementChild!;
+		const second = slot.lastElementChild!;
+		first.classList.add('reset-also');
+		const nested = first.querySelector<HTMLElement>('wic-cloner')!;
+		nested.click();
+		flush();
+		const leaf = element('elsewhere').firstElementChild!;
+		add(`<wic-cloner-remover id="remove-nested" for="${nested.id}"></wic-cloner-remover>`);
+		expect(element('total').textContent).toBe('8');
+
+		const state = getWicState();
+		const owner = element('create');
+		click('reset');
+		expect(slot.children).toHaveLength(0);
+		expect(element('elsewhere').children).toHaveLength(0);
+		expect(element('total').textContent).toBe('0');
+		expect(state.clones.size).toBe(0);
+		expect(state.cloners.get(owner)?.roots.size).toBe(0);
+		expect(state.cloners.has(nested)).toBe(false);
+		for (const removed of [first, second, nested, leaf]) {
+			expect(state.preparedElements.has(removed)).toBe(false);
+			expect(state.sources.has(removed.id)).toBe(false);
+		}
+		expect(element('create')).toBe(owner);
+		expect(owner.classList.contains('locked')).toBe(false);
+		expect(element('remove-nested').classList.contains('error')).toBe(true);
+		expect(errors.mock.calls).toEqual([[expect.objectContaining({
+			source: element('remove-nested'), attributeName: 'for', attributeValue: nested.id,
+		})]]);
+		click('create');
+		expect(slot.children).toHaveLength(1);
+		expect(element('total').textContent).toBe('2');
+	});
+
 	test('wic-show cleans up a clone moved into its contents', () => {
 		start(`
 			<template id="my-choice"></template>

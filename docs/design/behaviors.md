@@ -497,7 +497,7 @@ Automatic ID are in the format `<tag name>_<incrementalNumber>`, where increment
 
 All WIC defined attributes, plus the id, of each element are saved and any time WIC needs to access them they are read from their saved values. After saving, WIC removes configuration attributes from the final HTML when [`keep-configurations`](#keep-configurations) is inactive. The id attribute and other non-configuration attributes remain in the DOM. Modifications to the HTML during runtime don't change saved values.
 
-At initialization, WIC resolves saved `location`, `for`, and `selector` references after expansion, dynamic-parameter substitution, configuration publication, and clipboard cleanup. WIC resolves all these references before it removes rejected references from retained HTML, applies initial `.locked` or `.error` classes, or inserts mirrors.
+At initialization, WIC resolves saved `location`, `for`, and `selector` references after expansion, dynamic-parameter substitution, configuration publication, and clipboard cleanup. For [`wic-reset`](#wic-reset), WIC checks the selector's syntax at this point and determines its matches on each click. WIC resolves all these references before it removes rejected references from retained HTML, applies initial `.locked` or `.error` classes, or inserts mirrors.
 
 WIC filters the document query results for `location` and `selector` to exclude mirror roots and their descendants.
 
@@ -640,7 +640,7 @@ WIC prepares `min` and `max` using the [same expression preparation rules as a c
 
 WIC applies results from accepted expressions reactively while the increment is unfrozen. If evaluation fails or returns an invalid result, WIC logs the error and uses that bound's last applied value. Each bound starts at its default.
 
-WIC checks both values from the same reactive update and applies them together when `min` is at most `max`. If `min` exceeds `max`, WIC logs a configuration error and keeps the last valid pair applied since initialization or reset. If there is no such pair, WIC uses both defaults. WIC keeps the expressions for reevaluation. Equal bounds set the count to their shared value and lock the increment and every paired decrement.
+WIC checks both values from the same reactive update and applies them together when `min` is at most `max`. If `min` exceeds `max`, WIC logs a configuration error and keeps the last valid pair applied since the increment was initialized or last reset. If there is no such pair, WIC uses both defaults. WIC keeps the expressions for reevaluation. Equal bounds set the count to their shared value and lock the increment and every paired decrement.
 
 If the count is below the applied lower bound or above the applied upper bound, WIC moves it to the corresponding bound in one update. WIC settles the resulting changes before checking the bounds again.
 
@@ -695,7 +695,7 @@ Each accepted click generates one result and replaces the roll's previous contri
 
 ### Changing a roll's limit
 
-A roll contributes nothing if it has accepted zero clicks since initialization or reset, or if its applied cap is zero or less. Otherwise, an uncapped roll contributes the latest result. A roll with a positive cap uses the result from the click numbered by the smaller of the applied cap and the number of saved results, counting from one. Changing the cap selects among the saved results while preserving them all.
+A roll contributes nothing if it has accepted zero clicks since it was initialized or last reset, or if its applied cap is zero or less. Otherwise, an uncapped roll contributes the latest result. A roll with a positive cap uses the result from the click numbered by the smaller of the applied cap and the number of saved results, counting from one. Changing the cap selects among the saved results while preserving them all.
 
 The roll's `locked` state is true when an applied cap is less than or equal to the number of saved results, and false otherwise. WIC applies `.locked` exactly while that state is true. Raising the cap above the number of saved results clears the lock. The next accepted click saves a result after the last saved result.
 
@@ -703,7 +703,7 @@ The roll's `locked` state is true when an applied cap is less than or equal to t
 
 WIC first evaluates `freeze` after the other reactive effects settle, as for [increments](#limits-locks-and-freeze). While frozen, the roll receives `.frozen`, ignores clicks, and keeps its applied cap, contribution, and lock state. When the roll becomes unfrozen, WIC removes `.frozen`, uses the current `limit` result under the [normal limit rules](#evaluating-the-clone-limit), and updates the contribution and lock before the roll acts on another click.
 
-[Reset](#wic-reset) clears the roll's contribution and saved results. When WIC removes a roll, it withdraws the roll's contribution and discards all its saved results.
+[Resetting a roll](#wic-reset) clears its contribution and saved results. When WIC removes a roll, it withdraws the roll's contribution and discards all its saved results.
 
 ## wic-summary
 
@@ -823,20 +823,40 @@ When WIC removes a picker that holds an option, it releases the assignment. If t
 
 An independent template expansion belongs to its picker. When WIC removes that picker, it deletes the entire expansion, removes its registered behaviors, saved configurations and IDs, and withdraws all active counter contributions from its instances, increments, and rolls.
 
-WIC retains each shared template expansion for the life of the document, even when its last picker is removed. A later picker with the same resolved template ID can reuse those instances. [Reset](#wic-reset) clears assignments and closes the menus of surviving pickers. It resets retained source instances through the normal instance reset rules.
+WIC retains each shared template expansion for the life of the document, even when its last picker is removed. A later picker with the same resolved template ID can reuse those instances.
+
+[Resetting a picker](#wic-reset) clears its assignment, closes its menu and restores its unfrozen default, even if the picker was frozen. A global reset also resets all retained source instances through the normal instance reset rules.
+
+During a bounded reset, WIC follows the [source deselection rules for clearing a filled slot](#display-and-clicks) and leaves the menu closed. Resetting the picker does not itself reset its source instances or the other elements in its detached template expansion.
 
 ## wic-reset
 
-When clicked, this element resets the remaining instances and provided elements by restoring default state and reevaluating their saved reactive configurations. Reset uses the same settling sequence as [instance initialization](#instance-states).
+When clicked, a `wic-reset` restores default WIC state and reevaluates saved reactive configurations. An absent, bare, empty or whitespace-only `selector` requests a global reset of the whole game. A nonblank `selector` is a CSS selector that limits the reset to every matched element and its descendants.
 
-Reset proceeds in the following order.
+For example, `<wic-reset selector="#gear, #supplies">Reset inventory</wic-reset>` resets both sections together. Suppose selected choices in those sections contribute a total of three to `cost` and a choice elsewhere contributes five. If the reset deselects the choices in both sections, a `wic-show` displaying `cost` outside those sections updates from eight to five.
+
+WIC saves the selector after [dynamic-parameter substitution](#dynamic-parameters). If a nonblank selector is malformed, WIC logs a configuration error and clicking that `wic-reset` does nothing.
+
+For a bounded reset, WIC queries the current document once per click using the saved selector and the [document selector rules for provided elements](#provided-elements). Matches can include ordinary HTML containers. WIC excludes summary mirrors, picker display copies and their descendants. If there are no eligible matches, the click does nothing.
+
+WIC collects all matches and their descendants before changing any state. It resets each included element at most once, even when matches overlap. A bounded reset restores defaults only for the included elements and leaves global state in place. The normal rules for removal, picker assignments and reactive updates still apply throughout the game and can change counter totals and elements outside the matched subtrees.
+
+### Reset order
+
+WIC uses one pause and the same settling sequence as [instance initialization](#instance-states) for the entire reset.
 
 1. Disable WIC click handling, reactive expression evaluation and freeze evaluation. Call Solid's `flush()` so the reactive computations observe the disabled phase before continuing.
-2. Remove all clones using the [normal removal cleanup](#removing-a-clone). Summaries remove the corresponding mirrors. Each remaining cloner's clone count returns to zero.
-3. Set every counter total to zero, clear the stored previous contribution amounts, and restore every remaining [instance](#instance-states), [cloner](#wic-cloner), [remover](#wic-cloner-remover), [increment](#wic-increment), [decrement](#wic-decrement), and [roll](#wic-roll) to its default states, including states previously retained by freezing. Discard selections saved by force-selection. Cloners and rolls return to their unfrozen, uncapped defaults, and rolls discard all saved results. Increments return to their unfrozen state with a count of zero and their [default bounds](#evaluating-the-increment-limits). WIC clears `.error` caused by a `count` failure on removers that remain paired.
-4. Reenable reactive expression evaluation while freeze evaluation remains disabled, then call `flush()` to let instance states, counter contributions, colors, `wic-show` displays, limits, locks, and corresponding DOM effects settle.
-5. Reenable freeze evaluation and call `flush()` again to let its resulting state changes and DOM effects settle. Remaining summary mirrors automatically reflect the DOM changes caused by resetting instance state. Allow those mirror updates to settle.
-6. Reenable WIC click handling. Reset is complete.
+2. For a global reset, remove all clones. For a bounded reset, remove all clones created by each cloner included in the reset, wherever those clones are. Use the [normal removal cleanup](#removing-a-clone) in both cases. Summaries remove the corresponding mirrors. If a matched subtree contains a clone whose cloner is outside the reset, WIC resets that clone in place if it survives cleanup.
+3. For a global reset, set every counter total to zero and clear all stored previous contribution amounts. For a bounded reset, withdraw only the active contributions of the surviving elements included in the reset.
+4. Restore the surviving instances and provided elements included in the reset to their default states, including states previously retained by freezing.
+   - [Instances](#instance-states) discard selections saved by force-selection.
+   - [Cloners](#wic-cloner) and [rolls](#wic-roll) return to their unfrozen, uncapped defaults. Rolls discard all saved results.
+   - [Removers](#wic-cloner-remover) that remain paired lose any `.error` caused by a `count` failure.
+   - [Increments](#wic-increment) return to their unfrozen state with a count of zero and their [default bounds](#evaluating-the-increment-limits). [Decrements](#wic-decrement) continue to follow their pairing rules.
+   - [Pickers](#removal-and-reset) release their assignments and close their menus.
+5. Reenable reactive expression evaluation while freeze evaluation remains disabled, then call `flush()` to let instance states, counter contributions, colors, `wic-show` displays, limits, locks, and corresponding DOM effects settle.
+6. Reenable freeze evaluation and call `flush()` again to let its resulting state changes and DOM effects settle. Remaining summary mirrors automatically reflect the DOM changes caused by resetting instance state. Allow those mirror updates to settle.
+7. Reenable WIC click handling. Reset is complete.
 
 The automatic ID counter is not reset; future automatic IDs continue from its current value.
 Reset does not clear exclusions recorded by summary-cycle detection. Summary elements previously excluded from mirrored HTML remain excluded.

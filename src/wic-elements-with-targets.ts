@@ -2,12 +2,13 @@ import type { ClonerConfiguration, ClonerRemoverConfiguration } from './cloning'
 import type { CapturedAttribute, CapturedAttributes, WicElementConfiguration } from './configuration-data';
 import { diagnostics } from './diagnostics';
 import type { DecrementConfiguration } from './increments';
+import type { ResetConfiguration } from './reset';
 import type { SummaryConfiguration } from './summary';
 import type { PickerConfiguration } from './picker';
 
 /** Complete configurations for the provided elements whose targets are resolved after traversal. */
 export type WicElementWithTargets = ClonerConfiguration | ClonerRemoverConfiguration | SummaryConfiguration
-	| PickerConfiguration | DecrementConfiguration;
+	| PickerConfiguration | DecrementConfiguration | ResetConfiguration;
 
 /** Checks both attachment and document identity because an element can be adopted by another document. */
 export function isInDocument(element: Element, document: Document): boolean {

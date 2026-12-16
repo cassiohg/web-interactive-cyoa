@@ -277,18 +277,24 @@ export function applyClonerFrozen(state: WicState, cloner: Cloner, frozen: boole
 
 /**
  * Restores the cloners' and removers' defaults and clears count errors on paired removers.
- * @param state The WIC lifetime whose clones have been removed by reset.
+ * @param state The WIC lifetime after clone cleanup.
+ * @param elements The matched subtrees, or undefined for a global reset.
  */
-export function resetCloners(state: WicState): void {
-	for (const cloner of state.cloners.values()) {
-		cloner.configuration.limit = null;
-		cloner.lockedByExpression = false;
+export function resetCloners(state: WicState, elements?: ReadonlySet<Element>): void {
+	for (const [element, cloner] of state.cloners) {
+		// A remover can be inside the reset while its cloner is outside, or vice versa.
+		const resetCloner = !elements || elements.has(element);
 		for (const remover of cloner.removers) {
-			remover.lockedByExpression = false;
+			if (elements && !elements.has(remover.element)) continue;
+			if (resetCloner) remover.lockedByExpression = false;
+			else applyRemoverLock(state, remover, false);
 			if (remover.attributes.get('count')?.resolved?.kind === 'expression') {
 				remover.element.classList.toggle('error', false);
 			}
 		}
+		if (!resetCloner) continue;
+		cloner.configuration.limit = null;
+		cloner.lockedByExpression = false;
 		applyClonerFrozen(state, cloner, false);
 	}
 }

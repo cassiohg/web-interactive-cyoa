@@ -51,6 +51,129 @@ function add(markup: string): void {
 	batches.push(initializeElements(section));
 }
 
+test.each([false, true])('uses the saved selector against current matches (retention: %j)', keep => {
+	using errors = spyOn(diagnostics, 'error').mockImplementation(() => {});
+	start(`
+		<template id="my-choice"></template>
+		<section id="kit" scope>
+			<my-choice id="first" class="_kit_item" contributions="gold += 3"></my-choice>
+			<my-choice id="second" contributions="gold += 5"></my-choice>
+			<wic-reset id="clear" selector=".@item.selected"><span id="target">Clear</span></wic-reset>
+			<wic-reset id="invalid" selector="#@item["></wic-reset>
+		</section>
+		<wic-reset id="bare" selector></wic-reset>
+		<wic-reset id="blank" selector="  "></wic-reset>
+		<wic-show id="total" expression="gold"></wic-show>
+	`, keep);
+	expect(element('clear').getAttribute('selector')).toBe(keep ? '._kit_item.selected' : null);
+	expect(element('invalid').hasAttribute('selector')).toBe(false);
+	expect(errors.mock.calls).toEqual([[expect.objectContaining({
+		source: element('invalid'), attributeName: 'selector', attributeValue: '#@item[',
+		details: { resolvedValue: '#_kit_item[' },
+	})]]);
+	element('clear').setAttribute('selector', 'body');
+	element('invalid').removeAttribute('selector');
+	using evaluation = spyOn(getWicState().reactivity!, 'enableEvaluation');
+	click('second');
+	click('invalid');
+	click('target');
+	expect(evaluation).not.toHaveBeenCalled();
+	expect(element('total').textContent).toBe('5');
+	click('first');
+	click('target');
+	expect(element('total').textContent).toBe('5');
+	element('second').classList.add('_kit_item');
+	click('clear');
+	expect(element('total').textContent).toBe('0');
+	expect(errors).toHaveBeenCalledTimes(1);
+
+	for (const id of ['bare', 'blank']) {
+		click('first');
+		click('second');
+		click(id);
+		expect(element('total').textContent).toBe('0');
+	}
+});
+
+test('settles overlapping and disjoint reset matches together before applying outside locks', () => {
+	start(`
+		<template id="my-choice"></template>
+		<section class="area"><my-choice id="a" contributions="balance += 1; gold += 3"></my-choice></section>
+		<my-choice id="b" class="area" contributions="balance += -1; gold += 2"></my-choice>
+		<my-choice id="keep" contributions="gold += 5" lock="balance != 0"></my-choice>
+		<my-choice id="lose" selectable lock="gold < 6"></my-choice>
+		<wic-reset id="reset" selector=".area, #a"></wic-reset>
+		<wic-show id="total" expression="gold"></wic-show>
+	`);
+	for (const id of ['a', 'b', 'keep', 'lose']) click(id);
+	expect(element('total').textContent).toBe('10');
+	expect(element('lose').matches('.selected')).toBe(true);
+
+	using evaluation = spyOn(getWicState().reactivity!, 'enableEvaluation');
+	click('reset');
+	expect(evaluation.mock.calls).toEqual([[false], [true]]);
+	expect(Array.from(document.querySelectorAll('.selected'), choice => choice.id)).toEqual(['keep']);
+	expect(element('lose').matches('.locked')).toBe(true);
+	expect(element('total').textContent).toBe('5');
+	click('reset');
+	expect(element('total').textContent).toBe('5');
+	click('keep');
+	expect(element('total').textContent).toBe('0');
+});
+
+test('discards only matched selections saved by force-selection and respects outside frozen state', () => {
+	start(`
+		<template id="my-choice" contributions="gold += 1"></template>
+		<my-choice id="hold"></my-choice>
+		<my-choice id="inside" class="area" force-select="selected('hold')"></my-choice>
+		<my-choice id="outside" force-select="selected('hold')"></my-choice>
+		<my-choice id="frozen" freeze="selected('hold')"></my-choice>
+		<my-choice id="clear" class="area" freeze="selected('hold')"></my-choice>
+		<wic-reset id="reset" selector=".area"></wic-reset>
+		<wic-show id="total" expression="gold"></wic-show>
+	`);
+	for (const id of ['inside', 'outside', 'frozen', 'clear', 'hold']) click(id);
+	click('reset');
+	expect(element('inside').matches('.selected.forceSelected')).toBe(true);
+	expect(element('clear').matches('.frozen:not(.selected)')).toBe(true);
+	expect(element('frozen').matches('.frozen.selected')).toBe(true);
+	expect(element('total').textContent).toBe('4');
+	click('hold');
+	expect(element('inside').matches('.selected')).toBe(false);
+	expect(element('outside').matches('.selected')).toBe(true);
+	expect(element('total').textContent).toBe('2');
+});
+
+test('resets included counts and roll history while preserving outside controls on the same counter', () => {
+	start(`
+		<section id="area">
+			<wic-increment id="inside" min="1" contributions="gold += 2"></wic-increment>
+			<wic-roll counter="gold" min="3" max="3" limit="1"></wic-roll>
+			<wic-decrement id="minus" for="outside"></wic-decrement>
+		</section>
+		<wic-decrement id="other-minus" for="inside"></wic-decrement>
+		<wic-increment id="outside" contributions="gold += 5"></wic-increment>
+		<wic-roll id="other-roll" counter="gold" min="7" max="7" limit="1"></wic-roll>
+		<wic-reset id="reset" selector="#area"></wic-reset>
+		<wic-show id="total" expression="gold"></wic-show>
+	`);
+	const roll = document.querySelector<HTMLElement>('#area wic-roll')!;
+	for (const id of ['inside', 'outside', 'other-roll']) click(id);
+	roll.click();
+	flush();
+	expect(element('total').textContent).toBe('19');
+	expect(roll.matches('.locked')).toBe(true);
+	click('reset');
+	expect(element('total').textContent).toBe('14');
+	expect(roll.matches('.locked')).toBe(false);
+	expect(element('other-roll').matches('.locked')).toBe(true);
+	expect(element('minus').matches('.locked')).toBe(false);
+	expect(element('other-minus').matches('.locked')).toBe(true);
+	roll.click();
+	click('minus');
+	expect(element('total').textContent).toBe('12');
+});
+
 test('repeated resets clear player selections and reapply unchanged forced contributions once', () => {
 	start(`
 		<template id="my-choice"></template>
