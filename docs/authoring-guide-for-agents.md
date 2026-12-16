@@ -384,7 +384,20 @@ Use stable IDs and classes for summary and picker selectors. WIC matches existin
 
 ## Reset and check the game in play
 
-`wic-reset` clears player selections, picker assignments and menus, clones, and roll results. It restores and reevaluates the original rules on surviving elements. Each increment returns to zero and its default bounds before its saved expressions are reevaluated, so a positive minimum can raise its count again during reset. A choice that starts force-selected and its contributions can therefore reappear. Automatic IDs and surviving index scopes continue their sequences. Player progress lives in the current page. Reloading starts a fresh game.
+Use `wic-reset` on its own to start the whole game over. Give it a CSS `selector` to reset just the matching elements and their descendants.
+
+```html
+<wic-reset selector="#gear, #supplies"><button type="button">Reset inventory</button></wic-reset>
+<wic-reset><button type="button">Start over</button></wic-reset>
+```
+
+Reset inventory finds both sections at click time and resets them together. Each element resets once even if the sections overlap. Choices elsewhere keep their contributions unless the game's rules change them. For example, spending fewer points on gear can unlock a choice elsewhere on the page.
+
+WIC saves the selector during setup and ignores summary mirrors and picker copies when finding matches. A bare, empty or whitespace-only `selector` resets the whole game. A malformed selector produces a configuration error and disables that reset. A valid selector with no matches does nothing on that click.
+
+Include the `wic-cloner` to remove all its clones, even ones placed elsewhere. To reset a clone in place, include the clone and leave its cloner outside the reset. Resetting a picker clears its slot and closes its menu. A bounded reset follows the usual rules for deselecting the picked option. A global reset also resets all retained source instances.
+
+WIC clears player selections and roll results on the elements being reset, then reevaluates their saved rules. Each affected increment returns to zero and its default bounds before reevaluation, so a positive minimum can raise its count again. A force-selected choice and its contributions can reappear. Automatic IDs and surviving index scopes continue their sequences. Player progress lives in the current page. Reloading starts a fresh game.
 
 For a page under development, put `<wic-debug keep-configurations state-change></wic-debug>` in the body. WIC reads the first debug element at startup. Each flag is enabled by a bare or blank value or by `true`, `t`, or `1`. `keep-configurations` shows accepted attributes on the elements that use them after resolving arguments, dynamic parameters, and copies where applicable. A retained template shows configurations that require argument substitution as authored and keeps dynamic parameters and copy calls in its accepted reusable definitions. With the flag off, WIC removes processed configuration attributes from the page. `state-change` logs instance states, applied roll limits and increment bounds, active contributions from both, and changes to an increment's count, lock, and freeze. Each log includes the source element so you can inspect it in the browser console.
 

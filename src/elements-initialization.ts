@@ -13,10 +13,10 @@ import {
 	findClonerLocation, initializeClonersAndRemovers, removeElements,
 	type ClonerConfiguration, type ClonerRemoverConfiguration,
 } from './cloning';
-import { getOptionalAttribute, resolveForTarget } from './wic-elements-with-targets';
+import { getOptionalAttribute, querySavedSelector, resolveForTarget } from './wic-elements-with-targets';
 
 const referenceAttributes = {
-	cloner: 'location', 'cloner-remover': 'for', decrement: 'for', summary: 'selector', picker: 'selector',
+	cloner: 'location', 'cloner-remover': 'for', decrement: 'for', summary: 'selector', picker: 'selector', reset: 'selector',
 } as const;
 
 /**
@@ -125,6 +125,13 @@ function resolveProvidedElementsReferences(
 				case 'picker':
 					pickers.set(configuration, resolvePickerSources(state, configuration));
 					break;
+				case 'reset': {
+					// WIC checks syntax now, but the current matches matter only when the player clicks reset.
+					const { element, attributes } = configuration;
+					const selector = getOptionalAttribute(attributes, 'selector');
+					if (selector) querySavedSelector(element, 'selector', selector, value => element.matches(value));
+					break;
+				}
 			}
 			if (state.keepConfigurations) {
 				const name = referenceAttributes[configuration.kind];

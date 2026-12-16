@@ -808,17 +808,19 @@
 
 			<section id="wic-reset" hidden>
 				<h2><code>wic-reset</code></h2>
-				<p>Restores the document’s initial WIC state from the saved configuration on click. It clears clones, roll results, and picker assignments. Each increment returns to zero and its default bounds before the reactive configuration settles again.</p>
-				<p>Reset clears errors caused by <code>count</code> evaluation on cloner removers that remain paired.</p>
+				<p>Restores default WIC state on click, then reapplies the saved configuration.</p>
+				<p>Resetting a cloner removes its clones wherever they are. Resetting a roll clears its results. An increment returns to zero and its default bounds before its rules settle again. A picker releases its assignment and closes its menu.</p>
 				<div class="example">
 					<div class="preview">
 						<h3>Live example</h3>
-						<p>Raise a few flags, then reset the example to return the count to zero.</p>
+						<p>Add either option, then reset the first. The second still counts toward the total.</p>
 						<div class="demo">
 							<template id="example-reset">
-								<wic-increment contributions="value += 1"><button type="button">Increase value</button></wic-increment>
-								<wic-reset><button type="button">Reset</button></wic-reset>
-								<p>Value: <wic-show expression="value"></wic-show></p>
+								<wic-increment id="first" contributions="value += 1"><button type="button">Add first</button></wic-increment>
+								<wic-increment contributions="value += 1"><button type="button">Add Second</button></wic-increment>
+								<wic-reset selector="#first"><button type="button">Reset first</button></wic-reset>
+								<wic-reset><button type="button">Reset all</button></wic-reset>
+								<p>Total value: <wic-show expression="value"></wic-show></p>
 							</template>
 						</div>
 					</div>
@@ -827,6 +829,13 @@
 						<pre><code class="language-html" data-example="example-reset"></code></pre>
 					</figure>
 				</div>
+				<h3>Attributes</h3>
+				<table class="attributes">
+					<thead><tr><th scope="col">Attribute</th><th scope="col">Description</th></tr></thead>
+					<tbody>
+						<tr><th scope="row"><code>selector</code></th><td>A CSS selector to reset each matching element and its descendants. Resetting part of the page preserves contributions from elsewhere. Omit <code>selector</code> or leave it blank to reset the whole game.</td></tr>
+					</tbody>
+				</table>
 			</section>
 
 			<section id="wic-debug" hidden>

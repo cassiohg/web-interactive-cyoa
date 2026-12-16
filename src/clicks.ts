@@ -43,9 +43,8 @@ export function initializeClicks(document: Document): void {
 					return handleRollClick(wic, configuration);
 				case 'picker':
 					return handlePickerClick(wic, configuration);
-				case 'provided':
-					if (configuration.element.localName !== 'wic-reset') continue;
-					return reset();
+				case 'reset':
+					return reset(configuration);
 			}
 		}
 	}, true);

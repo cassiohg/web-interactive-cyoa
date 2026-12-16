@@ -118,6 +118,9 @@ function controlMarkup(keep) {
 	<wic-summary data-source="ordinary-match-summary" selector="#@ordinary"></wic-summary>
 	<wic-summary data-source="malformed-summary" selector="["></wic-summary>
 	<wic-summary data-source="unconfigured-summary"></wic-summary>
+	<wic-reset data-source="scoped-reset" selector="#@target"></wic-reset>
+	<wic-reset data-source="malformed-reset" selector="#@target["></wic-reset>
+	<wic-reset data-source="empty-reset" selector></wic-reset>
 	<wic-clipboard data-reference-clipboard>
 		<target-choice data-clipboard-target id="@discarded"></target-choice>
 	</wic-clipboard>
@@ -629,7 +632,9 @@ async function observe(page, name) {
 				location: '#controls > #_controls_target', template: '_controls_Clone-Choice', limit: '16 + _controls_capacity',
 				mode: 'sibling', order: 'before',
 			}).every(([attribute, value]) => retained(forward, attribute, value, keep))
-				&& retained(source('paired-remover'), 'order', 'first', keep));
+				&& retained(source('paired-remover'), 'order', 'first', keep)
+				&& retained(source('scoped-reset'), 'selector', '#_controls_target', keep)
+				&& retained(source('empty-reset'), 'selector', '', keep));
 			check('wellFormedSelectorsWithoutEligibleMatchesAreRetained', hasError('unmatched-cloner')
 				&& !isLocked('unmatched-cloner') && !hasError('unmatched-summary') && !hasError('ordinary-match-summary')
 				&& retained(source('unmatched-cloner'), 'location', '#_controls_no-match', keep)
@@ -639,6 +644,7 @@ async function observe(page, name) {
 				&& !source('missing-location').hasAttribute('location')
 				&& hasError('missing-template') && !isLocked('missing-template') && !source('missing-template').hasAttribute('template'));
 			check('malformedSelectorsAreRemoved', !source('malformed-cloner').hasAttribute('location')
+				&& !source('malformed-reset').hasAttribute('selector')
 				&& hasError('malformed-summary') && !source('malformed-summary').hasAttribute('selector')
 				&& hasError('unconfigured-summary') && !source('unconfigured-summary').hasAttribute('selector'));
 			check('rejectedClonerSettingsAreRemoved', hasError('rejected-cloner') && !isLocked('rejected-cloner')
@@ -917,6 +923,8 @@ function expectedDiagnostics(name) {
 			controlError('missing-target-remover', 'for', '@no-match',
 				'The wic-cloner-remover for attribute must name a live wic-cloner.', '_controls_no-match'),
 			controlError('malformed-summary', 'selector', '[', 'The wic-summary selector attribute must be a valid CSS selector.'),
+			controlError('malformed-reset', 'selector', '#@target[',
+				'The wic-reset selector attribute must be a valid CSS selector.', '#_controls_target['),
 			{
 				type: 'error', selector: '[data-source="rejected-cloner"]', payload: {
 					attributeName: 'limit', attributeValue: "'2'", offendingPart: "'2'",

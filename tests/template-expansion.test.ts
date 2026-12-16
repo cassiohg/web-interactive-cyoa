@@ -1029,7 +1029,7 @@ describe('traverseElements', () => {
 
 		expect(Array.from(wicElementsConfigurations.keys())).toEqual([panel, reset]);
 		expect(wicElementsConfigurations.get(panel)?.kind).toBe('instance');
-		expect(wicElementsConfigurations.get(reset)?.kind).toBe('provided');
+		expect(wicElementsConfigurations.get(reset)?.kind).toBe('reset');
 		expect(inert.getAttribute('scope')).toBe('');
 		expect(counter.id).toBe('@inert');
 		expect(counter.getAttribute('scope')).toBe('');

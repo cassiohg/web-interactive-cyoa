@@ -276,10 +276,21 @@ export function removeDecrement(state: WicState, configuration: DecrementConfigu
 	clearDecrementPairing(increment, configuration);
 }
 
-/** Restores surviving counts and their states while reset has paused reactive evaluation. */
-export function resetIncrements(state: WicState): void {
-	for (const increment of state.increments.values()) {
-		for (const decrement of increment.decrements) decrement.lockedByExpression = false;
+/**
+ * Restores counts and paired control states while reset has paused reactive evaluation.
+ * @param state The WIC lifetime after clone cleanup.
+ * @param elements The matched subtrees, or undefined for a global reset.
+ */
+export function resetIncrements(state: WicState, elements?: ReadonlySet<Element>): void {
+	for (const [element, increment] of state.increments) {
+		// A matched decrement keeps its pairing even when the increment keeps its count and bounds.
+		const resetIncrement = !elements || elements.has(element);
+		for (const decrement of increment.decrements) {
+			if (elements && !elements.has(decrement.element)) continue;
+			if (resetIncrement) decrement.lockedByExpression = false;
+			else applyDecrementLock(state, decrement, false);
+		}
+		if (!resetIncrement) continue;
 		setIncrementBounds(increment, 0, MAX_INCREMENT_COUNT);
 		applyIncrementCount(increment, 0);
 		applyIncrementFrozen(state, increment, false);
