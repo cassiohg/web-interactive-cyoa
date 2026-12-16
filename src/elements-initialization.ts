@@ -1,7 +1,8 @@
 import { traverseElements, type PreparationBatch } from './template-expansion';
 import type { WicElementConfiguration } from './configuration-data';
 import { observeDisplayCopies } from './display-copies';
-import { createCopyResolutionBatch, materializeConfiguration, serializeConfiguration } from './expression-copying';
+import { resolveConfigurationCopies } from './expression-copying';
+import { serializeConfiguration } from './configuration-reading';
 import { initializeIncrementsAndDecrements, type DecrementConfiguration, type IncrementConfiguration } from './increments';
 import { applyConstantInstanceStates, initializeInstanceState } from './reactivity-instance';
 import { activateReactivity, pauseReactivity, setupReactivity } from './reactivity';
@@ -52,11 +53,10 @@ export function initializeElements(
 	}
 
 	// Build the batch after traversal so copies can refer to elements visited later.
-	const batch = createCopyResolutionBatch(state.sources, receivers, state.parameters);
+	resolveConfigurationCopies(state.sources, receivers, state.parameters);
 	const removeShowChildren = (element: Element) => removeElements(state, element.children);
 	for (const { wicElementsConfigurations } of preparations) {
 		for (const configuration of wicElementsConfigurations.values()) {
-			resolveConfigurationCopies(configuration, batch);
 			publishConfigurations(configuration, state.keepConfigurations);
 			setupReactivity(configuration, state, removeShowChildren);
 		}
@@ -157,36 +157,13 @@ function resolveProvidedElementsReferences(
 	return { cloners, removers, decrements, summaries, pickers };
 }
 
-/**
- * Saves one receiver's final configurations from the completed batch.
- * @param configuration Element configuration whose attributes receive the resolved configurations.
- * @param batch Shared copy results for the current traversal.
- */
-function resolveConfigurationCopies(
-	configuration: WicElementConfiguration,
-	batch: ReturnType<typeof createCopyResolutionBatch>,
-): void {
-	if (!configuration.receiver) return;
-	for (const [name, attribute] of configuration.attributes) {
-		if (attribute.kind && attribute.resolved === undefined) {
-			attribute.resolved = materializeConfiguration(batch.get(configuration, name));
-		}
-	}
-}
-
-/** Applies the retention setting using the element's resolved configurations or accepted inert definitions. */
+/** Publish accepted receiver configurations while keeping saved clipboard strings intact. */
 function publishConfigurations(configuration: WicElementConfiguration, keepConfigurations: boolean): void {
-	const { element, attributes, receiver } = configuration;
+	const { element, attributes } = configuration;
 	for (const [name, attribute] of attributes) {
-		if (attribute.kind) {
-			attribute.resolvedValue = receiver
-				? serializeConfiguration(attribute.resolved ?? null) : attribute.definition?.text ?? '';
-		}
 		if (name === 'id') continue;
-		const rejected = attribute.rejected || (attribute.kind && (!attribute.definition ||
-			(receiver && attribute.resolved === null && attribute.definition.kind === 'expression' &&
-				attribute.definition.parts !== null)));
-		if (!keepConfigurations || rejected) element.removeAttribute(name);
-		else element.setAttribute(name, attribute.resolvedValue);
+		if (attribute.kind) attribute.resolvedValue = serializeConfiguration(attribute.resolved ?? null);
+		if (!keepConfigurations || attribute.rejected) element.removeAttribute(name);
+		else if (attribute.kind) element.setAttribute(name, attribute.resolvedValue);
 	}
 }

@@ -1,5 +1,4 @@
 import {
-	clipboardConfigurationKind,
 	INSTANCE_ATTRIBUTES,
 	PROVIDED_ATTRIBUTES,
 	type CapturedAttribute,
@@ -7,7 +6,7 @@ import {
 	type ConfigurationKind,
 	type WicElementConfiguration,
 } from './configuration-data';
-import { discardBareAttributeValue } from './bare-attributes';
+import { discardBareAttributeValue, indexAttributeDepth } from './bare-attributes';
 import { readClonerRemoverSettings, readClonerSettings } from './cloning';
 import {
 	DEFAULT_DYNAMIC_PARAMETERS, substituteParameterValue, type DynamicParameters, type ScopeContext,
@@ -105,14 +104,17 @@ export function processProvidedConfiguration(
 	const clipboard = element.localName === 'wic-clipboard';
 	if (clipboard) {
 		for (const source of element.attributes) {
-			const kind = clipboardConfigurationKind(source.name);
-			if (kind) captureConfigurationAttribute(element, source, kind, true, scope, attributes, parameters);
+			const { name, value } = source;
+			if (name === 'id' || name === 'scope' || name === 'index' || indexAttributeDepth(name, parameters.strings.index)) {
+				continue;
+			}
+			attributes.set(name, { kind: undefined, originalValue: value, resolvedValue: value });
 		}
 	}
 	const settings = readProvidedElementSettings(element, attributes, templates);
 	return {
 		element, id: attributes.get('id')?.resolvedValue ?? null, attributes, scope,
-		copyable: clipboard || settings?.kind === 'increment', receiver: !clipboard,
+		receiver: !clipboard,
 		...(settings ?? { kind: 'provided' as const }),
 	};
 }

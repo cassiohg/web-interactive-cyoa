@@ -66,11 +66,9 @@ describe('captureInstanceConfiguration', () => {
 		const instance = elementFrom('<gear-choice lock="ready" selectable=""></gear-choice>');
 		const inheritedLock: CapturedAttribute = {
 			kind: 'expression', originalValue: 'ready', resolvedValue: 'ready',
-			definition: { kind: 'expression', text: 'ready', parts: { segments: ['ready'] } },
 		};
 		const inheritedSelectable: CapturedAttribute = {
 			kind: 'expression', originalValue: 'allowed', resolvedValue: 'allowed',
-			definition: { kind: 'expression', text: 'allowed', parts: { segments: ['allowed'] } },
 		};
 		const attributes: CapturedAttributes = new Map([
 			['lock', inheritedLock], ['selectable', inheritedSelectable],
@@ -106,10 +104,10 @@ describe('processProvidedConfiguration', () => {
 		expect(errorSpy).not.toHaveBeenCalled();
 	});
 
-	test('saves the clipboard’s full authored names and keeps its stored text after DOM changes', () => {
+	test('saves arbitrary clipboard strings and keeps its stored text after DOM changes', () => {
 		const clipboard = elementFrom(
 			'<wic-clipboard expression-total=" @gold + @@silver " id="@rules" contributions-gear="" expression-="0"'
-			+ ' expression="@ordinary" title="@title"></wic-clipboard>',
+			+ ' expression="@ordinary" title="@title" scope index $ $$></wic-clipboard>',
 		);
 		const scope = extendScope(children, EMPTY_SCOPE, 'trip-a');
 		const configuration = processProvided(clipboard, scope);
@@ -123,9 +121,11 @@ describe('processProvidedConfiguration', () => {
 		expect(configuration.element).toBe(clipboard);
 		expect([...configuration.attributes]).toEqual([
 			['id', capture(undefined, '@rules', '_trip_a_rules')],
-			['expression-total', capture('expression', ' @gold + @@silver ')],
-			['contributions-gear', capture('contributions', '')],
-			['expression-', capture('expression', '0')],
+			['expression-total', capture(undefined, ' @gold + @@silver ')],
+			['contributions-gear', capture(undefined, '')],
+			['expression-', capture(undefined, '0')],
+			['expression', capture(undefined, '@ordinary')],
+			['title', capture(undefined, '@title')],
 		]);
 		expect(errorSpy).not.toHaveBeenCalled();
 	});

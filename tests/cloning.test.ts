@@ -971,10 +971,11 @@ describe('cloner clicks', () => {
 	test('cleans nested contributions and clone-owned clipboards while existing receivers keep their copies', () => {
 		start(`
 			<template id="my-child"></template>
+			<template id="my-reward" arguments="amount" force-select="true" contributions="copy('@rules', 'reward')"></template>
 			<template id="my-root" scope force-select="true" contributions="gold += 1">
-				<wic-clipboard id="@rules" contributions-values="gold += 7"></wic-clipboard>
+				<wic-clipboard id="@rules" contributions-values="gold += 7" reward="gold += amount"></wic-clipboard>
 				<my-child force-select="true" contributions="gold += 3; @local += 2"></my-child>
-				<my-child force-select="true" contributions="copy('@rules', 'contributions-values')"></my-child>
+				<my-reward><arguments amount="7"></arguments></my-reward>
 				<wic-show class="local" expression="@local"></wic-show>
 			</template>
 			<div id="slot"></div>

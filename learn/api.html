@@ -293,6 +293,7 @@
 					</figure>
 				</div>
 				<p>Each instance supplies <code>x</code> once. WIC uses it for both the contribution and the amount displayed by <code>&lt;wic-show&gt;</code> inside the button.</p>
+				<p>For expressions and lists, WIC substitutes arguments in the entire attribute after <a href="#copy">copying</a>, including in copied text. It then validates the result. For other attributes, such as IDs and values on nested <code>&lt;arguments&gt;</code> children, WIC substitutes arguments during expansion after filling placeholders.</p>
 
 				<h3>Inheritance</h3>
 				<p>Set <code>inherit</code> to the ID of a base template to reuse its HTML and attribute defaults. The new template can supply replacements and arguments for all its instances.</p>
@@ -388,24 +389,26 @@
 
 			<section id="copy" hidden>
 				<h2>Copy</h2>
-				<p><code>copy('id', 'attribute')</code> brings a configuration into the element that will use it, called the receiver. Pass the source ID and the full attribute name as two quoted strings.</p>
+				<p><code>copy('id', 'attribute')</code> inserts a saved configuration string at the call's position without adding parentheses or separators. The element that uses the result is the receiver. Pass the source ID and the full attribute name as two string literals.</p>
 
 				<div class="example">
 					<div class="preview">
 						<h3>Live example</h3>
-						<p>The <code>valuie</code> increases by two from the last value entry, and the item count increases by one from the copied list.</p>
+						<p>Select the choice to add two to <code>value</code> and one to <code>items</code>.</p>
 						<div class="demo">
 							<template id="example-copy">
 								<wic-clipboard id="rules"
-									expression-fits="weight <= 2"
-									contributions-basic="value += 1; items += 1"></wic-clipboard>
-								<template id="copy-choice"
-									selectable="copy('rules', 'expression-fits')"
-									contributions="copy('rules', 'contributions-basic')">
+									fits="value <= cap"
+									supplies="value += 1; items += 1"></wic-clipboard>
+								<template id="copy-choice" arguments="cap"
+									selectable="copy('rules', 'fits')"
+									contributions="copy('rules', 'supplies')">
 									<button type="button">Select me</button>
 								</template>
 								<div>
-									<copy-choice contributions="copy('copy-choice', 'contributions'); value += 2"></copy-choice>
+									<copy-choice contributions="copy('copy-choice', 'contributions'); value += 2">
+										<arguments cap="2"></arguments>
+									</copy-choice>
 									<p>Value: <wic-show expression="value"></wic-show></p>
 									<p>Items: <wic-show expression="items"></wic-show></p>
 								</div>
@@ -417,23 +420,21 @@
 						<pre><code class="language-html" data-example="example-copy"></code></pre>
 					</figure>
 				</div>
-				<p>The instance copies its template's list, which copies the clipboard's list. The template's <code>selectable</code> also copies the clipboard's expression and is passed as a default <code>selectable</code> attribute to the instance.</p>
+				<p>The instance copies its template's list, which copies the clipboard's list. Its final <code>"value += 2"</code> entry wins. Its inherited <code>selectable</code> copies <code>"value &lt;= cap"</code> from the clipboard, then the instance's argument sets <code>cap</code> to <code>2</code>.</p>
 
 				<h3>Expressions and lists</h3>
-				<table class="attributes">
-					<thead><tr><th scope="col">What to copy</th><th scope="col">How it works</th></tr></thead>
-					<tbody>
-						<tr><th scope="row">Expression</th><td>An instance, saved template, or element provided by WIC, such as a named <code>wic-show</code> or a <code>wic-clipboard</code>, can supply an eligible nonempty expression by ID. The copied expression acts as one grouped operand. If the source defines <code>gold + bonus</code>, <code>2 * copy('rules', 'expression-cost')</code> means <code>2 * (gold + bonus)</code>.</td></tr>
-						<tr><th scope="row">List</th><td>Instances, saved templates, <code>wic-clipboard</code> and <code>wic-increment</code> can supply compatible lists. Write a standalone <code>copy(...)</code> as a list item to insert entries of the same type at that position. Contributions copy contributions, exclusive groups copy exclusive groups, and colors copy colors. After substitution and validation, the last valid entry for each label wins. Put a local entry after a copy to override an imported entry for the same label.</td></tr>
-					</tbody>
-				</table>
+				<p>WIC validates the complete result according to the receiving attribute after resolving copies and substituting applicable template arguments. A present empty source attribute supplies an empty string.</p>
+				<p>In an <strong>expression</strong>, if <code>rules.cost</code> contains <code>"gold + bonus"</code>, then <code>"2 * copy('rules', 'cost')"</code> becomes <code>"2 * gold + bonus"</code>. Write <code>"2 * (copy('rules', 'cost'))"</code> to multiply the sum.</p>
+				<p>In a <strong>list</strong>, a copy can supply part of an entry or several entries. If <code>kit.amounts</code> contains <code>"2; wood += 1"</code>, then <code>contributions="gold += copy('kit', 'amounts')"</code> becomes <code>"gold += 2; wood += 1"</code>. The last valid entry for each label wins.</p>
 
-				<h3>Copying from templates and instances</h3>
-				<p>When a copy targets a template, WIC checks the requested attribute using the nearest declaration in its inheritance chain. If that definition needs argument substitution, the copy fails at that declaration and WIC explains the reason in the console. A template can still supply its eligible definitions even if it unwraps its instances. An expanded instance supplies definitions after applying defaults and substituting its own arguments.</p>
-				<p>In the inheritance example under <a href="#instances">Instances</a>, copying <code>contributions</code> from <code>choice-b</code> fails because <code>base-choice</code> needs <code>x</code>. If you give the <code>&lt;choice-b&gt;</code> instance <code>id="second"</code>, <code>copy('second', 'contributions')</code> supplies <code>points += 2</code>.</p>
+				<h3>Copy sources</h3>
+				<p>Instances, templates and elements provided by WIC, including <a href="#wic-clipboard"><code>wic-clipboard</code></a>, supply configuration strings. For a template or instance, WIC uses the attribute that wins under the usual template defaults and instance overrides.</p>
 
 				<h3>Chaining and scope</h3>
-				<p>A copied definition can contain more copy calls. Template argument values belong to the instance expansion that used them. During copying, WIC uses the original receiver's <a href="#scope-parameters">scope</a> IDs and <a href="#index-parameters">index</a> values throughout the chain, including in copy addresses, labels, and expressions. For a failed copy, WIC logs the source element and resolved target in the console and discards the affected expression or list item. Other valid list items still apply.</p>
+				<p>A copied string can contain more copy calls. WIC uses the original receiver's <a href="#scope-parameters">scope</a> IDs and <a href="#index-parameters">index</a> values for the receiver's text. WIC leaves calls inside quoted strings as text.</p>
+
+				<h3>Copy failures</h3>
+				<p>An invalid address, a missing target or attribute, or a cycle causes a copy failure. A cycle repeats the same element and attribute in one active chain. WIC logs the source, copy chain, reason, and resolved target when available. It marks the failed call's position and continues processing. During validation WIC discards an expression or list item containing a failure. Other valid items still apply.</p>
 			</section>
 
 			<section id="scope-parameters" hidden>
@@ -511,18 +512,18 @@
 
 			<section id="wic-clipboard" hidden>
 				<h2><code>wic-clipboard</code></h2>
-				<p>Stores reusable expressions and lists. Receivers call <code>copy('clipboard-id', 'attribute')</code> to use them.</p>
+				<p>Stores one string per attribute for use with <a href="#copy"><code>copy('clipboard-id', 'attribute')</code></a>. Each receiver resolves the copied text and validates its own configuration.</p>
 				<div class="example">
 					<div class="preview">
 						<h3>Live example</h3>
-						<p>Select the choice to apply the contribution saved on the clipboard.</p>
+						<p>Click the increment to add two, using the contribution saved on the clipboard.</p>
 						<div class="demo">
 							<template id="example-clipboard">
-								<wic-clipboard id="rules" contributions-example="val += 2"></wic-clipboard>
-								<wic-increment contributions="copy('rules', 'contributions-example')">
-									<button type="button">Select me</button>
+								<wic-clipboard id="rules" sum="val += 2"></wic-clipboard>
+								<wic-increment contributions="copy('rules', 'sum')">
+									<button type="button">Add</button>
 								</wic-increment>
-								<p>Snacks: <wic-show expression="val"></wic-show></p>
+								<p>Value: <wic-show expression="sum"></wic-show></p>
 							</template>
 						</div>
 					</div>
@@ -536,13 +537,13 @@
 					<thead><tr><th scope="col">Attribute</th><th scope="col">Description</th></tr></thead>
 					<tbody>
 						<tr><th scope="row"><code>id</code></th><td>Names the clipboard for copy calls.</td></tr>
-						<tr><th scope="row"><code>expression-*</code></th><td>A named expression, for example <code>expression-price="2"</code>.</td></tr>
-						<tr><th scope="row"><code>contributions-*</code></th><td>A named list of counter contributions.</td></tr>
-						<tr><th scope="row"><code>exclusive-*</code></th><td>A named list of mutual exclusion groups.</td></tr>
-						<tr><th scope="row"><code>colors-*</code></th><td>A named list of CSS class and expression pairs.</td></tr>
+						<tr>
+							<th scope="row">Designer-defined attributes</th>
+							<td>Each attribute stores a string under its full name. The string can contain incomplete configurations, copy calls, or dynamic parameters.</td>
+						</tr>
 					</tbody>
 				</table>
-				<p>Replace <code>*</code> with a name you choose. WIC saves each definition under the full attribute name and resolves its dynamic parameters at the receiver.</p>
+				<p>WIC ignores and removes the clipboard's children. With <a href="#wic-debug"><code>keep-configurations</code></a> active, WIC retains the clipboard with its saved strings and still discards its children.</p>
 			</section>
 
 			<section id="wic-show" hidden>
@@ -844,12 +845,15 @@
 				<div class="example">
 					<div class="preview">
 						<h3>Live example</h3>
-						<p>Toggle the choice and check the browser console for state changes. Inspect the instance to see its retained <code>contributions</code>.</p>
+						<p>Toggle the choice and check the browser console for state changes. Inspect the clipboard for <code>"value += amount"</code> and the instance for its accepted contribution, <code>"value += 1"</code>.</p>
 						<div class="demo">
 							<template id="example-debug">
 								<wic-debug keep-configurations state-change></wic-debug>
-								<template id="choice-to-debug"><button type="button">Select me</button></template>
-								<choice-to-debug id="my-choice" contributions="value += 1"></choice-to-debug>
+								<wic-clipboard id="debug-rules" bonus="value += amount"></wic-clipboard>
+								<template id="choice-to-debug" arguments="amount" contributions="copy('debug-rules', 'bonus')">
+									<button type="button">Select me</button>
+								</template>
+								<choice-to-debug id="my-choice"><arguments amount="1"></arguments></choice-to-debug>
 								<p>Value: <wic-show expression="value"></wic-show></p>
 							</template>
 						</div>
@@ -863,7 +867,10 @@
 				<table class="attributes">
 					<thead><tr><th scope="col">Attribute</th><th scope="col">Description</th></tr></thead>
 					<tbody>
-						<tr><th scope="row"><code>keep-configurations</code></th><td>Retains the evaluated debug element and accepted authored configurations in the DOM so they can be inspected.</td></tr>
+						<tr>
+							<th scope="row"><code>keep-configurations</code></th>
+							<td>Retains the evaluated debug element and saved strings on templates and clipboards. On receivers, it shows the final accepted expressions and lists after copies, substitutions, validation, and list precedence. WIC removes attributes whose expression was discarded and removes discarded items from retained lists.</td>
+						</tr>
 						<tr><th scope="row"><code>state-change</code></th><td>Logs changes to instance states, roll limits and contributions, and increment bounds, contributions, count, lock, and freeze. Each log includes the source element.</td></tr>
 					</tbody>
 				</table>

@@ -56,12 +56,6 @@ export function extendScope(children: ScopeCache, parent: ScopeContext, id: stri
 	return scope;
 }
 
-/** Masks unquoted parameters for source syntax checks without assigning receiver values. */
-export function maskParameters(value: string, parameters: DynamicParameters): string {
-	return value.replace(parameters.runs, (run, scopeRun) =>
-		scopeRun === undefined ? '0' : '_'.repeat(run.length / parameters.strings.scope.length));
-}
-
 /**
  * Replaces runs using saved ancestor prefixes and indexes, leaving inserted text literal.
  * @param value Text to bind in the receiver's enclosing scopes.

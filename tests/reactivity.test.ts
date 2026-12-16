@@ -74,8 +74,8 @@ test('reuses constant expression values across pause, activation and reset', () 
 			<my-choice id="second" selectable exclusive="hand"></my-choice>
 			<wic-picker id="picker" selector="#first" freeze="round(40.25)"></wic-picker>
 			<section id="trip" scope>
-				<wic-clipboard id="@rules" expression-value="round(40.25)"></wic-clipboard>
-				<wic-show id="display" expression="copy('@rules', 'expression-value')"
+				<wic-clipboard id="@rules" value="round("></wic-clipboard>
+				<wic-show id="display" expression="copy('@rules', 'value')40.25)"
 					colors="warm: round(40.25)"></wic-show>
 			</section>
 			<wic-show id="total" expression="gold"></wic-show>

@@ -448,8 +448,8 @@ test('copies a later increment definition through its clipboard contribution lis
 		<template id="my-choice"></template>
 		<my-choice id="choice" contributions="copy('plus', 'contributions')"></my-choice>
 		<wic-show id="bounds" expression="copy('plus', 'min') + ':' + copy('plus', 'max')"></wic-show>
-		<wic-increment id="plus" min="-1" max="3" contributions="copy('prices', 'contributions-cost')"></wic-increment>
-		<wic-clipboard id="prices" contributions-cost="gold += -2; items += 1"></wic-clipboard>
+		<wic-increment id="plus" min="-1" max="3" contributions="gold += copy('prices', 'cost')"></wic-increment>
+		<wic-clipboard id="prices" cost="-2; items += 1"></wic-clipboard>
 		<wic-show id="display" expression="gold + ':' + items"></wic-show>
 	`);
 	expect(element('bounds').textContent).toBe('-1:3');

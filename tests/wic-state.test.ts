@@ -30,7 +30,7 @@ describe('WIC state', () => {
 			attributes: new Map([['contributions', {
 				kind: 'contributions', originalValue: contributions, resolvedValue: contributions,
 			}]]),
-			copyable: true, receiver: true,
+			receiver: true,
 		};
 	}
 
@@ -137,7 +137,7 @@ describe('WIC state', () => {
 		expect(state.templateNestingLimit).toBe(TEMPLATE_NESTING_LIMIT);
 		expect([...state.sources.keys()]).toEqual(['My-Choice']);
 		const source = state.sources.get('My-Choice')!;
-		expect(source).toMatchObject({ id: 'My-Choice', copyable: true, receiver: false });
+		expect(source).toMatchObject({ id: 'My-Choice', receiver: false });
 		expect(source.element).toBe(declaration);
 		expect(source.attributes).toBe(template.configurations);
 		expect(source.scope).toBe(EMPTY_SCOPE);
@@ -149,7 +149,7 @@ describe('WIC state', () => {
 		const first = getWicState();
 		const element = document.createElement('my-choice');
 		first.sources.set('choice', {
-			element, id: 'choice', attributes: new Map(), scope: EMPTY_SCOPE, copyable: true, receiver: true,
+			element, id: 'choice', attributes: new Map(), scope: EMPTY_SCOPE, receiver: true,
 		});
 		first.preparedElements.set(element, 'other');
 		first.preparedScopeIds.set(element, 'choice');

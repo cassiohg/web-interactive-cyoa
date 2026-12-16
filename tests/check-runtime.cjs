@@ -133,7 +133,7 @@ ${indexedMarkup}
 			<button type="button">Add</button>
 		</wic-increment>
 		<wic-show id="runtime-quantity" expression="quantity"></wic-show>
-		<wic-roll id="runtime-roll" counter="rolled" min="1" max="6" limit="3 + extraRolls">
+		<wic-roll id="runtime-roll" counter="rolled" min="1" max="6" limit="copy('runtime-increment', 'max') + 1 + extraRolls">
 			<button type="button">Roll</button>
 		</wic-roll>
 		<reset-choice id="lower-roll-cap" contributions="extraRolls += -1"></reset-choice>
@@ -414,6 +414,7 @@ async function checkCase(context, origin, name) {
 		});
 		result.initialized = await snapshot(page, authoredReferences);
 		result.numbered = await page.evaluate(snapshotNumbered, indexToken);
+		result.rollLimit = await page.locator('#runtime-roll').getAttribute('limit');
 		result.processedWithLoadHeld = !afterLoad && !gates.get(name).image.open;
 		if (beforeNativeDcl) result.startupBeforeDcl = await snapshotStartup(page);
 		if (renderBlocking) {
@@ -581,6 +582,7 @@ async function checkCase(context, origin, name) {
 			}),
 			incrementPairCountsClicks: result.decrementInitiallyLocked && result.incrementAtCap &&
 				result.incrementAfterDecrementUnlocked,
+			rollLimitCopiesProvidedConfiguration: result.rollLimit === '2 + 1 + extraRolls',
 			rollRejectsCandidatesAndRestoresHistory: !parser || isDeepStrictEqual(result.rollSnapshots, [
 				['2:false', 3], ['5:false', 4], ['4:true', 5], ['4:true', 5], ['5:true', 5], ['4:false', 5],
 				['1:false', 6], ['6:true', 7], ['6:true', 7],
