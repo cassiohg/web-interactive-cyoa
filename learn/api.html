@@ -177,7 +177,7 @@
 						<p>The first button adds 1 point by default. The second overrides that value and adds 2 points.</p>
 						<div class="demo">
 							<template id="example-instances">
-								<template id="choice-a" contributions="points += 1">
+								<template id="choice-a" selectable contributions="points += 1">
 									<button type="button">Select me</button>
 								</template>
 
@@ -208,12 +208,12 @@
 					<thead><tr><th scope="col">Attribute</th><th scope="col">Description</th></tr></thead>
 					<tbody>
 						<tr><th scope="row"><code>id</code></th><td>Names the instance for references such as <code>selected('rope')</code> and <code>copy('rope', 'contributions')</code>. WIC assigns an automatic ID to instances missing one.</td></tr>
-						<tr><th scope="row"><code>selectable</code></th><td>A truthy expression allows selection. Without a valid expression, it defaults to true only if <code>selectable</code> or <code>contributions</code> is present, false otherwise. For a deselected instance, the expression sees counter totals with that instance's contributions added. A falsy result deselects it under the selection precedence. Usage recommendation is game, or section, constraints.</td></tr>
+						<tr><th scope="row"><code>selectable</code></th><td>A truthy expression allows selection. A present attribute defaults the state to true when its expression is empty or invalid. An absent attribute defaults the state to false. For a deselected instance, the expression sees counter totals with that instance's contributions added. A falsy result deselects it under the selection precedence. Usage recommendation is game, or section, constraints.</td></tr>
 						<tr><th scope="row"><code>lock</code></th><td>A truthy expression locks and deselects the instance. Usage recommendation is instance's requirements.</td></tr>
 						<tr><th scope="row"><code>force-select</code></th><td>When the expression becomes truthy, WIC saves the previous selection and forces selection. When it becomes falsy, WIC restores the saved selection subject to the current lock and selectable rules.</td></tr>
 						<tr><th scope="row"><code>freeze</code></th><td>A truthy expression holds selection, lock, forced selection, and colors. It also blocks selection clicks.</td></tr>
 						<tr><th scope="row"><code>hide</code></th><td>A truthy expression hides the instance and removes it from the layout.</td></tr>
-						<tr><th scope="row"><code>contributions</code></th><td>A list of amounts to add to counters in the form <code>counter1 += expression1; counter2 += expression2</code>. WIC adds them while the instance is selected and updates them as their expressions change.</td></tr>
+						<tr><th scope="row"><code>contributions</code></th><td>A list of amounts to add to counters in the form <code>counter1 += expression1; counter2 += expression2</code>. WIC adds them while the instance is selected and updates them as their expressions change. Give a contributing instance its own or an inherited <code>selectable</code> attribute to make it eligible for clicks.</td></tr>
 						<tr><th scope="row"><code>exclusive</code></th><td>A list of mutual exclusion group names with optional paired expression in the form <code>group1; group 2: expression; group 3</code>. Selecting an instance attempts to deselect others in its active groups. Active groups are groups which expressions are truthy. A name with no paired expression means group is always true.</td></tr>
 						<tr><th scope="row"><code>colors</code></th><td>A list of css class with paired expression in the form <code>class1 : expression1; class2: expression2</code>. WIC applies each class while its expression is truthy.</td></tr>
 					</tbody>
@@ -224,7 +224,7 @@
 				<table class="attributes">
 					<thead><tr><th scope="col">Class</th><th scope="col">When it applies</th></tr></thead>
 					<tbody>
-						<tr><th scope="row"><code>.selected</code></th><td>The instance is selected, either manually, by a click, or by force selection. Instances can be manually selected if they are eligible for clicks, which means they have an existing attribute <code>selectable</code> or an existing attribute <code>contributions</code>.</td></tr>
+						<tr><th scope="row"><code>.selected</code></th><td>The instance is selected by a manual click on the instance, by a template-backed picker, or by force-selection. An instance's <code>selectable</code> presence makes it eligible for selection clicks.</td></tr>
 						<tr><th scope="row"><code>.forceSelected</code></th><td>The instance is force-selected.</td></tr>
 						<tr><th scope="row"><code>.locked</code></th><td>The instance is locked and not force-selected.</td></tr>
 						<tr><th scope="row"><code>.unselectable</code></th><td>The instance is not locked, not force-selected and its resolved <code>selectable</code> expression, considering the values its contributions will provide, is false. Instances not eligible for clicks don't get this class.</td></tr>
@@ -241,7 +241,7 @@
 						<p>The first button keeps the default label. The second replaces it with “Option 2”.</p>
 						<div class="demo" data-title="Placeholders and replacements">
 							<template id="example-replacements">
-								<template id="choice-a" contributions="points += 1">
+								<template id="choice-a" selectable contributions="points += 1">
 									<button type="button">
 										<placeholder for="name">Option 1</placeholder>
 									</button>
@@ -269,7 +269,7 @@
 						<p>Select each option to add the points shown on its button.</p>
 						<div class="demo" data-title="Template arguments">
 							<template id="example-template-arguments">
-								<template id="choice-a" arguments="x" contributions="points += x">
+								<template id="choice-a" arguments="x" selectable contributions="points += x">
 									<button type="button">
 										<placeholder for="name">Option 1</placeholder>
 										(+<wic-show expression="x"></wic-show>)
@@ -303,7 +303,7 @@
 						<p>Each template supplies its own point value, so both instances can be empty.</p>
 						<div class="demo" data-title="Inheritance">
 							<template id="example-inheritance">
-								<template id="base-choice" arguments="x" contributions="points += x">
+								<template id="base-choice" arguments="x" selectable contributions="points += x">
 									<button type="button">
 										<placeholder for="name">Option 1</placeholder>
 										(+<wic-show expression="x"></wic-show>)
@@ -339,7 +339,7 @@
 						<p>Select the choice to see the selection state and the value rounded to two places.</p>
 						<div class="demo">
 							<template id="example-expressions">
-								<template id="expression-choice" contributions="value += 5">
+								<template id="expression-choice" selectable contributions="value += 5">
 									<button type="button">Select me</button>
 								</template>
 								<expression-choice id="choice"></expression-choice>
@@ -446,7 +446,7 @@
 						<p>Toggle either button to update their counter. Both use the same template and contribution.</p>
 						<div class="demo">
 							<template id="example-scope-parameters">
-								<template id="scope-choice" contributions="@value += 1">
+								<template id="scope-choice" selectable contributions="@value += 1">
 									<button type="button">Select me</button>
 									<p><placeholder for="what">A value</placeholder>: <wic-show expression="@value"></wic-show></p>
 								</template>
@@ -483,7 +483,7 @@
 						<p>The choices start at 1. Preparing the first choice advances the index to 2 for the second. Toggle either choice to update the count.</p>
 						<div class="demo">
 							<template id="example-index-parameters">
-								<template id="index-choice" contributions="choices += 1">
+								<template id="index-choice" selectable contributions="choices += 1">
 									<button type="button">Choice <wic-show expression="$"></wic-show></button>
 								</template>
 								<div index="1">
@@ -796,7 +796,7 @@
 					<tbody>
 						<tr><th scope="row"><code>id</code></th><td>Prefixes IDs in the picker's menu and slot copies. WIC assigns an ID when absent.</td></tr>
 						<tr><th scope="row"><code>selector</code></th><td>A CSS selector. On its own, it offers already-selected instances on the page. With a template, it filters instances inside the expansion.</td></tr>
-						<tr><th scope="row"><code>template</code></th><td>The ID of a saved template whose instances retain their elements (no attribute <code>unwrap</code>). WIC expands it off the page. Picking an available unselected option selects the source instance.</td></tr>
+						<tr><th scope="row"><code>template</code></th><td>The ID of a saved template whose instances retain their elements (no attribute <code>unwrap</code>). WIC expands it off the page. An unselected option needs a true <code>selectable</code> state and an unlocked source. Picking it selects the source instance.</td></tr>
 						<tr><th scope="row"><code>menu-empty</code></th><td>The ID of a saved template to display when the open menu has zero available options. The open menu is empty by default.</td></tr>
 						<tr><th scope="row"><code>repeatable</code></th><td>Bare. Offers options already held by other pickers that use the same source instances.</td></tr>
 						<tr><th scope="row"><code>independent</code></th><td>Bare. Gives this picker its own template expansion and selection states. Pickers using the same template share one expansion by default.</td></tr>
@@ -850,7 +850,7 @@
 							<template id="example-debug">
 								<wic-debug keep-configurations state-change></wic-debug>
 								<wic-clipboard id="debug-rules" bonus="value += amount"></wic-clipboard>
-								<template id="choice-to-debug" arguments="amount" contributions="copy('debug-rules', 'bonus')">
+								<template id="choice-to-debug" arguments="amount" selectable contributions="copy('debug-rules', 'bonus')">
 									<button type="button">Select me</button>
 								</template>
 								<choice-to-debug id="my-choice"><arguments amount="1"></arguments></choice-to-debug>

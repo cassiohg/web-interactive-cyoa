@@ -263,7 +263,7 @@ describe('initializeElements', () => {
 		// Empty values keep presence. The rejected lock masks the base even without an attribute in the DOM.
 		for (const id of ['missing', 'overridden', 'invalid', 'valid']) {
 			const record = sources.get(id)!;
-			expect(record).toMatchObject({ selectablePresent: true, contributionsPresent: true, reactive: true });
+			expect(record).toMatchObject({ selectablePresent: true, reactive: true });
 			expect(record.element.hasAttribute('lock')).toBe(false);
 			expect(record.attributes.get('lock')).toMatchObject({ originalValue: '(', resolved: null });
 			expect(errorSpy).toHaveBeenCalledWith(expect.objectContaining({

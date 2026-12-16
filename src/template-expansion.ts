@@ -30,8 +30,6 @@ export interface PreparedInstance {
 	readonly template: SavedTemplate;
 	/** Captured after template defaults, before later validation or attribute removal. */
 	readonly selectablePresent: boolean;
-	/** Captured after template defaults, before later validation or attribute removal. */
-	readonly contributionsPresent: boolean;
 	/** Behavior configuration was present after defaults and before instance validation. */
 	readonly reactive: boolean;
 }
@@ -223,14 +221,13 @@ export function expandInstance(
 	const attributes: CapturedAttributes = new Map();
 	const content = resolveTemplateContent(element, template, attributes, expansion);
 
-	// Keep the instance's attribute storage and saved presence together before later validation or cleanup.
+	// Save selectable presence and determine reactivity before later validation or cleanup.
 	const selectablePresent = element.hasAttribute('selectable');
-	const contributionsPresent = element.hasAttribute('contributions');
-	const reactive = selectablePresent || contributionsPresent ||
+	const reactive = selectablePresent ||
 		INSTANCE_ATTRIBUTES.some(([name, kind]) => kind !== undefined && element.hasAttribute(name));
 	if (reactive || element.hasAttribute('scope')) allocateId(element, reservedIds);
 	const record: PreparedInstance = {
-		attributes, template, selectablePresent, contributionsPresent, reactive,
+		attributes, template, selectablePresent, reactive,
 	};
 
 	// Replace only this instance's content, preserving nested replacement wrappers for their later callers.

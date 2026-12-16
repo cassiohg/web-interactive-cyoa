@@ -84,21 +84,21 @@ describe('expandInstance', () => {
 	});
 
 	test.each([
-		{ name: 'no behavior', defaults: '', attributes: '', selectable: false, contributions: false },
-		{ name: 'incomplete template lock', defaults: 'lock="("', attributes: '', selectable: false, contributions: false },
+		{ name: 'no behavior', defaults: '', attributes: '', selectable: false, reactive: false },
+		{ name: 'incomplete template lock', defaults: 'lock="("', attributes: '', selectable: false, reactive: true },
 		{
 			name: 'incomplete template selectable',
-			defaults: 'selectable="("', attributes: '', selectable: true, contributions: false,
+			defaults: 'selectable="("', attributes: '', selectable: true, reactive: true,
 		},
-		{ name: 'bare template selectable', defaults: 'selectable', attributes: '', selectable: true, contributions: false },
+		{ name: 'bare template selectable', defaults: 'selectable', attributes: '', selectable: true, reactive: true },
 		{
 			name: 'incomplete instance selectable',
-			defaults: '', attributes: 'selectable="("', selectable: true, contributions: false,
+			defaults: '', attributes: 'selectable="("', selectable: true, reactive: true,
 		},
-		{ name: 'empty instance contributions', defaults: '', attributes: 'contributions=""', selectable: false, contributions: true },
+		{ name: 'empty instance contributions', defaults: '', attributes: 'contributions=""', selectable: false, reactive: true },
 		{
 			name: 'template contributions and instance selectable',
-			defaults: 'contributions="invalid expression"', attributes: 'selectable=""', selectable: true, contributions: true,
+			defaults: 'contributions="invalid expression"', attributes: 'selectable=""', selectable: true, reactive: true,
 		},
 	])('retains post-default presence and assigns IDs based on it for $name', scenario => {
 		// Presence determines reactivity before a receiver validates the supplied values.
@@ -110,19 +110,20 @@ describe('expandInstance', () => {
 		const instance = document.querySelector('my-choice')!;
 		const record = expandInstance(instance, saved);
 
-		if (scenario.defaults || scenario.attributes) {
+		expect(record.reactive).toBe(scenario.reactive);
+		if (scenario.reactive) {
 			expect(instance.id).toMatch(/^my-choice_\d+$/);
 		} else expect(instance.hasAttribute('id')).toBe(false);
 
-		// Both removals and later additions leave the lifetime configuration presence unchanged.
+		// Removing or adding attributes leaves saved selectable presence and reactivity unchanged.
 		instance.removeAttribute('selectable');
 		instance.removeAttribute('contributions');
 		expect(record.selectablePresent).toBe(scenario.selectable);
-		expect(record.contributionsPresent).toBe(scenario.contributions);
+		expect(record.reactive).toBe(scenario.reactive);
 		instance.setAttribute('selectable', 'later');
 		instance.setAttribute('contributions', 'later');
 		expect(record.selectablePresent).toBe(scenario.selectable);
-		expect(record.contributionsPresent).toBe(scenario.contributions);
+		expect(record.reactive).toBe(scenario.reactive);
 		expect(record.template).toBe(saved);
 	});
 

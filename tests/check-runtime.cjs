@@ -125,10 +125,10 @@ ${indexedMarkup}
 		<template id="reset-choice"><span class="reset-pick">Pick</span><placeholder for="body"></placeholder></template>
 		<reset-choice id="reset-forced" force-select="true" contributions="gold += 5" freeze="true"
 			colors="warm: gold >= 5"></reset-choice>
-		<reset-choice id="reset-player" contributions="gold += 3" exclusive="equipment">
+		<reset-choice id="reset-player" selectable contributions="gold += 3" exclusive="equipment">
 			<replacement for="body"><wic-reset><span id="reset-target">Reset</span></wic-reset></replacement>
 		</reset-choice>
-		<reset-choice id="reset-alternate" contributions="gold += 7" exclusive="equipment"></reset-choice>
+		<reset-choice id="reset-alternate" selectable contributions="gold += 7" exclusive="equipment"></reset-choice>
 		<wic-show id="reset-total" expression="gold" colors="rich: gold > 5"></wic-show>
 		<wic-decrement id="runtime-decrement" for="runtime-increment"><button type="button">Remove</button></wic-decrement>
 		<wic-increment id="runtime-increment" max="2" contributions="quantity += 1">
@@ -138,8 +138,8 @@ ${indexedMarkup}
 		<wic-roll id="runtime-roll" counter="rolled" min="1" max="6" limit="copy('runtime-increment', 'max') + 1 + extraRolls">
 			<button type="button">Roll</button>
 		</wic-roll>
-		<reset-choice id="lower-roll-cap" contributions="extraRolls += -1"></reset-choice>
-		<reset-choice id="raise-roll-cap" contributions="extraRolls += 3"></reset-choice>
+		<reset-choice id="lower-roll-cap" selectable contributions="extraRolls += -1"></reset-choice>
+		<reset-choice id="raise-roll-cap" selectable contributions="extraRolls += 3"></reset-choice>
 		<wic-show id="runtime-roll-total" expression="rolled + ':' + locked('runtime-roll')"></wic-show>
 ${scripts}
 		<img src="/image-gate.png?case=${name}" alt="" />${closingMarkup}`;

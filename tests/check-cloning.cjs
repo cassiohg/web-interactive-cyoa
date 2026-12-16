@@ -35,7 +35,7 @@ const fixture = `<!doctype html>
 <guard-source-choice id="guard-source" force-select="true"></guard-source-choice>
 <template id="live-control"><placeholder for="label"></placeholder></template>
 <template id="live-choice" force-select="true" contributions="liveClones += 1"><span>Live clone</span></template>
-<live-control id="raise-limit" contributions="extraCapacity += 2">
+<live-control id="raise-limit" selectable contributions="extraCapacity += 2">
   <replacement for="label">Raise limit</replacement>
 </live-control>
 <live-control id="freeze-live" selectable><replacement for="label">Freeze cloner</replacement></live-control>

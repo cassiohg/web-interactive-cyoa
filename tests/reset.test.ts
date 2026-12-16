@@ -54,7 +54,7 @@ function add(markup: string): void {
 test.each([false, true])('uses the saved selector against current matches (retention: %j)', keep => {
 	using errors = spyOn(diagnostics, 'error').mockImplementation(() => {});
 	start(`
-		<template id="my-choice"></template>
+		<template id="my-choice" selectable></template>
 		<section id="kit" scope>
 			<my-choice id="first" class="_kit_item" contributions="gold += 3"></my-choice>
 			<my-choice id="second" contributions="gold += 5"></my-choice>
@@ -97,7 +97,7 @@ test.each([false, true])('uses the saved selector against current matches (reten
 
 test('settles overlapping and disjoint reset matches together before applying outside locks', () => {
 	start(`
-		<template id="my-choice"></template>
+		<template id="my-choice" selectable></template>
 		<section class="area"><my-choice id="a" contributions="balance += 1; gold += 3"></my-choice></section>
 		<my-choice id="b" class="area" contributions="balance += -1; gold += 2"></my-choice>
 		<my-choice id="keep" contributions="gold += 5" lock="balance != 0"></my-choice>
@@ -123,7 +123,7 @@ test('settles overlapping and disjoint reset matches together before applying ou
 
 test('discards only matched selections saved by force-selection and respects outside frozen state', () => {
 	start(`
-		<template id="my-choice" contributions="gold += 1"></template>
+		<template id="my-choice" selectable contributions="gold += 1"></template>
 		<my-choice id="hold"></my-choice>
 		<my-choice id="inside" class="area" force-select="selected('hold')"></my-choice>
 		<my-choice id="outside" force-select="selected('hold')"></my-choice>
@@ -178,7 +178,7 @@ test('repeated resets clear player selections and reapply unchanged forced contr
 	start(`
 		<template id="my-choice"></template>
 		<my-choice id="fixed" force-select="true" contributions="gold += 5"></my-choice>
-		<my-choice id="player" contributions="gold += 3"></my-choice>
+		<my-choice id="player" selectable contributions="gold += 3"></my-choice>
 		<wic-show id="total" expression="gold" colors="rich: gold > 5"></wic-show>
 	`);
 
@@ -200,11 +200,12 @@ test('reset discards the selection saved at the start of force-selection', () =>
 	start(`
 		<template id="my-choice"></template>
 		<my-choice id="force" selectable></my-choice>
-		<my-choice id="choice" force-select="selected('force')" contributions="gold += 3"></my-choice>
+		<my-choice id="choice" selectable force-select="selected('force')" contributions="gold += 3"></my-choice>
 		<wic-show id="total" expression="gold"></wic-show>
 	`);
 
 	click('choice');
+	expect(element('choice').classList.contains('selected')).toBe(true);
 	click('force');
 	expect(element('choice').matches('.selected.forceSelected')).toBe(true);
 
@@ -248,7 +249,8 @@ test.each([false, true])('uses saved configuration despite edited attributes (re
 	start(`
 		<template id="my-choice"></template>
 		<my-choice id="present" selectable></my-choice>
-		<my-choice id="contributing" contributions="gold += 2"></my-choice>
+		<my-choice id="contributing" selectable contributions="gold += 2"></my-choice>
+		<my-choice id="passive" contributions="gold += 20"></my-choice>
 		<my-choice id="absent"></my-choice>
 		<my-choice id="saved" force-select="true" contributions="gold += 5" freeze="true"
 			hide="true" colors="warm: true"></my-choice>
@@ -258,6 +260,7 @@ test.each([false, true])('uses saved configuration despite edited attributes (re
 	click('contributing');
 	element('present').removeAttribute('selectable');
 	element('contributing').removeAttribute('contributions');
+	element('passive').setAttribute('selectable', 'true');
 	element('absent').setAttribute('selectable', 'true');
 	element('saved').setAttribute('force-select', 'false');
 	element('saved').setAttribute('contributions', 'gold += 100');
@@ -270,6 +273,7 @@ test.each([false, true])('uses saved configuration despite edited attributes (re
 
 	expect(getWicState().lookupStates('present')).toMatchObject({ selectable: true, selected: false });
 	expect(getWicState().lookupStates('contributing')).toMatchObject({ selectable: true, selected: false });
+	expect(getWicState().lookupStates('passive')).toMatchObject({ selectable: false, selected: false });
 	expect(getWicState().lookupStates('absent')).toMatchObject({
 		selectable: false, selected: false, locked: false, forceSelected: false, frozen: false, hidden: false,
 	});
@@ -281,9 +285,11 @@ test.each([false, true])('uses saved configuration despite edited attributes (re
 	expect(element('total').textContent).toBe('5');
 	click('present');
 	click('contributing');
+	click('passive');
 	click('absent');
 	expect(element('present').classList.contains('selected')).toBe(true);
 	expect(element('contributing').classList.contains('selected')).toBe(true);
+	expect(element('passive').matches('.selected, .unselectable')).toBe(false);
 	expect(element('absent').classList.contains('selected')).toBe(false);
 	expect(element('total').textContent).toBe('7');
 });
@@ -292,13 +298,15 @@ test('zeros overflowed totals after all previous contributions have been withdra
 	const errors = spyOn(diagnostics, 'error').mockImplementation(() => {});
 	try {
 		start(`
-			<template id="my-choice"></template>
+			<template id="my-choice" selectable></template>
 			<my-choice id="first" contributions="gold += 1e308; __proto__ += -1e308"></my-choice>
 			<my-choice id="second" contributions="gold += 1e308; __proto__ += -1e308"></my-choice>
 			<wic-show id="total" expression="gold + ':' + __proto__"></wic-show>
 		`);
 		click('first');
 		click('second');
+		expect(element('first').classList.contains('selected')).toBe(true);
+		expect(element('second').classList.contains('selected')).toBe(true);
 		expect(element('total').textContent).toBe('0:0');
 		// Seed the aggregate overflow through the counter writer without relying on authored contributions.
 		const state = getWicState();
@@ -326,11 +334,11 @@ test('zeros overflowed totals after all previous contributions have been withdra
 test('restores defaults for instances prepared in later batches', () => {
 	start(`
 		<template id="my-choice"></template>
-		<my-choice id="initial" contributions="gold += 2"></my-choice>
+		<my-choice id="initial" selectable contributions="gold += 2"></my-choice>
 		<wic-show id="total" expression="gold"></wic-show>
 	`);
 	add(`
-		<my-choice id="later-player" contributions="gold += 3"></my-choice>
+		<my-choice id="later-player" selectable contributions="gold += 3"></my-choice>
 		<my-choice id="later-fixed" force-select="true" contributions="gold += 7"></my-choice>
 	`);
 	click('initial');

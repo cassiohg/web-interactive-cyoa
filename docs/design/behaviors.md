@@ -185,7 +185,7 @@ WIC saves each expression or list default as authored. Discovery leaves its synt
 
 For example, with `arguments="items"` and `contributions="items"`, an instance can supply the whole list with `<arguments items="gold += 2; wood += 1"></arguments>`.
 
-If validation rejects the winning value, WIC keeps the saved string available for copying and does not fall back to a lower-priority default. WIC preserves the presence of `selectable` and `contributions` even when validation rejects their values. A bare, empty, or whitespace-only `selectable` supplies the presence-only setting described under [Instance states](#instance-states).
+If validation rejects the winning value, WIC keeps the saved string available for copying and does not fall back to a lower-priority default. WIC saves whether the instance has a `selectable` attribute after applying template defaults and before validating or removing configuration attributes. This determines [click eligibility](#clicks) and the [selectable default](#instance-states) for the instance's lifetime.
 
 An instance without an `id` attribute receives an [automatic ID](#automatic-id) when it establishes a [scope](#scope-parameters) or has reactive behavior. A [static instance](#instance-states) without `scope` has an ID only if the designer supplies one.
 
@@ -322,23 +322,24 @@ The attributes are: `selectable` controlling `selectable` state, `lock` controll
 Another state is the `selected` state, which is not an attribute and is controlled by the player selecting, or deselecting it, through clicks, and the value of the other states.
 If the expression is invalid, discarded, an empty string, the attribute is undefined or attribute value is undefined, the state assumes their default value.
 
-An instance is static when, after template defaults are applied, it has neither saved `selectable` nor `contributions` presence and none of the `lock`, `force-select`, `freeze`, `hide`, `exclusive`, or `colors` attributes. WIC makes this determination before validating or removing instance configuration. A static instance uses its default state values directly, without reactive state, effects, or memos.
+An instance is static when, after template defaults are applied, it has none of the `selectable`, `contributions`, `lock`, `force-select`, `freeze`, `hide`, `exclusive`, or `colors` attributes. WIC makes this determination before validating or removing instance configuration. A static instance uses its default state values directly, without reactive state, effects, or memos.
 
 WIC uses Solid 2 signals, `createEffect()`, and `createMemo()` to evaluate and apply reactive instance behavior. Expressions in those memos and effects establish the dependencies that cause reevaluation.
 
 While an instance `selected` state is true, it receives class `.selected`. Default value is false.
 
-While `selectable` expression is falsy, `selectable` state should be false, the instance `selected` state should remain false and clicks don't toggle its selected state.
-While `selectable` expression is truthy, `selectable` state should be true and the instance can receive clicks to toggle its selected state. The selectable state defaults to false only when neither `selectable` nor `contributions` has saved presence after template defaults are applied. Otherwise, it defaults to true. WIC uses that saved attribute presence for the instance's lifetime, including after it discards an invalid expression or removes configuration attributes. Higher-precedence states still apply.
+The `selectable` state defaults to true when the instance has a `selectable` attribute after [template defaults](#template-attribute-defaults) are applied and false otherwise. A valid `selectable` expression sets the state to true when its result is truthy and false when its result is falsy.
+
+While `selectable` is true, the player can click the instance to toggle its selection. When `selectable` becomes false, WIC deselects the instance and keeps it deselected while the state remains false. Higher-precedence states still apply.
 
 For example, an instance with `id="choice1" selectable="gold >"` remains eligible for clicks even though WIC discards its incomplete expression. Its selectable default is true, so `selectable("choice1")` returns true unless a higher-precedence state makes it false. Another receiver can still use the saved string. Writing `copy("choice1", "selectable") 5` produces `gold > 5`.
 
-A bare `selectable` attribute, an explicit empty value and a whitespace-only value request that saved-presence default without a parsing error. A copy supplies the saved string, including an empty string for a bare attribute.
+A bare, empty, or whitespace-only `selectable` attribute uses the default of true without a parsing error. A copy supplies the saved string, including an empty string for a bare attribute.
 
 For an unfrozen instance, WIC applies the first matching class in this order. `.forceSelected` matches when `forceSelected` is true. `.locked` matches when `locked` is true. `.unselectable` matches when the instance is [eligible for clicks](#clicks) and its resolved `selectable` state is false.
 
 While `lock` is truthy, WIC sets `locked` to true and `selected` to false. The instance stays deselected and clicks cannot toggle its selection.
-While `lock` is falsy, `locked` is false and the instance can receive clicks to toggle its selected state. `lock` defaults to false when absent.
+While `lock` is falsy, `locked` is false. `lock` defaults to false when absent.
 
 While `force-select` is truthy, WIC sets `forceSelected` to true. When `forceSelected` becomes true, WIC saves the instance's current `selected` value before forcing it to true. The instance stays selected even if `lock` is truthy or `selectable` is falsy. Clicks cannot toggle its selection.
 While `force-select` is falsy, WIC sets `forceSelected` to false. When `forceSelected` becomes false, WIC restores the saved `selected` value subject to the current `lock` and `selectable` rules, then discards the saved value. Clicks can toggle selection under the normal rules. The default `forceSelected` state is false when the attribute is absent.
@@ -953,7 +954,7 @@ For a cycle involving a picker, WIC omits only the copy that would complete the 
 
 # Clicks
 
-WIC determines a template instance’s click eligibility from saved `selectable` or `contributions` presence after template defaults are applied. The instance remains eligible when a saved presence flag comes from a rejected value. This eligibility is saved for the instance’s lifetime. The same saved attribute presence determines the selectable default described in [Instance states](#instance-states). The instance’s current behavior states determine whether a click can change its selection.
+A template instance is eligible to receive clicks if and only if it had a `selectable` attribute after WIC applied [template defaults](#template-attribute-defaults). The instance remains eligible even if WIC discards the expression. Its current [behavior states](#instance-states) determine whether a click can change its selection.
 Starting with the clicked element and proceeding through its ancestors, WIC chooses the first element eligible to receive clicks as the click’s only WIC target. That element remains the target even if it currently cannot perform its action; WIC does not try an ancestor instead.
 Enable user click capture after the initial state changes and DOM effects, including those caused by freeze expressions, have settled.
 

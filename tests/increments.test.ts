@@ -160,7 +160,7 @@ test('scales all remaining contributions with a live expression shared by a coun
 	const price = 'round(bonus + 42.25)';
 	start(`
 		<template id="my-choice"></template>
-		<my-choice id="bonus" contributions="bonus += 2"></my-choice>
+		<my-choice id="bonus" selectable contributions="bonus += 2"></my-choice>
 		<wic-increment id="plus" contributions="items += 1; gold += -3; cost += ${price}"></wic-increment>
 		<wic-decrement id="minus" for="plus"></wic-decrement>
 		<wic-show id="price" expression="${price}"></wic-show>
@@ -277,7 +277,7 @@ test('applies bounds together and recovers from invalid results using the last a
 test('holds bounds, locks and colors through freeze while contribution amounts stay live', () => {
 	start(`
 		<template id="my-choice"></template>
-		<my-choice id="budget" contributions="budget += 2"></my-choice>
+		<my-choice id="budget" selectable contributions="budget += 2"></my-choice>
 		<my-choice id="hold" selectable></my-choice>
 		<wic-increment id="plus" max="2 + budget" freeze="selected('hold')"
 			colors="ample: budget > 0; scarce: budget == 0" contributions="items += 1; gold += 1 + budget"></wic-increment>
@@ -446,7 +446,7 @@ test('resets earned count and frozen states, then accepts new increments', () =>
 test('copies a later increment definition through its clipboard contribution list', () => {
 	start(`
 		<template id="my-choice"></template>
-		<my-choice id="choice" contributions="copy('plus', 'contributions')"></my-choice>
+		<my-choice id="choice" selectable contributions="copy('plus', 'contributions')"></my-choice>
 		<wic-show id="bounds" expression="copy('plus', 'min') + ':' + copy('plus', 'max')"></wic-show>
 		<wic-increment id="plus" min="-1" max="3" contributions="gold += copy('prices', 'cost')"></wic-increment>
 		<wic-clipboard id="prices" cost="-2; items += 1"></wic-clipboard>

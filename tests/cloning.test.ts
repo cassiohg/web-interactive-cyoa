@@ -434,7 +434,7 @@ describe('cloner clicks', () => {
 		start(`
 			<template id="my-choice"></template>
 			<template id="my-clone" force-select="true" contributions="tokens += 1"></template>
-			<my-choice id="dip" contributions="demand += 2"></my-choice>
+			<my-choice id="dip" selectable contributions="demand += 2"></my-choice>
 			<my-choice id="relief" force-select="demand > 0 && !selected('cut')"
 				lock="selected('cut')" contributions="relief += 2"></my-choice>
 			<my-choice id="cut" selectable></my-choice>
@@ -520,7 +520,7 @@ describe('cloner clicks', () => {
 		start(`
 			<template id="my-choice"></template>
 			<my-choice id="hold" selectable></my-choice>
-			<my-choice id="budget" contributions="capacity += 2"></my-choice>
+			<my-choice id="budget" selectable contributions="capacity += 2"></my-choice>
 			<div id="slot"></div>
 			<wic-cloner id="create" template="my-choice" location="#slot" limit="3 + capacity"
 				freeze="selected('hold')"></wic-cloner>
@@ -649,7 +649,7 @@ describe('cloner clicks', () => {
 		start(`
 			<template id="my-choice"></template>
 			<template id="gate-holder"><my-choice id="gate" lock="true"></my-choice></template>
-			<my-choice id="enable" contributions="enabled += 1"></my-choice>
+			<my-choice id="enable" selectable contributions="enabled += 1"></my-choice>
 			<div id="slot"></div>
 			<wic-cloner id="create" template="gate-holder" location="#slot"></wic-cloner>
 			<wic-cloner-remover id="remove" for="create"></wic-cloner-remover>
@@ -893,7 +893,7 @@ describe('cloner clicks', () => {
 				<template id="my-choice" force-select="true" contributions="gold += round(bonus + 40.25)">
 					<wic-show expression="round(bonus + 40.25)"></wic-show>
 				</template>
-				<my-bonus id="bonus-choice" contributions="bonus += 2"></my-bonus>
+				<my-bonus id="bonus-choice" selectable contributions="bonus += 2"></my-bonus>
 				<div id="slot"></div>
 				<wic-cloner id="create" template="my-choice" location="#slot"></wic-cloner>
 				<wic-cloner-remover id="remove" for="create"></wic-cloner-remover>
@@ -933,7 +933,7 @@ describe('cloner clicks', () => {
 
 	test.each(['remove', 'reset'])('recreated clones join the same mutual exclusion group after %s', cleanup => {
 		start(`
-			<template id="my-choice" exclusive="hand" contributions="gold += 2"></template>
+			<template id="my-choice" selectable exclusive="hand" contributions="gold += 2"></template>
 			<my-choice id="existing" exclusive="hand" contributions="gold += 1"></my-choice>
 			<div id="slot"></div>
 			<wic-cloner id="create" template="my-choice" location="#slot" limit="1"></wic-cloner>
@@ -1051,7 +1051,7 @@ describe('cloner clicks', () => {
 	test('reset removes retained clones, reevaluates a frozen limit and continues automatic IDs', () => {
 		start(`
 			<template id="my-choice" force-select="true" contributions="gold += 2"></template>
-			<my-choice id="budget" force-select="false" contributions="capacity += 1"></my-choice>
+			<my-choice id="budget" selectable force-select="false" contributions="capacity += 1"></my-choice>
 			<my-choice id="hold" force-select="false" selectable></my-choice>
 			<div id="slot"></div>
 			<wic-reset id="reset"></wic-reset><wic-show id="total" expression="gold"></wic-show>
@@ -1117,8 +1117,8 @@ describe('cloner clicks', () => {
 
 	test('bounded reset restores a clone in place when its cloner is outside the matched subtree', () => {
 		start(`
-			<template id="my-choice"></template>
-			<template id="my-root" contributions="gold += 1">
+			<template id="my-choice" selectable></template>
+			<template id="my-root" selectable contributions="gold += 1">
 				<my-choice id="leaf" contributions="gold += 2"></my-choice>
 				<my-choice id="sibling" contributions="gold += 4"></my-choice>
 			</template>
@@ -1216,7 +1216,7 @@ describe('cloner clicks', () => {
 		start(`
 			<template id="my-choice"></template>
 			<template id="my-leaf" force-select="true" contributions="tokens += 4"></template>
-			<my-choice id="change" contributions="gold += 1"></my-choice>
+			<my-choice id="change" selectable contributions="gold += 1"></my-choice>
 			<div id="staging"></div>
 			<wic-show id="slot" expression="gold"></wic-show>
 			<wic-show id="total" expression="tokens"></wic-show>

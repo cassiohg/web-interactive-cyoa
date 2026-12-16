@@ -63,16 +63,16 @@ function createSelectableReader(
 
 /**
  * Creates the state defaults shared by initial setup and reset.
- * @param configuration Instance whose saved attribute presence determines its selectable default.
+ * @param configuration Instance whose saved selectable presence determines its selectable default.
  * @returns All instance states before saved expressions are evaluated.
  */
 export function createInstanceDefaultState(configuration: PreparedInstanceConfiguration): InstanceStates {
-	return { ...STATIC_INSTANCE_STATES, selectable: configuration.selectablePresent || configuration.contributionsPresent };
+	return { ...STATIC_INSTANCE_STATES, selectable: configuration.selectablePresent };
 }
 
 /**
  * Makes a reactive instance's defaults available before its reactive behavior starts.
- * @param configuration The newly prepared instance with its saved attribute presence.
+ * @param configuration The newly prepared instance with its saved selectable presence.
  */
 export function initializeInstanceState(configuration: PreparedInstanceConfiguration): void {
 	configuration.state = createInstanceDefaultState(configuration);
@@ -113,7 +113,7 @@ function createInstanceStateSetter(
 export function applyConstantInstanceStates(configuration: PreparedInstanceConfiguration, wic: WicState): void {
 	const { element, mutableStates } = configuration;
 	const state = configuration.state ?? STATIC_INSTANCE_STATES;
-	const eligibleForClicks = configuration.selectablePresent || configuration.contributionsPresent;
+	const eligibleForClicks = configuration.selectablePresent;
 	if (!mutableStates?.hidden) setHidden(element, state.hidden, wic.hiddenStyles);
 	for (const name of CLASS_STATES) {
 		if (mutableStates?.[name]) continue;
@@ -207,7 +207,7 @@ export function setupInstanceReactivity(
 	evaluationEnabled: () => boolean, freezeEnabled: () => boolean,
 ): (() => boolean) | undefined {
 	const { element } = configuration;
-	const eligibleForClicks = configuration.selectablePresent || configuration.contributionsPresent;
+	const eligibleForClicks = configuration.selectablePresent;
 	const state = configuration.state!;
 
 	const contributions = createContributionReaders(configuration, wic, true);

@@ -164,9 +164,9 @@ test('selects saved results as the cap changes and counts repeated results as se
 	candidates.push(1, 4, 3, 3, 3);
 	start(`
 		<template id="my-choice"></template>
-		<my-choice id="minus-one" contributions="adjustment += -1"></my-choice>
-		<my-choice id="minus-two" contributions="adjustment += -2"></my-choice>
-		<my-choice id="plus-five" contributions="adjustment += 5"></my-choice>
+		<my-choice id="minus-one" selectable contributions="adjustment += -1"></my-choice>
+		<my-choice id="minus-two" selectable contributions="adjustment += -2"></my-choice>
+		<my-choice id="plus-five" selectable contributions="adjustment += 5"></my-choice>
 		<wic-roll id="roll" counter="gold" min="1" max="6" limit="3 + adjustment"></wic-roll>
 		<wic-show id="display" expression="gold + ':' + locked('roll')"></wic-show>
 	`);

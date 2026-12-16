@@ -41,7 +41,8 @@ const fixture = `<!doctype html>
 <template id="roster-slot"><wic-picker id="roster-picker" selector="#roster > .keeper">None</wic-picker></template>
 <template id="private-slot"><wic-picker id="clone-picker" template="lineup" independent>None</wic-picker></template>
 <template id="retained-source">
-  <retained-player freeze="selected('protect')" contributions="retained_count += 1"></retained-player>
+  <retained-player selectable freeze="selected('protect')" contributions="retained_count += 1"></retained-player>
+  <retained-player class="passive-option" contributions="retained_count += 10"></retained-player>
 </template>
 <template id="retained-player"><span>Retained player</span></template>
 <template id="retained-slot"><wic-picker id="retained-picker" template="retained-source">None</wic-picker></template>
@@ -87,7 +88,8 @@ const fixture = `<!doctype html>
 <wic-reset id="reset-first" selector="#first">Reset first slot</wic-reset>
 <wic-reset id="reset-second" selector="#second">Reset second slot</wic-reset>
 
-<source-card id="free" force-select="true"></source-card>
+<source-card id="free" force-select="true" contributions="free_count += 1"></source-card>
+<wic-show id="free-count" expression="free_count"></wic-show>
 <source-card id="mixed-a" force-select="true"><replacement for="nested">
   <wic-picker id="mixed-picker" selector="#mixed-b, #free, #mixed-a">None</wic-picker>
 </replacement></source-card>
@@ -247,6 +249,9 @@ async function runChecks(page) {
 	// Removing a shared picker deselects an unprotected original.
 	await click('#add-retained');
 	await click('#retained-picker');
+	await menu('retained-picker').locator('retained-player').waitFor();
+	await count('#retained-picker wic-picker-options > retained-player', 1);
+	await count('#retained-picker wic-picker-options > .passive-option', 0);
 	await pick('retained-picker');
 	assert.equal(await text('retained-count'), '1');
 	await click('#remove-retained');
@@ -334,6 +339,7 @@ async function runChecks(page) {
 	assert.equal(await text('lineup-count'), '1');
 
 	// Ancestor matches and indirect picker cycles suppress just the affected copy.
+	assert.equal(await text('free-count'), '1');
 	await click('#mixed-picker');
 	await menu('mixed-picker').locator('#mixed-picker__free').waitFor();
 	await count('#mixed-picker wic-picker-options source-card', 1);

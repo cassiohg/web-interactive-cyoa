@@ -1,7 +1,8 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import { flush } from '@solidjs/signals';
 import { Window } from 'happy-dom';
 import { initializeClicks } from '../src/clicks.ts';
+import { diagnostics } from '../src/diagnostics.ts';
 import { initializeElements } from '../src/elements-initialization.ts';
 import { activateReactivity, pauseReactivity } from '../src/reactivity.ts';
 import { discoverTemplates } from '../src/template-discovery.ts';
@@ -34,7 +35,7 @@ describe('initializeClicks', () => {
 	test('handles reset descendants inside a choice and installs only one listener', () => {
 		start(`
 			<template id="my-choice"><placeholder for="body"></placeholder></template>
-			<my-choice id="choice" contributions="gold += 5">
+			<my-choice id="choice" selectable contributions="gold += 5">
 				<replacement for="body"><wic-reset><span id="reset-target">Reset</span></wic-reset></replacement>
 			</my-choice>
 			<wic-show id="total" expression="gold"></wic-show>
@@ -53,25 +54,71 @@ describe('initializeClicks', () => {
 		expect(document.getElementById('total')!.textContent).toBe('5');
 	});
 
-	test('a locked eligible choice prevents a click from reaching its reset ancestor', () => {
+	test.each(['selectable lock="true"', 'selectable="false"'])('a choice with %s takes the click before its reset ancestor',
+		attributes => {
+			start(`
+				<template id="my-choice"></template>
+				<my-choice id="choice" selectable contributions="gold += 5"></my-choice>
+				<wic-reset><my-choice id="blocked" ${attributes}></my-choice></wic-reset>
+				<wic-show id="total" expression="gold"></wic-show>
+			`);
+			document.getElementById('choice')!.click();
+			flush();
+			document.getElementById('blocked')!.click();
+			flush();
+			expect(document.getElementById('total')!.textContent).toBe('5');
+			expect(document.getElementById('blocked')!.classList.contains('selected')).toBe(false);
+		});
+
+	test.each([
+		{ name: 'authored', template: '', instance: 'contributions="gold += 2"' },
+		{ name: 'inherited', template: 'contributions="gold += 2"', instance: '' },
+		{ name: 'empty', template: '', instance: 'contributions' },
+		{ name: 'rejected', template: '', instance: 'contributions="gold +="' },
+	])('routes clicks past a child with $name contributions and no selectable', ({ name, template, instance }) => {
+		using errors = spyOn(diagnostics, 'error').mockImplementation(() => {});
 		start(`
-			<template id="my-choice"></template>
-			<my-choice id="choice" contributions="gold += 5"></my-choice>
-			<wic-reset><my-choice id="locked" selectable lock="true"></my-choice></wic-reset>
+			<template id="my-choice"><placeholder for="body"></placeholder></template>
+			<template id="child-choice" ${template}><span id="target"></span></template>
+			<my-choice id="parent" selectable contributions="gold += 5">
+				<replacement for="body"><child-choice id="child" ${instance}></child-choice></replacement>
+			</my-choice>
 			<wic-show id="total" expression="gold"></wic-show>
+			<wic-show id="selectability" expression="selectable('child')"></wic-show>
 		`);
-		document.getElementById('choice')!.click();
+		document.getElementById('target')!.click();
 		flush();
-		document.getElementById('locked')!.click();
-		flush();
+		expect(document.getElementById('parent')!.classList.contains('selected')).toBe(true);
+		expect(document.getElementById('child')!.matches('.selected, .unselectable')).toBe(false);
+		expect(document.getElementById('selectability')!.textContent).toBe('false');
 		expect(document.getElementById('total')!.textContent).toBe('5');
-		expect(document.getElementById('locked')!.classList.contains('selected')).toBe(false);
+		expect(errors).toHaveBeenCalledTimes(name === 'rejected' ? 1 : 0);
+	});
+
+	test.each([
+		{ name: 'bare selectable', template: '', instance: 'selectable' },
+		{ name: 'inherited selectable', template: 'selectable', instance: '' },
+		{ name: 'rejected selectable', template: '', instance: 'selectable="gold >"' },
+	])('uses saved $name after configuration cleanup', ({ name, template, instance }) => {
+		using errors = spyOn(diagnostics, 'error').mockImplementation(() => {});
+		start(`
+			<template id="my-choice" ${template}></template>
+			<my-choice id="choice" ${instance}></my-choice>
+			<wic-show id="selectability" expression="selectable('choice')"></wic-show>
+		`);
+		const choice = document.getElementById('choice')!;
+		expect(choice.hasAttribute('selectable')).toBe(false);
+		choice.click();
+		flush();
+		expect(choice.classList.contains('selected')).toBe(true);
+		expect(document.getElementById('selectability')!.textContent).toBe('true');
+		expect(errors).toHaveBeenCalledTimes(name === 'rejected selectable' ? 1 : 0);
 	});
 
 	test('pausing blocks reset and choice clicks until activation completes', () => {
 		start(`
 			<template id="my-choice"></template>
-			<my-choice id="choice" contributions="gold += 5"></my-choice>
+			<my-choice id="choice" selectable contributions="gold += 5"></my-choice>
 			<wic-reset id="reset"></wic-reset>
 			<wic-show id="total" expression="gold"></wic-show>
 		`);

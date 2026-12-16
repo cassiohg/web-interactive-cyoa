@@ -22,7 +22,7 @@ const fixture = `<!doctype html>
     <plain-choice id="authored-choice" class="pick" force-select="true"></plain-choice>
   </wic-summary>
 </template>
-<summary-owner-choice id="summary-owner" contributions="ownerClicks += 1"></summary-owner-choice>
+<summary-owner-choice id="summary-owner" selectable contributions="ownerClicks += 1"></summary-owner-choice>
 <wic-show id="owner-count" expression="ownerClicks"></wic-show>
 <div class="pick">Ordinary HTML is not an instance</div>
 <div id="runtime-slot"></div>
@@ -53,7 +53,7 @@ const fixture = `<!doctype html>
 </template>
 <template id="pick-child"><button id="child-toggle">Pick child</button></template>
 <template id="plain-choice"><span>Plain choice</span></template>
-<pick-choice id="first-source" class="pick" contributions="gold += 1" colors="paint: gold > 0"></pick-choice>
+<pick-choice id="first-source" class="pick" selectable contributions="gold += 1" colors="paint: gold > 0"></pick-choice>
 <plain-choice id="second-source" class="pick" force-select="true"></plain-choice>
 <plain-choice id="hide-gate" selectable></plain-choice>
 <plain-choice id="stylesheet-hidden" hide="!selected('hide-gate')"></plain-choice>

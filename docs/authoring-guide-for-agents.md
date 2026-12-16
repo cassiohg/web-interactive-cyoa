@@ -85,7 +85,7 @@ Use WIC cloners for new instances during play. Inserting an instance tag into th
 Use template arguments to supply one value to several attributes in an expansion. Declare the strings to substitute on the template, then supply values as attributes of direct `<arguments>` children of the instance.
 
 ```html
-<template id="weighted-gear" arguments="item-weight" contributions="weight += item-weight" hide="soldOut">
+<template id="weighted-gear" arguments="item-weight" selectable contributions="weight += item-weight" hide="soldOut">
   <button type="button" title="Weight item-weight">
     <placeholder for="name">Unnamed gear</placeholder> (<wic-show expression="item-weight"></wic-show>)
   </button>
@@ -132,7 +132,7 @@ For a retained instance element, defaults come from the nearest template in the 
 
 ## Configure choices
 
-A template instance can receive WIC selection clicks when it has `selectable` or `contributions`, including an inherited or bare attribute. The default `selectable` state is true when either attribute is present and false when both are absent. All other states default to false before the instance's rules take effect.
+An instance is eligible to receive selection clicks when it has `selectable` after template defaults are applied. Use bare `selectable` on the instance or its template when the choice needs no selectability expression. Saved `selectable` presence makes the state default to true. Without the attribute, `selectable` defaults to false. All other states default to false before the instance's rules take effect.
 
 | Attribute | What happens when the expression is truthy |
 | --- | --- |
@@ -177,7 +177,7 @@ If exclusive choices also spend from a budget, test switching at the cap. WIC ch
 
 ### Contribute, display, and style
 
-Write contributions as `label += expression`. For example, `contributions="gold += -2; weight += 1 + bonus"` spends gold and adds weight while the instance is selected. Each element's final amount for a counter must be finite and have a magnitude at most `Number.MAX_SAFE_INTEGER / 2`. WIC logs an invalid amount and uses zero, including when checking a prospective selection. The sum of several contributions can exceed the individual limit. Amounts can change with the game state while the choice stays selected. Outside the prospective check in `selectable`, expressions see the current totals.
+Write contributions as `label += expression`. For example, `contributions="gold += -2; weight += 1 + bonus"` spends gold and adds weight while the instance is selected. This includes instances selected by `force-select` while their `selectable` state is false. Each element's final amount for a counter must be finite and have a magnitude at most `Number.MAX_SAFE_INTEGER / 2`. WIC logs an invalid amount and uses zero, including when checking a prospective selection. The sum of several contributions can exceed the individual limit. Amounts can change with the game state while the choice stays selected. Outside the prospective check in `selectable`, expressions see the current totals.
 
 Use `<wic-show expression="gold"></wic-show>` to display the current result of an expression as plain text. For example, `expression="selected('rope') ? 'Packed' : 'Available'"` updates the displayed label when the rope selection changes. Put surrounding labels and markup outside the element, since WIC replaces all its contents. A missing, blank, or invalid expression clears the text and adds `.error`. A valid result, including an empty string, clears that class.
 
@@ -377,7 +377,7 @@ A picker with `template` set to an exact template ID offers choices from an expa
 <p>Speed <wic-show expression="speed"></wic-show></p>
 ```
 
-Template-backed pickers normally offer unselected choices that can be selected. Picking the trail selects its source instance and adds `2` to `speed`. Clearing the slot normally attempts to deselect that instance. The instance's selection rules still apply.
+Template-backed pickers normally offer unselected choices that can be selected. Give those choices `selectable` on the instance or its template. In this example, the options inherit it from `route-choice`. Picking the trail selects its source instance and adds `2` to `speed`. Clearing the slot normally attempts to deselect that instance. The instance's selection rules still apply.
 
 A picker supplies no template arguments to the instances it creates from `template` or `menu-empty`. To supply values, use a template that contains a nested instance with its own [direct `<arguments>` children](#supply-values-with-template-arguments).
 
