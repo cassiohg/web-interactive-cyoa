@@ -17,8 +17,8 @@
 		.source pre { overflow-x: auto; }
 
 		.demo { padding: clamp(1rem, 4vw, 1.5rem); }
-		.demo *:first-child { margin-top: 0; }
-		.demo *:last-child { margin-bottom: 0; }
+		.demo > *:first-child { margin-top: 0; }
+		.demo > *:last-child { margin-bottom: 0; }
 		.demo p { margin: 0; }
 		.demo > p { margin-top: 1.5rem; }
 
@@ -40,7 +40,6 @@
 			display: flex;
 			flex-flow: column;
 			justify-content: start;
-			cursor: pointer;
 			gap: 0.8rem;
 			overflow-wrap: anywhere;
 		}
@@ -50,9 +49,9 @@
 			justify-content: space-between;
 			align-items: center;
 		}
-		.choices > *:not(.unselectable):not(.locked):not(.frozen):hover {
-			background: #eaf1e7;
-		}
+
+		my-choice:not(.unselectable,.locked,.frozen):hover { background: #eaf1e7; }
+		my-choice { cursor: pointer; }
 
 		.example-result {
 			display: flex;
@@ -111,7 +110,7 @@
 			background: #24543c;
 			color: #fff;
 		}
-		wic-reset:active {
+		.button:not(.locked,.frozen,.unselectable):active {
 			transform: translateY(4px); /* Move the button down to match the shadow */
 			box-shadow: inset 0 2px 5px rgba(0,0,0,0.4); /* Remove outer depth, add inner shadow for "pressed" look */
 		}
@@ -182,20 +181,37 @@
 			opacity: .45;
 		}
 		.square:has(> wic-increment:not(.locked)) { opacity: 1; }
-		.square h2 { font-size: 1rem; margin: 0; }
-		.square wic-show {
+		.square wic-increment {
 			padding: 0.125rem 0.5rem;
 			border: 1px solid;
 			border-radius: 4px;
 		}
-		.square wic-increment { display: contents; }
-		.square wic-increment:not(.locked) wic-show:active {
-			transform: translateY(4px);
-			box-shadow: inset 0 2px 5px rgba(0,0,0,0.4);
+
+		.rolls { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+		.rolls > :is(.locked, .frozen) {
+			opacity: 1;
+			filter: none;
+		}
+		.rolls > .frozen::after { content: none; }
+		roll-option-choice {
+			padding: 0.35rem 0.55rem;
+			border: 1px solid #668173;
+			border-radius: 0.3rem;
+		}
+		wic-roll:is(.locked, .frozen)  {
+			border-color: var(--line);
+			background: var(--background);
+			color: var(--muted);
+			cursor: default;
+			transform: none;
+			box-shadow: none;
 		}
 
 		@media (max-width: 48rem) {
 			main > section { scroll-margin-top: 4rem; }
+		}
+		@media (max-width: 38rem) {
+			.rolls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 		}
 		@media (max-width: 28rem) {
 			.choices { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -215,6 +231,7 @@
 				<li><a href="#example-1">Example 1</a></li>
 				<li><a href="#example-2">Example 2</a></li>
 				<li><a href="#example-3">Example 3</a></li>
+				<li><a href="#example-4">Example 4</a></li>
 			</ul>
 		</nav>
 		<main>
@@ -227,7 +244,7 @@
 				<div class="preview">
 					<h3>Try it</h3>
 					<div id="example1" class="demo">
-						<template id="my-choice" contributions="mycost += 1" freeze="stop >= 1">
+						<template id="my-choice" selectable contributions="mycost += 1" freeze="stop >= 1">
 							<div>
 								<p class="name"><placeholder for="name">Unnamed</placeholder></p>
 								<p class="cost">costs: <placeholder for="cost">0</placeholder></p>
@@ -266,7 +283,7 @@
 							</my-choice>
 						</div>
 
-						<template id="freeze-choices" contributions="stop += 1">freeze choices</template>
+						<template id="freeze-choices" selectable contributions="stop += 1">freeze choices</template>
 						<div class="example-result">
 							<strong>total cost: <wic-show expression="mycost * 10"></wic-show></strong>
 							<freeze-choices></freeze-choices>
@@ -287,7 +304,7 @@
 				<div class="preview">
 					<h3>Try it</h3>
 					<div id="example2" class="demo">
-						<template id="base-option" arguments="COLOR">
+						<template id="base-option" arguments="COLOR" selectable>
 							<div>
 								<p class="name"><placeholder for="name">Unnamed</placeholder></p>
 								<p class="COLOR">⬤</p>
@@ -379,14 +396,14 @@
 						<div class="example-result">
 							<strong>final budget: <wic-show expression="budget - cost"></wic-show></strong>
 							<strong>total options: <wic-show expression="count"></wic-show></strong>
-							<wic-reset>Reset Everything</wic-reset>
+							<wic-reset class="button">Reset Everything</wic-reset>
 						</div>
 					</div>
 				</div>
 				<p><code>wic-increment</code> multiplies its contributions by the current count. In this example, the plus button can raise the count to <code>99</code>, and the paired <code>wic-decrement</code> can lower it to zero, the default minimum.</p>
 				<figure class="source">
-					<figcaption id="htmlcaption2" wic-dynamic="id">HTML</figcaption>
-					<pre tabindex="0" role="region" aria-labelledby="htmlcaption2"><code class="language-html" data-example="example2"></code></pre>
+					<figcaption id="htmlcaption3" wic-dynamic="id">HTML</figcaption>
+					<pre tabindex="0" role="region" aria-labelledby="htmlcaption3"><code class="language-html" data-example="example2"></code></pre>
 				</figure>
 				<p>WIC can modify parameters inside attribute values by using a <code>@</code> or <code>$</code> in parameter names, in order to make instance's parameters unique. This examples uses <code>$</code>. When an element has attribute <code>index</code> WIC start a numeric value at 0 and each time it finds <code>$</code> inside any attribute value, it replaces it with the current numeric value. When an element has the attribute named <code>$</code> WIC advances that numeric value by 1. The order elements are found are children first siblings next. This way, every children can use the same numeric index value in their parameters.</p>
 				<p>WIC can define parameters inside attribute values by listing them in attribute <code>arguments</code> in templates. This example use <code>color</code> and <code>value</code>. Every occurrence of string color or value, inside any attribute of any element directly defined inside the template where <code>arguments</code> is declared, is replaced by the values of attributes color and value from an <code>&lt;arguments&gt;</code> element declared inside the instance receiving the template's content. An instance's <code>&lt;arguments&gt;</code> is passed along the inheritance chain. This way it is not necessary to redefine replacement elements just to change parameters inside element's attributes.</p>
@@ -399,7 +416,7 @@
 					<h3>Try it</h3>
 					<div id="example3" class="demo">
 						<template id="board-move" arguments="FROM;TO;EXTRA" unwrap>
-							<wic-increment lock="position != FROM" contributions="position += TO - FROM; points += EXTRA">
+							<wic-increment class="button" lock="position != FROM" contributions="position += TO - FROM; points3 += EXTRA">
 								<wic-show expression="TO = 0 ? 'Restart (+EXTRA)' : 'Go to TO (+EXTRA)'"></wic-show>
 							</wic-increment>
 						</template>
@@ -408,7 +425,7 @@
 
 						<div class="board-row">
 							<div class="square">
-								<h2>Start</h2>
+								<strong>Start</strong>
 								<board-move><arguments from="0" to="1" extra="1"></arguments></board-move>
 								<board-move><arguments from="0" to="2" extra="2"></arguments></board-move>
 							</div>
@@ -416,12 +433,12 @@
 
 						<div class="board-row">
 							<div class="square">
-								<h2>Square 1</h2>
+								<strong>Square 1</strong>
 								<board-move><arguments from="1" to="3" extra="1"></arguments></board-move>
 								<board-move><arguments from="1" to="4" extra="2"></arguments></board-move>
 							</div>
 							<div class="square">
-								<h2>Square 2</h2>
+								<strong>Square 2</strong>
 								<board-move><arguments from="2" to="5" extra="1"></arguments></board-move>
 								<board-move><arguments from="2" to="6" extra="2"></arguments></board-move>
 							</div>
@@ -429,26 +446,26 @@
 
 						<div class="board-row">
 							<div class="square">
-								<h2>Square 3</h2>
+								<strong>Square 3</strong>
 								<board-move><arguments from="3" to="0" extra="4"></arguments></board-move>
 							</div>
 							<div class="square">
-								<h2>Square 3</h2>
+								<strong>Square 3</strong>
 								<board-move><arguments from="4" to="0" extra="4"></arguments></board-move>
 							</div>
 							<div class="square">
-								<h2>Square 5</h2>
+								<strong>Square 5</strong>
 								<board-move><arguments from="5" to="0" extra="4"></arguments></board-move>
 							</div>
 							<div class="square">
-								<h2>Square 6</h2>
+								<strong>Square 6</strong>
 								<board-move><arguments from="6" to="0" extra="4"></arguments></board-move>
 							</div>
 						</div>
 
 						<div class="example-result">
-							<strong>Collected points: <wic-show expression="points"></wic-show></strong>
-							<wic-reset selector=".board-row">Reset board game</wic-reset>
+							<strong>Collected points: <wic-show expression="points3"></wic-show></strong>
+							<wic-reset class="button" selector=".board-row">Reset board game</wic-reset>
 						</div>
 					</div>
 				</div>
@@ -457,6 +474,83 @@
 					<pre tabindex="0" role="region" aria-labelledby="htmlcaption2"><code class="language-html" data-example="example3"></code></pre>
 				</figure>
 				<p>As HTML element's attributes are case insensitive, <code>&lt;arguments name=""&gt;</code> matches a template's <code>arguments="NaMe"</code> but, when searching for the word to substitute, <code>NaMe</code> needs an exact match.</p>
+			</section>
+
+			<section id="example-4">
+				<h2>Example 4</h2>
+				<p>Use the four roll buttons in order. Each rolls a number from 1 to 3. The first result for an option selects its first choice, and the second selects its second choice. If both choices for the rolled option are already selected, use the same button again until it selects an available choice.</p>
+				<div class="preview">
+					<h3>Try it</h3>
+					<div id="example4" class="demo">
+						<wic-clipboard id="roll-rules"
+							third-valid="roll3 > 0 && (roll3 != roll1 || roll3 != roll2)"
+							fourth-valid="roll4 > 0 &&
+								((roll1 == roll4 ? 1 : 0) + (roll2 == roll4 ? 1 : 0) + (roll3 == roll4 ? 1 : 0)) < 2"
+							hits="(roll1 == OPTION ? 1 : 0) + (roll2 == OPTION ? 1 : 0) +
+								(roll3 == OPTION && (copy('roll-rules', 'third-valid')) ? 1 : 0) +
+								(roll4 == OPTION && (copy('roll-rules', 'fourth-valid')) ? 1 : 0)">
+						</wic-clipboard>
+
+						<div class="choices rolls">
+							<wic-roll class="button" counter="roll1" min="1" max="3" limit="1">
+								Roll 1
+								<wic-show expression="roll1 ? roll1 + ' accepted' : 'Ready'"></wic-show>
+							</wic-roll>
+							<wic-roll class="button" counter="roll2" min="1" max="3" limit="roll1 > 0 ? 1 : 0">
+								Roll 2
+								<wic-show expression="roll2 ? roll2 + ' accepted' : (roll1 ? 'Ready' : 'Waiting')"></wic-show>
+							</wic-roll>
+							<wic-roll class="button" counter="roll3" min="1" max="3" freeze="roll2 == 0 || (copy('roll-rules', 'third-valid'))">
+								Roll 3
+								<wic-show expression="roll3
+									? roll3 + ((copy('roll-rules', 'third-valid')) ? ' accepted' : ' is full. Roll again.')
+									: (roll2 ? 'Ready' : 'Waiting')"></wic-show>
+							</wic-roll>
+							<wic-roll class="button" counter="roll4" min="1" max="3"
+								freeze="!(copy('roll-rules', 'third-valid')) || (copy('roll-rules', 'fourth-valid'))">
+								Roll 4
+								<wic-show expression="roll4
+									? roll4 + ((copy('roll-rules', 'fourth-valid')) ? ' accepted' : ' is full. Roll again.')
+									: ((copy('roll-rules', 'third-valid')) ? 'Ready' : 'Waiting')"></wic-show>
+							</wic-roll>
+						</div>
+
+						<template id="roll-option-choice" arguments="OPTION;CHOICE;POINTS" contributions="points4 += POINTS"
+						          force-select="(copy('roll-rules', 'hits')) >= CHOICE">
+							<p>Choice <wic-show expression="CHOICE"></wic-show></p>
+							<p>points +<wic-show expression="POINTS"></wic-show></p>
+						</template>
+
+						<div class="choices">
+							<section>
+								<p>Option 1</p>
+								<roll-option-choice><arguments option="1" choice="1" points="2"></arguments></roll-option-choice>
+								<roll-option-choice><arguments option="1" choice="2" points="2"></arguments></roll-option-choice>
+							</section>
+							<section>
+								<p>Option 2</p>
+								<roll-option-choice><arguments option="2" choice="1" points="4"></arguments></roll-option-choice>
+								<roll-option-choice><arguments option="2" choice="2" points="1"></arguments></roll-option-choice>
+							</section>
+							<section>
+								<p>Option 3</p>
+								<roll-option-choice><arguments option="3" choice="1" points="1"></arguments></roll-option-choice>
+								<roll-option-choice><arguments option="3" choice="2" points="5"></arguments></roll-option-choice>
+							</section>
+						</div>
+
+						<div class="example-result">
+							<strong>Points: <wic-show expression="points4"></wic-show></strong>
+							<wic-reset class="button" selector="#example4 wic-roll">Reset rolls</wic-reset>
+						</div>
+					</div>
+				</div>
+				<figure class="source">
+					<figcaption id="htmlcaption4">HTML</figcaption>
+					<pre tabindex="0" role="region" aria-labelledby="htmlcaption4"><code class="language-html"
+						data-example="example4"></code></pre>
+				</figure>
+				<p>The first two rolls use <code>limit</code> because their results always have a choice available. The last two use <code>freeze</code> to keep the first valid result. The choices use <code>force-select</code> to select themselves after one or two accepted results for their option.</p>
 			</section>
 		</main>
 	</div>
