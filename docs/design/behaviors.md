@@ -45,24 +45,24 @@ At discovery, WIC saves each template's ID, attributes, and unexpanded content. 
 
 ## Preparing expressions and lists
 
-An instance or provided element that uses an expression or list is its **receiver**. A [copy](#copying) inserts a saved string into the receiver's attribute. A template can then substitute its arguments anywhere in the resulting text. In this example, the choice gets its entire `selectable` expression from two strings on a [`wic-clipboard`](#wic-clipboard).
+An instance or provided element that uses an expression or list is its **receiver**. A [copy](#copying) written as `{id:attribute}` inserts the saved value of the named attribute into the receiver's text. A template can then substitute its arguments anywhere in the resulting text. In this example, the choice gets its entire `selectable` expression from two strings on a [`wic-clipboard`](#wic-clipboard).
 
 ```html
-<wic-clipboard id="rules" affordable="@gold >= copy('rules', 'cost')" cost="price + @fee"></wic-clipboard>
-<template id="shop-choice" arguments="price" selectable="copy('rules', 'affordable')"></template>
+<wic-clipboard id="rules" affordable="@gold >= {rules:cost}" cost="price + @fee"></wic-clipboard>
+<template id="shop-choice" arguments="price" selectable="{rules:affordable}"></template>
 <section id="red" scope index>
 	<shop-choice><arguments price="@cost$"></arguments></shop-choice>
 </section>
 ```
 
-The section gives the choice a [scope prefix](#scope-parameters) of `_red_` for `@` and an [index](#index-parameters) of `0` for `$`. Copying `affordable` gives `_red_gold >= copy('rules', 'cost')`. Copying `cost` gives `_red_gold >= price + _red_fee`. Only now does WIC substitute the `price` argument, resolving `@cost$` to `_red_cost0`. WIC validates `_red_gold >= _red_cost0 + _red_fee` as the choice's `selectable` expression.
+The section gives the choice a [scope prefix](#scope-parameters) of `_red_` for `@` and an [index](#index-parameters) of `0` for `$`. Copying `affordable` gives `_red_gold >= {rules:cost}`. Copying `cost` gives `_red_gold >= price + _red_fee`. Only now does WIC substitute the `price` argument, resolving `@cost$` to `_red_cost0`. WIC validates `_red_gold >= _red_cost0 + _red_fee` as the choice's `selectable` expression.
 
 WIC prepares expressions and lists in this order during each initialization, including when creating clones.
 
 1. Expand templates, apply [attribute precedence](#template-attribute-defaults), and establish IDs, scopes, and indexes. Save each receiver's enclosing scope IDs and index values at its visit. Finish traversal before looking up copies so a target can appear after its receiver.
-2. Substitute [dynamic parameters](#dynamic-parameters) in the receiver's attribute using those saved values.
-3. Identify [`copy(...)` calls](#copying). For each call, substitute dynamic parameters in the target's saved string using the original receiver's saved values and replace the call with the result.
-4. Repeat step 3 for calls in each newly received string until every call has been replaced or [marked as failed](#copy-failures). Previously processed text keeps its substitutions.
+2. Identify [copy addresses](#copy-addresses) outside quoted strings. Substitute [dynamic parameters](#dynamic-parameters) in the receiver's text and in both fields of each address using the receiver's saved values.
+3. For each copy, look up the target's saved string and apply step 2 to it using the original receiver's saved values.
+4. Resolve nested copies in the same way. Replace each copy with the resulting text or [mark it as failed](#copy-failures). Previously processed text keeps its substitutions.
 5. Substitute the [template arguments](#template-arguments) that apply to this attribute throughout the resulting text. Resolve dynamic parameters in each incoming argument value using the same receiver's saved values. This step does not start another round of copying.
 6. Interpret the result according to the receiving attribute. Split [lists](#list-attributes) into items, discard expressions or items with [failed copies](#copy-failures), validate the remaining labels and [expressions](#expressions), and apply list precedence.
 
@@ -149,7 +149,7 @@ A template can specialize another template by naming its exact saved ID in the `
 
 WIC resolves inheritance references after discovering all templates, so the specialization can appear before the template it inherits. A bare, empty, or whitespace-only `inherit` supplies no inheritance reference. WIC logs a [configuration error](#errors) on the template declaration's `inherit` attribute for an unknown saved template ID or a cycle through inheritance references.
 
-WIC discards the saved definition of every template with an invalid inheritance chain. Its instances stay unexpanded because the chain fails to reach a template that can supply their content. A `copy(...)` targeting the discarded template fails as a missing target.
+WIC discards the saved definition of every template with an invalid inheritance chain. Its instances stay unexpanded because the chain fails to reach a template that can supply their content. A [copy](#copying) targeting the discarded template fails as a missing target.
 
 The instance supplies the initial replacements and arguments. Starting with the instance's template, WIC performs these steps at each template in the inheritance chain.
 
@@ -176,13 +176,13 @@ The `named-label` instance supplies `Rope` for `text`. Its template inherits `un
 
 WIC determines `unwrap` from the saved template chain. It resolves placeholders and forwards arguments throughout the chain before promoting the expanded children. Promoted descendants keep the arguments that apply to their expressions and lists. WIC ignores all attributes on the removed instance and skips applying template defaults to it. The template invocation remains active until expansion of the promoted descendants finishes.
 
-A [`copy(...)`](#copying) targeting the removed instance's ID fails as a missing target. Unwrapping leaves the [saved template](#copy-sources-and-receiver-scope) available for copies.
+A [copy](#copying) targeting the removed instance's ID fails as a missing target. Unwrapping leaves the [saved template](#copy-sources-and-receiver-scope) available for copies.
 
 ## Template attribute defaults
 
 A template's `id` identifies its declaration, `inherit` names its base template, `unwrap` controls whether its instance element is retained, and `arguments` declares its substitution strings. WIC excludes these four settings from argument substitution and instance defaults.
 
-WIC determines each template default separately. It starts with the template named by the instance or [copy call](#copy-sources-and-receiver-scope) and follows the inheritance chain. The first template that declares the attribute supplies its effective definition. On an instance that retains its element, an attribute authored on the instance takes precedence over the corresponding default. Precedence applies to the whole attribute, even when its value is empty as authored or becomes empty through substitution.
+WIC determines each template default separately. It starts with the template named by the instance or [copy address](#copy-sources-and-receiver-scope) and follows the inheritance chain. The first template that declares the attribute supplies its effective definition. On an instance that retains its element, an attribute authored on the instance takes precedence over the corresponding default. Precedence applies to the whole attribute, even when its value is empty as authored or becomes empty through substitution.
 
 WIC saves each expression or list default as authored. Discovery leaves its syntax unchecked. The receiver can use copies and arguments to supply any part of the configuration before WIC [validates the result](#preparing-expressions-and-lists).
 
@@ -206,9 +206,9 @@ WIC relies on the invocation limit for cycles through nested instances. Only inv
 Several configurations expect expressions to return a boolean, numeric or string value. WIC expressions use JavaScript expression syntax with the identifier, operator and function rules defined below. Expressions can use numbers, the boolean literals `true` and `false`, strings, and the following:
 
 1. The functions `selectable`, `locked`, `forceSelected`, `hidden`, `frozen`, and `selected` read the corresponding state of an element by saved ID, as in `selectable("my-day1")`. An element is a valid target whenever its behavior provides the requested state. An inert [`wic-clipboard`](#wic-clipboard) supplies reusable definitions only, so state functions reject it as a target.
-2. Counter labels can be used as variables inside expressions and supply their current counter values. The state function names and `copy`, `round`, `ceil`, and `floor` are reserved.
+2. Counter labels can be used as variables inside expressions and supply their current counter values. The state function names and `round`, `ceil`, and `floor` are reserved.
 
-Designers can use [`copy(...)`](#copying-expressions) to supply any part of the expression before parsing. WIC does not evaluate `copy` as a function at runtime.
+Designers can use [`{id:attribute}`](#copying) to supply any part of an expression. WIC resolves copies before parsing the expression.
 
 A WIC identifier follows JavaScript's `IdentifierName` character rules, without JavaScript reserved-word filtering. Identifier characters must be written directly; Unicode escape sequences are not supported. The names `true` and `false` are reserved WIC boolean literals and cannot be identifiers. The names `null` and `this` are ordinary counter labels in expressions and do not represent JavaScript's null value or this binding.
 
@@ -278,7 +278,8 @@ For [copying](#copying), WIC saves the value of each expression or list attribut
 
 ## List attributes
 
-After [copies and substitutions](#preparing-expressions-and-lists), WIC splits the resulting text at semicolons outside quoted strings. It checks each item against the receiving list's format below, discards invalid items individually, and applies [list precedence](#copying-lists) to the valid items.
+After [copies and substitutions](#preparing-expressions-and-lists), WIC splits the resulting text at semicolons outside quoted strings. It checks each item against the receiving list's format below and discards invalid items individually. The last valid occurrence of each resolved label wins, whether written locally or brought in by a copy. Only the winning value per label is specified. The relative order of different winning labels is unspecified.
+
 WIC accepts a bare list attribute or one containing only whitespace or semicolons as an empty list. WIC ignores empty segments between items.
 If a quoted string is not closed before the end of the attribute value, the current list item—including all remaining text—is invalid and discarded, and an error is logged. Semicolons within that unterminated string are not list separators. Previously completed valid list items are preserved.
 
@@ -293,7 +294,7 @@ When the amount to contribute changes while the instance remains selected, WIC r
 
 Example:
 ```html
-<my-day contributions="gold += -2; wood += 4 + bonus; copy('my-day2', 'contributions'); hoursWorked += tired ? 2 : 4"></my-day>
+<my-day contributions="gold += -2; wood += 4 + bonus; {my-day2:contributions}; hoursWorked += tired ? 2 : 4"></my-day>
 ```
 
 ### Exclusive
@@ -307,7 +308,7 @@ If the expression has been discarded, the group is discarded for the instance, a
 
 Example:
 ```html
-<my-tool exclusive="right_hand; weapon : a > 2; tool : b == 4 && cd+2 < 5; copy('my-week1', 'exclusive')"></my-tool>
+<my-tool exclusive="right_hand; weapon : a > 2; tool : b == 4 && cd+2 < 5; {my-week1:exclusive}"></my-tool>
 ```
 
 ### Colors
@@ -335,7 +336,7 @@ The `selectable` state defaults to true when the instance has a `selectable` att
 
 While `selectable` is true, the player can click the instance to toggle its selection. When `selectable` becomes false, WIC deselects the instance and keeps it deselected while the state remains false. Higher-precedence states still apply.
 
-For example, an instance with `id="choice1" selectable="gold >"` remains eligible for clicks even though WIC discards its incomplete expression. Its selectable default is true, so `selectable("choice1")` returns true unless a higher-precedence state makes it false. Another receiver can still use the saved string. Writing `copy("choice1", "selectable") 5` produces `gold > 5`.
+For example, an instance with `id="choice1" selectable="gold >"` remains eligible for clicks even though WIC discards its incomplete expression. Its selectable default is true, so `selectable("choice1")` returns true unless a higher-precedence state makes it false. Another receiver can still use the saved string. Writing `{choice1:selectable} 5` produces `gold > 5`.
 
 A bare, empty, or whitespace-only `selectable` attribute uses the default of true without a parsing error. A copy supplies the saved string, including an empty string for a bare attribute.
 
@@ -360,60 +361,56 @@ Allow the initial instance states, counter contributions, colors, and correspond
 
 # Copying
 
-`copy(id, attribute)` inserts the saved string from the named attribute at the call's position. The receiver's attribute determines how WIC interprets the result. A copy can supply an entire configuration, a label, an operator, or any other part of an expression or list. WIC preserves the supplied spacing and adds no parentheses or separators.
+WIC replaces {id:attribute} with the saved value of the named attribute on the element identified by id. The receiver's attribute determines how WIC interprets the result. A copy can supply an entire configuration, a label, an operator, or any other part of an expression or list. WIC preserves the supplied spacing and adds no parentheses or separators.
 
-In the [shop choice example](#preparing-expressions-and-lists), `copy('rules', 'affordable')` supplies a condition containing a second call, `copy('rules', 'cost')`. Both calls resolve before WIC checks the condition.
+In the [shop choice example](#preparing-expressions-and-lists), `{rules:affordable}` supplies a condition containing a second copy, `{rules:cost}`. Both copies resolve before WIC checks the condition.
+
+## Copy addresses
+
+The braces enclose two literal names separated by exactly one unquoted colon. The first field is the source element's ID without a leading `#`. The second is its HTML attribute name. WIC matches IDs exactly and ignores ASCII case when comparing attribute names.
+
+WIC ignores whitespace around each field. Both names can be unquoted, including names with hyphens. Either field can independently use single or double quotes. Quote a name containing a colon, brace, semicolon, or quotation mark. For example, `{'chapter:2':reward}` reads the `reward` attribute of the element with ID `chapter:2`. Quoted fields preserve interior whitespace and use JavaScript string-literal escapes. WIC decodes those escapes before resolving [dynamic parameters](#dynamic-parameters) in both fields.
+
+WIC recognizes copies only outside quoted strings. For example, `expression="'{rules:cost}'"` displays the literal text `{rules:cost}`. In `colors="expensive: gold < {rules:cost}"`, WIC resolves the copy before separating the class name from its expression.
 
 ## Copy sources and receiver scope
 
-A copy requires a direct call with exactly two string literals, each single- or double-quoted. The first names the element by ID and the second names its HTML attribute. WIC decodes escapes in both literals before resolving dynamic parameters in them. A regular expression can identify these calls outside quoted strings without parsing the surrounding expression or list. WIC leaves quoted text such as `"copy('rules', 'cost')"` intact during copying.
-
 Instances, saved templates, and [provided elements](#provided-elements) supply saved configuration strings. A [`wic-clipboard`](#wic-clipboard) lets designers name strings specifically for copying. WIC looks up the resolved ID and attribute name without comparing configuration types or checking the string's syntax. A present attribute with an empty value supplies the empty string.
 
-For a template or instance, WIC uses the winning attribute after [default precedence](#template-attribute-defaults), including inherited attributes. The saved string preserves copy calls, dynamic parameters, argument names, and all list entries in their original order. The source's local result never replaces that string. Only the template arguments that apply to the receiving attribute act on the assembled text. They cannot change a copy address or introduce another copy.
+For a template or instance, WIC uses the winning attribute after [default precedence](#template-attribute-defaults), including inherited attributes. The saved string preserves copy addresses, dynamic parameters, argument names, and all list entries in their original order. The source's local result never replaces that string. Only the template arguments that apply to the receiving attribute act on the assembled text. They cannot change a copy address or introduce another copy.
 
-In the [template arguments example](#template-arguments), both `copy('my-choice', 'colors')` and `copy('first', 'colors')` supply `shine: color > 0`. The instance `first` uses `red` for its own `color`. If another template declares `color` and uses either call as its `colors` default, an instance supplying `color="blue"` gets `shine: blue > 0`.
+In the [template arguments example](#template-arguments), both `{my-choice:colors}` and `{first:colors}` supply `shine: color > 0`. The instance `first` uses `red` for its own `color`. If another template declares `color` and uses either copy as its `colors` default, an instance supplying `color="blue"` gets `shine: blue > 0`.
 
 Every copy address and incoming string in a chain uses the [original receiver's scope IDs and index values](#dynamic-parameters). Once traversal has established these values and saved the sources, receivers can resolve their configurations in any order. These two instances use the same definition in different scopes.
 
 ```html
 <template id="my-choice"></template>
 <section id="red" scope>
-  <my-choice id="@choice" hide="copy('@gate', 'hide') && @wood < 1"></my-choice>
+  <my-choice id="@choice" hide="{@gate:hide} && @wood < 1"></my-choice>
 </section>
 <section id="blue" scope>
-  <my-choice id="@choice" hide="copy('_red_choice', 'hide')"></my-choice>
+  <my-choice id="@choice" hide="{_red_choice:hide}"></my-choice>
   <my-choice id="@gate" hide="@gold < 1"></my-choice>
 </section>
 ```
 
-When resolving `_red_choice.hide` for red, WIC looks for `_red_gate`. That target is missing, so WIC logs the failure and discards red's local `hide` expression. When blue copies the saved string, the nested call finds `_blue_gate` and blue's `hide` resolves to `_blue_gold < 1 && _blue_wood < 1`.
-
-## Copying expressions
-
-The [expression rules](#expressions) apply to the complete result. If `rules.cost` contains `gold + bonus`, then `2 * copy('rules', 'cost')` becomes `2 * gold + bonus`. To multiply the sum by two, write `2 * (copy('rules', 'cost'))`.
-
-## Copying lists
-
-A copy can supply part of one entry or several entries. For example, if `kit.amounts` contains `2; wood += 1`, then `contributions="gold += copy('kit', 'amounts')"` becomes `gold += 2; wood += 1`. WIC reads both items under the [contributions](#contributions) rules.
-
-After substitution and validation for the receiver, the last valid occurrence of each resolved label wins, whether written locally or brought in by a copy. If `kit.contributions` defines `gold += 2`, then `gold += 1; copy('kit', 'contributions')` gives gold a contribution of 2. Reversing the two items gives it a contribution of 1. Only the winning value per label is specified. The relative order of different winning labels is unspecified.
+When resolving `_red_choice.hide` for red, WIC looks for `_red_gate`. That target is missing, so WIC logs the failure and discards red's local `hide` expression. When blue copies the saved string, the nested copy finds `_blue_gate` and blue's `hide` resolves to `_blue_gold < 1 && _blue_wood < 1`.
 
 ## Copy failures
 
-A copy fails if the call has an invalid address, the target or requested attribute is missing, or the call participates in a cycle. A cycle occurs when a chain reaches the same resolved element ID and attribute name already active in that chain. WIC reports the whole cycle and marks each participating call as failed. Separate calls can reuse the same attribute.
+A copy fails if its address is invalid, the target or requested attribute is missing, or the copy participates in a cycle. A cycle occurs when a chain reaches the same resolved element ID and attribute name already active in that chain. WIC reports the whole cycle and marks each participating copy as failed. Separate copies can reuse the same attribute.
 
-WIC [logs the failure](#errors) when it occurs, identifying the source element, the resolved target arguments when available, the copy chain, and the reason. WIC places an internal marker at the failed call's position and continues processing the remaining copies and substitutions. Designers cannot create this marker through text. Substitutions cannot match, replace, or remove it. A successful copy of an empty string leaves no marker.
+WIC [logs the failure](#errors) when it occurs, identifying the source element, the resolved ID and attribute name when available, the copy chain, and the reason. WIC places an internal marker at the failed copy's position and continues processing the remaining copies and substitutions. Designers cannot create this marker through text. Substitutions cannot match, replace, or remove it. A successful copy of an empty string leaves no marker.
 
 At validation, WIC discards an expression attribute containing a marker. In a list, WIC discards only the items containing markers, wherever the failure occurred within each item. WIC skips syntax checks on the discarded expression or item so the marker produces no additional syntax error. Valid parts of a copied string remain available to the receiver.
 
 ```html
-<wic-clipboard id="kit" rewards="gold += copy('missing', 'cost'); silver += 3"></wic-clipboard>
+<wic-clipboard id="kit" rewards="gold += {missing:cost}; silver += 3"></wic-clipboard>
 <template id="my-choice"></template>
-<my-choice contributions="gold += 5; copy('kit', 'rewards'); wood += 2"></my-choice>
+<my-choice contributions="gold += 5; {kit:rewards}; wood += 2"></my-choice>
 ```
 
-If `missing` does not exist, WIC marks the failed call in the second `gold` item. The first `gold` item remains the last valid contribution to that counter. The choice keeps `gold += 5; silver += 3; wood += 2`, including the valid `silver` item supplied by the same copy.
+If `missing` does not exist, WIC marks the failed copy in the second `gold` item. The first `gold` item remains the last valid contribution to that counter. The choice keeps `gold += 5; silver += 3; wood += 2`, including the valid `silver` item supplied by the same copy.
 
 # Reactivity
 
@@ -552,7 +549,7 @@ An inert `wic-clipboard` stores strings for [copying](#copying), one per attribu
 
 WIC saves these strings without resolving copies or checking expression or list syntax. They can contain incomplete configurations, nested copies, and dynamic parameters. Each [receiver](#copy-sources-and-receiver-scope) uses its own saved values and validates the resulting configuration.
 
-WIC skips the clipboard's children during preparation. After saving the strings, WIC removes the clipboard and its children together when [`keep-configurations`](#keep-configurations) is inactive. When the setting is active, WIC discards the children and retains the clipboard with its saved strings. The strings remain available for copy calls in either case.
+WIC skips the clipboard's children during preparation. After saving the strings, WIC removes the clipboard and its children together when [`keep-configurations`](#keep-configurations) is inactive. When the setting is active, WIC discards the children and retains the clipboard with its saved strings. The strings remain available for copying in either case.
 
 An index parameter in the clipboard's `id` reads the counter when WIC visits the clipboard. The clipboard's [bare index attributes](#index-parameters) advance their selected scopes after preparation.
 
@@ -668,7 +665,7 @@ A `wic-increment` accepts the following attributes.
 - `freeze` freezes the increment and its paired decrements while its expression is truthy. It defaults to false.
 - `min` and `max` are optional expressions that set the lower and upper limits for the count. See [Evaluating the increment limits](#evaluating-the-increment-limits).
 
-The increment's saved expression and list strings are available to [`copy(...)`](#copying) calls. For example, an instance's `contributions` list can use `copy('add-item', 'contributions')` to reuse the contribution definitions.
+The increment's saved expression and list strings are available for [copying](#copying). For example, an instance's `contributions` list can use `{add-item:contributions}` to reuse the contribution definitions.
 
 ### Changing the count
 
@@ -913,7 +910,7 @@ Attributes in this element turn a feature on or off. Trim leading and trailing w
 
 With this setting active, WIC displays saved strings on templates and clipboards and accepted configuration on receivers. WIC ignores runtime changes to these attributes and continues using its saved configuration. Internal defaults are not written into configuration attributes.
 
-On retained templates and clipboards, WIC shows the strings available for copying, including their dynamic parameters and copy calls. In the [template arguments example](#template-arguments), the template retains `colors="shine: color > 0"` while the instance `first` shows `colors="shine: red > 0"`.
+On retained templates and clipboards, WIC shows the strings available for copying, including their dynamic parameters and copy addresses. In the [template arguments example](#template-arguments), the template retains `colors="shine: color > 0"` while the instance `first` shows `colors="shine: red > 0"`.
 
 On each receiver, WIC writes the final accepted expression or list to its attribute after [all substitutions and validation](#preparing-expressions-and-lists), including list precedence. For example, a receiver in scope `blue` displays `_blue_gold < 1` for the expression `@gold < 1`.
 Discarding an expression that occupies an entire attribute removes that attribute. Discarding an expression within a list removes only its list item, preserving the remaining accepted items.
@@ -932,11 +929,12 @@ When [`keep-configurations`](#keep-configurations) is active, WIC retains the ev
 
 The `@` attribute sets the substitution string for [scope parameters](#scope-parameters), and `$` sets it for [index parameters](#index-parameters). The accepted index string also supplies the names of the bare attributes that control index advancement. An absent or empty attribute uses its default string. With `<wic-settings $="👩‍💻"></wic-settings>`, `👩‍💻` is the index substitution string and a bare `👩‍💻👩‍💻` selects the second-nearest index scope.
 
-Each substitution string can contain multiple Unicode code points. WIC rejects a nonempty setting containing any of these characters because they are part of expression or selector syntax.
+Each substitution string can contain multiple Unicode code points. WIC rejects a nonempty setting containing any of these characters because they are part of expression, copy, or selector syntax.
 
 - ASCII letters (`a`–`z` and `A`–`Z`), ASCII digits (`0`–`9`), and `_` form identifiers such as counter labels. Digits and `.` form numeric literals, and `.` also introduces CSS class selectors.
 - `-`, `+`, `*`, `/`, `^`, and `%` are used in arithmetic operators. `?`, `!`, `&`, `=`, `|`, `>`, and `<` are used in conditional, logical, or comparison operators.
 - `(` and `)` group expressions and function arguments. `,` separates arguments and CSS selectors, `;` separates configuration list entries, and `:` separates labels from expressions and also appears in conditional expressions and CSS pseudo-selectors.
+- `{` and `}` enclose [copy addresses](#copy-addresses). The colon inside the braces separates the ID from the attribute name.
 - `'` and `"` quote strings, and `\` escapes characters in strings and selectors.
 - `#` introduces CSS ID selectors, `[` and `]` delimit attribute selectors, and `~` is used in sibling and attribute selectors.
 - Whitespace separates syntax tokens and serves as the CSS descendant combinator.

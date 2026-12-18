@@ -95,7 +95,7 @@ describe('initializeWicSettings', () => {
 
 	test.each([
 		'§a', '§Z', '§0', '§9', '§_', '§.', '§-', '§+', '§*', '§/', '§^', '§%',
-		'§?', '§!', '§&', '§=', '§|', '§>', '§<', '§(', '§)', '§,', '§;', '§:', '§\'', '§"',
+		'§?', '§!', '§&', '§=', '§|', '§>', '§<', '§(', '§)', '§{', '§}', '§,', '§;', '§:', '§\'', '§"',
 		'§\\', '§#', '§[', '§]', '§~', ' §', '§\t§', '§\n', '§\u0085', '§\u00a0',
 	])('rejects invalid scope substitution %j while accepting index substitution', scope => {
 		const source = appendConfiguration(scope, '§');
@@ -107,14 +107,14 @@ describe('initializeWicSettings', () => {
 		expect(errorSpy.mock.calls[0]?.[0]).toMatchObject({ source, attributeName: '@', attributeValue: scope });
 	});
 
-	test('rejects an invalid index setting independently', () => {
-		const source = appendConfiguration('§', '~');
+	test.each(['~', '¶{', '¶}'])('rejects an invalid index setting independently: %j', index => {
+		const source = appendConfiguration('§', index);
 
 		expect(initializeWicSettings(document, true)).toEqual({ scope: '§', index: '$' });
 		expect(source.getAttribute('@')).toBe('§');
 		expect(source.hasAttribute('$')).toBe(false);
 		expect(errorSpy).toHaveBeenCalledTimes(1);
-		expect(errorSpy.mock.calls[0]?.[0]).toMatchObject({ source, attributeName: '$', attributeValue: '~' });
+		expect(errorSpy.mock.calls[0]?.[0]).toMatchObject({ source, attributeName: '$', attributeValue: index });
 	});
 
 	test('reports each invalid setting with its authored value', () => {

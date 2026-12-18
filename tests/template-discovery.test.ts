@@ -131,7 +131,7 @@ describe('discoverTemplates', () => {
 		document.body.innerHTML = `
 			<template id="shop-choice" inherit="base-choice" arguments="stock" class="stock"></template>
 			<template id="base-choice" arguments=" price ; items ; params " title="price" $ unwrap
-				selectable="  gold >= price  " hide="stock" lock="copy(params)" freeze
+				selectable="  gold >= price  " hide="stock" lock="{params}" freeze
 				contributions="  items; invalid; wood += 1 " colors="ready: true; bad"></template>
 		`;
 		const templates = discoverTemplates(document, keep);
@@ -151,7 +151,7 @@ describe('discoverTemplates', () => {
 		expect(errors).toEqual([]);
 
 		for (const [name, text] of [
-			['selectable', '  gold >= price  '], ['lock', 'copy(params)'], ['contributions', '  items; invalid; wood += 1 '],
+			['selectable', '  gold >= price  '], ['lock', '{params}'], ['contributions', '  items; invalid; wood += 1 '],
 		] as const) {
 			const attribute = base.configurations.get(name)!;
 			expect(attribute).toMatchObject({ originalValue: text, resolvedValue: text });

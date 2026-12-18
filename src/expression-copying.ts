@@ -7,16 +7,14 @@ import { diagnostics } from './diagnostics';
 import { QUOTED_STRING_PATTERN, readQuotedString } from './label-validation';
 import { substituteTemplateArguments } from './template-arguments';
 
-// Quoted text stays literal. Recognize only direct calls, leaving the surrounding syntax to the receiver.
-const COPY_START = String.raw`copy\s*\(`;
-const INDIRECT_CALL = /(?:[$\u200c\u200d\p{ID_Continue}]|\.\s*)$/u;
-const INVALID_COPY_CALL = 'Expected a direct copy call with a quoted ID and a quoted attribute name.';
+// Quoted text stays literal. Within an address, only quoted names can contain address or list delimiters.
+const COPY_FIELD = String.raw`(?:\s*${QUOTED_STRING_PATTERN}\s*|[^{}:;'"]+)`;
+const INVALID_COPY_ADDRESS = 'Expected a copy address with an ID and an attribute name separated by one unquoted colon.';
 const TOKENS = new RegExp([
 	QUOTED_STRING_PATTERN,
 	String.raw`["'][\s\S]*$`,
-	String.raw`${COPY_START}\s*(?<id>${QUOTED_STRING_PATTERN})\s*,\s*` +
-		String.raw`(?<attribute>${QUOTED_STRING_PATTERN})\s*(?:,\s*)?\)`,
-	String.raw`(?<malformed>${COPY_START})`,
+	String.raw`\{(?<id>${COPY_FIELD}):(?<attribute>${COPY_FIELD})\}`,
+	String.raw`(?<malformed>\{)`,
 ].join('|'), 'gu');
 const INVALID_HTML_ATTRIBUTE_CHARACTER = /[ "'>/=\p{Cc}\p{Cs}\p{Noncharacter_Code_Point}]/u;
 
@@ -26,13 +24,13 @@ interface ResolutionNode {
 	readonly name: string;
 	readonly attribute: CapturedAttribute;
 	readonly scope: ScopeContext;
-	readonly parts: (string | CopyCall)[];
+	readonly parts: (string | Copy)[];
 	readonly incoming: ResolutionNode[];
 	component?: number;
 	text?: string;
 }
 
-interface CopyCall {
+interface Copy {
 	readonly text: string;
 	id?: string;
 	attribute?: string;
@@ -45,38 +43,42 @@ function label(node: ResolutionNode): string {
 	return (node.source.id ?? node.source.element.localName) + '.' + node.name;
 }
 
-/** Find the end of a malformed call without losing any following list items or valid sibling calls. */
-function invalidCallEnd(text: string, start: number): number {
+/** Consume a closed malformed address. If it is unclosed, leave subsequent list items available to the receiver. */
+function invalidAddressEnd(text: string, start: number): number {
 	let depth = 1;
 	let quote: string | undefined;
+	let separator: number | undefined;
 	for (let i = start; i < text.length; i++) {
 		const character = text[i];
 		if (quote) {
 			if (character === '\\') i++;
 			else if (character === quote) quote = undefined;
 		} else if (character === '"' || character === "'") quote = character;
-		else if (character === ';') return i;
-		else if (character === '(') depth++;
-		else if (character === ')' && --depth === 0) return i + 1;
+		else if (character === ';') separator ??= i;
+		else if (character === '{') depth++;
+		else if (character === '}' && --depth === 0) return i + 1;
 	}
-	return text.length;
+	return separator ?? text.length;
 }
 
-/** Decode address literals before substituting their parameters, including escaped parts of a run. */
-function readCopyCall(text: string, id: string, attribute: string, bind: (value: string) => string): CopyCall {
+/** Decode quoted names before substituting their parameters, including escaped parts of a run. */
+function readCopyAddress(text: string, id: string, attribute: string, bind: (value: string) => string): Copy {
+	id = id.trim();
+	attribute = attribute.trim();
+	if (!id || !attribute) return { text, failure: INVALID_COPY_ADDRESS };
 	try {
-		id = readQuotedString(id);
-		attribute = readQuotedString(attribute);
+		if (id[0] === '"' || id[0] === "'") id = readQuotedString(id);
+		if (attribute[0] === '"' || attribute[0] === "'") attribute = readQuotedString(attribute);
 	} catch {
-		return { text, failure: 'Invalid quoted string in copy arguments.' };
+		return { text, failure: 'Invalid quoted string in copy address.' };
 	}
 	id = bind(id);
 	attribute = bind(attribute).replace(/[A-Z]/g, character => character.toLowerCase());
-	const call: CopyCall = { text, id, attribute };
+	const copy: Copy = { text, id, attribute };
 	if (!attribute || INVALID_HTML_ATTRIBUTE_CHARACTER.test(attribute)) {
-		call.failure = 'Invalid HTML attribute name in copy arguments.';
+		copy.failure = 'Invalid HTML attribute name in copy address.';
 	}
-	return call;
+	return copy;
 }
 
 /** Substitute every part of this string once. Never rescan characters inserted by another copy or argument. */
@@ -86,23 +88,17 @@ function readParts(node: ResolutionNode, parameters: DynamicParameters): void {
 		value, node.scope, node.source.element, node.name, originalValue, parameters,
 	);
 	let start = 0;
-	if (originalValue.includes('copy')) {
+	if (originalValue.includes('{')) {
 		for (const match of originalValue.matchAll(TOKENS)) {
 			const { id, attribute, malformed } = match.groups!;
 			if (match.index < start || (id === undefined && !malformed)) continue;
-			if (match.index > start) {
-				// A scope prefix or index can make this part of an identifier, even with custom parameter strings.
-				const before = bind(originalValue.slice(start, match.index));
-				node.parts.push(before);
-				start = match.index;
-				if (INDIRECT_CALL.test(before)) continue;
-			}
+			if (match.index > start) node.parts.push(bind(originalValue.slice(start, match.index)));
 			start = match.index + match[0].length;
 			if (malformed) {
-				start = invalidCallEnd(originalValue, start);
-				node.parts.push({ text: originalValue.slice(match.index, start), failure: INVALID_COPY_CALL });
+				start = invalidAddressEnd(originalValue, start);
+				node.parts.push({ text: originalValue.slice(match.index, start), failure: INVALID_COPY_ADDRESS });
 			} else {
-				node.parts.push(readCopyCall(match[0], id!, attribute!, bind));
+				node.parts.push(readCopyAddress(match[0], id!, attribute!, bind));
 			}
 		}
 	}
@@ -132,7 +128,7 @@ function finishingOrder(nodes: readonly ResolutionNode[]): ResolutionNode[] {
 	return order;
 }
 
-/** Find an actual return path for each cyclic call, including overlapping cycles. */
+/** Find an actual return path for each cyclic copy, including overlapping cycles. */
 function cyclePath(from: ResolutionNode, target: ResolutionNode): string[] {
 	const parents = new Map<ResolutionNode, ResolutionNode | null>([[target, null]]);
 	const pending = [target];
@@ -186,7 +182,7 @@ function assembleText(node: ResolutionNode): void {
 	node.text = text;
 }
 
-/** Each boundary in the result marks one failed call. No designer string can create or consume a boundary. */
+/** Each boundary in the result marks one failed copy. No designer string can create or consume a boundary. */
 function expandWithFailures(root: ResolutionNode): string[] {
 	const result: string[] = [];
 	let text = '';
@@ -198,7 +194,7 @@ function expandWithFailures(root: ResolutionNode): string[] {
 		if (part === undefined) stack.pop();
 		else if (typeof part === 'string') text += part;
 		else if (part.failure || part.cyclic) {
-			// A long cycle can involve thousands of unused clipboard strings. Trace only the calls we report.
+			// A long cycle can involve thousands of unused clipboard strings. Trace only the copies we report.
 			const cycle = part.cyclic ? cyclePath(node, part.target!) : undefined;
 			const chain = stack.map(entry => label(entry.node));
 			if (cycle) {
@@ -268,26 +264,26 @@ export function resolveConfigurationCopies(
 		return node;
 	}
 
-	// Only possible calls and the sources they actually reach need graph records.
+	// Only possible copies and the sources they actually reach need graph records.
 	for (const receiver of receivers) {
 		for (const [name, attribute] of receiver.attributes) {
-			if (attribute.kind && attribute.originalValue.includes('copy')) nodeFor(receiver, name, attribute, receiver.scope);
+			if (attribute.kind && attribute.originalValue.includes('{')) nodeFor(receiver, name, attribute, receiver.scope);
 		}
 	}
 	for (const node of nodes) {
 		readParts(node, parameters);
-		for (const call of node.parts) {
-			if (typeof call === 'string' || call.failure) continue;
-			const target = registry.get(call.id!);
-			const name = call.attribute!;
+		for (const copy of node.parts) {
+			if (typeof copy === 'string' || copy.failure) continue;
+			const target = registry.get(copy.id!);
+			const name = copy.attribute!;
 			const attribute = target?.attributes.get(name);
 			if (!target || !attribute) {
 				const reason = !target ? 'Copy target is missing.' : 'Copy target attribute is missing.';
-				call.failure = reason + ' (' + call.id + '.' + name + ')';
+				copy.failure = reason + ' (' + copy.id + '.' + name + ')';
 				continue;
 			}
-			call.target = nodeFor(target, name, attribute, node.scope);
-			call.target.incoming.push(node);
+			copy.target = nodeFor(target, name, attribute, node.scope);
+			copy.target.incoming.push(node);
 		}
 	}
 

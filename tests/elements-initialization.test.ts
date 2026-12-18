@@ -30,7 +30,7 @@ describe('initializeElements', () => {
 		document.body.innerHTML = `
 			<template id="my-choice"></template>
 			<section id="trip" scope>
-				<my-choice id="choice" hide="copy('rules', 'expression-cost')"
+				<my-choice id="choice" hide="{rules:expression-cost}"
 					lock="[1]" selectable="" contributions="invalid += [1]"></my-choice>
 				<wic-clipboard id="rules" scope expression-cost="@cost + 2" expression-bad="[1]">
 					<p id="@notes" wic-dynamic="id">Rule notes</p>
@@ -53,7 +53,7 @@ describe('initializeElements', () => {
 		const source = wicElementsConfigurations.get(clipboard)!.attributes;
 		expect(wicElementsWithTargets.size).toBe(0);
 		expect(instance.attributes.get('hide')).toMatchObject({
-			originalValue: "copy('rules', 'expression-cost')", resolvedValue: '_trip_cost + 2',
+			originalValue: '{rules:expression-cost}', resolvedValue: '_trip_cost + 2',
 		});
 		expect(instance.attributes.get('lock')?.resolved).toBeNull();
 		expect(instance.attributes.get('selectable')?.resolved).toBeNull();
@@ -96,7 +96,7 @@ describe('initializeElements', () => {
 			<my-choice id="explicit" colors="" hide=" "></my-choice>
 			<my-choice id="bare" colors hide></my-choice>
 			<wic-clipboard id="rules" colors-empty=" ; ; "></wic-clipboard>
-			<my-choice id="copied" colors="copy('rules', 'colors-empty')" hide></my-choice>
+			<my-choice id="copied" colors="{rules:colors-empty}" hide></my-choice>
 			<wic-show id="required" expression=" \t ">Discarded content</wic-show>
 		`;
 		initializeWicState(discoverTemplates(document, keepConfigurations), keepConfigurations);
@@ -134,10 +134,10 @@ describe('initializeElements', () => {
 			<section id="trip" scope>
 				<special-choice id="inherited"></special-choice>
 				<broken-choice id="masked"></broken-choice>
-				<wic-show id="inherited-copy" expression="copy('unwrapped-choice', 'hide')"></wic-show>
-				<wic-show id="masked-template-copy" expression="copy('broken-choice', 'hide')"></wic-show>
-				<wic-show id="masked-instance-copy" expression="copy('masked', 'hide')"></wic-show>
-				<wic-show id="completed-copy" expression="copy('masked', 'hide')1)"></wic-show>
+				<wic-show id="inherited-copy" expression="{unwrapped-choice:hide}"></wic-show>
+				<wic-show id="masked-template-copy" expression="{broken-choice:hide}"></wic-show>
+				<wic-show id="masked-instance-copy" expression="{masked:hide}"></wic-show>
+				<wic-show id="completed-copy" expression="{masked:hide}1)"></wic-show>
 			</section>
 		`;
 		const brokenTemplate = document.getElementById('broken-choice')!;
@@ -168,7 +168,7 @@ describe('initializeElements', () => {
 			expect(copy.classList.contains('error')).toBe(true);
 			expect(copy.hasAttribute('expression')).toBe(false);
 			expect(errorSpy).toHaveBeenCalledWith(expect.objectContaining({
-				source: copy, attributeName: 'expression', attributeValue: `copy('${target}', 'hide')`, offendingPart: '(',
+				source: copy, attributeName: 'expression', attributeValue: `{${target}:hide}`, offendingPart: '(',
 			}));
 		}
 		expect(errorSpy).toHaveBeenCalledTimes(3);
@@ -179,12 +179,12 @@ describe('initializeElements', () => {
 			<template id="base-choice" arguments="soldOut;tagged" selectable="true" contributions="base += 9"
 				hide="soldOut" colors="tagged: true"></template>
 			<template id="offer-choice" inherit="base-choice" arguments="price;reward"
-				selectable="copy('@rules$', 'check')" contributions="copy('@rules$', 'rewards')"></template>
+				selectable="{@rules$:check}" contributions="{@rules$:rewards}"></template>
 			<template id="shop-choice" inherit="offer-choice"></template>
 			<template id="label-choice" inherit="shop-choice" unwrap></template>
 			<template id="reader-choice" arguments="price;reward;soldOut;tagged"
-				selectable="copy('bridge', 'rule')" contributions="copy('offer', 'contributions')"
-				hide="copy('shop-choice', 'hide')" colors="copy('label-choice', 'colors')"></template>
+				selectable="{bridge:rule}" contributions="{offer:contributions}"
+				hide="{shop-choice:hide}" colors="{label-choice:colors}"></template>
 			<section id="red" scope index>
 				<shop-choice id="offer">
 					<arguments price="@floor$" reward="@gold$" soldout="false" tagged="red-tag"></arguments>
@@ -195,11 +195,11 @@ describe('initializeElements', () => {
 				<reader-choice id="buyer">
 					<arguments price="@target$" reward="@silver$" soldout="true" tagged="blue-tag"></arguments>
 				</reader-choice>
-				<reader-choice id="peer" hide="copy('offer', 'hide')">
+				<reader-choice id="peer" hide="{offer:hide}">
 					<arguments price="4" reward="@gold$" soldout="true" tagged="peer-tag"></arguments>
 				</reader-choice>
 			</section>
-			<wic-clipboard id="bridge" rule="copy('offer', 'selectable')"></wic-clipboard>
+			<wic-clipboard id="bridge" rule="{offer:selectable}"></wic-clipboard>
 			<wic-clipboard id="_red_rules0" check="@cost$ > price" rewards="reward += 2; @wood$ += 1"></wic-clipboard>
 			<wic-clipboard id="_blue_rules1" check="@cost$ >= price" rewards="reward += 2; @wood$ += 3"></wic-clipboard>
 		`;
@@ -211,12 +211,12 @@ describe('initializeElements', () => {
 		const { sources } = getWicState();
 		const offer = sources.get('offer')!.attributes;
 		expect(offer.get('selectable')).toMatchObject({
-			originalValue: "copy('@rules$', 'check')", resolvedValue: '_red_cost0 > _red_floor0',
+			originalValue: '{@rules$:check}', resolvedValue: '_red_cost0 > _red_floor0',
 		});
 		expect(offer.get('hide')).toMatchObject({ originalValue: 'soldOut', resolvedValue: 'false' });
 		expect(offer.get('colors')?.resolvedValue).toBe('red-tag: true');
 		expect(offer.get('contributions')?.resolvedValue).toBe('_red_gold0 += 2; _red_wood0 += 1');
-		expect(sources.get('label-choice')?.attributes.get('contributions')?.originalValue).toBe("copy('@rules$', 'rewards')");
+		expect(sources.get('label-choice')?.attributes.get('contributions')?.originalValue).toBe('{@rules$:rewards}');
 
 		for (const [id, price, reward, tag] of [
 			['buyer', '_blue_target1', '_blue_silver1', 'blue-tag'], ['peer', '4', '_blue_gold1', 'peer-tag'],
@@ -224,7 +224,7 @@ describe('initializeElements', () => {
 			const { element, attributes } = sources.get(id)!;
 			const resolved = `_blue_cost1 >= ${price}`;
 			expect(attributes.get('selectable')).toMatchObject({
-				originalValue: "copy('bridge', 'rule')", resolvedValue: resolved,
+				originalValue: '{bridge:rule}', resolvedValue: resolved,
 			});
 			expect(attributes.get('contributions')?.resolvedValue).toBe(`${reward} += 2; _blue_wood1 += 3`);
 			expect(attributes.get('colors')?.resolvedValue).toBe(`${tag}: true`);
@@ -240,13 +240,13 @@ describe('initializeElements', () => {
 		document.body.innerHTML = `
 			<template id="base-choice" selectable="false" contributions="base += 1" lock="true"></template>
 			<template id="item-choice" inherit="base-choice" arguments="gate;items;target"
-				selectable="gate" contributions="items" lock="(" hide="copy('target', 'flag')"></template>
+				selectable="gate" contributions="items" lock="(" hide="{target:flag}"></template>
 			<item-choice id="missing"></item-choice>
 			<item-choice id="invalid">
-				<arguments gate="copy('rules', 'gate')" items="bad; gold += 1"></arguments>
+				<arguments gate="{rules:gate}" items="bad; gold += 1"></arguments>
 			</item-choice>
 			<item-choice id="overridden" selectable contributions>
-				<arguments gate="copy(bad)" items="bad"></arguments>
+				<arguments gate="{bad}" items="bad"></arguments>
 			</item-choice>
 			<item-choice id="valid">
 				<arguments gate="true" items="gold += 2; wood += 1" target="rules"></arguments>
@@ -278,13 +278,13 @@ describe('initializeElements', () => {
 		expect(invalid.element.hasAttribute('selectable')).toBe(false);
 		expect(invalid.element.getAttribute('contributions')).toBe('gold += 1');
 		expect(errorSpy).toHaveBeenCalledTimes(6);
-		for (const [name, originalValue, offendingPart] of [
-			['selectable', 'gate', "copy('rules', 'gate')"], ['contributions', 'items', 'bad'],
-		]) {
-			expect(errorSpy).toHaveBeenCalledWith(expect.objectContaining({
-				source: invalid.element, attributeName: name, attributeValue: originalValue, offendingPart,
-			}));
-		}
+		expect(errorSpy).toHaveBeenCalledWith(expect.objectContaining({
+			source: invalid.element, attributeName: 'selectable', attributeValue: 'gate', offendingPart: '{rules:gate}',
+			reason: expect.stringContaining('Unable to parse expression:'),
+		}));
+		expect(errorSpy).toHaveBeenCalledWith(expect.objectContaining({
+			source: invalid.element, attributeName: 'contributions', attributeValue: 'items', offendingPart: 'bad',
+		}));
 		expect(sources.get('valid')!.element.getAttribute('selectable')).toBe('true');
 		expect(sources.get('valid')!.element.getAttribute('contributions')).toBe('gold += 2; wood += 1');
 		expect(sources.get('valid')!.element.getAttribute('hide')).toBe('false');
@@ -297,13 +297,13 @@ describe('initializeElements', () => {
 			<template id="wrapper-choice" inherit="wrapper-base" arguments="parent;slug">
 				<arguments forwarded="@amount$"></arguments>
 				<replacement for="content">
-					<child-choice id="@slug$" colors="copy('parts', 'colors')">
+					<child-choice id="@slug$" colors="{parts:colors}">
 						<arguments child="@bonus$"></arguments>
 						<replacement for="view"><placeholder for="caller-view"></placeholder></replacement>
 					</child-choice>
 				</replacement>
 			</template>
-			<template id="child-choice" arguments="child" selectable="copy('parts', 'check')">
+			<template id="child-choice" arguments="child" selectable="{parts:check}">
 				<placeholder for="view"></placeholder>
 			</template>
 			<wic-clipboard id="parts" colors="tag: parent === 5 && child === 0" check="child === 4"
@@ -313,7 +313,7 @@ describe('initializeElements', () => {
 				<wrapper-choice id="discarded">
 					<arguments parent="forwarded" slug="card"></arguments>
 					<replacement for="caller-view">
-						<wic-show id="@slug$-text" expression="copy('parts', 'value')"></wic-show>
+						<wic-show id="@slug$-text" expression="{parts:value}"></wic-show>
 					</replacement>
 				</wrapper-choice>
 			</section>
@@ -331,7 +331,7 @@ describe('initializeElements', () => {
 		expect(choice.getAttribute('selectable')).toBe('_trip_bonus0 === 4');
 		expect(display.textContent).toBe('24');
 		expect(wicElementsConfigurations.get(display)?.attributes.get('expression')).toMatchObject({
-			originalValue: "copy('parts', 'value')", resolvedValue: '_trip_amount0 * _trip_bonus0 + _trip_bonus0',
+			originalValue: '{parts:value}', resolvedValue: '_trip_amount0 * _trip_bonus0 + _trip_bonus0',
 		});
 		expect(errorSpy).not.toHaveBeenCalled();
 	});
@@ -483,8 +483,8 @@ describe('initializeElements', () => {
 			<my-choice id="blank" selectable></my-choice>
 			<wic-clipboard id="rules" expression-value="2"></wic-clipboard>
 			<wic-show id="status" expression="selected('fail') ? frozen('rules') : selected('blank') ? '' : 7"></wic-show>
-			<wic-show id="copied" expression="copy('rules', 'expression-value')"></wic-show>
-			<wic-show id="bad-copy" expression="copy('missing', 'expression-value')"></wic-show>`;
+			<wic-show id="copied" expression="{rules:expression-value}"></wic-show>
+			<wic-show id="bad-copy" expression="{missing:expression-value}"></wic-show>`;
 		initializeWicState(discoverTemplates(document, keepConfigurations), keepConfigurations);
 		initializeElements(document);
 		initializeClicks(document);
@@ -513,7 +513,7 @@ describe('initializeElements', () => {
 		document.body.innerHTML = `
 			<template id="my-choice" selectable="true"></template>
 			<section id="trip" scope>
-				<my-choice id="@choice" hide="copy('later')" selectable="[1]"></my-choice>
+				<my-choice id="@choice" hide="{later}" selectable="[1]"></my-choice>
 				<a id="@link" wic-dynamic="id">Later sibling</a>
 			</section>
 		`;
@@ -534,6 +534,10 @@ describe('initializeElements', () => {
 		expect(errorSpy).toHaveBeenCalledWith(expect.objectContaining({
 			source: choice, attributeName: 'selectable', attributeValue: '[1]',
 		}));
+		expect(errorSpy).toHaveBeenCalledWith(expect.objectContaining({
+			source: choice, attributeName: 'hide', attributeValue: '{later}', offendingPart: '{later}',
+			reason: 'Expected a copy address with an ID and an attribute name separated by one unquoted colon.',
+		}));
 		expect(instance).toMatchObject({ kind: 'instance', selectablePresent: true });
 		expect(instance.attributes.get('selectable')?.resolved).toBeNull();
 	});
@@ -541,12 +545,12 @@ describe('initializeElements', () => {
 	test('uses the receiver index through nested copies and advances for a bare marker alone', () => {
 		document.body.innerHTML = `
 			<template id="my-choice"></template>
-			<wic-clipboard id="bridge" expression-gate="copy('rules', 'expression-gate')"></wic-clipboard>
+			<wic-clipboard id="bridge" expression-gate="{rules:expression-gate}"></wic-clipboard>
 			<section id="team$" scope>
 				<div index>
-					<my-choice id="copy-only" $ selectable="copy('bridge', 'expression-gate')"></my-choice>
-					<my-choice id="reader$" $ selectable="copy('bridge', 'expression-gate')"></my-choice>
-					<my-choice id="reader$" $ selectable="copy('bridge', 'expression-gate')"></my-choice>
+					<my-choice id="copy-only" $ selectable="{bridge:expression-gate}"></my-choice>
+					<my-choice id="reader$" $ selectable="{bridge:expression-gate}"></my-choice>
+					<my-choice id="reader$" $ selectable="{bridge:expression-gate}"></my-choice>
 				</div>
 				<div index>
 					<my-choice id="@choice$" $ selectable></my-choice>
@@ -572,12 +576,12 @@ describe('initializeElements', () => {
 	test('decodes index parameters in copy addresses and advances each scope selected by a bare marker', () => {
 		document.body.innerHTML = String.raw`
 			<template id="my-choice"></template>
-			<wic-clipboard id="gate0" expression-check="true"></wic-clipboard>
-			<wic-clipboard id="bridge" expression-check="copy('missing$$', 'expression-check')"></wic-clipboard>
+			<wic-clipboard id="gate0" expression-check0="true"></wic-clipboard>
+			<wic-clipboard id="bridge" expression-check="{missing$$:expression-check}"></wic-clipboard>
 			<div index>
 				<div index>
-					<my-choice id="receiver" $$ hide="copy('gate$\u0024', 'expression-check')"></my-choice>
-					<my-choice id="missing" $$ hide="copy('bridge', 'expression-check')"></my-choice>
+					<my-choice id="receiver" $$ hide="{'gate$\u0024':'EXPRESSION-CHECK$\u0024'}"></my-choice>
+					<my-choice id="missing" $$ hide="{bridge:expression-check}"></my-choice>
 					<my-choice id="inner$"></my-choice>
 				</div>
 				<my-choice id="fallback$$" $$></my-choice>
@@ -593,7 +597,7 @@ describe('initializeElements', () => {
 		expect(wicElementsConfigurations.get(choices[1]!)?.attributes.get('hide')?.resolved).toBeNull();
 		expect(errorSpy).toHaveBeenCalledTimes(2);
 		expect(errorSpy).toHaveBeenCalledWith(expect.objectContaining({
-			source: bridge, attributeName: 'expression-check', attributeValue: "copy('missing$$', 'expression-check')",
+			source: bridge, attributeName: 'expression-check', attributeValue: '{missing$$:expression-check}',
 			details: expect.objectContaining({ id: 'missing1', attribute: 'expression-check' }),
 		}));
 		expect(errorSpy).toHaveBeenCalledWith(expect.objectContaining({
@@ -612,7 +616,7 @@ describe('initializeElements', () => {
 			<wic-clipboard id="rules" expression-check="$ === $$"></wic-clipboard>
 			<div index>
 				<div index>
-					<group-choice id="outer$$-group$-again$" $ $$ hide="copy('rules', 'expression-check')"></group-choice>
+					<group-choice id="outer$$-group$-again$" $ $$ hide="{rules:expression-check}"></group-choice>
 					<my-choice id="next$-$$" $></my-choice>
 					<my-choice id="tail$-$$"></my-choice>
 				</div>
@@ -636,12 +640,12 @@ describe('initializeElements', () => {
 			<wic-clipboard id="named2" expression-check="$ === 2"></wic-clipboard>
 			<div index>
 				<my-choice id="start$" $></my-choice>
-				<wic-clipboard id="rules" $ expression-check="copy('named$', 'expression-check')"
+				<wic-clipboard id="rules" $ expression-check="{named$:expression-check}"
 					contributions-reward="reward$ += $">
 					<my-choice id="discarded$" $></my-choice>
 				</wic-clipboard>
-				<my-choice id="receiver$" $ hide="copy('rules', 'expression-check')" force-select="true"
-					contributions="copy('rules', 'contributions-reward')"></my-choice>
+				<my-choice id="receiver$" $ hide="{rules:expression-check}" force-select="true"
+					contributions="{rules:contributions-reward}"></my-choice>
 				<wic-clipboard id="named$" $ expression-check="false"></wic-clipboard>
 				<my-choice id="end$"></my-choice>
 				<wic-show expression="reward2"></wic-show>
@@ -712,12 +716,12 @@ describe('initializeElements', () => {
 			<wic-clipboard id="index-rule" index="22" numbers="$$ * 100 + $"></wic-clipboard>
 			<section index=" 005 ">
 				<div id="inner$" index="$" wic-dynamic="id; index" $="old-nearest">
-					<wic-show id="before$$-$" expression="copy('index-rule', 'numbers')" $></wic-show>
-					<wic-show id="both$$-$" expression="copy('index-rule', 'numbers')" $$="old-outer"></wic-show>
-					<wic-show id="after$$-$" expression="copy('index-rule', 'numbers')"></wic-show>
+					<wic-show id="before$$-$" expression="{index-rule:numbers}" $></wic-show>
+					<wic-show id="both$$-$" expression="{index-rule:numbers}" $$="old-outer"></wic-show>
+					<wic-show id="after$$-$" expression="{index-rule:numbers}"></wic-show>
 				</div>
 				<wic-reset id="provided$" index="$">
-					<wic-show id="provided$$-$" expression="copy('index-rule', 'numbers')"></wic-show>
+					<wic-show id="provided$$-$" expression="{index-rule:numbers}"></wic-show>
 				</wic-reset>
 				<wic-show id="outer$" expression="$"></wic-show>
 			</section>
@@ -789,7 +793,7 @@ describe('initializeElements', () => {
 			<section id="trip" scope>
 				<wic-cloner-remover for="@cloner"></wic-cloner-remover>
 				<wic-cloner id="@cloner" template="Choice-Card" location=".slot"
-					limit="selected('@card') ? copy('@rules', 'expression-cap') : 0"
+					limit="selected('@card') ? {@rules:expression-cap} : 0"
 					freeze="@capacity >= 0"></wic-cloner>
 				<wic-summary selector="choice-card"></wic-summary>
 				<choice-card id="@card" force-select="true" contributions="@capacity += 2"></choice-card>
@@ -978,7 +982,7 @@ describe('initializeElements', () => {
 			<template id="my-choice"></template>
 			<template id="defaults-choice" lock="2"></template>
 			<wic-clipboard id="rules" expression-cost="3"></wic-clipboard>
-			<my-choice id="first" hide="copy('rules', 'expression-cost')"></my-choice>
+			<my-choice id="first" hide="{rules:expression-cost}"></my-choice>
 		`;
 		initializeWicState(discoverTemplates(document, false), false);
 		const first = document.getElementById('first')!;
@@ -995,8 +999,8 @@ describe('initializeElements', () => {
 		expect(repeated.wicElementsWithTargets.size).toBe(0);
 
 		const later = document.createElement('my-choice');
-		later.setAttribute('hide', "copy('rules', 'expression-cost')");
-		later.setAttribute('lock', "copy('defaults-choice', 'lock')");
+		later.setAttribute('hide', '{rules:expression-cost}');
+		later.setAttribute('lock', '{defaults-choice:lock}');
 		const fragment = document.createDocumentFragment();
 		fragment.append(later);
 		const { wicElementsConfigurations } = initializeElements(fragment);

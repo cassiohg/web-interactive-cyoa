@@ -121,26 +121,26 @@ describe('diagnostics', () => {
 	});
 
 	test('preserves the offending part and structured details without serialization', () => {
-		// Supply detector-owned argument and cycle information as structured data.
+		// Supply detector-owned address and cycle information as structured data.
+		const cycle = ['choice-a.selectable', 'choice-b.selectable', 'choice-a.selectable'];
 		const details = {
-			resolvedArguments: ['choice-b', 'selectable'],
-			cycleParticipants: ['choice-a.selectable', 'choice-b.selectable'],
+			id: 'choice-b', attribute: 'selectable', chain: cycle, cycle,
 		};
 		const source = document.createElement('my-choice');
 		source.id = 'choice-a';
 		diagnostics.error({
 			source,
 			attributeName: 'selectable',
-			attributeValue: "true && copy('choice-b', 'selectable')",
-			reason: 'Copy cycle',
-			offendingPart: "copy('choice-b', 'selectable')",
+			attributeValue: 'true && {choice-b:selectable}',
+			reason: 'Copy cycle: ' + cycle.join(' -> '),
+			offendingPart: '{choice-b:selectable}',
 			details,
 		});
 
 		// Nested values must remain inspectable rather than becoming a formatted string.
 		expect(errorSpy).toHaveBeenCalledTimes(1);
 		expect(errorSpy.mock.calls[0]).toEqual(expect.arrayContaining([
-			expect.objectContaining({ offendingPart: "copy('choice-b', 'selectable')", details }),
+			expect.objectContaining({ offendingPart: '{choice-b:selectable}', details }),
 		]));
 	});
 

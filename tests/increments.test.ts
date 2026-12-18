@@ -446,9 +446,9 @@ test('resets earned count and frozen states, then accepts new increments', () =>
 test('copies a later increment definition through its clipboard contribution list', () => {
 	start(`
 		<template id="my-choice"></template>
-		<my-choice id="choice" selectable contributions="copy('plus', 'contributions')"></my-choice>
-		<wic-show id="bounds" expression="copy('plus', 'min') + ':' + copy('plus', 'max')"></wic-show>
-		<wic-increment id="plus" min="-1" max="3" contributions="gold += copy('prices', 'cost')"></wic-increment>
+		<my-choice id="choice" selectable contributions="{plus:contributions}"></my-choice>
+		<wic-show id="bounds" expression="{plus:min} + ':' + {plus:max}"></wic-show>
+		<wic-increment id="plus" min="-1" max="3" contributions="gold += {prices:cost}"></wic-increment>
 		<wic-clipboard id="prices" cost="-2; items += 1"></wic-clipboard>
 		<wic-show id="display" expression="gold + ':' + items"></wic-show>
 	`);

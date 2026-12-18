@@ -32,19 +32,19 @@ let context;
 function fixture(keep, receiverFirst) {
 	const red = `
 <section id="red" scope>
-	<my-choice id="@choice" hide="copy('@gate', 'hide') && @wood &lt; 1"></my-choice>
+	<my-choice id="@choice" hide="{@gate:hide} && @wood &lt; 1"></my-choice>
 	<wic-show id="@price" expression="@base + 2"></wic-show>
 </section>`;
 	const blue = `
 <section id="blue" scope>
-	<my-choice id="@choice" hide="copy('_red_choice', 'HIDE')">
+	<my-choice id="@choice" hide="{_red_choice:HIDE}">
 		<replacement for="body">
 			<section scope id="@panel" wic-dynamic="id"><a href="#@gate" wic-dynamic="href">Link</a></section>
 		</replacement>
 	</my-choice>
 	<my-choice id="@gate" hide="@gold &lt; 1"></my-choice>
 	<my-choice id="@credit" force-select="true" contributions="@base += 3"></my-choice>
-	<wic-show id="@total" expression="2 * copy('_red_price', 'expression')"></wic-show>
+	<wic-show id="@total" expression="2 * {_red_price:expression}"></wic-show>
 </section>`;
 	const rope = `
 <template id="base-choice" arguments="price" selectable="gold >= price" hide="soldOut"></template>
@@ -53,9 +53,9 @@ function fixture(keep, receiverFirst) {
 </template>
 <half-price id="rope"><arguments price="10"></arguments></half-price>`;
 	const ropeCopies = `
-<my-choice id="copy-template-hide" hide="copy('half-price', 'hide')"></my-choice>
-<wic-show id="copy-template-selectable" expression="copy('half-price', 'selectable')"></wic-show>
-<wic-show id="copy-rope-selectable" expression="copy('rope', 'selectable')"></wic-show>`;
+<my-choice id="copy-template-hide" hide="{half-price:hide}"></my-choice>
+<wic-show id="copy-template-selectable" expression="{half-price:selectable}"></wic-show>
+<wic-show id="copy-rope-selectable" expression="{rope:selectable}"></wic-show>`;
 	const shopChoices = `
 <section id="shop" scope index>
 	<shop-choice id="@first"><arguments price="@low$"></arguments></shop-choice>
@@ -64,12 +64,25 @@ function fixture(keep, receiverFirst) {
 	<my-choice force-select="true" contributions="@gold += 4; @fee += 1; @low0 += 3; @high0 += 5; @low1 += 3"></my-choice>
 </section>`;
 	const shopRules = `
-<wic-clipboard id="shop-rules" affordable="@gold >= copy('shop-rules', 'cost$')"
+<wic-clipboard id="shop-rules" affordable="@gold >= {shop-rules:cost$}"
 	cost0="price + @fee" cost1="price + @fee + 1"></wic-clipboard>
-<template id="shop-choice" arguments="price" selectable="copy('shop-rules', 'affordable')">
-	<wic-show expression="copy('half-price', 'selectable')"></wic-show>
-	<wic-show expression="copy('rope', 'selectable')"></wic-show>
+<template id="shop-choice" arguments="price" selectable="{shop-rules:affordable}">
+	<wic-show expression="{half-price:selectable}"></wic-show>
+	<wic-show expression="{rope:selectable}"></wic-show>
 </template>`;
+	// IDs preserve case and quoted whitespace, and either address field may contain quoted delimiters and escapes.
+	const quotedAddressSources = `
+<wic-clipboard id=" Chapter:2;{loot}' " reward="2" data:{value};="3"></wic-clipboard>
+<wic-clipboard id=" chapter:2;{loot}' " reward="99"></wic-clipboard>
+<wic-clipboard id="points-rules" data:{value};="4"></wic-clipboard>`;
+	const quotedAddressReceivers = String.raw`
+<my-choice id="address-choice" force-select="true"
+	contributions="copy += { ' Chapter:2;{loot}\' ' : REWARD }; bonus += 1"></my-choice>
+<wic-show id="address-total"
+	expression='copy + bonus + {points-rules:"DATA:{value};"} + {" Chapter\u003a2;{loot}\u0027 ":"data:{value};"}'></wic-show>
+<wic-show id="lowercase-address" expression="{ ' chapter:2;{loot}\' ' : reward }"></wic-show>
+<wic-show id="literal-address" expression="'{missing:cost}'"></wic-show>
+<wic-show id="legacy-copy" expression="copy('rules', 'empty')"></wic-show>`;
 	return `<!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><title>WIC copy check</title><link rel="icon" href="data:,">
@@ -78,28 +91,29 @@ function fixture(keep, receiverFirst) {
 <wic-debug keep-configurations="${keep}"></wic-debug>
 <template id="my-choice"><placeholder for="body"></placeholder></template>
 <template id="my-choice_1" hide="7"></template>
-<my-choice data-generated hide="copy('my-choice_1', 'hide')"></my-choice>
+<my-choice data-generated hide="{my-choice_1:hide}"></my-choice>
 <template id="kit-choice" lock="1 +"
-	contributions="supplies += 5; bad += 1 +; supplies += copy('rules', 'REWARDS'); @gold += 3">
+	contributions="supplies += 5; bad += 1 +; supplies += {rules:REWARDS}; @gold += 3">
 	<b data-kit>Kit</b>
 </template>
 <template id="unused-choice" hide="@gold + 1"></template>
-<wic-clipboard id="rules" rewards="2; supplies += copy('missing', 'cost'); silver += 3; @gold += 2"
+<wic-clipboard id="rules" rewards="2; supplies += {missing:cost}; silver += 3; @gold += 2"
 	join="+ ':' +" empty><span data-clipboard-child>Rules</span></wic-clipboard>
 ${receiverFirst ? blue + red : red + blue}
 ${receiverFirst ? ropeCopies + rope : rope + ropeCopies}
 ${receiverFirst ? shopChoices + shopRules : shopRules + shopChoices}
+${receiverFirst ? quotedAddressReceivers + quotedAddressSources : quotedAddressSources + quotedAddressReceivers}
 <my-choice id="starting-gold" force-select="true" contributions="gold += 4"></my-choice>
 <wic-increment id="gain-gold" contributions="gold += 1; soldOut += 1"><button>Gain gold</button></wic-increment>
 <section id="kit-room" scope>
-	<kit-choice id="kit" force-select="true" hide="copy('unused-choice', 'hide')"></kit-choice>
+	<kit-choice id="kit" force-select="true" hide="{unused-choice:hide}"></kit-choice>
 </section>
 <wic-show id="kit-total"
-	expression="supplies copy('rules', 'join') silver copy('rules', 'join') _kit_room_gold copy('rules', 'empty')"></wic-show>
-<wic-show id="kit-cost" expression="copy('kit', 'lock') 2"></wic-show>
-<my-choice id="outside" contributions="copy('cycle-a', 'contributions'); tail += 4"></my-choice>
-<my-choice id="cycle-a" contributions="alpha += 1; copy('cycle-b', 'contributions')"></my-choice>
-<my-choice id="cycle-b" contributions="beta += 2; copy('cycle-a', 'contributions')"></my-choice>
+	expression="supplies {rules:join} silver {rules:join} _kit_room_gold {rules:empty}"></wic-show>
+<wic-show id="kit-cost" expression="{kit:lock} 2"></wic-show>
+<my-choice id="outside" contributions="{cycle-a:contributions}; tail += 4"></my-choice>
+<my-choice id="cycle-a" contributions="alpha += 1; {cycle-b:contributions}"></my-choice>
+<my-choice id="cycle-b" contributions="beta += 2; {cycle-a:contributions}"></my-choice>
 <section id="completion-scope" scope><span data-completion data-ready="@done" wic-dynamic="data-ready"></span></section>
 </body></html>`;
 }
@@ -167,6 +181,12 @@ async function checkCase(origin, name, keep) {
 				shopTemplateSelectable: attribute('shop-choice', 'selectable'),
 				shopClipboardAffordable: attribute('shop-rules', 'affordable'),
 				shopClipboardCost: attribute('shop-rules', 'cost0'),
+				addressContributions: contributions('address-choice'),
+				addressTotal: text('address-total'), addressTotalExpression: attribute('address-total', 'expression'),
+				lowercaseAddress: text('lowercase-address'), literalAddress: text('literal-address'),
+				literalAddressExpression: attribute('literal-address', 'expression'),
+				legacyCopy: text('legacy-copy'), legacyCopyExpression: attribute('legacy-copy', 'expression'),
+				legacyCopyError: Boolean(document.querySelector('#legacy-copy.error')),
 				shop: Array.from(document.querySelectorAll('#shop > shop-choice'), option => ({
 					id: option.id, selectable: option.getAttribute('selectable'),
 					unselectable: option.classList.contains('unselectable'),
@@ -203,10 +223,10 @@ async function checkCase(origin, name, keep) {
 			kitHide: keep ? '_kit_room_gold + 1' : null, kitLock: null,
 			kitContributions: keep ? ['_kit_room_gold += 3', 'silver += 3', 'supplies += 2'] : null,
 			kitTemplateLock: keep ? '1 +' : null,
-			kitTemplateContributions: keep ? "supplies += 5; bad += 1 +; supplies += copy('rules', 'REWARDS'); @gold += 3" : null,
+			kitTemplateContributions: keep ? 'supplies += 5; bad += 1 +; supplies += {rules:REWARDS}; @gold += 3' : null,
 			kitTotal: '2:3:3', kitTotalExpression: keep ? "supplies + ':' + silver + ':' + _kit_room_gold" : null,
 			kitCost: '3', kitCostExpression: keep ? '1 + 2' : null,
-			clipboardRewards: keep ? "2; supplies += copy('missing', 'cost'); silver += 3; @gold += 2" : null,
+			clipboardRewards: keep ? '2; supplies += {missing:cost}; silver += 3; @gold += 2' : null,
 			clipboardChildCount: keep ? 0 : null,
 			clipboardChildPresent: false,
 			kitExpanded: true, templates: keep ? 7 : 0,
@@ -217,9 +237,14 @@ async function checkCase(origin, name, keep) {
 			templateHideCopy: keep ? 'soldOut' : null, templateHideApplied: false,
 			templateSelectableCopy: keep ? 'gold >= price' : null, templateSelectableText: 'true',
 			ropeSelectableCopy: keep ? 'gold >= price' : null, ropeSelectableText: 'true',
-			shopTemplateSelectable: keep ? "copy('shop-rules', 'affordable')" : null,
-			shopClipboardAffordable: keep ? "@gold >= copy('shop-rules', 'cost$')" : null,
+			shopTemplateSelectable: keep ? '{shop-rules:affordable}' : null,
+			shopClipboardAffordable: keep ? '@gold >= {shop-rules:cost$}' : null,
 			shopClipboardCost: keep ? 'price + @fee' : null,
+			addressContributions: keep ? ['bonus += 1', 'copy += 2'] : null,
+			addressTotal: '10', addressTotalExpression: keep ? 'copy + bonus + 4 + 3' : null,
+			lowercaseAddress: '99', literalAddress: '{missing:cost}',
+			literalAddressExpression: keep ? "'{missing:cost}'" : null,
+			legacyCopy: '', legacyCopyExpression: null, legacyCopyError: true,
 			shop: [
 				['_shop_first', '_shop_low0', '', true, 'true'],
 				['_shop_second', '_shop_high0', '', false, 'false'],
@@ -244,17 +269,18 @@ async function checkCase(origin, name, keep) {
 			redFailure: matchingDiagnostic('_red_choice', 'hide', 'Copy target is missing. (_red_gate.hide)'),
 			noBlueFailure: result.diagnostics.every(item => item.id !== '_blue_choice'),
 			nestedListCopyFailure: result.diagnostics.some(item => item.type === 'error'
-				&& item.id === 'rules' && item.attributeName === 'rewards' && item.offendingPart === "copy('missing', 'cost')"
+				&& item.id === 'rules' && item.attributeName === 'rewards' && item.offendingPart === '{missing:cost}'
 				&& item.details?.id === 'missing' && item.details?.attribute === 'cost' && Array.isArray(item.details?.chain)
 				&& /Copy target is missing/.test(item.reason)),
 			listCycle: result.diagnostics.some(item => item.attributeName === 'contributions' && /cycl/i.test(item.reason)
 				&& Array.isArray(item.details?.chain) && ['cycle-a', 'cycle-b'].every(id =>
 					JSON.stringify(item.details.chain).includes(id))),
 			badTemplateDefaults: matchingDiagnostic('kit', 'lock') && matchingDiagnostic('kit', 'contributions'),
+			legacyCopyRejectedAsFunction: matchingDiagnostic('legacy-copy', 'expression', 'Unsupported function "copy".'),
 			noUnexpectedErrors: [result.pageErrors, result.failedRequests, result.externalRequests]
 				.every(items => items.length === 0)
 				&& result.diagnostics.every(item => item.prefix === '[WIC] Configuration error:'
-					&& ['_red_choice', 'cycle-a', 'cycle-b', 'kit', 'rules'].includes(item.id)),
+					&& ['_red_choice', 'cycle-a', 'cycle-b', 'kit', 'rules', 'legacy-copy'].includes(item.id)),
 		};
 	} catch (error) {
 		result.error = error.stack;

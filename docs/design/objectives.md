@@ -46,7 +46,7 @@ There is a game style called "choose your own adventure" (CYOA) which lets playe
 
 15. Configuration that causes game state to keep changing without settling, including unstable choice contributions, is a designer error.
 
-16. Designers can reuse an attribute value by copying it from an instance, a template, or an element provided by WIC through a `copy(id, attribute)` call. The arguments are a target element ID and an attribute name, both as string literals. WIC inserts the string at the call's position without adding parentheses or separators.
+16. Designers can reuse an attribute value by copying it from an instance, a template, or an element provided by WIC through a `{id:attribute}` address. The address specifies a literal target element ID and attribute name. WIC inserts the saved string at the copy position without adding parentheses or separators.
 
     A `wic-clipboard` stores strings under attribute names chosen by the designer.
 

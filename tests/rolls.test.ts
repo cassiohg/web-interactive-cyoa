@@ -262,7 +262,7 @@ test('shares a state-dependent limit while frozen receivers keep and later updat
 		<wic-roll id="roll" counter="gold" min="1" max="6" limit="${limit}" freeze="selected('hold-roll')"></wic-roll>
 		<wic-roll id="live-roll" counter="silver" min="1" max="6" limit="${limit}"></wic-roll>
 		<wic-clipboard id="rules" expression-limit="${limit}"></wic-clipboard>
-		<wic-increment id="plus" contributions="items += 1" max="copy('rules', 'expression-limit')"
+		<wic-increment id="plus" contributions="items += 1" max="{rules:expression-limit}"
 			freeze="selected('hold-increment')"></wic-increment>
 		<wic-decrement id="minus" for="plus"></wic-decrement>
 		<wic-show id="display" expression="gold + ':' + silver + ':' + items"></wic-show>
@@ -391,9 +391,9 @@ test('copies limit and freeze expressions through a roll to a preceding receiver
 	start(`
 		<template id="my-choice" selectable></template>
 		<my-choice id="hold"></my-choice>
-		<wic-show id="display" expression="copy('roll', 'limit') + ':' + copy('roll', 'freeze')"></wic-show>
+		<wic-show id="display" expression="{roll:limit} + ':' + {roll:freeze}"></wic-show>
 		<wic-roll id="roll" counter="gold" min="1" max="1"
-			limit="copy('rules', 'expression-limit')" freeze="copy('rules', 'expression-freeze')"></wic-roll>
+			limit="{rules:expression-limit}" freeze="{rules:expression-freeze}"></wic-roll>
 		<wic-clipboard id="rules" expression-limit="1" expression-freeze="selected('hold')"></wic-clipboard>
 	`);
 	expect(element('display').textContent).toBe('1:false');
