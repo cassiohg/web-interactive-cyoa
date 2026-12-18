@@ -30,6 +30,7 @@ Write for both humans and agents encountering the project for the first time. Pr
 - Preserve useful code examples. Condense repetitive examples instead of removing implementation guidance solely to shorten the document.
 - State required behavior explicitly, including defaults, precedence, exceptions, lifecycle rules, and error handling. Implementation examples must agree with those rules. When a snippet is incomplete, explain what it omits; omitted behavior remains required.
 - Use plain, concrete language. Explain what an action accomplishes rather than relying on abstract shorthand or unexplained jargon.
+- Write definitions as they are specified, independently of how their design has evolved.
 - Keep detailed rules easy to locate through descriptive headings, focused tables, and cross-references. Avoid repeating complete definitions in multiple places.
 - When rewriting documentation, preserve its meaning and requirements. Do not silently invent behavior or resolve ambiguities.
 - Do no use `’` as apostrophe, use `'`.
