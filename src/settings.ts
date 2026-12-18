@@ -7,7 +7,7 @@ export interface SubstitutionStrings {
 
 export const DEFAULT_SUBSTITUTION_STRINGS: SubstitutionStrings = { scope: '@', index: '$' };
 
-const RESERVED_SUBSTITUTION_CHARACTERS = /[a-zA-Z0-9_.+*/^%?!&=|><(),;:'"\\#\[\]~\s\p{White_Space}-]/u;
+const RESERVED_SUBSTITUTION_CHARACTERS = /[a-zA-Z0-9_.+*/^%?!&=|><(){},;:'"\\#\[\]~\s\p{White_Space}-]/u;
 
 function readSubstitutionString(source: Element, attributeName: '@' | '$'): string | undefined {
 	const attribute = source.getAttributeNode(attributeName);

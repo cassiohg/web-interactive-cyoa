@@ -818,14 +818,14 @@ describe('traverseElements', () => {
 		'assigns an ID without validating the instance %s configuration', attribute => {
 			document.body.innerHTML = `
 				<template id="my-choice"></template>
-				<my-choice ${attribute}="copy(missing)"></my-choice>
+				<my-choice ${attribute}="{missing}"></my-choice>
 			`;
 			const instance = document.querySelector('my-choice')!;
 
 			traverseElements(document, createState());
 
 			expect(instance.id).toMatch(/^my-choice_\d+$/);
-			expect(instance.getAttribute(attribute)).toBe('copy(missing)');
+			expect(instance.getAttribute(attribute)).toBe('{missing}');
 			expect(errors).toEqual([]);
 		},
 	);

@@ -207,7 +207,7 @@
 				<table class="attributes">
 					<thead><tr><th scope="col">Attribute</th><th scope="col">Description</th></tr></thead>
 					<tbody>
-						<tr><th scope="row"><code>id</code></th><td>Names the instance for references such as <code>selected('rope')</code> and <code>copy('rope', 'contributions')</code>. WIC assigns an automatic ID to instances missing one.</td></tr>
+						<tr><th scope="row"><code>id</code></th><td>Names the instance for references such as <code>selected('rope')</code> and <code>{rope:contributions}</code>. WIC assigns an automatic ID to instances missing one.</td></tr>
 						<tr><th scope="row"><code>selectable</code></th><td>A truthy expression allows selection. A present attribute defaults the state to true when its expression is empty or invalid. An absent attribute defaults the state to false. For a deselected instance, the expression sees counter totals with that instance's contributions added. A falsy result deselects it under the selection precedence. Usage recommendation is game, or section, constraints.</td></tr>
 						<tr><th scope="row"><code>lock</code></th><td>A truthy expression locks and deselects the instance. Usage recommendation is instance's requirements.</td></tr>
 						<tr><th scope="row"><code>force-select</code></th><td>When the expression becomes truthy, WIC saves the previous selection and forces selection. When it becomes falsy, WIC restores the saved selection subject to the current lock and selectable rules.</td></tr>
@@ -384,12 +384,12 @@
 				<h3>Counters</h3>
 				<p>Counters are values that exist through the whole game. The place in the document where they are defined, or used, don't change how they are accessed, or modified.</p>
 				<p>WIC adds the active contributions from selected instances, increments, and rolls. A counter reads as zero until something contributes to it.</p>
-				<p>Counter labels follow JavaScript identifier character rules, with characters written directly. Using a JavaScript Unicode escape such as in caf\u00E9 is invalid in a WIC counter name. The WIC function names and the boolean literals <code>true</code> and <code>false</code> are reserved.</p>
+				<p>Counter labels follow JavaScript identifier character rules, with characters written directly. Using a JavaScript Unicode escape such as in caf\u00E9 is invalid in a WIC counter name. The state function names, <code>round</code>, <code>floor</code>, <code>ceil</code>, and the boolean literals <code>true</code> and <code>false</code> are reserved.</p>
 			</section>
 
 			<section id="copy" hidden>
 				<h2>Copy</h2>
-				<p><code>copy('id', 'attribute')</code> inserts a saved configuration string at the call's position without adding parentheses or separators. The element that uses the result is the receiver. Pass the source ID and the full attribute name as two string literals.</p>
+				<p><code>{id:attribute}</code> inserts a saved configuration string at the copy's position without adding parentheses or separators. The element that uses the result is the receiver.</p>
 
 				<div class="example">
 					<div class="preview">
@@ -401,12 +401,12 @@
 									fits="value <= cap"
 									supplies="value += 1; items += 1"></wic-clipboard>
 								<template id="copy-choice" arguments="cap"
-									selectable="copy('rules', 'fits')"
-									contributions="copy('rules', 'supplies')">
+									selectable="{rules:fits}"
+									contributions="{rules:supplies}">
 									<button type="button">Select me</button>
 								</template>
 								<div>
-									<copy-choice contributions="copy('copy-choice', 'contributions'); value += 2">
+									<copy-choice contributions="{copy-choice:contributions}; value += 2">
 										<arguments cap="2"></arguments>
 									</copy-choice>
 									<p>Value: <wic-show expression="value"></wic-show></p>
@@ -422,19 +422,24 @@
 				</div>
 				<p>The instance copies its template's list, which copies the clipboard's list. Its final <code>"value += 2"</code> entry wins. Its inherited <code>selectable</code> copies <code>"value &lt;= cap"</code> from the clipboard, then the instance's argument sets <code>cap</code> to <code>2</code>.</p>
 
+				<h3>Copy addresses</h3>
+				<p>The braces enclose a literal source ID without a leading <code>#</code> and a full HTML attribute name, separated by exactly one unquoted colon. WIC matches IDs exactly and is case insensitive when comparing attribute names.</p>
+				<p>WIC ignores whitespace around either name. Either name can be unquoted or enclosed in single or double quotes. Quote a name containing a colon, brace, semicolon, whitespace or quotation mark. For example, <code>{'chapter:2':reward}</code> reads the <code>reward</code> attribute of the element with ID <code>chapter:2</code>. Quoted names preserve interior whitespace.</p>
+				<p>WIC recognizes copies only outside quoted strings. For example, <code>expression="'{rules:cost}'"</code> displays the literal text <code>{rules:cost}</code>.</p>
+
 				<h3>Expressions and lists</h3>
 				<p>WIC validates the complete result according to the receiving attribute after resolving copies and substituting applicable template arguments. A present empty source attribute supplies an empty string.</p>
-				<p>In an <strong>expression</strong>, if <code>rules.cost</code> contains <code>"gold + bonus"</code>, then <code>"2 * copy('rules', 'cost')"</code> becomes <code>"2 * gold + bonus"</code>. Write <code>"2 * (copy('rules', 'cost'))"</code> to multiply the sum.</p>
-				<p>In a <strong>list</strong>, a copy can supply part of an entry or several entries. If <code>kit.amounts</code> contains <code>"2; wood += 1"</code>, then <code>contributions="gold += copy('kit', 'amounts')"</code> becomes <code>"gold += 2; wood += 1"</code>. The last valid entry for each label wins.</p>
+				<p>In an <strong>expression</strong>, if <code>rules.cost</code> contains <code>"gold + bonus"</code>, then <code>"2 * {rules:cost}"</code> becomes <code>"2 * gold + bonus"</code>. Write <code>"2 * ({rules:cost})"</code> to multiply the sum.</p>
+				<p>In a <strong>list</strong>, a copy can supply part of an entry or several entries. If <code>kit.amounts</code> contains <code>"2; wood += 1"</code>, then <code>contributions="gold += {kit:amounts}"</code> becomes <code>"gold += 2; wood += 1"</code>. The last valid entry for each label wins.</p>
 
 				<h3>Copy sources</h3>
 				<p>Instances, templates and elements provided by WIC, including <a href="#wic-clipboard"><code>wic-clipboard</code></a>, supply configuration strings. For a template or instance, WIC uses the attribute that wins under the usual template defaults and instance overrides.</p>
 
 				<h3>Chaining and scope</h3>
-				<p>A copied string can contain more copy calls. WIC uses the original receiver's <a href="#scope-parameters">scope</a> IDs and <a href="#index-parameters">index</a> values for the receiver's text. WIC leaves calls inside quoted strings as text.</p>
+				<p>A copied string can contain more copies. WIC uses the original receiver's <a href="#scope-parameters">scope</a> IDs and <a href="#index-parameters">index</a> values for the receiver's own text, both names in every copy address, and every copied string. It decodes escapes in quoted names before substituting dynamic parameters. Template arguments apply to the assembled text after copying has finished.</p>
 
 				<h3>Copy failures</h3>
-				<p>An invalid address, a missing target or attribute, or a cycle causes a copy failure. A cycle repeats the same element and attribute in one active chain. WIC logs the source, copy chain, reason, and resolved target when available. It marks the failed call's position and continues processing. During validation WIC discards an expression or list item containing a failure. Other valid items still apply.</p>
+				<p>An invalid address, a missing target or attribute, or a cycle causes a copy failure. A cycle repeats the same resolved element ID and attribute name in one active chain. WIC logs the source, copy chain, reason, and resolved target when available. It marks the failed copy's position and continues processing. During validation WIC discards an expression or list item containing a failure. Other valid items still apply.</p>
 			</section>
 
 			<section id="scope-parameters" hidden>
@@ -512,7 +517,7 @@
 
 			<section id="wic-clipboard" hidden>
 				<h2><code>wic-clipboard</code></h2>
-				<p>Stores one string per attribute for use with <a href="#copy"><code>copy('clipboard-id', 'attribute')</code></a>. Each receiver resolves the copied text and validates its own configuration.</p>
+				<p>Stores one string per attribute for use with <a href="#copy"><code>{clipboard-id:attribute}</code></a>. Each receiver resolves the copied text and validates its own configuration.</p>
 				<div class="example">
 					<div class="preview">
 						<h3>Live example</h3>
@@ -520,10 +525,10 @@
 						<div class="demo">
 							<template id="example-clipboard">
 								<wic-clipboard id="rules" sum="val += 2"></wic-clipboard>
-								<wic-increment contributions="copy('rules', 'sum')">
+								<wic-increment contributions="{rules:sum}">
 									<button type="button">Add</button>
 								</wic-increment>
-								<p>Value: <wic-show expression="sum"></wic-show></p>
+								<p>Value: <wic-show expression="val"></wic-show></p>
 							</template>
 						</div>
 					</div>
@@ -536,10 +541,10 @@
 				<table class="attributes">
 					<thead><tr><th scope="col">Attribute</th><th scope="col">Description</th></tr></thead>
 					<tbody>
-						<tr><th scope="row"><code>id</code></th><td>Names the clipboard for copy calls.</td></tr>
+						<tr><th scope="row"><code>id</code></th><td>Names the clipboard for copies.</td></tr>
 						<tr>
 							<th scope="row">Designer-defined attributes</th>
-							<td>Each attribute stores a string under its full name. The string can contain incomplete configurations, copy calls, or dynamic parameters.</td>
+							<td>Each attribute stores a string under its full name. The string can contain incomplete configurations, copy addresses, or dynamic parameters.</td>
 						</tr>
 					</tbody>
 				</table>
@@ -665,7 +670,7 @@
 				<table class="attributes">
 					<thead><tr><th scope="col">Attribute</th><th scope="col">Description</th></tr></thead>
 					<tbody>
-						<tr><th scope="row"><code>id</code></th><td>Names the increment for a decrement or a copy call to target.</td></tr>
+						<tr><th scope="row"><code>id</code></th><td>Names the increment for a decrement or a copy to target.</td></tr>
 						<tr><th scope="row"><code>contributions</code></th><td>Counter amounts per click, using the same list syntax as instances. WIC multiplies each current amount by the count and applies the contribution limit to the product. An invalid amount or product logs an error and contributes zero until valid. Defaults to an empty list.</td></tr>
 						<tr><th scope="row"><code>min</code>, <code>max</code></th><td>Optional reactive expressions for the inclusive lower and upper count bounds. Each result must be an integer. Missing, blank, or discarded expressions default to zero for <code>min</code> and <code>4503599627370495</code> for <code>max</code>.</td></tr>
 						<tr><th scope="row"><code>colors</code></th><td>CSS classes and their expressions. Applies to itself and every paired <code>wic-decrement</code>.</td></tr>
@@ -850,7 +855,7 @@
 							<template id="example-debug">
 								<wic-debug keep-configurations state-change></wic-debug>
 								<wic-clipboard id="debug-rules" bonus="value += amount"></wic-clipboard>
-								<template id="choice-to-debug" arguments="amount" selectable contributions="copy('debug-rules', 'bonus')">
+								<template id="choice-to-debug" arguments="amount" selectable contributions="{debug-rules:bonus}">
 									<button type="button">Select me</button>
 								</template>
 								<choice-to-debug id="my-choice"><arguments amount="1"></arguments></choice-to-debug>
@@ -910,7 +915,7 @@
 						<tr><th scope="row"><code>$</code></th><td>Sets the substitution string for index parameters and the corresponding bare advancement attribute names. The default is <code>$</code>.</td></tr>
 					</tbody>
 				</table>
-				<p>Blank or invalid values use the corresponding default. A custom string can use multiple Unicode code points outside WIC expression and selector syntax. If the effective strings are equal or one starts with the other, WIC uses both defaults.</p>
+				<p>Blank or invalid values use the corresponding default. A custom string can use multiple Unicode code points outside WIC expression, copy, and selector syntax. The braces <code>{</code> and <code>}</code> are reserved for copy addresses. If the effective strings are equal or one starts with the other, WIC uses both defaults.</p>
 			</section>
 
 			<section id="distribution" hidden>

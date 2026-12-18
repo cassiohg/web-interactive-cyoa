@@ -300,7 +300,7 @@
 
 			<section id="example-2">
 				<h2>Example 2</h2>
-				<p>A template specialization can be created by defining <code>inherit="other-template"</code> and this can be chained. The replacements happen by looking for <code>&lt;placeholders&gt;</code> along the chain. In an expression, a <code>copy('id', 'attribute')</code> call can be used to target the expression inside an attribute of another element.</p>
+				<p>A template specialization can be created by defining <code>inherit="other-template"</code> and this can be chained. The replacements happen by looking for <code>&lt;placeholders&gt;</code> along the chain. In an expression, a <code>{id:attribute}</code> address inserts the saved expression from an attribute of another element.</p>
 				<div class="preview">
 					<h3>Try it</h3>
 					<div id="example2" class="demo">
@@ -334,7 +334,7 @@
 								<div class="amount-picker">
 									<wic-decrement for="increment$">-</wic-decrement>
 									<wic-show expression="amount$"></wic-show>
-									<wic-increment id="increment$" max="99" contributions="amount$ += 1; count += 1; cost += copy('show$', 'expression')">+</wic-increment>
+									<wic-increment id="increment$" max="99" contributions="amount$ += 1; count += 1; cost += {show$:expression}">+</wic-increment>
 								</div>
 							</replacement>
 						</template>
@@ -487,8 +487,8 @@
 							fourth-valid="roll4 > 0 &&
 								((roll1 == roll4 ? 1 : 0) + (roll2 == roll4 ? 1 : 0) + (roll3 == roll4 ? 1 : 0)) < 2"
 							hits="(roll1 == OPTION ? 1 : 0) + (roll2 == OPTION ? 1 : 0) +
-								(roll3 == OPTION && (copy('roll-rules', 'third-valid')) ? 1 : 0) +
-								(roll4 == OPTION && (copy('roll-rules', 'fourth-valid')) ? 1 : 0)">
+								(roll3 == OPTION && ({roll-rules:third-valid}) ? 1 : 0) +
+								(roll4 == OPTION && ({roll-rules:fourth-valid}) ? 1 : 0)">
 						</wic-clipboard>
 
 						<div class="choices rolls">
@@ -500,23 +500,23 @@
 								Roll 2
 								<wic-show expression="roll2 ? roll2 + ' accepted' : (roll1 ? 'Ready' : 'Waiting')"></wic-show>
 							</wic-roll>
-							<wic-roll class="button" counter="roll3" min="1" max="3" freeze="roll2 == 0 || (copy('roll-rules', 'third-valid'))">
+							<wic-roll class="button" counter="roll3" min="1" max="3" freeze="roll2 == 0 || ({roll-rules:third-valid})">
 								Roll 3
 								<wic-show expression="roll3
-									? roll3 + ((copy('roll-rules', 'third-valid')) ? ' accepted' : ' is full. Roll again.')
+									? roll3 + (({roll-rules:third-valid}) ? ' accepted' : ' is full. Roll again.')
 									: (roll2 ? 'Ready' : 'Waiting')"></wic-show>
 							</wic-roll>
 							<wic-roll class="button" counter="roll4" min="1" max="3"
-								freeze="!(copy('roll-rules', 'third-valid')) || (copy('roll-rules', 'fourth-valid'))">
+								freeze="!({roll-rules:third-valid}) || ({roll-rules:fourth-valid})">
 								Roll 4
 								<wic-show expression="roll4
-									? roll4 + ((copy('roll-rules', 'fourth-valid')) ? ' accepted' : ' is full. Roll again.')
-									: ((copy('roll-rules', 'third-valid')) ? 'Ready' : 'Waiting')"></wic-show>
+									? roll4 + (({roll-rules:fourth-valid}) ? ' accepted' : ' is full. Roll again.')
+									: (({roll-rules:third-valid}) ? 'Ready' : 'Waiting')"></wic-show>
 							</wic-roll>
 						</div>
 
 						<template id="roll-option-choice" arguments="OPTION;CHOICE;POINTS" contributions="points4 += POINTS"
-						          force-select="(copy('roll-rules', 'hits')) >= CHOICE">
+						          force-select="({roll-rules:hits}) >= CHOICE">
 							<p>Choice <wic-show expression="CHOICE"></wic-show></p>
 							<p>points +<wic-show expression="POINTS"></wic-show></p>
 						</template>

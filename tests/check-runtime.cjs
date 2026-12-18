@@ -135,7 +135,7 @@ ${indexedMarkup}
 			<button type="button">Add</button>
 		</wic-increment>
 		<wic-show id="runtime-quantity" expression="quantity"></wic-show>
-		<wic-roll id="runtime-roll" counter="rolled" min="1" max="6" limit="copy('runtime-increment', 'max') + 1 + extraRolls">
+		<wic-roll id="runtime-roll" counter="rolled" min="1" max="6" limit="{runtime-increment:max} + 1 + extraRolls">
 			<button type="button">Roll</button>
 		</wic-roll>
 		<reset-choice id="lower-roll-cap" selectable contributions="extraRolls += -1"></reset-choice>

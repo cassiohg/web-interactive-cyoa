@@ -95,7 +95,7 @@ describe('configuration extraction', () => {
 
 	test('extracts contribution pairs without parsing expressions or applying duplicate precedence', () => {
 		const attribute = extract('contributions', ` ; gold += 2 ; gold += tired ? 2 : 4;
-			copy += unknown; weight += copy('rules', 'expression-weight'); broken-name += ( ; `);
+			copy += unknown; weight += {rules:expression-weight}; broken-name += ( ; `);
 
 		// Syntax and identifier validity belong to later validation, while source order and duplicates survive here.
 		expect(attribute.extracted).toEqual({ items: [
@@ -104,7 +104,7 @@ describe('configuration extraction', () => {
 			{ kind: 'entry', labelText: 'copy', expressionText: 'unknown' },
 			{
 				kind: 'entry', labelText: 'weight',
-				expressionText: "copy('rules', 'expression-weight')",
+				expressionText: '{rules:expression-weight}',
 			},
 			{ kind: 'entry', labelText: 'broken-name', expressionText: '(' },
 		] });
@@ -131,7 +131,7 @@ describe('configuration extraction', () => {
 	test('preserves quoted and unquoted group labels after copying', () => {
 		const attribute = extract('groups', String.raw` hand; tool: ready ? true : false; hand;
 			'group:;name'; "escaped\";:": unknown; ''; "  ": false;
-			"copy('source', 'exclusive')"; copy('source', 'exclusive'); 'copy': true `);
+			"{source:exclusive}"; copy; 'copy': true `);
 
 		expect(attribute.extracted).toEqual({ items: [
 			{ kind: 'entry', labelText: 'hand', expressionText: null },
@@ -141,8 +141,8 @@ describe('configuration extraction', () => {
 			{ kind: 'entry', labelText: String.raw`"escaped\";:"`, expressionText: 'unknown' },
 			{ kind: 'entry', labelText: "''", expressionText: null },
 			{ kind: 'entry', labelText: '"  "', expressionText: 'false' },
-			{ kind: 'entry', labelText: `"copy('source', 'exclusive')"`, expressionText: null },
-			{ kind: 'entry', labelText: "copy('source', 'exclusive')", expressionText: null },
+			{ kind: 'entry', labelText: '"{source:exclusive}"', expressionText: null },
+			{ kind: 'entry', labelText: 'copy', expressionText: null },
 			{ kind: 'entry', labelText: "'copy'", expressionText: 'true' },
 		] });
 		expect(errors).toEqual([]);
@@ -151,9 +151,9 @@ describe('configuration extraction', () => {
 	test('uses the first unquoted color colon and retains quoted names for later decoding', () => {
 		const attribute = extract('colors', String.raw`
 			"tone:;\"bright" : ready ? 'red;blue' : "dark:light";
-			'it\'s;blue': gold > 0; "path\\": true; copy(name): true; selected: true`);
+			'it\'s;blue': gold > 0; "path\\": true; '{source:colors}': true; selected: true`);
 
-		// A copy-like color label remains a local pair, and reserved color labels await semantic validation.
+		// Quoting preserves the copy address as a literal color label, and reserved labels await semantic validation.
 		expect(attribute.extracted).toEqual({ items: [
 			{
 				kind: 'entry',
@@ -164,7 +164,7 @@ describe('configuration extraction', () => {
 				labelText: String.raw`'it\'s;blue'`, expressionText: 'gold > 0',
 			},
 			{ kind: 'entry', labelText: String.raw`"path\\"`, expressionText: 'true' },
-			{ kind: 'entry', labelText: 'copy(name)', expressionText: 'true' },
+			{ kind: 'entry', labelText: "'{source:colors}'", expressionText: 'true' },
 			{ kind: 'entry', labelText: 'selected', expressionText: 'true' },
 		] });
 		expect(errors).toEqual([]);

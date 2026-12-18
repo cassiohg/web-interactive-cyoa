@@ -28,7 +28,7 @@ describe('readListLabel', () => {
 	test.each(['contributions', 'groups'] as const)('accepts directly written identifiers for %s', kind => {
 		for (const name of [
 			'café', '𐐀name', '$value', '_value', 'a\u200Cb', 'a\u200Db', 'class', 'null', 'this',
-			'constructor', 'toString', '__proto__',
+			'constructor', 'toString', '__proto__', 'copy',
 		]) {
 			expect(readListLabel(kind, name)).toEqual({ label: name });
 		}
@@ -43,7 +43,7 @@ describe('readListLabel', () => {
 		}
 	});
 
-	test.each(['selected', 'selectable', 'locked', 'forceSelected', 'frozen', 'hidden', 'copy', 'round', 'ceil', 'floor'])(
+	test.each(['selected', 'selectable', 'locked', 'forceSelected', 'frozen', 'hidden', 'round', 'ceil', 'floor'])(
 		'reserves the function name %s in counter labels', name => {
 			expect(readListLabel('contributions', name)).toEqual({
 				reason: `Counter label "${name}" is reserved for a WIC function.`,

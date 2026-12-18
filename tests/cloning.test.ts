@@ -360,7 +360,7 @@ describe('cloner clicks', () => {
 	});
 
 	test.each([
-		['failed copy', `limit="copy('missing', 'expression-cap')"`, "copy('missing', 'expression-cap')"],
+		['failed copy', 'limit="{missing:expression-cap}"', '{missing:expression-cap}'],
 		['syntax error', 'limit="1 +"', '1 +'],
 	])('reports and discards a limit with %s', (_, limitAttribute, authoredValue) => {
 		start(`
@@ -972,7 +972,7 @@ describe('cloner clicks', () => {
 	test('cleans nested contributions and clone-owned clipboards while existing receivers keep their copies', () => {
 		start(`
 			<template id="my-child"></template>
-			<template id="my-reward" arguments="amount" force-select="true" contributions="copy('@rules', 'reward')"></template>
+			<template id="my-reward" arguments="amount" force-select="true" contributions="{@rules:reward}"></template>
 			<template id="my-root" scope force-select="true" contributions="gold += 1">
 				<wic-clipboard id="@rules" contributions-values="gold += 7" reward="gold += amount"></wic-clipboard>
 				<my-child force-select="true" contributions="gold += 3; @local += 2"></my-child>
@@ -990,12 +990,12 @@ describe('cloner clicks', () => {
 		expect(root.querySelector('.local')?.textContent).toBe('2');
 		expect(root.querySelector('wic-clipboard')).toBeNull();
 		expect(element('total').textContent).toBe('11');
-		add(`<my-child id="existing" force-select="true" contributions="copy('${rulesId}', 'contributions-values')"></my-child>`);
+		add(`<my-child id="existing" force-select="true" contributions="{${rulesId}:contributions-values}"></my-child>`);
 		expect(element('total').textContent).toBe('18');
 		click('remove');
 		expect(element('slot').children).toHaveLength(0);
 		expect(element('total').textContent).toBe('7');
-		add(`<my-child id="later" force-select="true" contributions="copy('${rulesId}', 'contributions-values')"></my-child>`);
+		add(`<my-child id="later" force-select="true" contributions="{${rulesId}:contributions-values}"></my-child>`);
 		expect(element('total').textContent).toBe('7');
 		expect(errors).toHaveBeenCalled();
 		click('create');

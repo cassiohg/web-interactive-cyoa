@@ -136,8 +136,8 @@ function parsingMarkup(keep) {
 	return `
 <wic-debug keep-configurations="${keep}"></wic-debug>
 <template id="parsing-choice" data-source="parsing-template" selectable="true" lock="unknown(@bad)" freeze="1 +"
-	contributions="before += 1; bad_points += unknown(@bad); after += round(2.5); copy('other')"
-	exclusive="club; gated: [1]; later: true; copy('other', 'exclusive-groups')"
+	contributions="before += 1; bad_points += unknown(@bad); after += round(2.5); {other}"
+	exclusive="club; gated: [1]; later: true; {other:exclusive-groups}"
 	colors="warm: @points > 0; broken: @points.value; cool: false">
 	<wic-show data-source="counter" expression="@points.value" colors="warm: true"></wic-show>
 	<a data-parsing-link href="#@target" wic-dynamic="href">Prepared descendant</a>
@@ -147,9 +147,9 @@ function parsingMarkup(keep) {
 	<wic-clipboard data-source="clipboard" expression-valid="2 ^ 3 ^ 2"
 		expression-bad="unknown(@bad)" contributions-bad="clipboard_points += unknown(@bad)"
 		exclusive-bad="club; gated: [1]" colors-bad="broken: @points.value"
-		contributions-valid="points += copy('other', 'contributions')" exclusive-valid="club; gated: true"
+		contributions-valid="points += {other:contributions}" exclusive-valid="club; gated: true"
 		colors-valid="warm: selected('other') &amp; true"></wic-clipboard>
-	<wic-show data-parsing-later expression="copy('other', 'expression-value') + ceil(2.5)"></wic-show>
+	<wic-show data-parsing-later expression="{other:expression-value} + ceil(2.5)"></wic-show>
 	<wic-clipboard id="other" expression-value="@points" exclusive-groups="imported"></wic-clipboard>
 </section>`;
 }
@@ -159,9 +159,9 @@ function listCopyValue(attribute) {
 	const separator = attribute.startsWith('contributions') ? '+=' : ':';
 	const target = attribute.startsWith('contributions') ? 'contributions-list'
 		: attribute.startsWith('exclusive') ? 'exclusive-list' : 'colors-list';
-	return `before ${separator} 1; (copy(@target, contributions)); copy('other', attribute + suffix); `
-		+ `copy(1, contributions); copy('other', false ? a : b); copy('@rules', '${target}'); `
-		+ `dynamic ${separator} copy(@target, @attribute); after ${separator} true`;
+	return `before ${separator} 1; ({@target}); {'other':'bad name'}; `
+		+ `{1:contributions}; {'other':false ? a : b}; {@rules:${target}}; `
+		+ `dynamic ${separator} {@rules:@attribute}; after ${separator} true`;
 }
 
 const listCopyOwners = [
@@ -169,24 +169,27 @@ const listCopyOwners = [
 	['copy-counter', ['colors']],
 	['copy-clipboard', ['contributions-test', 'exclusive-test', 'colors-test']],
 ];
-const listCopyGeneric = "copy(1 +); copy(1); copy(@target, unknown(1)); after += 1";
+const invalidScalarCopy = '{@target, @attribute}';
+const invalidCopy = 'Expected a copy address with an ID and an attribute name separated by one unquoted colon.';
+// The balanced and unclosed invalid addresses must both preserve the valid contribution that follows.
+const listCopyGeneric = String.raw`{'bad\xZ1':value}; {:value}; {other:bad;name}; {other:bad; after += 1`;
 function listCopyMarkup(keep) {
 	const attributes = names => names.map(name => `${name}="${listCopyValue(name)}"`).join('\n\t');
 	return `
 <wic-debug keep-configurations="${keep}"></wic-debug>
-<template id="copy-choice" data-source="copy-template" selectable="copy(@target, @attribute)"
+<template id="copy-choice" data-source="copy-template" selectable="${invalidScalarCopy}"
 	${attributes(listCopyOwners[0][1])}>
-	<wic-show data-source="copy-counter" expression="copy(@target, @attribute)"
+	<wic-show data-source="copy-counter" expression="${invalidScalarCopy}"
 		${attributes(listCopyOwners[1][1])}></wic-show>
 	<a data-copy-link href="#@target" wic-dynamic="href">Prepared descendant</a>
 </template>
 <template id="misc-copy"></template>
 <section id="copy-area" scope>
 	<copy-choice data-source="copy-instance" id="@choice"></copy-choice>
-	<misc-copy id="misc-copies" contributions="copy('bad-rules', 'contributions-errors')"></misc-copy>
-	<wic-clipboard id="bad-rules" data-source="copy-clipboard" expression-test="copy(@target, @attribute)"
+	<misc-copy id="misc-copies" contributions="{bad-rules:contributions-errors}"></misc-copy>
+	<wic-clipboard id="bad-rules" data-source="copy-clipboard" expression-test="${invalidScalarCopy}"
 		${attributes(listCopyOwners[2][1])} contributions-errors="${listCopyGeneric}"></wic-clipboard>
-	<wic-show data-copy-later expression="copy('@rules', 'expression-value')"></wic-show>
+	<wic-show data-copy-later expression="{@rules:expression-value}"></wic-show>
 	<wic-clipboard id="@rules" expression-value="@points"
 		contributions-list="before += 2; imported += 3" exclusive-list="before: false; imported"
 		colors-list="before: false; imported: true"></wic-clipboard>
@@ -194,7 +197,7 @@ function listCopyMarkup(keep) {
 }
 
 const wicFunctionLabels = [
-	'selected', 'selectable', 'locked', 'forceSelected', 'frozen', 'hidden', 'copy', 'round', 'floor', 'ceil',
+	'selected', 'selectable', 'locked', 'forceSelected', 'frozen', 'hidden', 'round', 'floor', 'ceil',
 ];
 const labelOwners = [
 	['label-instance', [['contributions', 'contributions'], ['exclusive', 'groups'], ['colors', 'colors']]],
@@ -221,16 +224,18 @@ function labelItems(kind) {
 		'9bad', "'quoted'", 'true', 'false', '@bad-name', '\\u0067old', '\\u{67}old', 'g\\u006Fld',
 	].map((label, index) =>
 		item(label, kind === 'groups' && index === 0 ? null : 'unknown(@bad)',
-			kind === 'groups' && label === "'quoted'" ? 'Unsupported function "unknown".' : 'Invalid WIC identifier label.'));
+			label === '\\u{67}old' ? invalidCopy
+				: kind === 'groups' && label === "'quoted'" ? 'Unsupported function "unknown".' : 'Invalid WIC identifier label.'));
 	return [
 		item('before'), ...invalid,
 		...(kind === 'groups' ? [
 			item("'with;colon:'", 'false'), item("''", null), item("'  '", null), item("'@quoted'", null),
-			item("'true'", null), item("'false'", null), item("'copy(...)'", null),
+			item("'true'", null), item("'false'", null), item("'{source:exclusive}'", null),
 			item("'two'junk", 'unknown(@bad)', 'Invalid quoted group label.'),
 		] : []),
 		...wicFunctionLabels.map(name => kind === 'groups' ? item(name, null)
 			: item(name, 'unknown(@bad)', `Counter label "${name}" is reserved for a WIC function.`)),
+		item('copy'),
 		item('return'), item('class'), item('null', 'null'), item('this', 'this'), item('é'),
 		item('after', 'null + this'),
 	];
@@ -723,9 +728,9 @@ async function observe(page, name) {
 				['colors', 'before: false; imported: true; after: true'],
 			]) check(`receiver:${attribute}:copyResolved`, sameEntries(instance, attribute, expected));
 			check('counterListCopyResolved', sameEntries(counter, 'colors', 'before: false; imported: true; after: true'));
-			check('clipboardKeepsSavedStrings', keep ? attr(clipboard, 'expression-test') === 'copy(@target, @attribute)'
-				&& copyClipboardValues.every(([attribute, value]) => attr(clipboard, attribute) === value) : !clipboard);
-			check('malformedCallsInCopiedListPreserveValidItem',
+			check('clipboardKeepsSavedStrings', keep
+				? copyClipboardValues.every(([attribute, value]) => attr(clipboard, attribute) === value) : !clipboard);
+			check('malformedAddressesInCopiedListPreserveValidItem',
 				retained(document.getElementById('misc-copies'), 'contributions', 'after += 1', keep));
 			check('descendantsAndLaterOwnersPreparedAfterCopyErrors', instance.id === '_copy_area_choice'
 				&& attr(link, 'href') === '#_copy_area_target' && link.hasAttribute('wic-dynamic') === keep
@@ -749,7 +754,7 @@ async function observe(page, name) {
 				&& attr(clipboard, 'contributions-bad') === 'clipboard_points += unknown(@bad)'
 				&& attr(clipboard, 'exclusive-bad') === 'club; gated: [1]'
 				&& attr(clipboard, 'colors-bad') === 'broken: @points.value' && attr(clipboard, 'expression-valid') === '2 ^ 3 ^ 2'
-				&& attr(clipboard, 'contributions-valid') === "points += copy('other', 'contributions')"
+				&& attr(clipboard, 'contributions-valid') === 'points += {other:contributions}'
 				&& attr(clipboard, 'exclusive-valid') === 'club; gated: true'
 				&& attr(clipboard, 'colors-valid') === "warm: selected('other') & true" : !clipboard);
 			check('validConfigurationsAndLaterOwnersRemain', retained(instance, 'selectable', 'true', keep)
@@ -879,6 +884,7 @@ async function observe(page, name) {
 		name,
 		emptyClipboardValues: emptyVariants.map(({ name, value }) => [name, value]),
 		copyClipboardValues: name.startsWith('list-copies-') ? [
+			['expression-test', invalidScalarCopy],
 			...listCopyOwners[2][1].map(attribute => [attribute, listCopyValue(attribute)]),
 			['contributions-errors', listCopyGeneric],
 		] : [],
@@ -975,10 +981,15 @@ function expectedDiagnostics(name) {
 	});
 	const unknown = 'Unsupported function "unknown".';
 	const unknownDetails = { node: { type: 'Identifier', name: 'unknown' } };
+	const copyError = (owner, attribute, value, address, reason = invalidCopy) => ({
+		...syntaxError(owner, attribute, value, address, reason), copyFailure: true,
+	});
 	if (name === 'labels-cleanup' || name === 'labels-keep') {
 		const owners = labelOwners.filter(([owner]) => owner !== 'label-clipboard');
 		return owners.flatMap(([owner, attributes]) => attributes.flatMap(([attributeName, kind]) =>
 			labelItems(kind).filter(item => item.reason).map(({ labelText, expressionText, reason }) => {
+				// Copying rejects the unquoted brace sequence in the label before label validation runs.
+				if (reason === invalidCopy) return copyError(owner, attributeName, labelAttributeValue(kind), '{67}');
 				const separator = kind === 'contributions' ? ' += ' : reason === unknown ? ': ' : ' : ';
 				const item = (expressionText === null ? labelText : labelText + separator + expressionText)
 					.replaceAll('@', '_label_area_');
@@ -986,25 +997,26 @@ function expectedDiagnostics(name) {
 					reason === unknown ? unknownDetails : undefined);
 			})));
 	}
-	const invalidCopy = 'Expected a direct copy call with a quoted ID and a quoted attribute name.';
-	const malformedCopy = (owner, attribute, value, call) => ({
-		...syntaxError(owner, attribute, value, call, invalidCopy), copyFailure: true,
-	});
 	if (name === 'list-copies-cleanup' || name === 'list-copies-keep') {
-		const invalidExpression = 'copy(@target, @attribute)';
 		const scalarAttributes = ['selectable', 'expression'];
 		const expected = [];
 		for (const [index, [owner, attributes]] of listCopyOwners.slice(0, 2).entries()) {
-			expected.push(malformedCopy(owner, scalarAttributes[index], invalidExpression, invalidExpression));
+			expected.push(copyError(owner, scalarAttributes[index], invalidScalarCopy, invalidScalarCopy));
 			for (const attribute of attributes) {
-				for (const call of [
-					'copy(@target, contributions)', "copy('other', attribute + suffix)", 'copy(1, contributions)',
-					"copy('other', false ? a : b)", invalidExpression,
-				]) expected.push(malformedCopy(owner, attribute, listCopyValue(attribute), call));
+				for (const [address, reason] of [
+					['{@target}', invalidCopy],
+					["{'other':'bad name'}", 'Invalid HTML attribute name in copy address.'],
+					['{1:contributions}', 'Copy target is missing. (1.contributions)'],
+					["{'other':false ? a : b}", invalidCopy],
+					['{@rules:@attribute}', 'Copy target attribute is missing. (_copy_area_rules._copy_area_attribute)'],
+				]) expected.push(copyError(owner, attribute, listCopyValue(attribute), address, reason));
 			}
 		}
-		for (const call of ['copy(1 +)', 'copy(1)', 'copy(@target, unknown(1))']) {
-			expected.push(malformedCopy('copy-clipboard', 'contributions-errors', listCopyGeneric, call));
+		for (const [address, reason] of [
+			[String.raw`{'bad\xZ1':value}`, 'Invalid quoted string in copy address.'],
+			['{:value}', invalidCopy], ['{other:bad;name}', invalidCopy], ['{other:bad', invalidCopy],
+		]) {
+			expected.push(copyError('copy-clipboard', 'contributions-errors', listCopyGeneric, address, reason));
 		}
 		return expected;
 	}
@@ -1018,15 +1030,15 @@ function expectedDiagnostics(name) {
 				property: { type: 'Identifier', name: 'value' },
 			},
 		};
-		const contributions = "before += 1; bad_points += unknown(@bad); after += round(2.5); copy('other')";
+		const contributions = 'before += 1; bad_points += unknown(@bad); after += round(2.5); {other}';
 		return [
 			syntaxError('parsing-instance', 'lock', 'unknown(@bad)', 'unknown(_parse_area_bad)', unknown, unknownDetails),
 			syntaxError('parsing-instance', 'freeze', '1 +', '1 +',
 				'Unable to parse expression: Expected expression after + at character 3'),
 			syntaxError('parsing-instance', 'contributions', contributions,
 				'bad_points += unknown(_parse_area_bad)', unknown, unknownDetails),
-			malformedCopy('parsing-instance', 'contributions', contributions, "copy('other')"),
-			syntaxError('parsing-instance', 'exclusive', "club; gated: [1]; later: true; copy('other', 'exclusive-groups')",
+			copyError('parsing-instance', 'contributions', contributions, '{other}'),
+			syntaxError('parsing-instance', 'exclusive', 'club; gated: [1]; later: true; {other:exclusive-groups}',
 				'gated: [1]', array, { node: { type: 'ArrayExpression', elements: [{ type: 'Literal', value: 1, raw: '1' }] } }),
 			syntaxError('parsing-instance', 'colors', 'warm: @points > 0; broken: @points.value; cool: false',
 				'broken: _parse_area_points.value', member, memberDetails),

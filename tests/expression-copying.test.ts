@@ -61,9 +61,9 @@ describe('resolveConfigurationCopies', () => {
 	test.each([false, true])('uses the original receiver scope throughout the chain, receiver first=%j', first => {
 		const red = extendScope(scopes, EMPTY_SCOPE, 'red');
 		const blue = extendScope(scopes, EMPTY_SCOPE, 'blue');
-		const saved = "copy('@gate', 'EXPRESSION-@RULE') + @wood";
+		const saved = '{@gate:EXPRESSION-@RULE} + @wood';
 		const source = owner('_red_choice', { hide: saved }, red);
-		const receiver = owner('_blue_choice', { hide: "copy('_red_choice', 'HIDE') * 3" }, blue);
+		const receiver = owner('_blue_choice', { hide: '{_red_choice:HIDE} * 3' }, blue);
 		clipboard('_blue_gate', { 'expression-_blue_rule': '@gold + 1' });
 		resolveConfigurationCopies(sources, first ? [receiver, source] : [source, receiver]);
 
@@ -79,12 +79,12 @@ describe('resolveConfigurationCopies', () => {
 		})]);
 	});
 
-	test('decodes addresses, accepts trailing commas and leaves strings, escapes and other names alone', () => {
+	test('decodes quoted address fields, trims exterior spacing and leaves quoted copy text alone', () => {
 		const scope = extendScope(scopes, EMPTY_SCOPE, 'red');
 		clipboard('_red_rules', { 'price-(,;)': ' 3 ' });
-		const quoted = String.raw`selected("text\"copy('other', hide)") || copycat || 'copy("a", "b")'`;
+		const quoted = String.raw`selected("text\"{other:hide}") || copycat || '{a:"b"}'`;
 		const receiver = owner('receiver', {
-			hide: String.raw`2 * copy('\u0040r\u0075les', "price-(\x2c;)", ) * 4`,
+			hide: String.raw`2 * { '\u0040r\u0075les' : "price-(\x2c;)" } * 4`,
 			lock: quoted,
 		}, scope);
 		resolveConfigurationCopies(sources, [receiver]);
@@ -93,24 +93,52 @@ describe('resolveConfigurationCopies', () => {
 		expect(errors).toEqual([]);
 	});
 
-	test('recognizes direct calls only after custom parameters bind in each incoming string', () => {
-		const scope = extendScope(scopes, EMPTY_SCOPE, 'red');
-		const parameters = createDynamicParameters({ scope: '§', index: '¶' });
-		clipboard('rules', { indirect: "§copy('missing', 'value')", value: '3' });
+	test('accepts each combination of quoted and unquoted fields and matches literal names', () => {
+		clipboard('Gear-rules', { value: '2', 'part:;{}': '3', 'É': '4' });
+		clipboard(' chapter:2{part};" ', { value: '5' });
+		clipboard('two words', { value: '6' });
+		clipboard('', { value: '7' });
 		const receiver = owner('receiver', {
-			hide: "copy('rules','indirect')", lock: "§copy('rules','value')", selectable: "copy('rules','value')",
+			hide: `{ Gear-rules : VALUE } + {'Gear-rules':value} + {Gear-rules:"VALUE"}`,
+			lock: `{Gear-rules:'part:;{}'} + {Gear-rules:É} + {' chapter:2{part};" ':value}`,
+			selectable: `{two words:value} + {'':value}`,
+		});
+		resolveConfigurationCopies(sources, [receiver]);
+		expect(errors.map(({ reason, offendingPart }) => ({ reason, offendingPart }))).toEqual([]);
+		expect(text(receiver, 'hide')).toBe('2 + 2 + 2');
+		expect(text(receiver, 'lock')).toBe('3 + 4 + 5');
+		expect(text(receiver, 'selectable')).toBe('6 + 7');
+	});
+
+	test('matches IDs exactly and does not interpret a selector prefix', () => {
+		clipboard('Gear', { value: '3' });
+		const receiver = owner('receiver', { hide: '{gear:value}', lock: '{#Gear:value}' });
+		resolveConfigurationCopies(sources, [receiver]);
+		expect(receiver.attributes.get('hide')?.rejected).toBe(true);
+		expect(receiver.attributes.get('lock')?.rejected).toBe(true);
+		expect(errors.map(error => error.details)).toMatchObject([{ id: 'gear' }, { id: '#Gear' }]);
+	});
+
+	test('binds custom parameters in both fields and copied text without interpreting inserted address delimiters', () => {
+		const scope = { ...extendScope(scopes, EMPTY_SCOPE, 'red:2{part};'), indexValues: [7] };
+		const parameters = createDynamicParameters({ scope: '§', index: '¶' });
+		clipboard('_red:2{part};_rules7', { 'value-_red:2{part};_7': '3 + ¶' });
+		const receiver = owner('receiver', {
+			hide: '{§rules¶:VALUE-§¶}',
+			lock: String.raw`{'\u00a7rules\u00b6':"value-\u00a7\u00b6"}` + ' + ¶',
+			selectable: "'§' === '_red:2{part};_'",
 		}, scope);
 		resolveConfigurationCopies(sources, [receiver], parameters);
-		expect(errors.map(error => error.reason)).toEqual([
-			'Unsupported function "_red_copy".', 'Unsupported function "_red_copy".',
-		]);
-		expect(text(receiver, 'selectable')).toBe('3');
+		expect(errors.map(({ reason, offendingPart }) => ({ reason, offendingPart }))).toEqual([]);
+		expect(text(receiver, 'hide')).toBe('3 + 7');
+		expect(text(receiver, 'lock')).toBe('3 + 7 + 7');
+		expect(text(receiver, 'selectable')).toBe("'_red:2{part};_' === '_red:2{part};_'");
 	});
 
 	test('matches arguments across copy boundaries independently for receivers sharing the same scope', () => {
-		clipboard('parts', { left: 'pri', right: 'ce', cost: "copy('parts','left')copy('parts','right')" });
-		const receivers = ['2', '5', "copy('parts', 'cost')"].map((price, index) => {
-			const receiver = owner('choice' + index, { hide: "copy('parts','cost')" });
+		clipboard('parts', { left: 'pri', right: 'ce', cost: '{parts:left}{parts:right}' });
+		const receivers = ['2', '5', '{parts:cost}'].map((price, index) => {
+			const receiver = owner('choice' + index, { hide: '{parts:cost}' });
 			receiver.attributes.get('hide')!.templateArguments = [{
 				matcher: prepareTemplateArguments('price')!, values: new Map([['price', price]]),
 			}];
@@ -119,16 +147,15 @@ describe('resolveConfigurationCopies', () => {
 		resolveConfigurationCopies(sources, receivers);
 		expect(receivers.map(receiver => text(receiver, 'hide'))).toEqual(['2', '5', '']);
 		expect(errors).toEqual([expect.objectContaining({
-			offendingPart: "copy('parts', 'cost')", reason: 'A copy call cannot be evaluated after substitution.',
+			offendingPart: '{parts:cost}', reason: expect.stringContaining('Unable to parse expression:'),
 		})]);
 	});
 
 	test.each([
-		"copy(target, 'hide')", "copy(@target, 'hide')", "copy('a' + suffix, 'hide')", "copy('a', 'hide' + suffix)",
-		"copy('a', hide + suffix)", "copy('a', floor(1))", "copy('a', 'hide', 'extra')", "copy('a', 'hide',,)",
-		"copy('a', 'bad name')", String.raw`copy('a', 'bad\u002fattribute')`, String.raw`copy('a', 'bad\u0000attribute')`,
-		String.raw`copy('a', 'bad\uFFFFattribute')`, String.raw`copy('a', 'bad\u{110000}')`, String.raw`copy('\xZ1', 'hide')`,
-		"copy('a', '')", "copy('a', )", "copy('a',,)", "copy('a', 'hide'",
+		'{target}', '{a:hide:extra}', "{'a' + suffix:hide}", "{a:'hide' + suffix}", '{a:{b:hide}}', '{a;b:hide}',
+		'{a:hide;extra}', '{a:bad name}', String.raw`{a:'bad\u002fattribute'}`, String.raw`{a:'bad\u0000attribute'}`,
+		String.raw`{a:'bad\uFFFFattribute'}`, String.raw`{a:'bad\u{110000}'}`, String.raw`{'\xZ1':hide}`,
+		"{a:''}", '{a: }', '{:hide}', '{ :hide}', '{}', '{a:hide',
 	])('marks a bad address once and preserves later entries: %s', bad => {
 		const value = 'gold += ' + bad + '; wood += 3';
 		const receiver = owner('receiver', { contributions: value });
@@ -139,18 +166,27 @@ describe('resolveConfigurationCopies', () => {
 		})]);
 	});
 
+	test('recovers an unclosed address before a subsequent item containing another copy', () => {
+		clipboard('rules', { cost: '3' });
+		const bad = '{rules:cost';
+		const receiver = owner('receiver', { contributions: `gold += ${bad}; wood += {rules:cost}; silver += 2` });
+		resolveConfigurationCopies(sources, [receiver]);
+		expect(text(receiver, 'contributions')).toBe('wood += 3; silver += 2');
+		expect(errors).toEqual([expect.objectContaining({ offendingPart: bad })]);
+	});
+
 	test('uses raw strings across formats and validates only complete expressions and items', () => {
 		const parts = clipboard('parts', {
 			range: 'gold >', operator: '+', rest: '2; wood += 1', empty: '', label: 'warm',
-			broken: "copy('unused', 'unknown')",
+			broken: '{unused:unknown}',
 		});
 		const source = owner('source', { colors: 'ready: 1', hide: '2', selectable: '' });
 		const receiver = owner('receiver', {
-			lock: "copy('parts', 'range') copy('source', 'hide')",
-			hide: "3 copy('parts', 'operator') copy('source', 'hide')copy('parts','empty')",
-			selectable: "copy('source','selectable')",
-			contributions: "gold += 1; gold += copy('parts', 'rest'); gold += broken(3)",
-			exclusive: "copy('source','colors'); copy('parts','label')",
+			lock: '{parts:range} {source:hide}',
+			hide: '3 {parts:operator} {source:hide}{parts:empty}',
+			selectable: '{source:selectable}',
+			contributions: 'gold += 1; gold += {parts:rest}; gold += broken(3)',
+			exclusive: '{source:colors}; {parts:label}',
 		});
 		resolveConfigurationCopies(sources, [receiver]);
 		expect(text(receiver, 'lock')).toBe('gold > 2');
@@ -166,13 +202,13 @@ describe('resolveConfigurationCopies', () => {
 
 	test('preserves failed positions across arguments, list separators and nested copies', () => {
 		const kit = clipboard('kit', {
-			rewards: "gold += copy('missing', 'cost'); silver += 3; copy('kit','unknown') += 5",
+			rewards: 'gold += {missing:cost}; silver += 3; {kit:unknown} += 5',
 			empty: '',
 		});
 		const receiver = owner('buyer', {
-			contributions: "gold += 5; copy('kit', 'rewards'); more",
-			hide: "a copy('missing', 'cost') b",
-			lock: "a copy('kit','empty') b",
+			contributions: 'gold += 5; {kit:rewards}; more',
+			hide: 'a {missing:cost} b',
+			lock: 'a {kit:empty} b',
 		});
 		for (const attribute of receiver.attributes.values()) {
 			attribute.templateArguments = [{
@@ -186,16 +222,16 @@ describe('resolveConfigurationCopies', () => {
 		expect(text(receiver, 'lock')).toBe('true');
 		expect(errors).toHaveLength(3);
 		expect(errors[0]).toMatchObject({
-			source: kit.element, attributeName: 'rewards', offendingPart: "copy('missing', 'cost')",
+			source: kit.element, attributeName: 'rewards', offendingPart: '{missing:cost}',
 			details: { id: 'missing', attribute: 'cost', chain: ['buyer.contributions', 'kit.rewards', 'missing.cost'] },
 		});
 		expect(errors[1]?.reason).toContain('Copy target attribute is missing.');
 	});
 
 	test('rejects every cyclic edge while preserving independent sibling entries', () => {
-		const a = owner('a', { hide: "copy('b','hide')", contributions: "alpha += 1; copy('b','contributions'); end += 2" });
-		const b = owner('b', { hide: "copy('a','hide')", contributions: "beta += 3; copy('a','contributions')" });
-		const outside = owner('outside', { contributions: "copy('a','contributions'); safe += 4; x += copy('a','hide')" });
+		const a = owner('a', { hide: '{b:hide}', contributions: 'alpha += 1; {b:contributions}; end += 2' });
+		const b = owner('b', { hide: '{a:hide}', contributions: 'beta += 3; {a:contributions}' });
+		const outside = owner('outside', { contributions: '{a:contributions}; safe += 4; x += {a:hide}' });
 		resolveConfigurationCopies(sources, [outside, b, a]);
 		expect(a.attributes.get('hide')?.rejected).toBe(true);
 		expect(b.attributes.get('hide')?.rejected).toBe(true);
@@ -212,26 +248,26 @@ describe('resolveConfigurationCopies', () => {
 
 	test('reports the entire nested clipboard cycle and preserves siblings outside the cycle', () => {
 		const rules = clipboard('rules', {
-			first: "gold += 1; copy('rules', 'second')", second: "copy('rules', 'third')", third: "copy('rules', 'first')",
+			first: 'gold += 1; {rules:second}', second: '{rules:third}', third: '{rules:first}',
 		});
-		const receiver = owner('receiver', { contributions: "copy('rules', 'first'); wood += 3" });
+		const receiver = owner('receiver', { contributions: '{rules:first}; wood += 3' });
 		resolveConfigurationCopies(sources, [receiver]);
 		expect(text(receiver, 'contributions')).toBe('gold += 1; wood += 3');
 		const cycle = ['rules.first', 'rules.second', 'rules.third', 'rules.first'];
 		expect(errors).toEqual([expect.objectContaining({
-			source: rules.element, attributeName: 'first', offendingPart: "copy('rules', 'second')",
+			source: rules.element, attributeName: 'first', offendingPart: '{rules:second}',
 			details: { id: 'rules', attribute: 'second', chain: ['receiver.contributions', ...cycle], cycle },
 		})]);
 	});
 
-	test('works through long chains and repeated calls without changing earlier batches', () => {
+	test('works through long chains and repeated copies without changing earlier batches', () => {
 		const depth = 5000;
 		clipboard('end', { limit: '3' });
 		for (let i = 0; i < depth; i++) {
 			const next = i + 1 === depth ? 'end' : String(i + 1);
-			clipboard(String(i), { limit: "copy('" + next + "', 'limit')" });
+			clipboard(String(i), { limit: `{${next}:limit}` });
 		}
-		const repeated = "copy('0','limit') + copy('0','limit')";
+		const repeated = '{0:limit} + {0:limit}';
 		const first = owner('first', { hide: repeated });
 		resolveConfigurationCopies(sources, [first]);
 		expect(text(first, 'hide')).toBe('3 + 3');

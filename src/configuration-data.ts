@@ -91,7 +91,7 @@ export type ConfigurationAttributeDefinition = readonly [
 export const FUNCTION_ARITIES = {
 	__proto__: null,
 	selected: [1], selectable: [1], locked: [1], forceSelected: [1],
-	frozen: [1], hidden: [1], copy: [2], round: [1, 2], floor: [1, 2], ceil: [1, 2],
+	frozen: [1], hidden: [1], round: [1, 2], floor: [1, 2], ceil: [1, 2],
 } satisfies Record<string, readonly number[] | null> as unknown as Readonly<Record<string, readonly number[] | undefined>>;
 
 /** IDs come first so later attribute diagnostics observe the resolved instance identity. */

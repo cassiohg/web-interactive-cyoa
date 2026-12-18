@@ -75,7 +75,7 @@ test('reuses constant expression values across pause, activation and reset', () 
 			<wic-picker id="picker" selector="#first" freeze="round(40.25)"></wic-picker>
 			<section id="trip" scope>
 				<wic-clipboard id="@rules" value="round("></wic-clipboard>
-				<wic-show id="display" expression="copy('@rules', 'value')40.25)"
+				<wic-show id="display" expression="{@rules:value}40.25)"
 					colors="warm: round(40.25)"></wic-show>
 			</section>
 			<wic-show id="total" expression="gold"></wic-show>
@@ -456,7 +456,7 @@ test('a click replaces peers in resolved exclusive groups in one reactive update
 		<section id="first" scope>
 			<my-choice id="bow" selectable exclusive="'@hand'; @weapon" contributions="gold += 2"></my-choice>
 			<my-choice id="shield" selectable exclusive="@armor" contributions="gold += 4"></my-choice>
-			<my-choice id="sword" selectable exclusive="copy('rules', 'exclusive-kit')" contributions="gold += 8"></my-choice>
+			<my-choice id="sword" selectable exclusive="{rules:exclusive-kit}" contributions="gold += 8"></my-choice>
 		</section>
 		<section id="second" scope>
 			<my-choice id="other" selectable exclusive="@hand" contributions="gold += 16"></my-choice>

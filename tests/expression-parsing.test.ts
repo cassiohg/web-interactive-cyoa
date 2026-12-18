@@ -169,11 +169,15 @@ describe('configuration expression syntax', () => {
 	});
 
 	test.each(["copy('rules', 'cost')", "copy('rules', 2)", "copy('rules')", "copy('rules', 'hide', 'extra')"])(
-		'rejects any copy call still present after substitution: %s', text => {
+		'rejects copy as an unsupported function: %s', text => {
 			expect(parseConfigurationExpression(text)).toMatchObject({
-				reason: expect.stringContaining('copy'),
-				node: { type: 'CallExpression', callee: { name: 'copy' } },
+				reason: 'Unsupported function "copy".', node: { type: 'Identifier', name: 'copy' },
 			});
 		},
 	);
+
+	test('accepts copy as a counter identifier and rejects an unresolved copy address', () => {
+		expect(parseConfigurationExpression('copy')).toEqual({ expression: { type: 'Identifier', name: 'copy' } });
+		expect(parseConfigurationExpression('{rules:cost}')).toHaveProperty('reason', expect.any(String));
+	});
 });
