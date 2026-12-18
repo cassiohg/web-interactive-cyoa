@@ -1,4 +1,7 @@
-This is a technical guide on how to implement the project objectives. It defines required and permitted behavior, in terms of the technology being used in the project, including behavior necessarily implied by those definitions. Other behavior is unsupported.
+This file is the behavioral specification to implement the project.
+It defines required and permitted behavior, including behavior necessarily implied by those definitions. Other behavior is unsupported.
+The definitions are written as how each feature should behave, not how they should be implemented.
+Definitions should be written as they are specified, independently of how their design has evolved.
 
 # Runtime
 
