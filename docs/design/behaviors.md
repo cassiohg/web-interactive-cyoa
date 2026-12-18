@@ -209,6 +209,7 @@ Several configurations expect expressions to return a boolean, numeric or string
 
 1. The functions `selectable`, `locked`, `forceSelected`, `hidden`, `frozen`, and `selected` read the corresponding state of an element by saved ID, as in `selectable("my-day1")`. An element is a valid target whenever its behavior provides the requested state. An inert [`wic-clipboard`](#wic-clipboard) supplies reusable definitions only, so state functions reject it as a target.
 2. Counter labels can be used as variables inside expressions and supply their current counter values. The state function names and `round`, `ceil`, and `floor` are reserved.
+3. `label[expression]` reads the [tally](#tallies) for the number given by the expression. For example, `hits[3]` reads the count of threes and `hits[lastRoll]` reads the count of the number in the `lastRoll` counter. A bare `hits` reads the `hits` counter, unrelated to any tally.
 
 Designers can use [`{id:attribute}`](#copying) to supply any part of an expression. WIC resolves copies before parsing the expression.
 
@@ -245,13 +246,13 @@ jsep.addBinaryOp('&', 2)
 jsep.addBinaryOp('=', 6)
 ```
 
-The parsed tree data structure nodes are all objects. If a node that is not allowed is found, the node is logged as an error and the expression is considered with an error. Therefore, a tree search has to be execute in the data structure. The only allowed nodes are:
-1. with attribute `type` being `"Literal"`, `"Identifier"`, `"BinaryExpression"`, `"UnaryExpression` or `"ConditionalExpression"`.
-2. A `CallExpression` in the resolved tree must have an `Identifier` callee named `selected`, `selectable`, `locked`, `forceSelected`, `frozen`, `hidden`, `round`, `floor`, or `ceil`.
-   - If `callee.name` is `"round"`, `"floor"` or `"ceil"`, then `arguments` array must be of length 1 or 2.
-If an error happens when parsing an expression, or if the parsed expression tree is invalid, the whole expression is unusable, therefore, the whole expression is discard.
-An expression can be considered invalid if it makes a function call that is not part of WIC or if the function returns an error.
-When an expression is found invalid, WIC logs an error showing the element, the attribute, the whole expression string including the list item if it belongs to one, and the reason why it became invalid.
+WIC checks every node in the parsed tree and accepts only the following forms.
+
+1. A `Literal`, `Identifier`, `BinaryExpression`, `UnaryExpression` or `ConditionalExpression`.
+2. A `CallExpression` whose callee is an `Identifier` named `selected`, `selectable`, `locked`, `forceSelected`, `frozen`, `hidden`, `round`, `floor` or `ceil`. The rounding functions require one or two arguments.
+3. A `MemberExpression` only in the tally lookup form `label[expression]`, with a single tally label as the identifier and a WIC expression inside the brackets.
+
+WIC discards the whole expression if parsing or tree validation fails. A function or tally lookup that fails during evaluation invalidates the containing expression for that evaluation. WIC logs the source element, attribute, complete expression including its list item when applicable, and the reason for failure, identifying any rejected node.
 
 # Rounding divisions
 
@@ -265,14 +266,22 @@ Invalid arguments invalidates the expression they are in.
 
 # Counters
 
-Counters are numeric values that expressions can read by label. Each counter sums the active contributions to its label from [selected instances](#contributions), [increments](#wic-increment), and [rolls](#wic-roll).
+Counters are numeric values that expressions can read by label. Each counter sums the active contributions to its label from [selected instances](#contributions), [increments](#wic-increment), and [rolls and their rerolls](#roll-and-reroll-contributions).
 
-Each element's final contribution to one counter must be a finite number from `-Number.MAX_SAFE_INTEGER / 2` through `Number.MAX_SAFE_INTEGER / 2`, inclusive. WIC logs an error for an invalid amount and treats that contribution as zero for the current evaluation. Counter totals can exceed the limit for an individual contribution.
+The final amount of each individual contribution must be a finite number from `-Number.MAX_SAFE_INTEGER / 2` through `Number.MAX_SAFE_INTEGER / 2`, inclusive. WIC logs an error for an invalid amount and treats that contribution as zero for the current evaluation. Counter totals can exceed the limit for an individual contribution.
 
 To let reactive expressions reevaluate when a counter value changes, the counter values are implemented using solid signals and the expressions context receives the signals getter functions. A signal is read by calling its getter function but a counter is read as a variable. This difference can be resolved by passing, as an expression context, an object where each signal is a property defined using JavaScript `Object.defineProperty()` `get` attribute that becomes the signal getter function so that function will be called when that property is looked up.
 
 Because designers don't have to declare a counter creation, any contribution to a counter creates it, with default value being the first contribution if it doesn't already exists. Access to a counter never contributed to returns zero without creating it.
 When the value of a counter overflows, an error is logged and the counter is allowed to hold value `infinity` or `-infinity`.
+
+# Tallies
+
+A tally counts occurrences of each number across the [rolls](#wic-roll) contributing to its label. Tally labels follow the [counter label rules](#contributions). A [tally lookup](#expressions) returns zero when the requested number has no occurrences. A nonnumeric value inside the brackets makes the lookup invalid.
+
+An integer roll's `tallies` attribute is a [list](#list-attributes) of entries of the form `label` or `label: expression`. Each entry determines how many of that roll's most recent [considered results](#considered-results-and-skips) contribute to the tally. For example, `tallies="history; current: 1; recent: 2 + bonus"` counts all considered results in `history`, the last one in `current` and up to the last `2 + bonus` in `recent`.
+
+A label alone has no size limit. A colon requires a nonempty expression. WIC applies each size reactively while the roll is unfrozen. The result must be a nonnegative integer. A size of zero withdraws this roll's contribution to that tally. If evaluation fails or the size is invalid, WIC logs the error and keeps the last applied size, initially uncapped.
 
 # Instance attributes
 
@@ -280,7 +289,7 @@ For [copying](#copying), WIC saves the value of each expression or list attribut
 
 ## List attributes
 
-After [copies and substitutions](#preparing-expressions-and-lists), WIC splits the resulting text at semicolons outside quoted strings. It checks each item against the receiving list's format below and discards invalid items individually. The last valid occurrence of each resolved label wins, whether written locally or brought in by a copy. Only the winning value per label is specified. The relative order of different winning labels is unspecified.
+After [copies and substitutions](#preparing-expressions-and-lists), WIC splits the resulting text at semicolons outside quoted strings. It checks each item against the receiving attribute's list format and discards invalid items individually. The last valid occurrence of each resolved label wins, whether written locally or brought in by a copy. Only the winning value per label is specified. The relative order of different winning labels is unspecified.
 
 WIC accepts a bare list attribute or one containing only whitespace or semicolons as an empty list. WIC ignores empty segments between items.
 If a quoted string is not closed before the end of the attribute value, the current list item—including all remaining text—is invalid and discarded, and an error is logged. Semicolons within that unterminated string are not list separators. Previously completed valid list items are preserved.
@@ -416,7 +425,7 @@ If `missing` does not exist, WIC marks the failed copy in the second `gold` item
 
 # Reactivity
 
-Counter reads and reads of reactive states, including cloner and remover locks, establish dependencies when performed during tracked evaluation. Counter and state reads in a copied expression use the receiver's evaluation context. Copy targets are fixed during initialization. Game-state changes reevaluate reactive expressions using their current dependencies. Dependencies follow the reads actually performed during evaluation, including conditional branches.
+Reads of counters, tallies and reactive states establish dependencies when performed during tracked evaluation. A tally lookup tracks both the expression inside the brackets and the count for the requested number. Reads in a copied expression use the receiver's evaluation context. Copy targets are fixed during initialization. Game-state changes reevaluate reactive expressions using their current dependencies. Dependencies follow the reads actually performed during evaluation, including conditional branches.
 
 Ordinary saved-configuration storage and DOM operations do not automatically become reactive. Solid’s batching and settling govern when resulting state changes and DOM effects become observable. One shared evaluation control enables or disables reactive expression evaluation for all instances and provided elements together.
 
@@ -609,7 +618,7 @@ When `freeze` is falsy, WIC removes `.frozen` from the cloner and its paired rem
 
 ### Removing a clone
 
-When WIC removes a clone, it also removes its nested instances, registered behaviors, and associated data, including saved configurations and IDs. WIC withdraws the active counter contributions of the removed instances, increments, and rolls. This cleanup applies even if page code already detached the clone. When WIC removes a cloner, directly or as part of a removed subtree, it also removes all clones created by that cloner. WIC performs removal cleanup only for removals it initiates.
+When WIC removes a clone, it also removes its nested instances, registered behaviors, and associated data, including saved configurations and IDs. WIC withdraws the counter and tally contributions owned by the removed instances, increments and [rolls](#resetting-and-removing-rolls-and-rerolls). This cleanup applies even if page code already detached the clone. When WIC removes a cloner, directly or as part of a removed subtree, it also removes all clones created by that cloner. WIC performs removal cleanup only for removals it initiates.
 
 Saved wic-clipboard configurations created inside a clone belong to that clone. When WIC removes the clone, it also deletes those configurations, even if their clipboard elements were already removed during initialization. Each new clone resolves its copies against the definitions available after its own traversal. Existing receivers keep the configuration they resolved at initialization.
 
@@ -705,46 +714,131 @@ When WIC removes an increment, it withdraws that increment's active contribution
 
 ## wic-roll
 
-A `wic-roll` generates a random result on each accepted click and contributes one result to a counter. Its initial contribution is absent.
+A `wic-roll` generates random numbers and saves them in order. Its `limit` determines how many results WIC considers. A paired [`wic-reroll`](#wic-reroll) can skip a result and bring another into consideration. The roll can contribute its last considered result to a counter and count occurrences in [tallies](#tallies).
 
 ```html
-<wic-roll counter="gold" min="1" max="6" limit="3 + extraRolls">Roll for gold</wic-roll>
+<wic-roll id="die" counter="gold" min="1" max="6" limit="3 + extraRolls" reroll-limit="1" tallies="hits">Roll for gold</wic-roll>
+<wic-reroll for="die" result="2">Reroll a two</wic-reroll>
 <wic-show expression="gold"></wic-show>
+<wic-show expression="hits[2]"></wic-show>
 ```
 
-With `extraRolls` at zero, this roll accepts three clicks. If their results are `2`, `5`, and `4`, the roll contributes `4` to `gold` and locks. If `extraRolls` drops to `-1`, the limit becomes two and the roll contributes its saved second result, `5`. If `extraRolls` then rises to `2`, the limit becomes five. WIC restores `4` and the player can roll twice more at that limit.
+Suppose `extraRolls` is zero and the player rolls `2`, `5` and `4`. When `extraRolls` drops to `-1`, WIC considers `[2, 5]`. Clicking “Reroll a two” skips the `2` and brings the saved `4` back into consideration. The roll contributes `4` to `gold` and `hits[2]` reads zero.
 
-A `wic-roll` accepts the following attributes.
+### Roll configuration
 
-- `counter` requires one unquoted [counter label](#contributions).
-- `min` and `max` are required. WIC converts each present value with `Number()` and requires a finite result with a magnitude of at most `Number.MAX_SAFE_INTEGER / 2`. A present blank value converts to zero. `min` must be less than or equal to `max`.
-- `float` is a [bare attribute](#bare-attributes) that selects floating-point draws even when both bounds are integers.
-- `limit` is an optional [expression](#expressions) that reactively caps the number of accepted clicks. WIC uses the [clone limit rules](#evaluating-the-clone-limit) for expression preparation, integer result validation, and invalid results. The roll starts uncapped. See [Changing a roll's limit](#changing-a-rolls-limit).
-- `freeze` is an optional [expression](#expressions) that freezes the roll while truthy. A missing or invalid expression defaults to false. See [Freezing a roll](#freezing-a-roll).
+The required `min` and `max` attributes define the range. WIC converts each present value with `Number()` and requires a finite result with a magnitude of at most `Number.MAX_SAFE_INTEGER / 2`. A present blank value converts to zero. `min` must be strictly less than `max`.
+
+The `counter` attribute names one unquoted [counter label](#contributions). The [`tallies` list](#tallies) defaults to empty. A roll with integer bounds generates integers unless the [bare attribute](#bare-attributes) `float` is present.
+
+- An integer roll requires a valid `counter` or at least one valid tally.
+- A roll with `float` or a fractional bound generates floating-point numbers, requires a valid `counter` and ignores `tallies` and `unique`.
+
+If the roll fails these requirements, WIC logs a configuration error, applies `.error` and prevents generation. For an out-of-range bound, the diagnostic identifies the attribute, its authored value and the allowed range.
+
+### Considered results and skips
+
+Each roll owns a results array and a skips array of the same length. Both start empty. The results array holds every generated number in generation order. Each entry in the skips array is `undefined` or identifies the reroll that skipped the result at that position.
+
+The optional reactive expressions `limit` and `reroll-limit` cap the number of considered results and considered skips, respectively. All rerolls paired with the roll share `reroll-limit`. Both limits default to uncapped and follow the [clone limit rules](#evaluating-the-clone-limit) for expression preparation, integer validation and invalid results. A nonpositive cap allows zero entries of the corresponding kind.
+
+Players can change these limits by selecting or deselecting instances and adjusting increments. WIC preserves every previously generated number and recorded skip at its original position so players cannot replace known outcomes by cycling the limits.
+
+#### Minimum number of saved results
+
+Each roll keeps two cumulative click totals, both initially zero.
+
+- `rollClicks` counts successful [ordinary rolls](#ordinary-and-linked-rolls), including each time this roll participates in a linked roll.
+- `rerollClicks` counts successful rerolls across all controls paired with this roll. Each recorded skip counts once.
+
+The minimum length of the results array is the sum of the two totals after applying their respective limits. In this calculation, `limit` and `rerollLimit` represent the applied `limit` and `reroll-limit`. A nonpositive limit contributes zero to the sum. An uncapped limit allows the full corresponding total.
+
+```text
+requiredResults = min(limit, rollClicks) + min(rerollLimit, rerollClicks)
+```
+
+After each successful roll or reroll and whenever an applied limit changes, WIC compares the length of the results array with `requiredResults`. If the array is shorter, WIC [generates and appends](#generating-a-result) the missing numbers. Automatic generation leaves both click totals unchanged.
+
+#### Determining the considered results and skips
+
+Once the minimum length is met, WIC considers positions in generation order until it has considered `limit` results or reached the end of the saved results. At each position, WIC considers the recorded skip if one exists and the number of considered skips is below `reroll-limit`. Otherwise it considers the result. The end index is the position of the last considered result, if any.
+
+The roll's count is the number of considered results. Each reroll's count is the number of considered skips belonging to that reroll. Given the same saved results and skips, the same applied limits must always produce the same considered results, considered skips and counts, regardless of the order in which the limits changed.
+
+#### Example with changing limits
+
+Two rerolls, A and B, are paired with the same roll. Both omit `result`, so each skips the last considered result. In the skips array, `-` stands for `undefined` and each letter identifies the reroll that recorded the skip.
+
+| Action | `limit` | `reroll-limit` | Minimum length | Saved results | Skips | Considered results | A's count | B's count |
+| --- | ---: | ---: | --- | --- | --- | --- | ---: | ---: |
+| Roll three times | 3 | 2 | 3 + 0 = 3 | `[2, 4, 3]` | `[-, -, -]` | `[2, 4, 3]` | 0 | 0 |
+| A skips `3` | 3 | 2 | 3 + 1 = 4 | `[2, 4, 3, 1]` | `[-, -, A, -]` | `[2, 4, 1]` | 1 | 0 |
+| Lower `limit` | 2 | 2 | 2 + 1 = 3 | `[2, 4, 3, 1]` | `[-, -, A, -]` | `[2, 4]` | 0 | 0 |
+| B skips `4` | 2 | 2 | 2 + 2 = 4 | `[2, 4, 3, 1]` | `[-, B, A, -]` | `[2, 1]` | 1 | 1 |
+| Lower `reroll-limit` | 2 | 1 | 2 + 1 = 3 | `[2, 4, 3, 1]` | `[-, B, A, -]` | `[2, 3]` | 0 | 1 |
+| Raise `limit` | 3 | 1 | 3 + 1 = 4 | `[2, 4, 3, 1]` | `[-, B, A, -]` | `[2, 3, 1]` | 0 | 1 |
+| Raise `reroll-limit` | 3 | 2 | 3 + 2 = 5 | `[2, 4, 3, 1, 6]` | `[-, B, A, -, -]` | `[2, 1, 6]` | 1 | 1 |
+
+When B skips `4`, WIC reaches A's skip of `3` again while looking for the second result. With only one skip allowed, B's skip takes precedence because `4` occurs before `3` in the saved results. Restoring `reroll-limit` to two brings the minimum length to five. WIC generates the fifth number, `6` in this example.
 
 ### Generating a result
 
-A roll is [eligible to receive clicks](#clicks). If a required setting is missing or invalid, WIC logs a configuration error and applies `.error`. For an out-of-range bound, the diagnostic identifies the attribute, its authored value, and the allowed range. WIC settles pending reactive updates before accepting a click. The roll accepts the click only when its required settings are valid and it is unfrozen and unlocked.
+Each generation appends one number to the results array and `undefined` to the skips array. The roll's [bare attributes](#bare-attributes) `unique` and `different` govern every generation.
 
-Equal bounds give their shared value. When the bounds differ, WIC uses `crypto.getRandomValues()` to draw 53-bit integer candidates from `0` through `2 ** 53 - 1`.
+- With `unique`, each integer roll draws from its own pool containing each integer from `min` through `max` once. Each generated number consumes its place in the pool permanently, even if skipped. The first generation after exhaustion starts a fresh pool.
+- With `different`, the immediately preceding generated number is ineligible for the next generation, including the first draw from a fresh pool.
 
-If both bounds are integers and `float` is absent, WIC uses rejection sampling to draw uniformly from the `N = max - min + 1` possible results, including both bounds. WIC rejects candidates at or above `2 ** 53 - (2 ** 53 % N)` and draws again until it accepts a candidate. The result is `min + (candidate % N)`. For example, a six-sided roll rejects the top two candidates so that each face receives an equal share of the accepted candidates.
+WIC uses `crypto.getRandomValues()` to draw 53-bit integer candidates from `0` through `2 ** 53 - 1`. For an integer roll, WIC draws uniformly from the eligible integers in the inclusive range. For `N` eligible choices, WIC rejects candidates at or above `2 ** 53 - (2 ** 53 % N)` and uses `candidate % N` to select among the choices. With the full range available, the result is `min + (candidate % N)`.
 
-If either bound has a fractional part or `float` is present, WIC divides the candidate by `2 ** 53` and scales the fraction to the interval from `min` through `max`. This approximates a continuous uniform draw within the bounds. Exact endpoint results need no positive probability in floating-point mode.
+For a floating-point roll, WIC divides the candidate by `2 ** 53` and scales the fraction to the interval from `min` through `max`, rejecting an ineligible result. This approximates a continuous uniform draw within the bounds. Exact endpoint results need no positive probability in floating-point mode.
 
-Each accepted click generates one result and replaces the roll's previous contribution in one game-state update. Repeated results count as separate accepted clicks. A roll with an accepted `limit` expression saves every result in click order from its first accepted click, even while it has yet to receive a valid cap. A roll without an accepted `limit` expression keeps only its current result.
+### Ordinary and linked rolls
 
-### Changing a roll's limit
+A roll is [eligible to receive clicks](#clicks). While unfrozen, its `locked` state is true exactly when its optional `lock` expression is truthy or its count equals or exceeds its applied `limit`. WIC applies `.locked` exactly while locked. A missing or invalid `lock` defaults to false.
 
-A roll contributes nothing if it has accepted zero clicks since it was initialized or last reset, or if its applied cap is zero or less. Otherwise, an uncapped roll contributes the latest result. A roll with a positive cap uses the result from the click numbered by the smaller of the applied cap and the number of saved results, counting from one. Changing the cap selects among the saved results while preserving them all.
+Each item in the optional `link` [list](#list-attributes) supplies one link label, as in `link="attack; damage"`. WIC compares the resolved labels exactly, ignoring surrounding whitespace. It matches labels only among the `link` lists of live, prepared rolls, including those in clones and detached [picker](#sources-and-configuration) template expansions.
 
-The roll's `locked` state is true when an applied cap is less than or equal to the number of saved results, and false otherwise. WIC applies `.locked` exactly while that state is true. Raising the cap above the number of saved results clears the lock. The next accepted click saves a result after the last saved result.
+WIC settles pending reactive updates before accepting a click. A roll can act only when its required settings are valid and it is unfrozen and unlocked. If the clicked roll can act, the participants are that roll and every other roll that can act and shares at least one link label with it. WIC determines the participants before generation, generates one result per participant in an unspecified sequence and applies all changes in one game-state update.
+
+### Roll and reroll contributions
+
+With a valid `counter` label, the roll contributes its last considered result to that counter while it has any considered results. It contributes occurrences to each [tally](#tallies) according to that tally's size.
+
+The roll and its paired rerolls each have a separate [`contributions` list](#contributions), empty by default. The roll owns these lists and their respective counts. WIC follows the [increment contribution rules](#changing-the-count) for each list, multiplying each current expression value by the corresponding count. WIC applies the result contribution and each list contribution independently.
 
 ### Freezing a roll
 
-WIC first evaluates `freeze` after the other reactive effects settle, as for [increments](#limits-locks-and-freeze). While frozen, the roll receives `.frozen`, ignores clicks, and keeps its applied cap, contribution, and lock state. When the roll becomes unfrozen, WIC removes `.frozen`, uses the current `limit` result under the [normal limit rules](#evaluating-the-clone-limit), and updates the contribution and lock before the roll acts on another click.
+WIC first evaluates the optional `freeze` expression after the other reactive effects settle, as for [increments](#limits-locks-and-freeze). A missing or invalid expression defaults to false. While it is truthy, the roll and its paired rerolls are frozen, receive `.frozen` and ignore clicks. WIC holds both applied limits, the tally sizes, the counts and each control's `locked` state and `.locked` class. The `contributions` expressions remain reactive for the held counts.
 
-[Resetting a roll](#wic-reset) clears its contribution and saved results. When WIC removes a roll, it withdraws the roll's contribution and discards all its saved results.
+When the roll becomes unfrozen, WIC removes `.frozen` and settles the current limits, tally sizes, counts, contributions and locks before any of these controls can act again.
+
+## wic-reroll
+
+A `wic-reroll` skips one considered result of its paired [roll](#wic-roll). The required `for` attribute names the roll by saved ID. WIC resolves the pairing once when initializing the reroll. If `for` is missing, blank or fails to identify a live roll, WIC logs a configuration error, applies `.error` and leaves the reroll unpaired. An unpaired reroll ignores clicks.
+
+A reroll is [eligible to receive clicks](#clicks) and follows its [roll's freeze state](#freezing-a-roll). Its optional `lock` expression defaults to false when missing or invalid. While unfrozen, the reroll is locked exactly when it is paired and at least one of the following conditions holds.
+
+- Its own `lock` expression is truthy.
+- The roll has no considered results.
+- The number of considered skips equals or exceeds the roll's applied `reroll-limit`.
+
+WIC applies `.locked` exactly while the reroll is locked. The optional `contributions` list uses [this reroll's count](#roll-and-reroll-contributions).
+
+### Choosing a result to skip
+
+WIC [prepares](#preparing-expressions-and-lists) the optional `result` expression at initialization. A failed copy or malformed expression causes WIC to log the error, apply `.error` to the reroll and prevent it from acting.
+
+WIC evaluates an accepted, nonempty `result` expression reactively. Its value must be an integer identifying the number to skip. If evaluation fails or the value is not an integer, WIC logs the error, applies `.error` to the reroll and ignores clicks while the error persists. A valid evaluation clears the evaluation error. WIC removes `.error` only when no other error remains.
+
+WIC settles pending reactive updates before accepting a click on a paired, unfrozen, unlocked reroll. Only an accepted click selects a result to skip. If `result` is absent, empty or whitespace-only, the target is the last considered result. Otherwise WIC targets the earliest considered occurrence of the expression's current value and ignores the click if there is no match.
+
+WIC records the reroll at the target position in the skips array and applies the [considered results and skips](#considered-results-and-skips) rule. The replacement is the next available saved result beyond the previous end of the considered results. If none is available, the paired roll [generates a result](#generating-a-result). WIC applies the skip, replacement and changes to counts and contributions together.
+
+### Resetting and removing rolls and rerolls
+
+[Resetting](#wic-reset) a reroll alone leaves the paired roll's history, counts and contributions unchanged. When WIC removes a reroll, the paired roll retains its recorded skips and continues to evaluate that reroll's `contributions` in their original context until the roll is reset or removed.
+
+Resetting or removing a roll clears its results, skips and pools and withdraws all its counter and tally contributions, including those for rerolls. Resetting sets both click totals to zero and restores the roll's initial uncapped limits and tally sizes before reevaluation. When WIC removes a roll, it unpairs each surviving reroll, logs the pairing error and applies `.error` to that reroll.
 
 ## wic-summary
 
@@ -862,7 +956,7 @@ Clicking an available option fills the slot and closes its menu. An option click
 
 When WIC removes a picker that holds an option, it releases the assignment. If the picker uses only `selector`, a surviving source instance's own rules continue to determine its selection and [counter contributions](#contributions). If the picker uses `template`, WIC attempts to deselect a surviving source instance under the normal [selection rules](#instance-states). A retained source instance protected by `freeze` or `force-select` keeps its state and contributes according to the normal rules.
 
-An independent template expansion belongs to its picker. When WIC removes that picker, it deletes the entire expansion, removes its registered behaviors, saved configurations and IDs, and withdraws all active counter contributions from its instances, increments, and rolls.
+An independent template expansion belongs to its picker. When WIC removes that picker, it deletes the entire expansion, removes its registered behaviors, saved configurations and IDs, and withdraws the counter and tally contributions owned by its instances, increments and [rolls](#resetting-and-removing-rolls-and-rerolls).
 
 WIC retains each shared template expansion for the life of the document, even when its last picker is removed. A later picker with the same resolved template ID can reuse those instances.
 
@@ -888,14 +982,14 @@ WIC uses one pause and the same settling sequence as [instance initialization](#
 
 1. Disable WIC click handling, reactive expression evaluation and freeze evaluation. Call Solid's `flush()` so the reactive computations observe the disabled phase before continuing.
 2. For a global reset, remove all clones. For a bounded reset, remove all clones created by each cloner included in the reset, wherever those clones are. Use the [normal removal cleanup](#removing-a-clone) in both cases. Summaries remove the corresponding mirrors. If a matched subtree contains a clone whose cloner is outside the reset, WIC resets that clone in place if it survives cleanup.
-3. For a global reset, set every counter total to zero and clear all stored previous contribution amounts. For a bounded reset, withdraw only the active contributions of the surviving elements included in the reset.
+3. For a global reset, set every counter total and tally count to zero and clear all stored previous contribution amounts. For a bounded reset, withdraw only the active contributions owned by the surviving elements included in the reset.
 4. Restore the surviving instances and provided elements included in the reset to their default states, including states previously retained by freezing.
    - [Instances](#instance-states) discard selections saved by force-selection.
-   - [Cloners](#wic-cloner) and [rolls](#wic-roll) return to their unfrozen, uncapped defaults. Rolls discard all saved results.
+   - [Cloners](#wic-cloner) and [rolls](#wic-roll) return to their unfrozen, uncapped defaults. Rolls and rerolls follow their [reset rules](#resetting-and-removing-rolls-and-rerolls).
    - [Removers](#wic-cloner-remover) that remain paired lose any `.error` caused by a `count` failure.
    - [Increments](#wic-increment) return to their unfrozen state with a count of zero and their [default bounds](#evaluating-the-increment-limits). [Decrements](#wic-decrement) continue to follow their pairing rules.
    - [Pickers](#removal-and-reset) release their assignments and close their menus.
-5. Reenable reactive expression evaluation while freeze evaluation remains disabled, then call `flush()` to let instance states, counter contributions, colors, `wic-show` displays, limits, locks, and corresponding DOM effects settle.
+5. Reenable reactive expression evaluation while freeze evaluation remains disabled, then call `flush()` to let instance states, counter and tally contributions, colors, `wic-show` displays, limits, locks, and corresponding DOM effects settle.
 6. Reenable freeze evaluation and call `flush()` again to let its resulting state changes and DOM effects settle. Remaining summary mirrors automatically reflect the DOM changes caused by resetting instance state. Allow those mirror updates to settle.
 7. Reenable WIC click handling. Reset is complete.
 
@@ -919,7 +1013,7 @@ Discarding an expression that occupies an entire attribute removes that attribut
 
 ### `state-change`
 
-When active, WIC logs the source element, the state that changed, and its new value. For a `wic-roll`, WIC logs changes to its applied limit and active contributions. For a `wic-increment`, WIC logs changes to its applied bounds, active contributions, count, and `locked` and `frozen` states.
+When active, WIC logs the source element, the state that changed, and its new value. For a `wic-roll`, WIC logs changes to its applied limits and active contributions. WIC also logs every [generation](#generating-a-result) with the generating `wic-roll` as the source and the number generated, even when consecutive numbers are equal. For a `wic-increment`, WIC logs changes to its applied bounds, active contributions, count, and `locked` and `frozen` states.
 
 ## wic-settings
 
