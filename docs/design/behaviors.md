@@ -1,7 +1,9 @@
 This file is the behavioral specification to implement the project.
 It defines required and permitted behavior, including behavior necessarily implied by those definitions. Other behavior is unsupported.
+It is not meant to enumerate the consequences of its definitions.
+
 The definitions are written as how each feature should behave, not how they should be implemented.
-Definitions should be written as they are specified, independently of how their design has evolved.
+They should be written as they are specified, independently of how their design has evolved.
 
 # Runtime
 
