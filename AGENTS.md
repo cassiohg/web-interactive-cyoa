@@ -1,7 +1,5 @@
 # Agent guide
 
-Web interactive CYOA (WIC) enhances designer-authored HTML to provided user interactivity.
-
 ## Context
 
 - Use `README.md` for setup and usage.
