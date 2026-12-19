@@ -145,15 +145,19 @@ test('discards only matched selections saved by force-selection and respects out
 });
 
 test('resets included counts and roll history while preserving outside controls on the same counter', () => {
+	using random = spyOn(window.crypto, 'getRandomValues').mockImplementation(words => {
+		(words as Uint32Array).fill(0);
+		return words;
+	});
 	start(`
 		<section id="area">
 			<wic-increment id="inside" min="1" contributions="gold += 2"></wic-increment>
-			<wic-roll counter="gold" min="3" max="3" limit="1"></wic-roll>
+			<wic-roll counter="gold" min="3" max="4" limit="1"></wic-roll>
 			<wic-decrement id="minus" for="outside"></wic-decrement>
 		</section>
 		<wic-decrement id="other-minus" for="inside"></wic-decrement>
 		<wic-increment id="outside" contributions="gold += 5"></wic-increment>
-		<wic-roll id="other-roll" counter="gold" min="7" max="7" limit="1"></wic-roll>
+		<wic-roll id="other-roll" counter="gold" min="7" max="8" limit="1"></wic-roll>
 		<wic-reset id="reset" selector="#area"></wic-reset>
 		<wic-show id="total" expression="gold"></wic-show>
 	`);
@@ -172,6 +176,7 @@ test('resets included counts and roll history while preserving outside controls 
 	roll.click();
 	click('minus');
 	expect(element('total').textContent).toBe('12');
+	expect(random).toHaveBeenCalledTimes(3);
 });
 
 test('repeated resets clear player selections and reapply unchanged forced contributions once', () => {

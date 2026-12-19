@@ -70,14 +70,15 @@ export const diagnostics = {
 		console.log('[WIC] State change:', source ? { source, state, value } : { instanceId, state, value });
 	},
 	/**
-	 * Reports an applied limit, bound, contribution, or increment state change under the saved debug setting.
+	 * Reports an applied limit, bound, contribution, generation or increment state change under the saved debug setting.
 	 * @param configuration Saved configuration of the element whose value changed.
 	 * @param state Name of the changed value.
 	 * @param value Applied value, including an uncapped limit or an absent contribution.
 	 * @param label Counter label, when reporting a contribution.
 	 */
 	providedStateChange(
-		configuration: WicElementConfiguration, state: 'limit' | 'min' | 'max' | 'contribution' | 'count' | 'locked' | 'frozen',
+		configuration: WicElementConfiguration,
+		state: 'limit' | 'reroll-limit' | 'min' | 'max' | 'contribution' | 'generation' | 'count' | 'locked' | 'frozen',
 		value: number | boolean | null | undefined, label?: string,
 	): void {
 		if (!stateChangeEnabled) return;

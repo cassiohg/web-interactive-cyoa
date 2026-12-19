@@ -5,10 +5,11 @@ import type { DecrementConfiguration } from './increments';
 import type { ResetConfiguration } from './reset';
 import type { SummaryConfiguration } from './summary';
 import type { PickerConfiguration } from './picker';
+import type { RerollConfiguration } from './rolls';
 
 /** Complete configurations for the provided elements whose targets are resolved after traversal. */
 export type WicElementWithTargets = ClonerConfiguration | ClonerRemoverConfiguration | SummaryConfiguration
-	| PickerConfiguration | DecrementConfiguration | ResetConfiguration;
+	| PickerConfiguration | DecrementConfiguration | RerollConfiguration | ResetConfiguration;
 
 /** Checks both attachment and document identity because an element can be adopted by another document. */
 export function isInDocument(element: Element, document: Document): boolean {
@@ -25,12 +26,18 @@ export function isInDocument(element: Element, document: Document): boolean {
  */
 export function resolveForTarget(
 	element: Element, attribute: CapturedAttribute | undefined, sources: ReadonlyMap<string, WicElementConfiguration>,
-	targetName: 'wic-cloner' | 'wic-increment',
+	targetName: 'wic-cloner' | 'wic-increment' | 'wic-roll',
 ): Element | null {
 	if (!attribute) return null;
 	if (attribute.resolvedValue.trim()) {
-		const target = sources.get(attribute.resolvedValue)?.element;
-		if (target?.localName === targetName && isInDocument(target, element.ownerDocument)) return target;
+		const configuration = sources.get(attribute.resolvedValue);
+		if (configuration) {
+			const target = configuration.element;
+			// A prepared roll can be in a detached picker expansion; its saved configuration establishes its identity.
+			if (target.localName === targetName && (targetName === 'wic-roll'
+				? target.ownerDocument === element.ownerDocument && 'kind' in configuration && configuration.kind === 'roll'
+				: isInDocument(target, element.ownerDocument))) return target;
+		}
 	} else if (targetName === 'wic-increment') return null;
 	rejectSavedAttribute(element, 'for', attribute, `The ${element.localName} for attribute must name a live ${targetName}.`);
 	return null;

@@ -135,12 +135,16 @@ ${indexedMarkup}
 			<button type="button">Add</button>
 		</wic-increment>
 		<wic-show id="runtime-quantity" expression="quantity"></wic-show>
-		<wic-roll id="runtime-roll" counter="rolled" min="1" max="6" limit="{runtime-increment:max} + 1 + extraRolls">
+		<wic-roll id="runtime-roll" counter="rolled" min="1" max="6" limit="{runtime-increment:max} + 1 + extraRolls"
+			reroll-limit="1 + extraRerolls">
 			<button type="button">Roll</button>
 		</wic-roll>
+		<wic-reroll id="runtime-reroll" for="runtime-roll" result="rolled"><button type="button">Reroll</button></wic-reroll>
 		<reset-choice id="lower-roll-cap" selectable contributions="extraRolls += -1"></reset-choice>
 		<reset-choice id="raise-roll-cap" selectable contributions="extraRolls += 3"></reset-choice>
+		<reset-choice id="lower-reroll-cap" selectable contributions="extraRerolls += -1"></reset-choice>
 		<wic-show id="runtime-roll-total" expression="rolled + ':' + locked('runtime-roll')"></wic-show>
+		<wic-show id="runtime-reroll-state" expression="locked('runtime-reroll')"></wic-show>
 ${scripts}
 		<img src="/image-gate.png?case=${name}" alt="" />${closingMarkup}`;
 }
@@ -316,7 +320,7 @@ async function snapshotStartup(page) {
 
 async function checkRoll(page) {
 	return page.evaluate(async () => {
-		const candidates = [2 ** 53 - 1, 2 ** 53 - 2, 1, 4, 3, 0, 5];
+		const candidates = [2 ** 53 - 1, 2 ** 53 - 2, 1, 4, 3, 0, 5, 2];
 		const original = crypto.getRandomValues;
 		let draws = 0;
 		crypto.getRandomValues = words => {
@@ -336,7 +340,15 @@ async function checkRoll(page) {
 				await new Promise(resolve => setTimeout(resolve, 0));
 				snapshots.push([document.getElementById('runtime-roll-total').textContent, draws]);
 			}
-			return snapshots;
+			const reroll = '#runtime-reroll button';
+			const rerollSnapshots = [];
+			for (const selector of [reroll, reroll, '#lower-reroll-cap .reset-pick', '#lower-reroll-cap .reset-pick']) {
+				document.querySelector(selector).click();
+				await new Promise(resolve => setTimeout(resolve, 0));
+				rerollSnapshots.push([document.getElementById('runtime-roll-total').textContent,
+					document.getElementById('runtime-reroll-state').textContent, draws]);
+			}
+			return { snapshots, rerollSnapshots };
 		} finally {
 			crypto.getRandomValues = original;
 		}
@@ -486,7 +498,11 @@ async function checkCase(context, origin, name) {
 		await minus.click();
 		await page.waitForFunction(() => document.getElementById('runtime-quantity').textContent === '1');
 		result.incrementAfterDecrementUnlocked = await page.locator('#runtime-increment.locked').count() === 0;
-		if (parser) result.rollSnapshots = await checkRoll(page);
+		if (parser) {
+			const { snapshots, rerollSnapshots } = await checkRoll(page);
+			result.rollSnapshots = snapshots;
+			result.rerollSnapshots = rerollSnapshots;
+		}
 
 		// Exercise delegated reset clicks through the built bundle after startup and runtime attribute edits.
 		const resetReferences = await page.evaluateHandle(() => {
@@ -503,6 +519,7 @@ async function checkCase(context, origin, name) {
 		await page.locator('#reset-target').click();
 		result.afterReset = await snapshotReset(page, resetReferences);
 		result.rollAfterReset = await page.locator('#runtime-roll-total').textContent();
+		result.rerollAfterReset = await page.locator('#runtime-reroll-state').textContent();
 		await page.locator('#reset-target').click();
 		result.afterRepeatedReset = await snapshotReset(page, resetReferences);
 		await page.locator('#reset-player .reset-pick').click();
@@ -515,6 +532,9 @@ async function checkCase(context, origin, name) {
 			await page.locator('#runtime-roll button').click();
 			await page.waitForFunction(() => /^[1-6]:false$/.test(document.getElementById('runtime-roll-total').textContent));
 			result.nativeRoll = await page.locator('#runtime-roll-total').textContent();
+			await page.locator('#runtime-reroll button').click();
+			await page.waitForFunction(() => document.getElementById('runtime-reroll-state').textContent === 'true');
+			result.nativeReroll = await page.locator('#runtime-roll-total').textContent();
 		}
 		const resetState = {
 			total: '5', playerSelected: false, alternateSelected: false, forcedSelected: true, forcedFrozen: true,
@@ -592,8 +612,12 @@ async function checkCase(context, origin, name) {
 				['2:false', 3], ['5:false', 4], ['4:true', 5], ['4:true', 5], ['5:true', 5], ['4:false', 5],
 				['1:false', 6], ['6:true', 7], ['6:true', 7],
 			]),
+			rerollRestoresSavedResultsAndSkips: !parser || isDeepStrictEqual(result.rerollSnapshots, [
+				['3:true', 'true', 8], ['3:true', 'true', 8], ['6:true', 'true', 8], ['3:true', 'true', 8],
+			]),
 			nativeBrowserRollIsInRange: !parser || /^[1-6]:false$/.test(result.nativeRoll),
-			resetClearsRoll: result.rollAfterReset === '0:false',
+			nativeBrowserRerollIsInRange: !parser || /^[1-6]:false$/.test(result.nativeReroll),
+			resetClearsRoll: result.rollAfterReset === '0:false' && result.rerollAfterReset === 'true',
 			resetUsesSavedConfigurations: isDeepStrictEqual(result.afterReset, resetState),
 			repeatedResetRebuildsContributions: isDeepStrictEqual(result.afterRepeatedReset, resetState),
 			clicksResumeAfterReset: isDeepStrictEqual(result.afterResetAndSelection, {

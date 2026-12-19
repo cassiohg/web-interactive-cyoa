@@ -134,7 +134,12 @@ export const PROVIDED_ATTRIBUTES = {
 	'wic-roll': [
 		['id', undefined, true], ['counter', undefined, true, { required: true }],
 		['min', undefined, true, { required: true }], ['max', undefined, true, { required: true }],
-		['float', undefined, false, { bare: true }], ['limit', 'expression', true], ['freeze', 'expression', true],
+		['float', undefined, false, { bare: true }], ['limit', 'expression', true], ['reroll-limit', 'expression', true],
+		['lock', 'expression', true], ['freeze', 'expression', true],
+	],
+	'wic-reroll': [
+		['id', undefined, true], ['for', undefined, true, { required: true }],
+		['result', 'expression', true], ['lock', 'expression', true],
 	],
 	'wic-summary': [['id', undefined, true], ['selector', undefined, true, { required: true }]],
 	'wic-picker': [

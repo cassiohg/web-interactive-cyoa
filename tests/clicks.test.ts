@@ -70,6 +70,35 @@ describe('initializeClicks', () => {
 			expect(document.getElementById('blocked')!.classList.contains('selected')).toBe(false);
 		});
 
+	test('an unavailable reroll takes the click before an eligible choice ancestor', () => {
+		using errors = spyOn(diagnostics, 'error').mockImplementation(() => {});
+		using random = spyOn(window.crypto, 'getRandomValues').mockImplementation(words => {
+			(words as Uint32Array).fill(0);
+			return words;
+		});
+		start(`
+			<template id="my-choice" selectable><placeholder for="body"></placeholder></template>
+			<wic-roll id="roll" counter="rolled" min="1" max="6"></wic-roll>
+			<my-choice id="parent" contributions="gold += 5">
+				<replacement for="body">
+					<wic-reroll id="locked" for="roll"></wic-reroll>
+					<wic-reroll id="unpaired"></wic-reroll>
+					<wic-reroll id="invalid" for="roll" result="'1'"></wic-reroll>
+					<wic-reroll id="unmatched" for="roll" result="9"></wic-reroll>
+				</replacement>
+			</my-choice>
+			<wic-show id="total" expression="gold"></wic-show>
+		`);
+		for (const id of ['locked', 'unpaired', 'roll', 'invalid', 'unmatched']) {
+			document.getElementById(id)!.click();
+			flush();
+			expect(document.getElementById('parent')!.classList.contains('selected')).toBe(false);
+		}
+		expect(document.getElementById('total')!.textContent).toBe('0');
+		expect(random).toHaveBeenCalledTimes(1);
+		expect(errors).toHaveBeenCalledTimes(2);
+	});
+
 	test.each([
 		{ name: 'authored', template: '', instance: 'contributions="gold += 2"' },
 		{ name: 'inherited', template: 'contributions="gold += 2"', instance: '' },

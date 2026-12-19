@@ -836,6 +836,49 @@ describe('initializeElements', () => {
 		expect(errorSpy).not.toHaveBeenCalled();
 	});
 
+	test.each([false, true])('prepares forward rerolls and preserves valid configuration with keepConfigurations=%j', keep => {
+		document.body.innerHTML = `
+			<template id="my-choice"></template>
+			<section id="kit" scope>
+				<wic-reroll id="@reroll" for="@roll" result="{@rules:result}" lock="@blocked"></wic-reroll>
+				<wic-reroll id="@empty-result" for="@roll" result=" "></wic-reroll>
+				<wic-reroll id="@bad-result" for="@roll" result="1 +"></wic-reroll>
+				<wic-reroll id="@failed-copy" for="@roll" result="{missing:result}"></wic-reroll>
+				<wic-reroll id="@missing-for"></wic-reroll>
+				<wic-reroll id="@blank-for" for=" "></wic-reroll>
+				<wic-reroll id="@wrong-for" for="@choice" result="2"></wic-reroll>
+				<my-choice id="@choice"></my-choice>
+				<wic-roll id="@roll" counter="@gold" min="1" max="6" limit="{@rules:limit}"
+					reroll-limit="{@rules:reroll-limit}" lock="@blocked"></wic-roll>
+				<wic-clipboard id="@rules" result="2 + @bonus" limit="3" reroll-limit="1 + @bonus"></wic-clipboard>
+			</section>`;
+		initializeWicState(discoverTemplates(document, keep), keep);
+		const { wicElementsWithTargets, wicElementsConfigurations } = initializeElements(document);
+		const get = (id: string) => document.querySelector(`#_kit_${id}`)!;
+		const roll = getWicState().rolls.get(get('roll'))!;
+		expect([roll.limit, roll.rerollLimit]).toEqual([3, 1]);
+		expect(roll.rerolls.size).toBe(4);
+		expect(wicElementsWithTargets.get(get('reroll'))).toMatchObject({ kind: 'reroll', roll: get('roll'), result: 2 });
+		expect(get('reroll').matches('.locked:not(.error)')).toBe(true);
+		expect(get('empty-result').matches('.locked:not(.error)')).toBe(true);
+		for (const id of ['bad-result', 'failed-copy']) {
+			expect(get(id).matches('.locked.error')).toBe(true);
+			expect(get(id).hasAttribute('result')).toBe(false);
+		}
+		for (const id of ['missing-for', 'blank-for', 'wrong-for']) {
+			expect(get(id).matches('.error:not(.locked)')).toBe(true);
+			expect(get(id).hasAttribute('for')).toBe(false);
+			expect(wicElementsWithTargets.get(get(id))).toMatchObject({ kind: 'reroll', roll: null });
+			expect(errorSpy).toHaveBeenCalledWith(expect.objectContaining({ source: get(id), attributeName: 'for' }));
+		}
+		expect(get('reroll').getAttribute('for')).toBe(keep ? '_kit_roll' : null);
+		expect(get('reroll').getAttribute('result')).toBe(keep ? '2 + _kit_bonus' : null);
+		expect(get('reroll').getAttribute('lock')).toBe(keep ? '_kit_blocked' : null);
+		expect(get('empty-result').getAttribute('result')).toBe(keep ? '' : null);
+		expect(get('roll').getAttribute('reroll-limit')).toBe(keep ? '1 + _kit_bonus' : null);
+		for (const configuration of wicElementsConfigurations.values()) configuration.disposeReactivity?.();
+	});
+
 	test('saves the first location match, paired cloner, and outermost eligible summary sources', () => {
 		document.body.innerHTML = `
 			<template id="parent-choice"><leaf-choice class="match"></leaf-choice></template>

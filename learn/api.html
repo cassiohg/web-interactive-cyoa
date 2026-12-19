@@ -159,6 +159,7 @@
 				<li><a href="#wic-cloner"><code>wic-cloner</code></a></li>
 				<li><a href="#wic-increment"><code>wic-increment</code></a></li>
 				<li><a href="#wic-roll"><code>wic-roll</code></a></li>
+				<li><a href="#wic-reroll"><code>wic-reroll</code></a></li>
 				<li><a href="#wic-summary"><code>wic-summary</code></a></li>
 				<li><a href="#wic-picker"><code>wic-picker</code></a></li>
 				<li><a href="#wic-reset"><code>wic-reset</code></a></li>
@@ -378,7 +379,7 @@
 						<tr><th scope="row"><code>hidden(id)</code></th><td>Whether the instance is hidden.</td></tr>
 					</tbody>
 				</table>
-				<p>Instances expose all six states. Cloners, cloner removers, increments, decrements, and rolls expose <code>locked()</code> and <code>frozen()</code>. Pickers expose <code>frozen()</code>.</p>
+				<p>Instances expose all six states. Cloners, cloner removers, increments, decrements, rolls and rerolls expose <code>locked()</code> and <code>frozen()</code>. Pickers expose <code>frozen()</code>.</p>
 				<h3>Rounding</h3>
 				<p><code>round(value, places)</code> rounds to the nearest value at the requested precision, with ties toward positive infinity. <code>floor(value, places)</code> rounds down and <code>ceil(value, places)</code> rounds up. The optional number of decimal places is a nonnegative integer and defaults to zero. For example, <code>round(5 / 3, 2)</code> returns <code>1.67</code>. Invalid arguments make the expression invalid.</p>
 				<h3>Counters</h3>
@@ -692,16 +693,17 @@
 
 			<section id="wic-roll" hidden>
 				<h2><code>wic-roll</code></h2>
-				<p>Generates a random number on each accepted click and uses it as the roll's current contribution to a counter.</p>
+				<p>Generates and saves a random number on each accepted click. WIC considers results in generation order under the applied limits and contributes the last considered result to a counter. A paired <code>wic-reroll</code> can skip a considered result.</p>
 				<div class="example">
 					<div class="preview">
 						<h3>Live example</h3>
-						<p>Roll a six-sided die up to three times. Start over clears the result and lets you roll again.</p>
+						<p>Roll a six-sided die up to three times. Reroll the last considered result once, or start over to clear rolls and skips.</p>
 						<div class="demo">
 							<template id="example-roll">
-								<wic-roll counter="die" min="1" max="6" limit="3">
+								<wic-roll id="die-roll" counter="die" min="1" max="6" limit="3" reroll-limit="1">
 									<button type="button">Roll die</button>
 								</wic-roll>
+								<wic-reroll for="die-roll"><button type="button">Reroll last result</button></wic-reroll>
 								<wic-reset><button type="button">Start over</button></wic-reset>
 								<p>Result: <wic-show expression="die > 0 ? die : '—'"></wic-show></p>
 							</template>
@@ -716,14 +718,34 @@
 				<table class="attributes">
 					<thead><tr><th scope="col">Attribute</th><th scope="col">Description</th></tr></thead>
 					<tbody>
-						<tr><th scope="row"><code>id</code></th><td>Optional. Visible on the roll's source element in state-change logs.</td></tr>
+						<tr><th scope="row"><code>id</code></th><td>Optional. The saved ID used by paired rerolls and state functions. It is visible on the source element in state-change logs.</td></tr>
 						<tr><th scope="row"><code>counter</code></th><td>Required. The unquoted counter label that receives the result.</td></tr>
-						<tr><th scope="row"><code>min</code>, <code>max</code></th><td>Required finite numeric bounds. Use a minimum at or below the maximum. A present blank value becomes zero.</td></tr>
+						<tr><th scope="row"><code>min</code>, <code>max</code></th><td>Required finite numeric bounds with magnitude at most <code>Number.MAX_SAFE_INTEGER / 2</code>. The minimum must be strictly less than the maximum. A present blank value becomes zero.</td></tr>
 						<tr><th scope="row"><code>float</code></th><td>Bare. Uses floating-point draws even with integer bounds. By default, two integer bounds give integer draws that include both endpoints.</td></tr>
-						<tr><th scope="row"><code>limit</code></th><td>An expression that caps accepted clicks. The roll stays uncapped until it gets a valid integer result. A changing cap can select an earlier saved result. If evaluation fails or returns a noninteger value, WIC logs an error and keeps the last applied cap.</td></tr>
-						<tr><th scope="row"><code>freeze</code></th><td>A truthy expression holds the cap, active result, and lock state and blocks further clicks. Defaults to false.</td></tr>
+						<tr><th scope="row"><code>limit</code></th><td>An optional reactive integer expression that caps the number of considered results. It starts uncapped and keeps its last applied cap if evaluation fails or returns a noninteger value. Zero and negative caps allow zero considered results.</td></tr>
+						<tr><th scope="row"><code>reroll-limit</code></th><td>An optional reactive expression that caps the number of considered skips shared by the roll's paired rerolls. It follows the same cap validation and fallback as <code>limit</code>.</td></tr>
+						<tr><th scope="row"><code>lock</code></th><td>An optional expression that locks the roll while truthy. The roll also locks while its considered result count reaches the applied limit. Invalid or absent expressions default to false.</td></tr>
+						<tr><th scope="row"><code>freeze</code></th><td>A truthy expression holds both limits, the considered counts and the locks of the roll and its paired rerolls. It blocks clicks on all of those controls. Defaults to false.</td></tr>
 					</tbody>
 				</table>
+				<p>Whenever a limit changes, WIC preserves the saved results and recorded skips. The capped totals of successful ordinary roll and reroll clicks determine the minimum number of saved results. If the history is shorter, WIC generates the missing numbers. WIC scans in generation order, considering recorded skips while permitted by <code>reroll-limit</code> and stopping when it reaches <code>limit</code> considered results or the end of the history. The last considered result contributes to the counter. If there are zero considered results, the roll withdraws its contribution.</p>
+				<p>For example, after rolls of 2, 5 and 4, lowering <code>limit</code> to two makes the considered results 2 and 5. Skipping the 2 brings the saved 4 into consideration. WIC clears the saved history and click totals when the roll is reset.</p>
+			</section>
+
+			<section id="wic-reroll" hidden>
+				<h2><code>wic-reroll</code></h2>
+				<p>Skips one considered result of its paired roll on an accepted click. WIC considers the next available saved result or generates a replacement, and the roll continues to own its saved results and skips.</p>
+				<h3>Attributes</h3>
+				<table class="attributes">
+					<thead><tr><th scope="col">Attribute</th><th scope="col">Description</th></tr></thead>
+					<tbody>
+						<tr><th scope="row"><code>id</code></th><td>Optional. The saved ID used by state functions.</td></tr>
+						<tr><th scope="row"><code>for</code></th><td>Required. Names the paired <code>wic-roll</code> by saved ID. A missing or invalid pairing applies <code>.error</code> and disables the action.</td></tr>
+						<tr><th scope="row"><code>result</code></th><td>An optional expression that must return an integer. A click skips the earliest considered occurrence of that number. If the value has zero matching results, the click is ignored. An empty or absent expression targets the last considered result. A rejected expression or invalid evaluation applies <code>.error</code> and blocks clicks. A valid evaluation clears the result error, and WIC keeps <code>.error</code> while there is a pairing error.</td></tr>
+						<tr><th scope="row"><code>lock</code></th><td>An optional reactive expression that defaults to false. A paired reroll also locks when the roll has zero considered results or reaches its shared reroll limit.</td></tr>
+					</tbody>
+				</table>
+				<p>A reroll follows its roll's freeze state. Its result expression continues to be validated during freeze. Resetting the reroll alone preserves the roll's history. Removing the reroll preserves its recorded skips until the roll is reset or removed. When WIC removes the paired roll, the surviving reroll loses its pairing and receives <code>.error</code>.</p>
 			</section>
 
 			<section id="wic-summary" hidden>
@@ -815,7 +837,7 @@
 			<section id="wic-reset" hidden>
 				<h2><code>wic-reset</code></h2>
 				<p>Restores default WIC state on click, then reapplies the saved configuration.</p>
-				<p>Resetting a cloner removes its clones wherever they are. Resetting a roll clears its results. An increment returns to zero and its default bounds before its rules settle again. A picker releases its assignment and closes its menu.</p>
+				<p>Resetting a cloner removes its clones wherever they are. Resetting a roll clears its results, skips and click totals. Resetting a paired reroll alone preserves the roll's history. An increment returns to zero and its default bounds before its rules settle again. A picker releases its assignment and closes its menu.</p>
 				<div class="example">
 					<div class="preview">
 						<h3>Live example</h3>
@@ -876,7 +898,7 @@
 							<th scope="row"><code>keep-configurations</code></th>
 							<td>Retains the evaluated debug element and saved strings on templates and clipboards. On receivers, it shows the final accepted expressions and lists after copies, substitutions, validation, and list precedence. WIC removes attributes whose expression was discarded and removes discarded items from retained lists.</td>
 						</tr>
-						<tr><th scope="row"><code>state-change</code></th><td>Logs changes to instance states, roll limits and contributions, and increment bounds, contributions, count, lock, and freeze. Each log includes the source element.</td></tr>
+						<tr><th scope="row"><code>state-change</code></th><td>Logs changes to instance states, roll limits and contributions, and increment bounds, contributions, count, lock, and freeze. It also logs every roll generation, including consecutive equal results. Each log includes the source element.</td></tr>
 					</tbody>
 				</table>
 				<p>A bare attribute, a blank value, <code>true</code>, <code>t</code>, or <code>1</code> enables the setting. WIC trims whitespace. All other values and absent attributes disable it.</p>
