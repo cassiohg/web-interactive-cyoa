@@ -25,7 +25,7 @@ describe('readQuotedString', () => {
 });
 
 describe('readListLabel', () => {
-	test.each(['contributions', 'groups'] as const)('accepts directly written identifiers for %s', kind => {
+	test.each(['contributions', 'groups', 'tallies'] as const)('accepts directly written identifiers for %s', kind => {
 		for (const name of [
 			'café', '𐐀name', '$value', '_value', 'a\u200Cb', 'a\u200Db', 'class', 'null', 'this',
 			'constructor', 'toString', '__proto__', 'copy',
@@ -34,7 +34,7 @@ describe('readListLabel', () => {
 		}
 	});
 
-	test.each(['contributions', 'groups'] as const)('rejects invalid identifiers for %s', kind => {
+	test.each(['contributions', 'groups', 'tallies'] as const)('rejects invalid identifiers for %s', kind => {
 		for (const name of [
 			'bad-name', '0name', 'with space', 'true', 'false', '😀', '\u0301name',
 			String.raw`\u0067old`, String.raw`\u{10400}name`, String.raw`a\u0030`,
@@ -48,6 +48,7 @@ describe('readListLabel', () => {
 			expect(readListLabel('contributions', name)).toEqual({
 				reason: `Counter label "${name}" is reserved for a WIC function.`,
 			});
+			expect(readListLabel('tallies', name)).toHaveProperty('reason', expect.any(String));
 			expect(readListLabel('groups', name)).toEqual({ label: name });
 		},
 	);
@@ -62,11 +63,21 @@ describe('readListLabel', () => {
 
 	test('applies each list format’s rules to quoted and unquoted labels', () => {
 		expect(readListLabel('contributions', '"gold"')).toEqual({ reason: 'Invalid WIC identifier label.' });
+		expect(readListLabel('tallies', '"hits"')).toEqual({ reason: 'Invalid WIC identifier label.' });
 		expect(readListLabel('groups', '"true"')).toEqual({ label: 'true' });
 		for (const name of ['Selected', 'hidden', 'copy(name)', 'has space', 'true', String.raw`unquoted\name`]) {
 			expect(readListLabel('colors', name)).toEqual({ label: name });
 		}
 		expect(readListLabel('colors', 'bad:name')).toEqual({ reason: 'Invalid quoted color label.' });
+	});
+
+	test('keeps exact link label text after trimming without decoding or identifier restrictions', () => {
+		for (const label of [
+			'Attack', 'attack', 'team red', 'team  red', 'score += 3', 'key: value', 'round', 'true',
+			'"quoted;label"', String.raw`"bad\xZZ"`, String.raw`'escaped\'quote'`, '😀', '__proto__',
+		]) {
+			expect(readListLabel('link', `  ${label}  `)).toEqual({ label });
+		}
 	});
 
 	test.each(['selected', 'unselectable', 'locked', 'forceSelected', 'frozen'])(
@@ -119,6 +130,8 @@ describe('parseListLabel', () => {
 		{ kind: 'contributions', name: 'contributions', expression: '1', part: 'bad-label += 1' },
 		{ kind: 'groups', name: 'exclusive', expression: '1', part: 'bad-label : 1' },
 		{ kind: 'groups', name: 'exclusive', expression: null, part: 'bad-label' },
+		{ kind: 'tallies', name: 'tallies', expression: '1', part: 'bad-label : 1' },
+		{ kind: 'tallies', name: 'tallies', expression: null, part: 'bad-label' },
 	] as const)('reports the rejected part $part in its original attribute', ({ kind, name, expression, part }) => {
 		const attribute: CapturedAttribute = { kind, originalValue: 'authored @value', resolvedValue: part };
 		const item: ExtractedListEntry = { kind: 'entry', labelText: 'bad-label', expressionText: expression };

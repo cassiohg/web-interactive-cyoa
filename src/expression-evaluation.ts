@@ -1,4 +1,4 @@
-import { evaluate, type AnyExpression } from 'jse-eval';
+import { addEvaluator, evaluate, type AnyExpression, type jsep } from 'jse-eval';
 import { diagnostics, type ConfigurationDiagnostic } from './diagnostics';
 
 /** Element states available to expressions through functions of the same names. */
@@ -13,15 +13,29 @@ export interface ExpressionFailure {
 
 export type ExpressionResult = ExpressionValue | ExpressionFailure;
 
+const tallyReaders = new WeakMap<Record<string, unknown>, (label: string, value: number) => number>();
+
+// Validated member expressions contain a tally label and one bracket expression. The label is independent of counters.
+addEvaluator<jsep.MemberExpression>('MemberExpression', function (node, context) {
+	const { name: label } = node.object as jsep.Identifier;
+	const value = this.eval(node.property);
+	if (typeof value !== 'number') throw new Error(`Tally "${label}" lookup expects a number inside the brackets.`);
+	const readTally = tallyReaders.get(context!);
+	if (!readTally) throw new Error('The expression context has no tally reader.');
+	return readTally(label, value);
+});
+
 /**
- * Creates a context that reads the current counter values and element states as expressions need them.
+ * Creates a context that reads the current counter values, tally counts and element states as expressions need them.
  * @param readCounter Reads the current value for a counter label.
  * @param lookupStates Looks up the states a target provides by saved ID.
+ * @param readTally Reads the current count for a tally label and number.
  * @returns The context to pass to the expression evaluator.
  */
 export function createExpressionContext(
 	readCounter: (label: string) => number,
 	lookupStates: (id: string) => Readonly<Partial<Record<InstanceStateName, boolean>>> | undefined,
+	readTally: (label: string, value: number) => number,
 ): Record<string, unknown> {
 	// Only WIC functions occupy context properties. Other string keys read counters, including names on Object.prototype.
 	const functions: Record<string, unknown> = Object.create(null);
@@ -50,12 +64,14 @@ export function createExpressionContext(
 		};
 	}
 
-	return new Proxy(functions, {
+	const context = new Proxy(functions, {
 		get(target, key) {
 			if (typeof key !== 'string') return undefined;
 			return Object.hasOwn(target, key) ? target[key] : readCounter(key);
 		},
 	});
+	tallyReaders.set(context, readTally);
+	return context;
 }
 
 const constantExpressionValues = new WeakMap<AnyExpression, ExpressionValue | null>();
@@ -65,10 +81,10 @@ function stopOnGameStateRead(): never {
 	throw gameStateRead;
 }
 
-const constantExpressionContext = createExpressionContext(stopOnGameStateRead, stopOnGameStateRead);
+const constantExpressionContext = createExpressionContext(stopOnGameStateRead, stopOnGameStateRead, stopOnGameStateRead);
 
 /**
- * Saves a value when a complete expression evaluates without reading counters or element states.
+ * Saves a value when a complete expression evaluates without reading counters, tallies or element states.
  * @param tree The expression tree validated for the receiver after copy resolution and scope substitution.
  * @returns The saved primitive, or undefined if evaluation needs game state or fails.
  */
@@ -95,7 +111,7 @@ function isExpressionValue(value: unknown): value is ExpressionValue {
 /**
  * Evaluates a validated tree before attributing errors to a configuration.
  * @param tree The validated expression to evaluate.
- * @param context The current counter and element state context.
+ * @param context The current counter, tally and element state context.
  * @returns The expression value or its runtime error reason.
  */
 export function evaluateExpressionResult(tree: AnyExpression, context: Record<string, unknown>): ExpressionResult {
@@ -112,7 +128,7 @@ export function evaluateExpressionResult(tree: AnyExpression, context: Record<st
 /**
  * Evaluates a saved expression tree and reports any invalid result with its configuration context.
  * @param tree The expression tree validated during initialization.
- * @param context The current counter and element state context.
+ * @param context The current counter, tally and element state context.
  * @param diagnostic The source, attribute and expression or list item to report on failure.
  * @returns The expression's number, string or boolean result, or undefined if evaluation is invalid.
  */

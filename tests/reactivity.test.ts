@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test';
 import { createEffect, createRoot, flush } from '@solidjs/signals';
 import { Window } from 'happy-dom';
-import { diagnostics } from '../src/diagnostics.ts';
+import { diagnostics, setStateChangeLogging } from '../src/diagnostics.ts';
 import { initializeClicks } from '../src/clicks.ts';
 import { removeElements } from '../src/cloning.ts';
 import { initializeElements } from '../src/elements-initialization.ts';
@@ -21,6 +21,10 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+	const state = getWicState();
+	removeElements(state, [...state.rolls.values()].flatMap(roll => [
+		roll.configuration.element, ...[...roll.rerolls.keys()].map(reroll => reroll.element),
+	]));
 	for (const batch of batches) {
 		for (const configuration of batch.wicElementsConfigurations.values()) configuration.disposeReactivity?.();
 	}
@@ -446,6 +450,230 @@ test('updates each contribution independently and commits automatic selection wi
 		}
 	} finally {
 		errors.mockRestore();
+	}
+});
+
+test('publishes a roll result, both counted lists and tallies together to reactive consumers', () => {
+	let candidate = 1;
+	using random = spyOn(window.crypto, 'getRandomValues').mockImplementation(words => {
+		(words as Uint32Array)[0] = 0;
+		(words as Uint32Array)[1] = candidate;
+		candidate += 2;
+		return words;
+	});
+	start(`
+		<wic-roll id="roll" counter="gold" min="1" max="6" limit="1"
+			contributions="gold += 2; units += 1" tallies="hits"></wic-roll>
+		<wic-reroll id="reroll" for="roll" contributions="gold += 10; skips += 1"></wic-reroll>
+	`);
+	const state = getWicState();
+	const observations: (readonly number[])[] = [];
+	const dispose = createRoot(dispose => {
+		createEffect(
+			() => [
+				...['gold', 'units', 'skips'].map(label => state.readCounterTotal(label)),
+				state.readTallyCount('hits', 2), state.readTallyCount('hits', 4),
+			],
+			observation => { observations.push(observation); },
+			{ name: 'Observe roll result and counted lists' },
+		);
+		return dispose;
+	});
+	try {
+		flush();
+		click('roll');
+		click('reroll');
+		expect(observations).toEqual([[0, 0, 0, 0, 0], [4, 1, 0, 1, 0], [16, 1, 1, 0, 1]]);
+		expect(random).toHaveBeenCalledTimes(2);
+	} finally {
+		dispose();
+	}
+});
+
+test('publishes a changed limit and current contribution amount together', () => {
+	let candidate = 1;
+	using random = spyOn(window.crypto, 'getRandomValues').mockImplementation(words => {
+		(words as Uint32Array)[0] = 0;
+		(words as Uint32Array)[1] = candidate;
+		candidate += 2;
+		return words;
+	});
+	start(`
+		<template id="my-choice" selectable></template>
+		<my-choice id="change" contributions="adjustment += -1; bonus += 2"></my-choice>
+		<wic-roll id="roll" counter="gold" min="1" max="6" limit="2 + adjustment"
+			contributions="gold += 2 + bonus; units += 1"></wic-roll>
+	`);
+	click('roll');
+	click('roll');
+	const state = getWicState();
+	const observations: number[][] = [];
+	const dispose = createRoot(dispose => {
+		createEffect(
+			() => ['gold', 'units'].map(label => state.readCounterTotal(label)),
+			observation => { observations.push(observation); },
+			{ name: 'Observe a roll limit and contribution amount change' },
+		);
+		return dispose;
+	});
+	try {
+		flush();
+		click('change');
+		expect(observations).toEqual([[8, 2], [6, 1]]);
+		expect(random).toHaveBeenCalledTimes(2);
+	} finally {
+		dispose();
+	}
+});
+
+test('tracks tally lookups by current number in ordinary and prospective expressions', () => {
+	using errors = spyOn(diagnostics, 'error').mockImplementation(() => {});
+	using rounding = spyOn(Math, 'round');
+	using random = spyOn(window.crypto, 'getRandomValues').mockImplementation(words => {
+		(words as Uint32Array).fill(0);
+		return words;
+	});
+	start(`
+		<template id="my-choice"></template>
+		<my-choice id="target-source" force-select="true" contributions="target += 2"></my-choice>
+		<my-choice id="switch" selectable contributions="target += 1"></my-choice>
+		<my-choice id="prospective" selectable="round(71.25 + hits[target] + hits) &lt; 100"
+			contributions="hits += 1"></my-choice>
+		<wic-roll id="two" min="2" max="3" tallies="hits"></wic-roll>
+		<wic-roll id="three" min="3" max="4" tallies="hits"></wic-roll>
+		<wic-roll id="unrelated" min="2" max="3" tallies="other"></wic-roll>
+		<wic-show id="ordinary" expression="round(41.25 + hits[target])"></wic-show>
+		<wic-show id="short" expression="false ? round(91.25 + hits[2]) : 7"></wic-show>
+	`);
+	expect(element('ordinary').textContent).toBe('41');
+	expect(element('short').textContent).toBe('7');
+	const relevant = () => rounding.mock.calls.filter(([value]) => value >= 40 && value < 90);
+	rounding.mockClear();
+	click('three');
+	click('unrelated');
+	expect(relevant()).toEqual([]);
+	click('two');
+	expect(element('ordinary').textContent).toBe('42');
+	expect(relevant()).toContainEqual([42.25]);
+	expect(relevant()).toContainEqual([73.25]);
+	rounding.mockClear();
+	click('switch');
+	expect(element('ordinary').textContent).toBe('42');
+	expect(relevant()).toContainEqual([42.25]);
+	expect(relevant()).toContainEqual([73.25]);
+	rounding.mockClear();
+	click('two');
+	expect(relevant()).toEqual([]);
+	click('three');
+	expect(element('ordinary').textContent).toBe('43');
+	expect(relevant()).toContainEqual([43.25]);
+	expect(relevant()).toContainEqual([74.25]);
+	expect(element('prospective').matches('.unselectable')).toBe(false);
+	expect(element('short').textContent).toBe('7');
+	expect(rounding.mock.calls.filter(([value]) => value >= 91 && value < 100)).toEqual([]);
+	expect(random).toHaveBeenCalledTimes(5);
+	expect(errors).not.toHaveBeenCalled();
+});
+
+test('separates counter and nested tally lookups and diagnoses nonnumeric brackets', () => {
+	using errors = spyOn(diagnostics, 'error').mockImplementation(() => {});
+	const candidates = [2, 0, 0];
+	using random = spyOn(window.crypto, 'getRandomValues').mockImplementation(words => {
+		(words as Uint32Array)[0] = 0;
+		(words as Uint32Array)[1] = candidates.shift()!;
+		return words;
+	});
+	const lookup = "hits + ':' + hits[3] + ':' + hits[lastRoll] + ':' + hits[numbers[1]] + ':' + hits[1.5]";
+	const invalidLookup = "hits[selected('invalid') ? 'bad' : 3]";
+	start(`
+		<template id="my-choice"></template>
+		<my-choice id="last" force-select="true" contributions="lastRoll += 3"></my-choice>
+		<my-choice id="invalid" selectable></my-choice>
+		<wic-roll id="roll" counter="hits" min="1" max="6" tallies="hits"></wic-roll>
+		<wic-roll id="numbers" min="1" max="2" tallies="numbers"></wic-roll>
+		<wic-show id="display" expression="${lookup}"></wic-show>
+		<wic-show id="bad" expression="${invalidLookup}"></wic-show>
+	`);
+	for (const id of ['roll', 'roll', 'numbers']) click(id);
+	expect(element('display').textContent).toBe('1:1:1:1:0');
+	expect(element('bad').textContent).toBe('1');
+	click('invalid');
+	expect(element('bad').matches('.error')).toBe(true);
+	expect(element('bad').textContent).toBe('');
+	expect(errors).toHaveBeenCalledWith(expect.objectContaining({
+		source: element('bad'), attributeName: 'expression', attributeValue: invalidLookup,
+	}));
+	click('invalid');
+	expect(element('bad').matches('.error')).toBe(false);
+	expect(element('bad').textContent).toBe('1');
+	expect(random).toHaveBeenCalledTimes(3);
+});
+
+test('snapshots linked participants and publishes their result, list and tally changes together', () => {
+	using errors = spyOn(diagnostics, 'error').mockImplementation(() => {});
+	using logs = spyOn(console, 'log').mockImplementation(() => {});
+	const candidates = [0, 1, 0, 0, 0];
+	using random = spyOn(window.crypto, 'getRandomValues').mockImplementation(words => {
+		const candidate = candidates.shift();
+		if (candidate === undefined) throw new Error('Unexpected random draw.');
+		(words as Uint32Array)[0] = 0;
+		(words as Uint32Array)[1] = candidate;
+		return words;
+	});
+	start(`
+		<template id="my-choice" selectable></template>
+		<my-choice id="stop-a"></my-choice><my-choice id="stop-b"></my-choice><my-choice id="stop-c"></my-choice>
+		<wic-roll id="a" counter="gold" min="1" max="2" different link="team" tallies="hits"
+			lock="selected('stop-a')" contributions="gold += 2; units += 1"></wic-roll>
+		<wic-roll id="b" counter="gold" min="-2" max="-1" different link="team" tallies="hits"
+			lock="selected('stop-b') || units > 2" contributions="gold += -2; units += 1"></wic-roll>
+		<wic-roll id="c" counter="other" min="7" max="8" link="team" tallies="hits"
+			freeze="selected('stop-c') || units > 2"></wic-roll>
+	`);
+	for (const id of ['stop-b', 'stop-c', 'a', 'stop-a', 'stop-b', 'b', 'stop-a', 'stop-c']) click(id);
+	const state = getWicState();
+	const a = element('a');
+	const b = element('b');
+	const c = element('c');
+	expect(state.rolls.get(a)!.results).toEqual([1]);
+	expect(state.rolls.get(b)!.results).toEqual([-1]);
+	expect(b.matches('.locked')).toBe(false);
+	expect(c.matches('.frozen')).toBe(false);
+	const observations: (readonly number[])[] = [];
+	const dispose = createRoot(dispose => {
+		createEffect(
+			() => [
+				state.readCounterTotal('gold'), state.readCounterTotal('units'), state.readCounterTotal('other'),
+				state.readTallyCount('hits', 2), state.readTallyCount('hits', -2), state.readTallyCount('hits', 7),
+			],
+			observation => { observations.push(observation); },
+			{ name: 'Observe linked roll outputs' },
+		);
+		return dispose;
+	});
+	try {
+		flush();
+		logs.mockClear();
+		setStateChangeLogging(true);
+		click('a');
+		expect(observations).toEqual([[0, 2, 0, 0, 0, 0], [0, 4, 7, 1, 1, 1]]);
+		expect(state.rolls.get(a)!.results).toEqual([1, 2]);
+		expect(state.rolls.get(b)!.results).toEqual([-1, -2]);
+		expect(state.rolls.get(c)!.results).toEqual([7]);
+		expect([a, b, c].map(source => state.rolls.get(source)!.rollClicks)).toEqual([2, 2, 1]);
+		expect(b.matches('.locked')).toBe(true);
+		expect(c.matches('.frozen')).toBe(true);
+		const generations = logs.mock.calls.map(([, change]) => change).filter(change => change?.state === 'generation');
+		expect(generations).toHaveLength(3);
+		expect(generations).toEqual(expect.arrayContaining([
+			{ source: a, state: 'generation', value: 2 }, { source: b, state: 'generation', value: -2 },
+			{ source: c, state: 'generation', value: 7 },
+		]));
+		expect(random).toHaveBeenCalledTimes(5);
+		expect(errors).not.toHaveBeenCalled();
+	} finally {
+		dispose();
+		setStateChangeLogging(false);
 	}
 });
 

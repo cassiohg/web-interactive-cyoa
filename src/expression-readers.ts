@@ -222,7 +222,7 @@ export function createExpressionReader(configuration: WicElementConfiguration, n
 }
 
 /**
- * Creates reusable amount readers for the resolved contributions on an instance or increment.
+ * Creates reusable amount readers for the resolved contributions on an instance, increment, roll or reroll.
  * @param configuration The element's saved configuration.
  * @param wic The WIC lifetime that owns the expression context and readers.
  * @param bounded Whether these amounts are final contributions subject to the magnitude limit.
@@ -273,7 +273,7 @@ export function registerProspectiveContext(state: WicState, amounts: ReadonlyMap
 	let entry = prospectiveContexts.get(key);
 	if (!entry) {
 		const context = createExpressionContext(
-			label => state.readCounterTotal(label) + (amounts.get(label) ?? 0), state.lookupStates,
+			label => state.readCounterTotal(label) + (amounts.get(label) ?? 0), state.lookupStates, state.readTallyCount,
 		);
 		prospectiveContexts.set(key, entry = { context, uses: 0 });
 	}

@@ -26,7 +26,7 @@ describe('expression evaluation', () => {
 		await window.happyDOM.close();
 	});
 
-	function evaluate(text: string, context = createExpressionContext(() => 0, () => undefined)) {
+	function evaluate(text: string, context = createExpressionContext(() => 0, () => undefined, () => 0)) {
 		return evaluateExpression(parse(text), context, { source, attributeName: 'expression', attributeValue: text });
 	}
 
@@ -39,7 +39,7 @@ describe('expression evaluation', () => {
 	test('reads live counters by label, including prototype names, only in the branch taken', () => {
 		const counters = new Map([['gold', 5], ['__proto__', 7], ['constructor', 19]]);
 		const readCounter = mock((label: string) => counters.get(label) ?? 0);
-		const context = createExpressionContext(readCounter, () => undefined);
+		const context = createExpressionContext(readCounter, () => undefined, () => 0);
 		const text = 'gold > 0 ? __proto__ : constructor';
 		const tree = parse(text);
 		const diagnostic = { source, attributeName: 'expression', attributeValue: text };
@@ -53,12 +53,57 @@ describe('expression evaluation', () => {
 		expect(errors).not.toHaveBeenCalled();
 	});
 
+	test('reads bare counters separately from tally lookups and evaluates nested numeric keys', () => {
+		const counters = new Map([['hits', 10], ['lastRoll', 3]]);
+		const readCounter = mock((label: string) => counters.get(label) ?? 0);
+		const readTally = mock((label: string, value: number) => {
+			if (label === 'hits' && value === 3) return 2;
+			if (label === 'hits' && value === 4) return 5;
+			if (label === 'other' && value === 1) return 4;
+			return 0;
+		});
+		const context = createExpressionContext(readCounter, () => undefined, readTally);
+		expect(evaluate('hits + hits[lastRoll] + hits[other[1]]', context)).toBe(17);
+		expect(readCounter.mock.calls).toEqual([['hits'], ['lastRoll']]);
+		expect(readTally.mock.calls).toEqual([['hits', 3], ['other', 1], ['hits', 4]]);
+		expect(evaluate('hits[2.5]', context)).toBe(0);
+		expect(readTally).toHaveBeenLastCalledWith('hits', 2.5);
+		expect(errors).not.toHaveBeenCalled();
+	});
+
+	test.each(['"3"', 'true', 'false'])('rejects nonnumeric tally key %s without coercion', key => {
+		const readTally = mock(() => 7);
+		const context = createExpressionContext(() => 0, () => undefined, readTally);
+		const text = `hits[${key}]`;
+		const diagnostic = {
+			source, attributeName: 'contributions', attributeValue: `gold += ${text}; wood += 1`,
+			offendingPart: `gold += ${text}`, details: { label: 'gold' },
+		};
+		expect(evaluateExpression(parse(text), context, diagnostic)).toBeUndefined();
+		expect(readTally).not.toHaveBeenCalled();
+		expect(errors).toHaveBeenCalledWith({ ...diagnostic, reason: expect.any(String) });
+		expect(errors.mock.calls[0]?.[0].reason).toContain('hits');
+		expect(errors.mock.calls[0]?.[0].reason).toContain('number');
+	});
+
+	test('propagates an evaluation failure in the bracket expression', () => {
+		const readTally = mock(() => 7);
+		const context = createExpressionContext(() => 0, () => undefined, readTally);
+		const text = 'hits[selected("missing")]';
+		expect(evaluate(text, context)).toBeUndefined();
+		expect(readTally).not.toHaveBeenCalled();
+		expect(errors).toHaveBeenCalledWith(expect.objectContaining({
+			source, attributeName: 'expression', attributeValue: text,
+			reason: 'selected could not find a target with ID "missing".',
+		}));
+	});
+
 	test('exposes all six current instance states and converts numeric and boolean IDs to strings', () => {
 		const state = {
 			selected: true, selectable: false, locked: true, forceSelected: false, hidden: true, frozen: false,
 		};
 		const lookup = mock((id: string) => id === '42' || id === 'false' ? state : undefined);
-		const context = createExpressionContext(() => 0, lookup);
+		const context = createExpressionContext(() => 0, lookup, () => 0);
 		for (const [name, initial] of Object.entries(state)) {
 			expect(evaluate(`${name}(42)`, context)).toBe(initial);
 		}
@@ -71,7 +116,7 @@ describe('expression evaluation', () => {
 	});
 
 	test('reads a false lock from a target that provides only locked and rejects other state calls', () => {
-		const context = createExpressionContext(() => 0, id => id === 'lock-only' ? { locked: false } : undefined);
+		const context = createExpressionContext(() => 0, id => id === 'lock-only' ? { locked: false } : undefined, () => 0);
 
 		expect(evaluate("locked('lock-only')", context)).toBe(false);
 		expect(evaluate("frozen('lock-only')", context)).toBeUndefined();
@@ -84,7 +129,7 @@ describe('expression evaluation', () => {
 			selected: true, selectable: false, locked: false, forceSelected: false, hidden: false, frozen: false,
 		};
 		let targetExists = false;
-		const context = createExpressionContext(() => 0, id => targetExists && id === '7' ? state : undefined);
+		const context = createExpressionContext(() => 0, id => targetExists && id === '7' ? state : undefined, () => 0);
 		const tree = parse('selected(3 + 4) ? 5 : 2');
 		const diagnostic = {
 			source, attributeName: 'contributions', attributeValue: 'gold += selected(3 + 4) ? 5 : 2; wood += 1',
@@ -146,7 +191,11 @@ describe('expression evaluation', () => {
 
 	test('probes only the branches reached during evaluation', () => {
 		expect(getConstantExpressionValue(parse('true ? 3 : gold + selected("missing")'))).toBe(3);
+		expect(getConstantExpressionValue(parse('true ? 3 : hits[4]'))).toBe(3);
+		expect(getConstantExpressionValue(parse('false && hits[4]'))).toBe(false);
 		expect(getConstantExpressionValue(parse('gold'))).toBeUndefined();
+		expect(getConstantExpressionValue(parse('hits[4]'))).toBeUndefined();
+		expect(getConstantExpressionValue(parse('hits[false]'))).toBeUndefined();
 		expect(getConstantExpressionValue(parse('selected("missing")'))).toBeUndefined();
 		expect(errors).not.toHaveBeenCalled();
 	});
@@ -158,7 +207,7 @@ describe('expression evaluation', () => {
 
 		expect(getConstantExpressionValue(tree)).toBeUndefined();
 		expect(errors).not.toHaveBeenCalled();
-		expect(evaluateExpression(tree, createExpressionContext(() => 0, () => undefined), diagnostic)).toBeUndefined();
+		expect(evaluateExpression(tree, createExpressionContext(() => 0, () => undefined, () => 0), diagnostic)).toBeUndefined();
 		expect(errors.mock.calls).toEqual([[{ ...diagnostic, reason: expect.stringContaining('first argument') }]]);
 	});
 

@@ -82,6 +82,31 @@ test('reports a scaled overflow with the count and actual product', () => {
 	expect(getWicState().readCounterTotal('gold')).toBe(0);
 });
 
+test('recovers a signed product on a live amount change while the increment remains frozen', () => {
+	start(`
+		<template id="my-choice" selectable></template>
+		<my-choice id="price"></my-choice>
+		<my-choice id="hold"></my-choice>
+		<wic-increment id="plus" min="-2" freeze="selected('hold')"
+			contributions="gold += selected('price') ? 3e15 : 2; items += 1"></wic-increment>
+		<wic-decrement id="minus" for="plus"></wic-decrement>
+	`);
+	const state = getWicState();
+	click('minus');
+	click('minus');
+	click('hold');
+	expect(state.readCounterTotal('gold')).toBe(-4);
+	click('price');
+	expect(state.readCounterTotal('gold')).toBe(0);
+	expect(state.readCounterTotal('items')).toBe(-2);
+	expect(errors).toHaveBeenCalledWith(expect.objectContaining({
+		source: element('plus'), attributeName: 'contributions', details: { label: 'gold', count: -2, value: -6e15 },
+	}));
+	click('price');
+	expect(state.readCounterTotal('gold')).toBe(-4);
+	expect(element('plus').classList.contains('frozen')).toBe(true);
+});
+
 test('logs applied increment bounds and state changes through reset', () => {
 	using logs = spyOn(console, 'log').mockImplementation(() => {});
 	setStateChangeLogging(true);

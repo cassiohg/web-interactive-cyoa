@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test';
 import { flush } from '@solidjs/signals';
 import { Window } from 'happy-dom';
-import { diagnostics } from '../src/diagnostics.ts';
+import { diagnostics, setStateChangeLogging } from '../src/diagnostics.ts';
 import { initializeClicks } from '../src/clicks.ts';
+import { removeElements } from '../src/cloning.ts';
 import { initializeElements } from '../src/elements-initialization.ts';
 import { reset } from '../src/reset.ts';
 import { discoverTemplates } from '../src/template-discovery.ts';
@@ -21,6 +22,11 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+	setStateChangeLogging(false);
+	const state = getWicState();
+	removeElements(state, [...state.rolls.values()].flatMap(roll => [
+		roll.configuration.element, ...[...roll.rerolls.keys()].map(reroll => reroll.element),
+	]));
 	for (const batch of batches) {
 		for (const configuration of batch.wicElementsConfigurations.values()) configuration.disposeReactivity?.();
 	}
@@ -145,15 +151,19 @@ test('discards only matched selections saved by force-selection and respects out
 });
 
 test('resets included counts and roll history while preserving outside controls on the same counter', () => {
+	using random = spyOn(window.crypto, 'getRandomValues').mockImplementation(words => {
+		(words as Uint32Array).fill(0);
+		return words;
+	});
 	start(`
 		<section id="area">
 			<wic-increment id="inside" min="1" contributions="gold += 2"></wic-increment>
-			<wic-roll counter="gold" min="3" max="3" limit="1"></wic-roll>
+			<wic-roll counter="gold" min="3" max="4" limit="1"></wic-roll>
 			<wic-decrement id="minus" for="outside"></wic-decrement>
 		</section>
 		<wic-decrement id="other-minus" for="inside"></wic-decrement>
 		<wic-increment id="outside" contributions="gold += 5"></wic-increment>
-		<wic-roll id="other-roll" counter="gold" min="7" max="7" limit="1"></wic-roll>
+		<wic-roll id="other-roll" counter="gold" min="7" max="8" limit="1"></wic-roll>
 		<wic-reset id="reset" selector="#area"></wic-reset>
 		<wic-show id="total" expression="gold"></wic-show>
 	`);
@@ -172,6 +182,219 @@ test('resets included counts and roll history while preserving outside controls 
 	roll.click();
 	click('minus');
 	expect(element('total').textContent).toBe('12');
+	expect(random).toHaveBeenCalledTimes(3);
+});
+
+test.each(['roll reset', 'roll removal', 'global reset'] as const)(
+	'%s withdraws the roll and both retained and surviving reroll lists', action => {
+		using errors = spyOn(diagnostics, 'error').mockImplementation(() => {});
+		using logs = spyOn(console, 'log').mockImplementation(() => {});
+		using random = spyOn(window.crypto, 'getRandomValues').mockImplementation(words => {
+			(words as Uint32Array).fill(0);
+			return words;
+		});
+		setStateChangeLogging(true);
+		start(`
+			<template id="my-choice" selectable></template>
+			<template id="gone-card"><wic-reroll id="gone" for="roll" contributions="gold += 5 + bonus"></wic-reroll></template>
+			<my-choice id="outside" force-select="true" contributions="gold += 11"></my-choice>
+			<my-choice id="bonus" contributions="bonus += 1"></my-choice>
+			<wic-roll id="roll" counter="gold" min="1" max="2" limit="2" contributions="gold += 2"></wic-roll>
+			<wic-reroll id="alive" for="roll" contributions="gold += 3 + bonus"></wic-reroll>
+			<wic-cloner id="create" template="gone-card" location="#slot"></wic-cloner>
+			<wic-cloner-remover id="remove" for="create"></wic-cloner-remover>
+			<div id="slot"></div>
+			<wic-reset id="reset-reroll" selector="#alive"></wic-reset>
+			<wic-reset id="reset-roll" selector="#roll"></wic-reset>
+			<wic-show id="total" expression="gold"></wic-show>
+		`);
+		for (const id of ['roll', 'roll', 'create', 'gone', 'alive']) click(id);
+		const state = getWicState();
+		const rollElement = element('roll');
+		const alive = element('alive');
+		const gone = element('gone');
+		const roll = state.rolls.get(rollElement)!;
+		expect(element('total').textContent).toBe('24');
+		click('reset-reroll');
+		expect(element('total').textContent).toBe('24');
+		expect([roll.consideredResultPositions.length, roll.consideredSkips]).toEqual([2, 2]);
+		click('remove');
+		click('bonus');
+		expect(element('total').textContent).toBe('26');
+		const readers = () => state.expressionReaders.readers.get(state.expressionContext);
+		expect(readers()?.has('5 + bonus')).toBe(true);
+		expect(readers()?.has('3 + bonus')).toBe(true);
+		expect(errors).not.toHaveBeenCalled();
+
+		logs.mockClear();
+		if (action === 'roll reset') click('reset-roll');
+		else if (action === 'global reset') {
+			reset();
+			flush();
+		} else {
+			removeElements(state, [rollElement]);
+			flush();
+		}
+		expect(element('total').textContent).toBe('11');
+		expect(readers()?.has('5 + bonus') ?? false).toBe(false);
+		expect(readers()?.has('3 + bonus') ?? false).toBe(action !== 'roll removal');
+		const withdrawals = logs.mock.calls.map(([, change]) => change).filter(change =>
+			change?.state === 'contribution' && change.label === 'gold' && change.value === undefined,
+		);
+		for (const source of [rollElement, gone, alive]) {
+			expect(withdrawals).toContainEqual({ source, state: 'contribution', label: 'gold', value: undefined });
+		}
+		expect(withdrawals.filter(change => change.source === rollElement)).toHaveLength(2);
+		click('bonus');
+		expect(element('total').textContent).toBe('11');
+		expect(readers()?.has('5 + bonus') ?? false).toBe(false);
+		if (action === 'roll removal') {
+			expect(state.rolls.has(rollElement)).toBe(false);
+			expect(alive.matches('.error')).toBe(true);
+		} else {
+			expect(roll.rerolls.size).toBe(1);
+			for (const id of ['roll', 'roll', 'alive']) click(id);
+			expect(state.readCounterTotal('gold')).toBe(19 + state.readCounterTotal('bonus'));
+			expect(readers()?.has('5 + bonus') ?? false).toBe(false);
+		}
+		expect(random).toHaveBeenCalledTimes(action === 'roll removal' ? 4 : 7);
+	},
+);
+
+test('settles only the targeted reroll lock when its roll remains frozen', () => {
+	using errors = spyOn(diagnostics, 'error').mockImplementation(() => {});
+	using random = spyOn(window.crypto, 'getRandomValues').mockImplementation(words => {
+		(words as Uint32Array).fill(0);
+		return words;
+	});
+	start(`
+		<template id="my-choice" selectable></template>
+		<my-choice id="hold"></my-choice>
+		<my-choice id="block"></my-choice>
+		<wic-roll id="die" min="1" max="2" counter="gold" tallies="hits" different
+			freeze="selected('hold')" limit="1" reroll-limit="2"></wic-roll>
+		<wic-reroll id="retry" for="die" lock="selected('block')" contributions="gold += 10"></wic-reroll>
+		<wic-reroll id="other" for="die" lock="selected('block')"></wic-reroll>
+		<wic-reset id="reset-retry" selector="#retry"></wic-reset>
+		<wic-show id="locks" expression="locked('retry') + ':' + locked('other')"></wic-show>
+		<wic-show id="total" expression="gold + ':' + hits[1] + ':' + hits[2]"></wic-show>
+	`);
+	for (const id of ['die', 'retry', 'hold', 'block']) click(id);
+	expect(element('locks').textContent).toBe('false:false');
+	expect(element('total').textContent).toBe('12:0:1');
+
+	// Both rerolls read the same expression, but only the one inside the reset can apply its current value.
+	click('reset-retry');
+	expect(element('locks').textContent).toBe('true:false');
+	expect(element('retry').matches('.frozen.locked')).toBe(true);
+	expect(element('other').matches('.frozen:not(.locked)')).toBe(true);
+	click('block');
+	expect(element('locks').textContent).toBe('true:false');
+	click('reset-retry');
+	expect(element('locks').textContent).toBe('false:false');
+	expect(element('retry').matches('.frozen:not(.locked)')).toBe(true);
+	click('retry');
+
+	// The paired roll still owns the skip and the amount contributed by the reset control.
+	const roll = getWicState().rolls.get(element('die'))!;
+	expect(roll.frozen).toBe(true);
+	expect(roll.results).toEqual([1, 2]);
+	expect(roll.skips.map(skip => skip?.configuration.id)).toEqual(['retry', undefined]);
+	expect(roll.consideredResultPositions).toEqual([1]);
+	expect([roll.rollClicks, roll.rerollClicks, roll.consideredSkips]).toEqual([1, 1, 1]);
+	expect(element('total').textContent).toBe('12:0:1');
+	expect(random).toHaveBeenCalledTimes(2);
+	expect(errors).not.toHaveBeenCalled();
+});
+
+test('preserves other rolls in a bounded tally reset and clears all tallies on global reset', () => {
+	using errors = spyOn(diagnostics, 'error').mockImplementation(() => {});
+	using logs = spyOn(console, 'log').mockImplementation(() => {});
+	using random = spyOn(window.crypto, 'getRandomValues').mockImplementation(words => {
+		(words as Uint32Array).fill(0);
+		return words;
+	});
+	setStateChangeLogging(true);
+	start(`
+		<template id="reroll-card"><wic-reroll id="reroll" for="a"></wic-reroll></template>
+		<wic-roll id="a" min="1" max="2" limit="2" tallies="hits; recent: 2"></wic-roll>
+		<wic-roll id="b" min="1" max="2" limit="1" tallies="hits; recent: 1"></wic-roll>
+		<wic-cloner id="create" template="reroll-card" location="#slot"></wic-cloner>
+		<wic-cloner-remover id="remove" for="create"></wic-cloner-remover>
+		<div id="slot"></div>
+		<wic-reset id="reset-reroll" selector="#reroll"></wic-reset>
+		<wic-reset id="reset-a" selector="#a"></wic-reset>
+		<wic-reset id="reset-all"></wic-reset>
+		<wic-show id="display" expression="hits[1] + ':' + recent[1]"></wic-show>
+	`);
+	for (const id of ['a', 'a', 'b', 'create', 'reroll']) click(id);
+	const state = getWicState();
+	const a = element('a');
+	const b = element('b');
+	expect(element('display').textContent).toBe('3:3');
+	click('reset-reroll');
+	expect(element('display').textContent).toBe('3:3');
+	click('remove');
+	expect(element('display').textContent).toBe('3:3');
+	logs.mockClear();
+	click('reset-a');
+	expect(element('display').textContent).toBe('1:1');
+	expect(logs.mock.calls.map(([, change]) => change)).toEqual(expect.arrayContaining([
+		{ source: a, state: 'tally', label: 'hits', number: 1, value: 0 },
+		{ source: a, state: 'tally', label: 'recent', number: 1, value: 0 },
+	]));
+	expect(state.rolls.get(element('a'))!.rerolls.size).toBe(0);
+	click('a');
+	expect(element('display').textContent).toBe('2:2');
+	logs.mockClear();
+	click('reset-all');
+	expect(element('display').textContent).toBe('0:0');
+	for (const source of [a, b]) {
+		expect(logs.mock.calls.map(([, change]) => change)).toContainEqual({
+			source, state: 'tally', label: 'hits', number: 1, value: 0,
+		});
+	}
+	expect(state.readTallyCount('hits', 1)).toBe(0);
+	for (const id of ['b', 'a']) click(id);
+	expect(element('display').textContent).toBe('2:2');
+	expect(random).toHaveBeenCalledTimes(7);
+	expect(errors).not.toHaveBeenCalled();
+});
+
+test('resets the applied tally size to uncapped before reevaluating an invalid size', () => {
+	using errors = spyOn(diagnostics, 'error').mockImplementation(() => {});
+	const candidates = [1, 0, 1, 0, 1, 0];
+	using random = spyOn(window.crypto, 'getRandomValues').mockImplementation(words => {
+		(words as Uint32Array)[0] = 0;
+		(words as Uint32Array)[1] = candidates.shift()!;
+		return words;
+	});
+	start(`
+		<wic-increment id="invalidate" contributions="stage += 1"></wic-increment>
+		<wic-roll id="roll" min="1" max="2" limit="2" tallies="recent: stage == 0 ? 1 : -1"></wic-roll>
+		<wic-reset id="reset-roll" selector="#roll"></wic-reset>
+		<wic-reset id="reset-all"></wic-reset>
+	`);
+	const state = getWicState();
+	const tally = state.rolls.get(element('roll'))!.tallies.find(entry => entry.label === 'recent')!;
+	const counts = () => [state.readTallyCount('recent', 1), state.readTallyCount('recent', 2)];
+	for (const id of ['roll', 'roll', 'invalidate']) click(id);
+	expect(tally.size).toBe(1);
+	expect(counts()).toEqual([1, 0]);
+	click('reset-roll');
+	expect(tally.size).toBeNull();
+	expect(counts()).toEqual([0, 0]);
+	for (const id of ['roll', 'roll']) click(id);
+	expect(counts()).toEqual([1, 1]);
+	click('reset-all');
+	expect(counts()).toEqual([0, 0]);
+	expect(tally.size).toBe(1);
+	for (const id of ['roll', 'roll']) click(id);
+	expect(counts()).toEqual([1, 0]);
+	expect(errors).toHaveBeenCalledWith(expect.objectContaining({
+		source: element('roll'), attributeName: 'tallies', attributeValue: 'recent: stage == 0 ? 1 : -1',
+	}));
+	expect(random).toHaveBeenCalledTimes(6);
 });
 
 test('repeated resets clear player selections and reapply unchanged forced contributions once', () => {

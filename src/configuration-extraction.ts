@@ -104,9 +104,14 @@ export function extractConfigurationAttribute(
 	// Preserve item order and duplicate labels so later validation can apply the specified precedence.
 	const separator = kind === 'contributions' ? '+=' : ':';
 	for (const rawValue of splitListItems(parts ?? [resolvedValue], element, attributeName, attribute)) {
-		// A bare group omits its optional condition; all other local entries require a label/expression pair.
+		// A link item supplies its complete trimmed text as its label.
+		if (kind === 'link') {
+			items.push({ kind: 'entry', labelText: rawValue, expressionText: null });
+			continue;
+		}
+		// A bare group or tally omits its optional expression; explicit pairs require an expression.
 		const separatorIndex = findUnquotedSeparator(rawValue, separator);
-		if (separatorIndex === -1 && kind === 'groups') {
+		if (separatorIndex === -1 && (kind === 'groups' || kind === 'tallies')) {
 			items.push({ kind: 'entry', labelText: rawValue, expressionText: null });
 			continue;
 		}

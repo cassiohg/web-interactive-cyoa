@@ -67,7 +67,7 @@ Change the file arguments to select other suites. Run typechecking as well becau
 | Command | Purpose |
 | --- | --- |
 | `bun run tests/check-bundle.cjs` | Verify classic-script startup without dependency requests, runtime errors or added globals. |
-| `bun run tests/check-runtime.cjs` | Verify native initialization timing, one-time settings and template expansion, and deterministic roll sampling and cap changes using the built script. |
+| `bun run tests/check-runtime.cjs` | Verify native initialization timing, one-time settings and template expansion using the built script. Exercise deterministic rolls, reroll targeting, frozen pairings, limit changes and shared counters and tallies through clone removal and bounded reset. |
 | `bun run tests/check-preparation.cjs` | Verify combined template expansion, scoped substitution, directive cleanup and diagnostic sources using the built script. |
 | `bun run tests/check-cloning.cjs` | Verify clone creation, removal order, reset and placement checks using the built script. |
 | `bun run tests/check-summary.cjs` | Verify mirror rendering, DOM synchronization, cycle exclusions, and clone and reset integration using the built script. |

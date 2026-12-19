@@ -1,17 +1,19 @@
 import { addBinaryOp, jsep, type AnyExpression } from 'jse-eval';
 import { FUNCTION_ARITIES } from './configuration-data';
-import { IDENTIFIER_NAME, QUOTED_STRING_PATTERN, readQuotedString } from './label-validation';
+import { IDENTIFIER_NAME, QUOTED_STRING_PATTERN, readListLabel, readQuotedString } from './label-validation';
 
 // Configure the shared parser once at module initialization, removing overlapping operators before adding aliases.
 for (const operator of ['&', '|', '^', '??', '<<', '>>', '>>>']) jsep.removeBinaryOp(operator);
 jsep.removeUnaryOp('~');
 jsep.removeLiteral('null');
 // The callable compatibility export copies primitive settings; configure this spelling on the actual parser class.
-type ExpressionParser = Omit<jsep.HookScope, 'gobbleExpressions' | 'gobbleExpression' | 'gobbleArguments'> & {
+type ExpressionParser = Omit<jsep.HookScope,
+	'gobbleExpressions' | 'gobbleExpression' | 'gobbleArguments' | 'gobbleNumericLiteral'> & {
 	parse(): AnyExpression;
 	gobbleExpressions(until?: number): AnyExpression[];
 	gobbleExpression(): AnyExpression | false;
 	gobbleArguments(termination: number): (AnyExpression | null)[];
+	gobbleNumericLiteral(): jsep.Literal;
 };
 const Jsep = (jsep as typeof jsep & {
 	Jsep: { new (text: string): ExpressionParser; this_str: string };
@@ -30,8 +32,24 @@ const UNARY_OPERATORS = new Set(['!', '+', '-']);
 const UNSUPPORTED_TOKEN = new RegExp(`${QUOTED_STRING_PATTERN}|(?<operator>\\+\\+|--)`, 'gu');
 const CLOSE_PARENTHESIS = ')'.charCodeAt(0);
 
+// JavaScript permits a separator only between digits of the same part of a number.
+const DIGITS = String.raw`\d(?:_?\d)*`;
+const NUMERIC_LITERAL = new RegExp([
+	String.raw`0x[\da-f](?:_?[\da-f])*`, String.raw`0b[01](?:_?[01])*`, String.raw`0o[0-7](?:_?[0-7])*`,
+	String.raw`(?:(?:0|[1-9](?:_?\d)*)(?:\.(?:${DIGITS})?)?|\.${DIGITS})(?:e[+-]?${DIGITS})?`,
+].join('|'), 'iy');
+
 /** Uses jsep's operators and expression nodes with WIC's stricter expression and argument boundaries. */
 class SyntaxParser extends Jsep {
+	override gobbleNumericLiteral(): jsep.Literal {
+		// Extend jsep's decimal reader at the token boundary so quoted strings and identifiers remain untouched.
+		NUMERIC_LITERAL.lastIndex = this.index;
+		const raw = NUMERIC_LITERAL.exec(this.expr)?.[0];
+		if (!raw || (!raw.includes('_') && !/^0[box]/i.test(raw))) return super.gobbleNumericLiteral();
+		this.index += raw.length;
+		return { type: 'Literal', raw, value: Number(raw.replaceAll('_', '')) };
+	}
+
 	override gobbleExpressions(until?: number): AnyExpression[] {
 		const expression = this.gobbleExpression();
 		const ended = until === undefined ? this.index === this.expr.length : this.code === until;
@@ -108,6 +126,17 @@ function validateExpression(expression: AnyExpression): InvalidExpression | unde
 			case 'ConditionalExpression': {
 				const conditional = node as jsep.ConditionalExpression;
 				pending.push(conditional.alternate, conditional.consequent, conditional.test);
+				break;
+			}
+			case 'MemberExpression': {
+				const member = node as jsep.MemberExpression;
+				if (!member.computed || member.optional || member.object.type !== 'Identifier') {
+					return { reason: `Unsupported expression node "${node.type}".`, node };
+				}
+				const label = readListLabel('tallies', (member.object as jsep.Identifier).name);
+				if ('reason' in label) return { reason: label.reason, node: member.object };
+				// The identifier supplies a tally label. Only the bracket expression reads other game state.
+				pending.push(member.property);
 				break;
 			}
 			case 'CallExpression': {

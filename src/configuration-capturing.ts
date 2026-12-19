@@ -129,6 +129,7 @@ function readProvidedElementSettings(
 		case 'wic-increment': return { kind: 'increment' as const };
 		case 'wic-decrement': return { kind: 'decrement' as const, increment: null, lockedByExpression: false };
 		case 'wic-roll': return readRollSettings(element, attributes);
+		case 'wic-reroll': return { kind: 'reroll' as const, roll: null, lockedByExpression: false, resultError: false };
 		case 'wic-summary': return { kind: 'summary' as const, sources: [] };
 		case 'wic-picker': return readPickerSettings(element, attributes, templates);
 		case 'wic-reset': return { kind: 'reset' as const };

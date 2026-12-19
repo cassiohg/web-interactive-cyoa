@@ -9,7 +9,7 @@ import {
 	activateReactivity, applyProvidedState, initializeProvidedStates, pauseReactivity, queueLimitCheck, settleReactivity,
 	type ProvidedStates,
 } from './reactivity';
-import { removeRoll } from './rolls';
+import { removeReroll, removeRoll } from './rolls';
 import { removeSummaryElements } from './summary';
 import { findSavedTemplate, type SavedTemplate } from './template-discovery';
 import type { PreparationBatch } from './template-expansion';
@@ -563,7 +563,9 @@ export function removeElements(state: WicState, roots: Iterable<Element>): void 
 		} else if (configuration.kind === 'decrement') {
 			removeDecrement(state, configuration);
 		} else if (configuration.kind === 'roll') {
-			removeRoll(state, configuration);
+			removeRoll(state, configuration, elements);
+		} else if (configuration.kind === 'reroll') {
+			removeReroll(state, configuration);
 		}
 		// Disposing the element's reactive behavior also withdraws its active counter contributions.
 		configuration.disposeReactivity?.();

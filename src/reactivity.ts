@@ -1,16 +1,17 @@
-import { createEffect, createRoot, createSignal, createStore, flush, onCleanup, runWithOwner, untrack } from '@solidjs/signals';
+import {
+	createEffect, createRoot, createSignal, createStore, flush, onCleanup, runWithOwner, untrack,
+} from '@solidjs/signals';
 import {
 	applyClonerFrozen, applyClonerLimit, applyClonerLock, applyRemoverLock, enforceClonerLimit,
 	type ClonerConfiguration, type ClonerRemoverConfiguration,
 } from './cloning';
 import type { WicElementConfiguration } from './configuration-data';
-import { MAX_COUNTER_CONTRIBUTION } from './constants';
 import { debugName, diagnostics } from './diagnostics';
 import { requestDisplayUpdate, synchronizeDisplayCopies } from './display-copies';
 import type { ExpressionValue } from './expression-evaluation';
 import {
 	createContributionReaders, createExpressionReader, createExpressionValueReader, getExpressionSource,
-	isValidCounterContribution, registerExpressionEffect,
+	registerExpressionEffect,
 } from './expression-readers';
 import {
 	applyDecrementLock, applyIncrementBounds, applyIncrementColor, applyIncrementFrozen, applyIncrementLocks,
@@ -18,9 +19,9 @@ import {
 } from './increments';
 import { setupInstanceReactivity } from './reactivity-instance';
 import { setPickerFrozen } from './picker';
-import { applyRollFrozen, applyRollLimit, type RollConfiguration } from './rolls';
+import { setupRerollReactivity, setupRollReactivity } from './rolls';
 import type { PreparedElementConfiguration } from './template-expansion';
-import { getWicState, updateCounterContribution, type WicState } from './wic-state';
+import { getWicState, updateCountedCounterContribution, updateCounterContribution, type WicState } from './wic-state';
 
 /** Shared activation signals retained for one WIC lifetime. */
 export interface ReactivityControls {
@@ -155,12 +156,19 @@ export function setupReactivity(
 	const hasControlExpression = (configuration.kind === 'cloner' || configuration.kind === 'roll') && (
 		configuration.attributes.get('limit')?.resolved?.kind === 'expression' ||
 		configuration.attributes.get('freeze')?.resolved?.kind === 'expression' ||
-		(configuration.kind === 'cloner' && configuration.attributes.get('lock')?.resolved?.kind === 'expression'));
-	const hasPairedLock = (configuration.kind === 'cloner-remover' || configuration.kind === 'decrement') &&
+		configuration.attributes.get('lock')?.resolved?.kind === 'expression' ||
+		(configuration.kind === 'roll' && configuration.attributes.get('reroll-limit')?.resolved?.kind === 'expression'));
+	const hasPairedLock = (configuration.kind === 'cloner-remover' || configuration.kind === 'decrement' ||
+		configuration.kind === 'reroll') &&
 		configuration.attributes.get('lock')?.resolved?.kind === 'expression';
+	const hasRerollResult = configuration.kind === 'reroll' &&
+		configuration.attributes.get('result')?.resolved?.kind === 'expression';
+	const tallies = configuration.kind === 'roll' && configuration.settings?.float === false
+		? configuration.attributes.get('tallies')?.resolved : undefined;
+	const hasTallySizes = tallies?.kind === 'tallies' && tallies.items.some(item => item.expression);
 	const reactive = configuration.kind === 'instance' ? configuration.reactive :
-		hasControlExpression || hasPairedLock || configuration.kind === 'increment' || configuration.kind === 'picker' ||
-		configuration.element.localName === 'wic-show';
+		hasControlExpression || hasPairedLock || hasRerollResult || hasTallySizes || configuration.kind === 'increment' ||
+		configuration.kind === 'picker' || configuration.element.localName === 'wic-show';
 	if (!reactive) return;
 	const { evaluationEnabled, freezeEnabled } = getReactivityControls(state);
 
@@ -188,6 +196,8 @@ export function setupReactivity(
 			setupPairedLock(configuration, state, evaluationEnabled);
 		} else if (configuration.kind === 'roll') {
 			setupRollReactivity(configuration, state, evaluationEnabled, freezeEnabled);
+		} else if (configuration.kind === 'reroll') {
+			setupRerollReactivity(configuration, state, evaluationEnabled, freezeEnabled);
 		} else if (configuration.kind === 'picker') {
 			const readFreeze = createExpressionReader(configuration, 'freeze', state);
 			createEffect(() => freezeEnabled() ? Boolean(readFreeze?.()) : undefined, frozen => {
@@ -259,13 +269,21 @@ function setupPairedLock(
 	}, { name: debugName(configuration, 'Apply paired lock') });
 }
 
-/** Checks the cap without coercion and reports an invalid result at its saved attribute. */
-function validLimit(configuration: WicElementConfiguration, limit: ExpressionValue): limit is number {
+/**
+ * Checks the cap without coercion and reports an invalid result at its saved attribute.
+ * @param configuration The element that supplies the limit expression.
+ * @param limit The evaluated expression value.
+ * @param attributeName The attribute supplying the limit.
+ * @returns Whether the value is an integer.
+ */
+export function validLimit(
+	configuration: WicElementConfiguration, limit: ExpressionValue, attributeName: 'limit' | 'reroll-limit' = 'limit',
+): limit is number {
 	if (typeof limit === 'number' && Number.isInteger(limit)) return true;
 	const { element } = configuration;
-	const { originalValue, resolvedValue } = configuration.attributes.get('limit')!;
-	diagnostics.error({ source: element, attributeName: 'limit', attributeValue: originalValue,
-		offendingPart: resolvedValue, reason: `The ${element.localName} limit expression must return an integer.`,
+	const { originalValue, resolvedValue } = configuration.attributes.get(attributeName)!;
+	diagnostics.error({ source: element, attributeName, attributeValue: originalValue,
+		offendingPart: resolvedValue, reason: `The ${element.localName} ${attributeName} expression must return an integer.`,
 		details: { value: limit } });
 	return false;
 }
@@ -316,27 +334,15 @@ function setupIncrementReactivity(
 	// Share each per-click reader, then stage all amounts for this count in the same counter update phase.
 	const contributions = [...createContributionReaders(configuration, state)];
 	if (contributions.length) {
-		const attribute = configuration.attributes.get('contributions')!;
 		createEffect(() => {
 			if (!evaluationEnabled()) return;
 			const count = state.increments.get(element)?.readCount();
 			if (count === undefined) return;
-			return { count, amounts: count === 0 ? null : contributions.map(([, read]) => count * read()) };
+			return { count, amounts: count === 0 ? null : contributions.map(([, read]) => read()) };
 		}, result => {
 			if (!result || state.increments.get(element)?.configuration !== configuration) return;
 			for (const [index, [label]] of contributions.entries()) {
-				const amount = result.amounts?.[index];
-				if (amount === undefined || isValidCounterContribution(amount)) {
-					updateCounterContribution(state, configuration, label, amount);
-				} else {
-					diagnostics.error({
-						source: element, attributeName: 'contributions', attributeValue: attribute.originalValue,
-						offendingPart: label,
-						reason: `Expected a finite counter contribution with magnitude at most ${MAX_COUNTER_CONTRIBUTION}.`,
-						details: { label, count: result.count, value: amount },
-					});
-					updateCounterContribution(state, configuration, label, 0);
-				}
+				updateCountedCounterContribution(state, configuration, label, result.count, result.amounts?.[index] ?? 0);
 			}
 		}, { name: debugName(configuration, 'Apply increment contributions') });
 		onCleanup(() => runWithOwner(null, () => {
@@ -348,34 +354,6 @@ function setupIncrementReactivity(
 		const increment = state.increments.get(element);
 		if (increment) applyIncrementColor(increment, label, active);
 	});
-}
-
-/** Evaluates a roll's limit in the regular settling phase and its freeze expression in the later freeze phase. */
-function setupRollReactivity(
-	configuration: RollConfiguration, state: WicState, evaluationEnabled: () => boolean, freezeEnabled: () => boolean,
-): void {
-	const { element } = configuration;
-	const readLimit = createExpressionReader(configuration, 'limit', state);
-	const readFreeze = createExpressionReader(configuration, 'freeze', state);
-	if (readFreeze) {
-		createEffect(() => freezeEnabled() ? Boolean(readFreeze()) : undefined, frozen => {
-			const roll = state.rolls.get(element);
-			if (roll && frozen !== undefined) applyRollFrozen(roll, frozen);
-		}, { name: debugName(configuration, 'Apply roll freeze') });
-	}
-	if (readLimit) {
-		// Hold the applied result while frozen and when freeze becomes truthy in this settling phase.
-		createEffect(() => {
-			if (evaluationEnabled() && !configuration.state?.frozen && !(readFreeze && freezeEnabled() && readFreeze())) {
-				return readLimit();
-			}
-		}, limit => {
-			const roll = state.rolls.get(element);
-			if (roll && !roll.frozen && limit !== undefined && validLimit(configuration, limit)) {
-				applyRollLimit(state, roll, limit);
-			}
-		}, { name: debugName(configuration, 'Apply roll limit') });
-	}
 }
 
 /** Registers text and colors for `wic-show` using the shared expression context. */

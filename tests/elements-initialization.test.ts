@@ -785,6 +785,97 @@ describe('initializeElements', () => {
 		expect(errorSpy).not.toHaveBeenCalled();
 	});
 
+	test.each([false, true])('saves the bare roll restrictions by presence with keepConfigurations=%j', keep => {
+		document.body.innerHTML = `
+			<section id="trip" scope>
+				<wic-roll id="integer" counter="gold" min="1" max="3" unique="false @" different="ignored"></wic-roll>
+				<wic-roll id="fractional" counter="gold" min="1" max="3" float unique different></wic-roll>
+			</section>
+		`;
+		initializeWicState(new Map(), keep);
+		initializeElements(document);
+		const integer = document.getElementById('integer')!;
+		const fractional = document.getElementById('fractional')!;
+		const { rolls } = getWicState();
+		expect(rolls.get(integer)?.configuration.settings).toMatchObject({ unique: true, different: true, float: false });
+		expect(rolls.get(integer)?.pool).toBeDefined();
+		expect(rolls.get(fractional)?.configuration.settings).toMatchObject({ unique: true, different: true, float: true });
+		expect(rolls.get(fractional)?.pool).toBeUndefined();
+		for (const roll of [integer, fractional]) {
+			for (const name of ['unique', 'different']) expect(roll.getAttribute(name)).toBe(keep ? '' : null);
+		}
+		expect(warnSpy).toHaveBeenCalledTimes(2);
+		expect(warnSpy).toHaveBeenCalledWith(expect.objectContaining({
+			source: integer, attributeName: 'unique', attributeValue: 'false @',
+		}));
+		expect(warnSpy).toHaveBeenCalledWith(expect.objectContaining({
+			source: integer, attributeName: 'different', attributeValue: 'ignored',
+		}));
+		expect(errorSpy).not.toHaveBeenCalled();
+	});
+
+	test.each([false, true])('prepares copied, scoped and isolated link labels with keepConfigurations=%j', keep => {
+		document.body.innerHTML = `
+			<section id="trip" scope>
+				<wic-roll id="lead" counter="gold" min="1" max="6"
+					link="{rules:links}; own label; Attack; Attack; '{missing:quoted}'"></wic-roll>
+				<wic-roll id="peer" counter="silver" min="1" max="6" link="@shared"></wic-roll>
+				<wic-roll id="lower" counter="copper" min="1" max="6" link="attack"></wic-roll>
+				<wic-roll id="edited" counter="wood" min="1" max="6" link="rewritten"></wic-roll>
+				<wic-roll id="faulty" counter="stone" min="1" max="6"
+					link="first; partial{missing:links}tail; last; 'unterminated; ignored"></wic-roll>
+				<wic-clipboard id="rules" links="@shared; copied label; Attack"></wic-clipboard>
+			</section>
+		`;
+		initializeWicState(new Map(), keep);
+		const { wicElementsConfigurations } = initializeElements(document);
+		const get = (id: string) => document.getElementById(id)!;
+		const lead = get('lead');
+		const peer = get('peer');
+		const faulty = get('faulty');
+		const { rolls } = getWicState();
+		const labels = new Set(['_trip_shared', 'copied label', 'Attack', 'own label', "'{missing:quoted}'"]);
+		expect(rolls.get(lead)?.linkLabels).toEqual(labels);
+		expect(rolls.get(peer)?.linkLabels).toEqual(new Set(['_trip_shared']));
+		expect(rolls.get(get('lower'))?.linkLabels).toEqual(new Set(['attack']));
+		expect(rolls.get(faulty)?.linkLabels).toEqual(new Set(['first', 'last']));
+		const savedLink = wicElementsConfigurations.get(lead)?.attributes.get('link');
+		expect(savedLink?.originalValue).toBe("{rules:links}; own label; Attack; Attack; '{missing:quoted}'");
+		expect(new Set(savedLink?.resolvedValue.split('; '))).toEqual(labels);
+		if (keep) {
+			expect(new Set(lead.getAttribute('link')!.split('; '))).toEqual(labels);
+			expect(new Set(faulty.getAttribute('link')!.split('; '))).toEqual(new Set(['first', 'last']));
+		} else {
+			expect(lead.hasAttribute('link')).toBe(false);
+			expect(faulty.hasAttribute('link')).toBe(false);
+		}
+		expect(errorSpy).toHaveBeenCalledWith(expect.objectContaining({
+			source: faulty, attributeName: 'link', offendingPart: "'unterminated; ignored",
+		}));
+		expect(errorSpy.mock.calls.some(([diagnostic]) => diagnostic.source === lead)).toBe(false);
+		expect(lead.classList.contains('error')).toBe(false);
+
+		// Prepared lists, not later HTML edits, determine which live rolls participate.
+		lead.setAttribute('link', 'rewritten');
+		peer.setAttribute('link', 'different');
+		expect(initializeElements(lead).wicElementsConfigurations.size).toBe(0);
+		expect(rolls.get(lead)?.linkLabels).toEqual(labels);
+		using random = spyOn(window.crypto, 'getRandomValues').mockImplementation(words => {
+			(words as Uint32Array)[0] = 0;
+			(words as Uint32Array)[1] = 0;
+			return words;
+		});
+		initializeClicks(document);
+		(lead as HTMLElement).click();
+		flush();
+		expect(rolls.get(lead)?.results).toHaveLength(1);
+		expect(rolls.get(peer)?.results).toHaveLength(1);
+		expect(rolls.get(get('lower'))?.results).toHaveLength(0);
+		expect(rolls.get(get('edited'))?.results).toHaveLength(0);
+		expect(rolls.get(faulty)?.results).toHaveLength(0);
+		expect(random).toHaveBeenCalledTimes(2);
+	});
+
 	test.each([false, true])('resolves forward controls with keepConfigurations=%j', keepConfigurations => {
 		document.body.innerHTML = `
 			<template id="Choice-Card">
@@ -834,6 +925,49 @@ describe('initializeElements', () => {
 		expect(cloner.getAttribute('template')).toBe(keepConfigurations ? 'Choice-Card' : null);
 		expect(remover.getAttribute('for')).toBe(keepConfigurations ? '_trip_cloner' : null);
 		expect(errorSpy).not.toHaveBeenCalled();
+	});
+
+	test.each([false, true])('prepares forward rerolls and preserves valid configuration with keepConfigurations=%j', keep => {
+		document.body.innerHTML = `
+			<template id="my-choice"></template>
+			<section id="kit" scope>
+				<wic-reroll id="@reroll" for="@roll" result="{@rules:result}" lock="@blocked"></wic-reroll>
+				<wic-reroll id="@empty-result" for="@roll" result=" "></wic-reroll>
+				<wic-reroll id="@bad-result" for="@roll" result="1 +"></wic-reroll>
+				<wic-reroll id="@failed-copy" for="@roll" result="{missing:result}"></wic-reroll>
+				<wic-reroll id="@missing-for"></wic-reroll>
+				<wic-reroll id="@blank-for" for=" "></wic-reroll>
+				<wic-reroll id="@wrong-for" for="@choice" result="2"></wic-reroll>
+				<my-choice id="@choice"></my-choice>
+				<wic-roll id="@roll" counter="@gold" min="1" max="6" limit="{@rules:limit}"
+					reroll-limit="{@rules:reroll-limit}" lock="@blocked"></wic-roll>
+				<wic-clipboard id="@rules" result="2 + @bonus" limit="3" reroll-limit="1 + @bonus"></wic-clipboard>
+			</section>`;
+		initializeWicState(discoverTemplates(document, keep), keep);
+		const { wicElementsWithTargets, wicElementsConfigurations } = initializeElements(document);
+		const get = (id: string) => document.querySelector(`#_kit_${id}`)!;
+		const roll = getWicState().rolls.get(get('roll'))!;
+		expect([roll.limit, roll.rerollLimit]).toEqual([3, 1]);
+		expect(roll.rerolls.size).toBe(4);
+		expect(wicElementsWithTargets.get(get('reroll'))).toMatchObject({ kind: 'reroll', roll: get('roll'), result: 2 });
+		expect(get('reroll').matches('.locked:not(.error)')).toBe(true);
+		expect(get('empty-result').matches('.locked:not(.error)')).toBe(true);
+		for (const id of ['bad-result', 'failed-copy']) {
+			expect(get(id).matches('.locked.error')).toBe(true);
+			expect(get(id).hasAttribute('result')).toBe(false);
+		}
+		for (const id of ['missing-for', 'blank-for', 'wrong-for']) {
+			expect(get(id).matches('.error:not(.locked)')).toBe(true);
+			expect(get(id).hasAttribute('for')).toBe(false);
+			expect(wicElementsWithTargets.get(get(id))).toMatchObject({ kind: 'reroll', roll: null });
+			expect(errorSpy).toHaveBeenCalledWith(expect.objectContaining({ source: get(id), attributeName: 'for' }));
+		}
+		expect(get('reroll').getAttribute('for')).toBe(keep ? '_kit_roll' : null);
+		expect(get('reroll').getAttribute('result')).toBe(keep ? '2 + _kit_bonus' : null);
+		expect(get('reroll').getAttribute('lock')).toBe(keep ? '_kit_blocked' : null);
+		expect(get('empty-result').getAttribute('result')).toBe(keep ? '' : null);
+		expect(get('roll').getAttribute('reroll-limit')).toBe(keep ? '1 + _kit_bonus' : null);
+		for (const configuration of wicElementsConfigurations.values()) configuration.disposeReactivity?.();
 	});
 
 	test('saves the first location match, paired cloner, and outermost eligible summary sources', () => {

@@ -357,7 +357,7 @@ export function traverseElements(
 			// A parent template can supply arguments for attributes authored on a nested receiver.
 			if (expansion.pending) {
 				for (const [name, attribute] of configuration.attributes) {
-					if (!attribute.kind || attribute.templateArguments) continue;
+					if (!attribute.kind || attribute.rejected || attribute.templateArguments) continue;
 					const pending = expansion.pending.get(element.getAttributeNode(name)!);
 					if (pending) attribute.templateArguments = pending;
 				}

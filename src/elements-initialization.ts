@@ -7,7 +7,7 @@ import { initializeIncrementsAndDecrements, type DecrementConfiguration, type In
 import { applyConstantInstanceStates, initializeInstanceState } from './reactivity-instance';
 import { activateReactivity, pauseReactivity, setupReactivity } from './reactivity';
 import { preparePickerSources, registerPickers, resolvePickerSources, type PickerConfiguration } from './picker';
-import { initializeRoll } from './rolls';
+import { initializeRollsAndRerolls, validateRollOutputs, type RerollConfiguration, type RollConfiguration } from './rolls';
 import { registerSummaries, resolveSummarySources, type SummaryConfiguration } from './summary';
 import { getWicState, type WicState } from './wic-state';
 import {
@@ -17,7 +17,8 @@ import {
 import { getOptionalAttribute, querySavedSelector, resolveForTarget } from './wic-elements-with-targets';
 
 const referenceAttributes = {
-	cloner: 'location', 'cloner-remover': 'for', decrement: 'for', summary: 'selector', picker: 'selector', reset: 'selector',
+	cloner: 'location', 'cloner-remover': 'for', decrement: 'for', reroll: 'for',
+	summary: 'selector', picker: 'selector', reset: 'selector',
 } as const;
 
 /**
@@ -36,9 +37,10 @@ export function initializeElements(
 	const preparation = traverseElements(root, state);
 	const preparations = preparePickerSources(state, preparation);
 
-	// Prepare instance defaults and collect receivers and increments before resolving configurations.
+	// Prepare instance defaults and collect receivers and controls before resolving configurations.
 	const receivers: WicElementConfiguration[] = [];
 	const increments: IncrementConfiguration[] = [];
+	const rolls: RollConfiguration[] = [];
 	const newInstances = state.summaries.entries.size || state.pickers.entries.size ? new Set<Element>() : undefined;
 	for (const { wicElementsConfigurations } of preparations) {
 		for (const configuration of wicElementsConfigurations.values()) {
@@ -47,6 +49,8 @@ export function initializeElements(
 				newInstances?.add(configuration.element);
 			} else if (configuration.kind === 'increment') {
 				increments.push(configuration);
+			} else if (configuration.kind === 'roll') {
+				rolls.push(configuration);
 			}
 			if (configuration.receiver) receivers.push(configuration);
 		}
@@ -54,6 +58,7 @@ export function initializeElements(
 
 	// Build the batch after traversal so copies can refer to elements visited later.
 	resolveConfigurationCopies(state.sources, receivers, state.parameters);
+	for (const roll of rolls) validateRollOutputs(roll);
 	const removeShowChildren = (element: Element) => removeElements(state, element.children);
 	for (const { wicElementsConfigurations } of preparations) {
 		for (const configuration of wicElementsConfigurations.values()) {
@@ -62,10 +67,11 @@ export function initializeElements(
 		}
 	}
 
-	const { cloners, removers, decrements, summaries, pickers } =
+	const { cloners, removers, decrements, rerolls, summaries, pickers } =
 		resolveProvidedElementsReferences(preparations, state, newInstances);
 	initializeClonersAndRemovers(state, cloners, removers);
 	initializeIncrementsAndDecrements(state, increments, decrements);
+	initializeRollsAndRerolls(state, rolls, rerolls);
 	registerSummaries(state, summaries);
 	registerPickers(state, pickers);
 	if (summaries.size || pickers.size) {
@@ -77,7 +83,6 @@ export function initializeElements(
 	for (const { wicElementsConfigurations } of preparations) {
 		for (const configuration of wicElementsConfigurations.values()) {
 			if (configuration.kind === 'instance') applyConstantInstanceStates(configuration, state);
-			else if (configuration.kind === 'roll') initializeRoll(state, configuration);
 		}
 	}
 
@@ -94,13 +99,14 @@ function resolveProvidedElementsReferences(
 	const cloners: ClonerConfiguration[] = [];
 	const removers: ClonerRemoverConfiguration[] = [];
 	const decrements: DecrementConfiguration[] = [];
+	const rerolls: RerollConfiguration[] = [];
 	const summaries = new Map<SummaryConfiguration, Element[]>();
 	const pickers = new Map<PickerConfiguration, Element[]>();
 	const rejectedReferences: [Element, string][] = [];
 
 	for (const { wicElementsWithTargets } of preparations) {
 		for (const configuration of wicElementsWithTargets.values()) {
-			// Cloners, removers, and decrements are initialized even when their references are missing.
+			// Cloners and paired controls are initialized even when their references are missing.
 			switch (configuration.kind) {
 				case 'cloner':
 					cloners.push(configuration);
@@ -117,6 +123,12 @@ function resolveProvidedElementsReferences(
 					configuration.increment = resolveForTarget(
 						configuration.element, getOptionalAttribute(configuration.attributes, 'for'), state.sources,
 						'wic-increment',
+					);
+					break;
+				case 'reroll':
+					rerolls.push(configuration);
+					configuration.roll = resolveForTarget(
+						configuration.element, configuration.attributes.get('for'), state.sources, 'wic-roll',
 					);
 					break;
 				case 'summary':
@@ -154,7 +166,7 @@ function resolveProvidedElementsReferences(
 
 	// Remove rejected attributes after every selector has queried the same document.
 	for (const [element, name] of rejectedReferences) element.removeAttribute(name);
-	return { cloners, removers, decrements, summaries, pickers };
+	return { cloners, removers, decrements, rerolls, summaries, pickers };
 }
 
 /** Publish accepted receiver configurations while keeping saved clipboard strings intact. */

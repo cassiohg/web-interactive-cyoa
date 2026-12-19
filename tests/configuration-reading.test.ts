@@ -69,6 +69,67 @@ describe('receiver configuration validation', () => {
 		expect(serializeConfiguration(colors.resolved!)).toBe('"blue;sky": true');
 		expect(errors.map(error => error.offendingPart)).toEqual(['bad-name', 'selected : false', 'error : 1']);
 	});
+
+	test('keeps the last valid tally entry and isolates invalid labels, expressions and empty sizes', () => {
+		const result = read(
+			'hits; recent: 2; hits: 1 + bonus; hits: round(); recent: ; bad-name; round; true; after: 3',
+			'tallies', 'tallies',
+		);
+		expect(serializeConfiguration(result.resolved!)).toBe('hits: 1 + bonus; recent: 2; after: 3');
+		expect(errors.map(error => error.offendingPart)).toEqual(expect.arrayContaining([
+			'recent:', 'hits: round()', 'bad-name', 'round', 'true',
+		]));
+		expect(errors).toHaveLength(5);
+		expect(errors.every(error => error.source === source && error.attributeName === 'tallies'
+			&& error.attributeValue === 'saved')).toBe(true);
+
+		const bareWinner = read('hits: 3; hits; latest: 1', 'tallies', 'tallies');
+		expect(serializeConfiguration(bareWinner.resolved!)).toBe('hits; latest: 1');
+	});
+
+	test('does not let failed copied tally items replace an earlier valid duplicate', () => {
+		const result = read(['hits: 2; hits: ', '; newest; broken', '; recent: 1'], 'tallies', 'tallies');
+		expect(serializeConfiguration(result.resolved!)).toBe('hits: 2; newest; recent: 1');
+		expect(errors).toEqual([]);
+	});
+
+	test('retains exact link labels, removes only exact duplicates and serializes them as complete items', () => {
+		const value = String.raw` attack; Attack; attack; team red; team  red; key: value; score += 3;
+			"quoted;label"; "bad\xZZ"; selected; "" `;
+		const labels = [
+			'attack', 'Attack', 'team red', 'team  red', 'key: value', 'score += 3',
+			'"quoted;label"', String.raw`"bad\xZZ"`, 'selected', '""',
+		];
+		const result = read(value, 'link', 'link');
+		const resolved = result.resolved;
+		if (!resolved || resolved.kind !== 'link') throw new Error('Expected a resolved link list.');
+		expect(resolved.items).toHaveLength(labels.length);
+		expect(resolved.items).toEqual(expect.arrayContaining(labels.map(label => ({
+			kind: 'entry', label, labelText: label, expressionText: null, expression: null,
+		}))));
+
+		const retained = serializeConfiguration(resolved);
+		const reread = read(retained, 'link', 'link').resolved;
+		if (!reread || reread.kind !== 'link') throw new Error('Expected a retained link list.');
+		expect(reread.items.map(item => item.label).sort()).toEqual([...labels].sort());
+		expect(errors).toEqual([]);
+	});
+
+	test('preserves valid link labels around failed copied items and malformed tails', () => {
+		const result = read(['first; first; partial', 'tail; middle; broken ', '; last'], 'link', 'link');
+		const resolved = result.resolved;
+		if (!resolved || resolved.kind !== 'link') throw new Error('Expected a resolved link list.');
+		expect(resolved.items.map(item => item.label).sort()).toEqual(['first', 'last', 'middle']);
+		expect(errors).toEqual([]);
+
+		const malformed = read(`before; "unterminated; after`, 'link', 'link');
+		const accepted = malformed.resolved;
+		if (!accepted || accepted.kind !== 'link') throw new Error('Expected a resolved link list.');
+		expect(accepted.items.map(item => item.label)).toEqual(['before']);
+		expect(errors).toEqual([expect.objectContaining({
+			source, attributeName: 'link', attributeValue: 'saved', offendingPart: '"unterminated; after',
+		})]);
+	});
 });
 
 describe('serializeConfiguration', () => {
@@ -92,5 +153,8 @@ describe('serializeConfiguration', () => {
 			.toBe('score += 1; gold += 1');
 		expect(serializeConfiguration({ kind: 'groups', items: [group, score] })).toBe(String.raw`"\u006bit"; score: 1`);
 		expect(serializeConfiguration({ kind: 'colors', items: [color] })).toBe("'warm-tone': 1");
+		expect(serializeConfiguration({ kind: 'tallies', items: [
+			{ ...score, label: 'hits', labelText: 'hits', expressionText: null, expression: null }, score,
+		] })).toBe('hits; score: 1');
 	});
 });

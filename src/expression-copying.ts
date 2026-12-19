@@ -264,10 +264,11 @@ export function resolveConfigurationCopies(
 		return node;
 	}
 
-	// Only possible copies and the sources they actually reach need graph records.
+	// A locally discarded attribute can still enter the graph when another receiver copies its saved string.
 	for (const receiver of receivers) {
 		for (const [name, attribute] of receiver.attributes) {
-			if (attribute.kind && attribute.originalValue.includes('{')) nodeFor(receiver, name, attribute, receiver.scope);
+			if (!attribute.kind || attribute.rejected) continue;
+			if (attribute.originalValue.includes('{')) nodeFor(receiver, name, attribute, receiver.scope);
 		}
 	}
 	for (const node of nodes) {
@@ -293,7 +294,7 @@ export function resolveConfigurationCopies(
 	for (const node of order) assembleText(node);
 	for (const receiver of receivers) {
 		for (const [name, attribute] of receiver.attributes) {
-			if (!attribute.kind) continue;
+			if (!attribute.kind || attribute.rejected) continue;
 			const node = contexts.get(attribute)?.get(receiver.scope);
 			prepareReceiver(receiver, name, attribute, parameters, node);
 		}

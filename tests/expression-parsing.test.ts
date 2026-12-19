@@ -149,15 +149,61 @@ describe('configuration expression syntax', () => {
 		},
 	);
 
+	test('parses a tally lookup without interpreting its label as a counter expression', () => {
+		expect(parseConfigurationExpression('hits[lastRoll + recent[2]]')).toMatchObject({
+			expression: {
+				type: 'MemberExpression', computed: true, object: { type: 'Identifier', name: 'hits' },
+				property: {
+					type: 'BinaryExpression', operator: '+', left: { type: 'Identifier', name: 'lastRoll' },
+					right: {
+						type: 'MemberExpression', computed: true, object: { type: 'Identifier', name: 'recent' },
+						property: { type: 'Literal', value: 2 },
+					},
+				},
+			},
+		});
+	});
+
+	test.each([
+		'hits[3]', 'hits[lastRoll]', 'hits[other[1]]', 'hits[1 + 2 * 3]',
+		'hits[ready ? lastRoll + 1 : other[round(2.1)]]',
+		'1 + (true ? 2 : object[key])', '__proto__[1]', 'constructor[0]', 'null[1]', 'this[1]',
+	])('accepts the tally expression %s', expression => {
+		expect(parseConfigurationExpression(expression)).toHaveProperty('expression');
+	});
+
+	test.each([
+		['0x2', 2], ['0Xf_f', 255], ['0b10', 2], ['0B1_000', 8], ['0o2', 2], ['0O1_0', 8],
+		['1_000', 1000], ['1_0.2_5', 10.25], ['.0_2e+0_2', 2], ['2_0e-1', 2],
+	])('reads the numeric literal %s in a tally lookup', (raw, value) => {
+		expect(parseConfigurationExpression(`hits[${raw}]`)).toMatchObject({
+			expression: { type: 'MemberExpression', property: { type: 'Literal', raw, value } },
+		});
+	});
+
+	test.each([
+		'0x', '0x_2', '0b12', '0o8', '0_2', '01_2', '1__0', '1_', '1_.0', '1._0', '1e_3', '1_0e+', '0x2n', '0x2.5',
+	])('rejects the malformed numeric literal %s in a tally lookup', raw => {
+		expect(parseConfigurationExpression(`hits[${raw}]`)).toHaveProperty('reason', expect.any(String));
+	});
+
+	test.each(['selected', 'selectable', 'locked', 'forceSelected', 'frozen', 'hidden', 'round', 'floor', 'ceil'])(
+		'rejects the reserved function name %s as a tally label', name => {
+			expect(parseConfigurationExpression(`${name}[1]`)).toHaveProperty('reason', expect.any(String));
+		},
+	);
+
 	test.each([
 		'a ?? b', 'a << b', 'a >> b', 'a >>> b', '~a', '++a', 'a++', '--a', 'a--',
 		'a += b', 'a => b', 'a ==== b',
-		'object.member', 'object[key]', '[1, 2]', '1, 2', '1; 2', '(1, 2)',
+		'object.member', '[1, 2]', '1, 2', '1; 2', '(1, 2)',
 		'unknown(1)', 'Selected(1)', 'constructor(1)', 'toString(1)', '__proto__(1)',
 		'object.selected(1)', 'selected.call(1)', 'selected(1)(2)', 'selected?.(1)',
 		'selected(unknown(1))', 'selected([1])', 'round(object.value)',
 		'false && unknown(1)', 'true || object.value', 'true ? 1 : [2]', 'false ? object.value : 1',
-		'1 + (true ? 2 : object[key])', '(', '1 +', String.raw`"bad\u00XX"`,
+		'object?.[key]', 'object[key].member', 'object[key][2]', 'selected("x")[1]', 'object[key](1)',
+		'true[1]', 'false[1]', '"object"[1]', 'object[]', 'object[1, 2]', 'object[1; 2]',
+		'object[unknown(1)]', 'object[bad.member]', 'object[(1]', '(', '1 +', String.raw`"bad\u00XX"`,
 	])('rejects the whole expression including unsupported nested syntax: %s', expression => {
 		expect(parseConfigurationExpression(expression)).toHaveProperty('reason', expect.any(String));
 	});

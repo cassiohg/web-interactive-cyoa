@@ -63,6 +63,7 @@ Put the script tag in `<head>` as shown. A plain `<script>` there holds the firs
 | Track a budget, score, or total number of choices | Add `contributions` to choices, display the total with `wic-show`, and use it in `selectable` when it limits choices |
 | Require another choice, reveal a section, or commit a decision | Read a choice's state by ID in `selectable`, `lock`, `hide`, `force-select`, or `freeze` |
 | Add and remove quantities of an item | Pair `wic-increment` and `wic-decrement` |
+| Generate random results and count particular outcomes | Author a `wic-roll` with a result counter or tallies, and pair it with `wic-reroll` when players can skip results |
 | Add and remove whole entries, each with its own choices | Pair `wic-cloner` and `wic-cloner-remover` |
 | Show the player's selections or let them fill a slot | Use `wic-summary` for a display and `wic-picker` for a slot |
 
@@ -170,8 +171,10 @@ If exclusive choices also spend from a budget, test switching at the cap. WIC ch
 ## Read counters and states in expressions
 
 - Read a counter by its unquoted label, as in `weight` or `travel_budget`. Counter labels follow JavaScript identifier character rules and reserve the state function names, `round`, `floor`, `ceil`, `true`, and `false`. A counter reads as zero until something contributes to it.
+- Read a tally with brackets, as in `hits[3]` for the count of threes or `hits[rolled_gold]` for the count of the number stored in `rolled_gold`. The expression inside the brackets must return a number. A bare `hits` reads the separate counter of that name. A lookup with no occurrences reads as zero.
+- Expressions accept JavaScript decimal, binary, octal and hexadecimal numbers. For example, `hits[0xA]` and `hits[10]` read the same count. You can separate digits with underscores, as in `1_000`.
 - Configure thresholds with arithmetic, comparisons, boolean logic, or a conditional such as `gold >= 2 ? 'Ready' : 'Need gold'`. WIC accepts `+`, `-`, `*`, `/`, `%`, and `**` or `^` for powers. It supports `==`, `!=`, `===`, `!==`, and the order comparisons. `=` is an alias for `==`, `&` for `&&`, and `|` for `||`. Use `!` to negate a condition. Expressions can use numbers, booleans, strings, parentheses, and WIC's functions.
-- Read a choice's state with `selected('rope')`, `selectable('rope')`, `locked('rope')`, `forceSelected('rope')`, `frozen('rope')`, or `hidden('rope')`. Cloners, cloner removers, increments, decrements, and rolls provide `locked()` and `frozen()`. Pickers provide `frozen()`. Give elements you refer to explicit IDs. A missing target or unsupported state makes the expression invalid when the call runs. Use the ID alone for a state or `for` reference. Use CSS syntax such as `#gear > .gear-option` for `selector` and `location`.
+- Read a choice's state with `selected('rope')`, `selectable('rope')`, `locked('rope')`, `forceSelected('rope')`, `frozen('rope')`, or `hidden('rope')`. Cloners, cloner removers, increments, decrements, rolls and rerolls provide `locked()` and `frozen()`. Pickers provide `frozen()`. Give elements you refer to explicit IDs. A missing target or unsupported state makes the expression invalid when the call runs. Use the ID alone for a state or `for` reference. Use CSS syntax such as `#gear > .gear-option` for `selector` and `location`.
 - Put expressions in quoted HTML attributes. For example, `selectable="selected('rope') &amp;&amp; weight &lt;= 3"` requires Rope as well as room in the bag. Use `&lt;` for `<` and `&amp;` for `&` in markup.
 - Use `round(value, places)`, `floor(value, places)`, or `ceil(value, places)` for rounding. The optional precision is a nonnegative integer and defaults to zero. For example, `round(gold / 3, 2)` rounds to two decimal places.
 
@@ -318,18 +321,42 @@ Cloner and roll limits can read game state. A missing, blank, or discarded `limi
 
 ### Roll a random result
 
-Use a roll when each accepted click should replace a counter contribution with a new result. This roll accepts three clicks while `extraRolls` is zero.
+Use a roll to generate and save random numbers, contribute the last considered result to a counter and count occurrences of each number in tallies. This roll considers up to three results while `extraRolls` is zero. Its paired reroll can skip a considered two once. The separate contribution lists track how many results and skips WIC currently considers.
 
 ```html
-<wic-roll id="coin-roll" counter="rolled_gold" min="1" max="6" limit="3 + extraRolls">
+<wic-roll id="coin-roll" counter="rolled_gold" min="1" max="6" limit="3 + extraRolls" reroll-limit="1"
+  contributions="roll_count += 1" tallies="hits; recent: 2">
   <button type="button">Roll for gold</button>
 </wic-roll>
+<wic-reroll for="coin-roll" result="2" contributions="reroll_count += 1"><button type="button">Reroll a two</button></wic-reroll>
 <p>Rolled gold <wic-show expression="rolled_gold"></wic-show></p>
+<p>Considered rolls <wic-show expression="roll_count"></wic-show></p>
+<p>Considered skips <wic-show expression="reroll_count"></wic-show></p>
+<p>Considered twos <wic-show expression="hits[2]"></wic-show></p>
+<p>Twos among the last two <wic-show expression="recent[2]"></wic-show></p>
 ```
 
-If the draws are `2`, `5`, and `4`, the counter shows `4` and the roll locks. If other choices lower the cap to two, the counter shows the saved second result, `5`. If they raise the cap to five, WIC restores `4` and accepts two more clicks. A cap of zero or less withdraws the roll's contribution. A truthy `freeze` holds the applied cap, result, and lock until the roll thaws. Reset clears the roll's saved results.
+Suppose the draws are `2`, `5`, and `4`. `rolled_gold` shows `4`, `roll_count` shows `3`, `hits[2]` reads `1`, `recent[2]` reads `0`, and the roll locks. If other choices lower the limit to two, WIC considers `2` and `5`, the result and count counters show `5` and `2` respectively, and `recent[2]` now reads `1`. Clicking the reroll skips the `2` and brings the saved `4` into consideration, so `rolled_gold` shows `4` again, `roll_count` stays at `2`, `reroll_count` becomes `1`, and both tally lookups read `0`. If the history needs another number, WIC generates it.
 
-Supply one unquoted counter label and both bounds. WIC reads each bound with JavaScript's `Number()`, so a present blank bound is zero. Bounds must be finite, have a magnitude at most `Number.MAX_SAFE_INTEGER / 2`, and satisfy `min <= max`. A missing or invalid required setting adds `.error` and blocks rolling. Integer bounds give each integer in the inclusive range an equal chance. Use bare `float` or a fractional bound for a floating-point draw. Equal bounds always give that value.
+Supply both bounds. WIC reads each bound with JavaScript's `Number()`, so a present blank bound is zero. Bounds must be finite, have a magnitude at most `Number.MAX_SAFE_INTEGER / 2`, and satisfy `min < max`. By default, integer bounds give each integer in the inclusive range an equal chance. An integer roll requires one valid unquoted `counter` label, at least one valid tally, or both. Use bare `float` or a fractional bound for a floating-point draw, which requires a valid counter. A missing or invalid required setting adds `.error` and blocks rolling.
+
+WIC skips local validation of `tallies` on floating-point rolls and removes the attribute even with `keep-configurations` active. Another roll can still copy the saved string. For example, `tallies="{die:tallies}"` on an integer roll prepares the list in that roll's scope even if `die` uses `float`.
+
+Use bare `unique` on an integer roll to draw each number in its range once per pool. The next generation after exhaustion starts a fresh pool. Any generated number consumes its place, including one later skipped or outside the considered limit. Use bare `different` to prevent consecutive generated numbers from being equal, including across pools when both settings are present. For example, a roll with `min="1" max="2" different` alternates between one and two. Floating-point mode ignores `unique` and honors `different`.
+
+`limit` caps the number of considered results. `reroll-limit` caps the considered skips shared by all rerolls for that roll. Both use the reactive integer limit rules described above. WIC saves generated results and skips in generation order and keeps them through changes to either limit. The capped totals of successful roll and reroll clicks determine the minimum saved length. Raising a limit can cause automatic generation if earlier successful clicks require a longer history. A cap of zero or less on `limit` withdraws the roll's counter and tally contributions, including those for its rerolls. A roll locks when its own `lock` expression is truthy or its considered result count reaches its limit.
+
+Use the `link` list when one ordinary roll click should also generate results for other rolls. Suppose A has `link="attack"`, B has `link="attack; damage"`, and C has `link="damage"`. Clicking an eligible A rolls A and also B if B is eligible. Clicking an eligible B rolls B and each of A and C that is eligible. WIC matches the clicked roll's resolved labels exactly, ignoring surrounding whitespace, and considers each directly linked roll once, including those in live clones and detached picker template expansions. A roll must have valid required settings and be unfrozen and unlocked to participate. WIC determines all participants before any generation and applies their contributions together. Reroll clicks and automatic generations affect only their own roll.
+
+A reroll's required `for` names a roll by saved ID. Its optional `result` expression must evaluate to an integer and targets the earliest considered occurrence of that number when clicked. With an empty or absent `result`, the reroll targets the last considered result. WIC ignores a click if the requested number is absent from the considered results. An invalid expression or missing pairing applies `.error`. A valid evaluation clears the result error, and WIC keeps `.error` while there is a pairing error. The reroll locks when its own `lock` is truthy, the roll has zero considered results, or the shared reroll limit is reached.
+
+Each roll and reroll accepts its own `contributions` list using the same syntax and amount validation as an increment. WIC multiplies each roll list amount by the considered result count, and each reroll list amount by that reroll's considered skip count. Each list can contribute to the same counter as the last considered result. Invalid amounts or products contribute zero for that evaluation and recover when valid. A zero count withdraws that list's contributions. If a roll is the only contributor to its result counter, restoring a saved fractional result restores that exact value and lowering its limit to zero returns the counter to zero.
+
+Tallies use the same label rules as counters. A bare label in `tallies`, such as `hits`, counts every considered occurrence. `recent: 2` counts occurrences among the last two considered results. The optional size is a reactive expression that must return a nonnegative integer. Zero withdraws the roll's occurrences from that tally. An invalid value keeps the last applied size, initially uncapped. The counts aggregate across all rolls contributing to the same tally label.
+
+A truthy `freeze` on the roll holds both limits, tally sizes, considered counts and all paired controls' locks and blocks their clicks. If a clone adds a reroll to an already frozen roll, WIC uses the new reroll's own `lock` expression and the held counts and skip limit to set its initial lock. For example, a new reroll with `lock="true"` receives both `.frozen` and `.locked`. A reset targeting just that reroll recalculates its lock the same way and holds it again. Other controls keep their held locks. A reroll's `result` validation and the roll and reroll contribution expressions continue to update during freeze.
+
+The generation restrictions apply to every actual generation, including automatic generations and reroll replacements. Reusing a saved result keeps the pool as it was. Resetting or removing a roll clears its history and pool and withdraws the result, all its owned contribution lists and its tally counts. Reset also restores uncapped limits and tally sizes before reevaluation. Resetting a reroll alone preserves its roll's history and contributions, and removing it preserves its recorded skips and live contribution expressions in their original context until its roll is reset or removed.
 
 ## Show choices and fill slots
 
@@ -407,13 +434,13 @@ WIC saves the selector during setup and ignores summary mirrors and picker copie
 
 Include the `wic-cloner` to remove all its clones, even ones placed elsewhere. To reset a clone in place, include the clone and leave its cloner outside the reset. Resetting a picker clears its slot and closes its menu. A bounded reset follows the usual rules for deselecting the picked option. A global reset also resets all retained source instances.
 
-WIC clears player selections and roll results on the elements being reset, then reevaluates their saved rules. Each affected increment returns to zero and its default bounds before reevaluation, so a positive minimum can raise its count again. A force-selected choice and its contributions can reappear. Automatic IDs and surviving index scopes continue their sequences. Player progress lives in the current page. Reloading starts a fresh game.
+WIC clears player selections and roll histories, including recorded skips and cumulative click totals, on the elements being reset, then reevaluates their saved rules. A paired reroll's history belongs to its roll, so select the roll to clear that history. Each affected increment returns to zero and its default bounds before reevaluation, so a positive minimum can raise its count again. A force-selected choice and its contributions can reappear. Automatic IDs and surviving index scopes continue their sequences. Player progress lives in the current page. Reloading starts a fresh game.
 
 For a page under development, put `<wic-debug keep-configurations state-change></wic-debug>` in the body. WIC reads the first debug element at startup. Each flag is enabled by a bare or blank value or by `true`, `t`, or `1`.
 
 `keep-configurations` shows saved strings on templates and clipboards, including argument names, dynamic parameters, and copy addresses. On receivers it shows final accepted configurations after copies, substitutions, validation, and list precedence. WIC removes the attribute when it discards an entire expression and keeps the valid items when it discards part of a list. With the flag off, WIC removes processed configuration attributes, template elements, and clipboards from the page.
 
-`state-change` logs instance states, applied roll limits and increment bounds, active contributions from both, and changes to an increment's count, lock, and freeze. Each log includes the source element so you can inspect it in the browser console.
+`state-change` logs instance states, applied roll limits and increment bounds, active contributions from both, every roll generation including repeated numbers and automatic draws, and changes to an increment's count, lock, and freeze. Each log includes the source element so you can inspect it in the browser console.
 
 Read configuration errors in the browser console. They identify the source element and, where applicable, the original attribute and the rejected value. Edit the source HTML and reload to try a changed rule. WIC uses the settings it read at startup through the rest of play, including reset.
 

@@ -46,6 +46,27 @@ const fixture = `<!doctype html>
 </template>
 <template id="retained-player"><span>Retained player</span></template>
 <template id="retained-slot"><wic-picker id="retained-picker" template="retained-source">None</wic-picker></template>
+<template id="linked-private-source" selectable>
+  <wic-roll id="linked-private-roll" counter="linkedPickerTotal" min="5" max="6" tallies="pickerHits" link="picker-team">
+    <button type="button">Private roll</button>
+  </wic-roll>
+</template>
+<template id="linked-private-slot">
+  <wic-picker id="linked-private-picker" template="linked-private-source" independent>None</wic-picker>
+</template>
+<template id="linked-shared-source" selectable>
+  <wic-roll id="linked-shared-roll" counter="linkedPickerTotal" min="7" max="8" tallies="pickerHits" link="picker-team">
+    <button type="button">Shared roll</button>
+  </wic-roll>
+</template>
+<template id="linked-shared-slot">
+  <wic-picker id="linked-shared-picker" template="linked-shared-source">None</wic-picker>
+</template>
+<template id="linked-clone-card">
+  <wic-roll id="linked-clone-roll" counter="linkedPickerTotal" min="3" max="4" tallies="pickerHits" link="picker-team">
+    <button type="button">Clone roll</button>
+  </wic-roll>
+</template>
 <template id="source-card"><span>Source</span><div><div><placeholder for="nested"></placeholder></div></div></template>
 <template id="toggle"><span>Toggle</span></template>
 
@@ -81,6 +102,20 @@ const fixture = `<!doctype html>
 <wic-cloner id="add-retained" template="retained-slot" location="#retained-location">Add retained slot</wic-cloner>
 <wic-cloner-remover id="remove-retained" for="add-retained">Remove retained slot</wic-cloner-remover>
 <wic-show id="retained-count" expression="retained_count"></wic-show>
+<div id="linked-location"></div>
+<wic-cloner id="linked-add-private" template="linked-private-slot" location="#linked-location">
+  Add linked private
+</wic-cloner>
+<wic-cloner-remover id="linked-remove-private" for="linked-add-private">Remove linked private</wic-cloner-remover>
+<wic-cloner id="linked-add-shared" template="linked-shared-slot" location="#linked-location">Add linked shared</wic-cloner>
+<wic-cloner-remover id="linked-remove-shared" for="linked-add-shared">Remove linked shared</wic-cloner-remover>
+<wic-cloner id="linked-add-clone" template="linked-clone-card" location="#linked-location">Add linked clone</wic-cloner>
+<wic-cloner-remover id="linked-remove-clone" for="linked-add-clone">Remove linked clone</wic-cloner-remover>
+<wic-roll id="linked-picker-trigger" counter="linkedPickerTotal" min="1" max="2" tallies="pickerHits" link="picker-team">
+  <button type="button">Linked trigger</button>
+</wic-roll>
+<wic-show id="linked-picker-totals" expression="linkedPickerTotal + ':' + pickerHits[1] + ':' + pickerHits[3]
+  + ':' + pickerHits[5] + ':' + pickerHits[7]"></wic-show>
 <wic-reset id="reset">Reset</wic-reset>
 <wic-reset id="reset-field-copy" selector="#field__a, #field__a .name">Reset displayed player</wic-reset>
 <wic-reset id="reset-field" selector="#field">Reset field slot</wic-reset>
@@ -362,6 +397,54 @@ async function runChecks(page) {
 	await page.evaluate(() => document.body.append(document.querySelector('#move-picker')));
 	await settled();
 	await count('#move-summary > #move-summary__move-a', 1);
+
+	// Linked rolls include detached picker originals and later clones, never their displayed copies.
+	const linked = await page.evaluate(async () => {
+		const original = crypto.getRandomValues;
+		let draws = 0;
+		crypto.getRandomValues = words => {
+			draws++;
+			words[0] = 0;
+			words[1] = 0;
+			return words;
+		};
+		const click = async selector => {
+			const element = document.querySelector(selector);
+			if (!element) throw new Error(`Missing linked picker fixture: ${selector}`);
+			element.click();
+			await new Promise(resolve => requestAnimationFrame(resolve));
+		};
+		const snapshot = () => [document.getElementById('linked-picker-totals').textContent, draws];
+		try {
+			const snapshots = [];
+			await click('#linked-picker-trigger button');
+			snapshots.push(snapshot());
+			for (const selector of ['#linked-add-clone', '#linked-add-private', '#linked-add-shared']) await click(selector);
+			const detached = !document.getElementById('linked-private-roll') && !document.getElementById('linked-shared-roll');
+			await click('#linked-private-picker');
+			await click('#linked-private-picker > wic-picker-options wic-roll');
+			const displayed = Boolean(document.querySelector('#linked-private-picker > linked-private-source wic-roll'));
+			snapshots.push(snapshot());
+			for (const selector of [
+				'#linked-picker-trigger button', '#linked-remove-clone', '#linked-picker-trigger button',
+				'#linked-remove-private', '#linked-picker-trigger button', '#linked-remove-shared',
+				'#linked-picker-trigger button', '#linked-add-shared', '#linked-picker-trigger button',
+			]) {
+				await click(selector);
+				snapshots.push(snapshot());
+			}
+			return { detached, displayed, snapshots };
+		} finally {
+			crypto.getRandomValues = original;
+		}
+	});
+	assert.equal(linked.detached, true);
+	assert.equal(linked.displayed, true);
+	assert.deepEqual(linked.snapshots, [
+		['1:1:0:0:0', 1], ['1:1:0:0:0', 1], ['16:2:1:1:1', 5], ['13:2:0:1:1', 5],
+		['13:3:0:2:2', 8], ['8:3:0:0:2', 8], ['8:4:0:0:3', 10], ['8:4:0:0:3', 10],
+		['8:5:0:0:4', 12], ['8:5:0:0:4', 12], ['8:6:0:0:5', 14],
+	]);
 }
 
 (async () => {
