@@ -4,21 +4,21 @@ import type { ScopeContext } from './configuration-scopes';
 import type { InstanceStateName } from './expression-evaluation';
 
 /** Formats applied to receivers after copying and substitution. */
-export type ConfigurationKind = 'expression' | 'contributions' | 'groups' | 'colors';
+export type ConfigurationKind = 'expression' | 'contributions' | 'groups' | 'colors' | 'tallies' | 'link';
 
 /** One scalar's source text, retained independently of live attributes. */
 export interface ExtractedExpression {
 	readonly expressionText: string;
 }
 
-/** One locally defined list entry; its containing attribute supplies the contribution/group/color format. */
+/** One locally defined list entry; its containing attribute supplies the list format. */
 export interface ExtractedListEntry {
 	readonly kind: 'entry';
 	/** Source spelling of the label, including quotes and escapes, preserved after parsing for diagnostics. */
 	readonly labelText: string;
 	/** The decoded label when validated in place. */
 	label?: string;
-	/** Null means an exclusive group omitted its optional condition; empty explicit expressions are rejected. */
+	/** Null means a bare group or tally, or a link label. Empty explicit expressions are rejected. */
 	readonly expressionText: string | null;
 }
 
@@ -132,14 +132,15 @@ export const PROVIDED_ATTRIBUTES = {
 	],
 	'wic-decrement': [['id', undefined, true], ['for', undefined, true], ['lock', 'expression', true]],
 	'wic-roll': [
-		['id', undefined, true], ['counter', undefined, true, { required: true }],
+		['id', undefined, true], ['counter', undefined, true], ['tallies', 'tallies', true], ['link', 'link', true],
 		['min', undefined, true, { required: true }], ['max', undefined, true, { required: true }],
-		['float', undefined, false, { bare: true }], ['limit', 'expression', true], ['reroll-limit', 'expression', true],
-		['lock', 'expression', true], ['freeze', 'expression', true],
+		['float', undefined, false, { bare: true }], ['unique', undefined, false, { bare: true }],
+		['different', undefined, false, { bare: true }], ['limit', 'expression', true], ['reroll-limit', 'expression', true],
+		['lock', 'expression', true], ['freeze', 'expression', true], ['contributions', 'contributions', true],
 	],
 	'wic-reroll': [
 		['id', undefined, true], ['for', undefined, true, { required: true }],
-		['result', 'expression', true], ['lock', 'expression', true],
+		['result', 'expression', true], ['lock', 'expression', true], ['contributions', 'contributions', true],
 	],
 	'wic-summary': [['id', undefined, true], ['selector', undefined, true, { required: true }]],
 	'wic-picker': [

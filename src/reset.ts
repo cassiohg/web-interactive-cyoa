@@ -1,14 +1,13 @@
 import { removeElements, resetCloners } from './cloning';
 import type { WicElementConfiguration } from './configuration-data';
-import { diagnostics } from './diagnostics';
 import { isInDisplayCopy } from './display-copies';
 import { resetIncrements } from './increments';
 import { resetPickers } from './picker';
 import { activateReactivity, pauseReactivity } from './reactivity';
 import { createInstanceDefaultState } from './reactivity-instance';
-import { resetRolls } from './rolls';
+import { resetRolls, resetRollTallyContributions } from './rolls';
 import { getOptionalAttribute } from './wic-elements-with-targets';
-import { getWicState, updateCounterContribution, type WicState } from './wic-state';
+import { getWicState, logCounterContributionChange, updateCounterContribution, type WicState } from './wic-state';
 
 export type ResetConfiguration = WicElementConfiguration & { readonly kind: 'reset' };
 
@@ -40,14 +39,15 @@ function* clonesToRemove(wic: WicState, elements: ReadonlySet<Element>): Iterabl
 /** Withdraws individual contributions for a bounded reset or reports withdrawals before a global clear. */
 function resetCounters(wic: WicState, elements?: ReadonlySet<Element>): void {
 	for (const [label, entries] of wic.contributions) {
-		for (const element of entries.keys()) {
-			if (elements && !elements.has(element)) continue;
-			const configuration = wic.preparedElements.get(element);
-			if (typeof configuration !== 'object') continue;
+		for (const contribution of entries.keys()) {
+			const owner = 'nodeType' in contribution ? contribution : contribution.owner;
+			if (elements && !elements.has(owner)) continue;
+			const source = 'nodeType' in contribution ? wic.preparedElements.get(contribution) : contribution;
+			if (typeof source !== 'object') continue;
 			if (elements) {
-				updateCounterContribution(wic, configuration, label);
-			} else if (configuration.kind === 'increment' || configuration.kind === 'roll') {
-				diagnostics.providedStateChange(configuration, 'contribution', undefined, label);
+				updateCounterContribution(wic, source, label);
+			} else {
+				logCounterContributionChange('configuration' in source ? source.configuration : source, label);
 			}
 		}
 	}
@@ -85,6 +85,7 @@ export function reset(configuration?: ResetConfiguration): void {
 	try {
 		removeElements(wic, elements ? clonesToRemove(wic, elements) : wic.clones.keys());
 		resetCounters(wic, elements);
+		resetRollTallyContributions(wic, elements);
 		resetPickers(wic, elements);
 
 		// Only a global reset starts every cloner and increment over. Other pending checks still need to settle.

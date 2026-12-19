@@ -145,6 +145,81 @@ ${indexedMarkup}
 		<reset-choice id="lower-reroll-cap" selectable contributions="extraRerolls += -1"></reset-choice>
 		<wic-show id="runtime-roll-total" expression="rolled + ':' + locked('runtime-roll')"></wic-show>
 		<wic-show id="runtime-reroll-state" expression="locked('runtime-reroll')"></wic-show>
+		<wic-roll id="contribution-roll" counter="contributionGold" min="1" max="6"
+			limit="3 + contributionExtraRolls" reroll-limit="2 + contributionExtraRerolls"
+			tallies="hits; recent: 2"
+			contributions="contributionGold += 2 + contributionRollAmount; contributionRoll += 2 + contributionRollAmount">
+			<button type="button">Roll for contributions</button>
+		</wic-roll>
+		<wic-reroll id="contribution-reroll-a" for="contribution-roll"
+			contributions="contributionGold += 10 + contributionRerollAmount; contributionA += 10 + contributionRerollAmount">
+			<button type="button">Reroll A</button>
+		</wic-reroll>
+		<wic-reroll id="contribution-reroll-b" for="contribution-roll"
+			contributions="contributionGold += 20; contributionB += 20"><button type="button">Reroll B</button></wic-reroll>
+		<reset-choice id="contribution-lower-roll" selectable contributions="contributionExtraRolls += -1"></reset-choice>
+		<reset-choice id="contribution-lower-reroll" selectable contributions="contributionExtraRerolls += -1"></reset-choice>
+		<reset-choice id="contribution-raise-reroll" selectable contributions="contributionExtraRerolls += 1"></reset-choice>
+		<reset-choice id="contribution-change-amounts" selectable
+			contributions="contributionRollAmount += 1; contributionRerollAmount += 2"></reset-choice>
+		<wic-show id="contribution-totals"
+			expression="contributionGold + ':' + contributionRoll + ':' + contributionA + ':' + contributionB"></wic-show>
+		<wic-show id="contribution-tallies" expression="contributionGold + ':'
+			+ hits[1] + hits[2] + hits[3] + hits[4] + hits[6] + ':'
+			+ recent[1] + recent[2] + recent[3] + recent[4] + recent[6]"></wic-show>
+		<wic-roll id="tally-only" min="1" max="6" tallies="only; recentOnly: 2 + tallySizeDelta">
+			<button type="button">Roll for tallies</button>
+		</wic-roll>
+		<reset-choice id="tally-counter-seed" force-select="true" contributions="only += 2"></reset-choice>
+		<reset-choice id="tally-query-change" selectable contributions="only += 1"></reset-choice>
+		<reset-choice id="tally-size-one" selectable contributions="tallySizeDelta += -1"></reset-choice>
+		<reset-choice id="tally-size-zero" selectable contributions="tallySizeDelta += -2"></reset-choice>
+		<reset-choice id="tally-size-invalid" selectable contributions="tallySizeDelta += -1"></reset-choice>
+		<wic-show id="tally-only-totals" expression="only + ':' + only[only] + ':' + only[2] + ':' + only[3]
+			+ ':' + recentOnly[2] + ':' + recentOnly[3]"></wic-show>
+		<wic-roll id="restricted-unique" counter="restrictedUnique" min="1" max="3" unique different>
+			<button type="button">Roll unique and different</button>
+		</wic-roll>
+		<wic-roll id="restricted-different" counter="restrictedDifferent" min="1" max="2" different>
+			<button type="button">Roll different</button>
+		</wic-roll>
+		<wic-roll id="restricted-float" counter="restrictedFloat" min="0" max="1" float unique different>
+			<button type="button">Roll different float</button>
+		</wic-roll>
+		<wic-show id="restricted-unique-total" expression="restrictedUnique"></wic-show>
+		<wic-show id="restricted-different-total" expression="restrictedDifferent"></wic-show>
+		<wic-show id="restricted-float-total" expression="restrictedFloat"></wic-show>
+		<wic-roll id="link-a" counter="linkValueA" min="1" max="2" link=" attack " reroll-limit="1"
+			contributions="linkA += 1"><button type="button">A</button></wic-roll>
+		<wic-reroll id="link-reroll" for="link-a"><button type="button">Reroll A</button></wic-reroll>
+		<wic-roll id="link-b" counter="linkValueB" min="1" max="2" link="attack; damage"
+			contributions="linkB += 1"><button type="button">B</button></wic-roll>
+		<wic-roll id="link-c" counter="linkValueC" min="1" max="2" link="damage"
+			contributions="linkC += 1"><button type="button">C</button></wic-roll>
+		<wic-roll id="link-repeat" counter="linkValueRepeat" min="1" max="2" link="attack; damage; attack"
+			contributions="linkRepeat += 1"><button type="button">Repeat</button></wic-roll>
+		<wic-roll id="link-upper" counter="linkValueUpper" min="1" max="2" link="Attack"
+			contributions="linkUpper += 1"><button type="button">Upper</button></wic-roll>
+		<wic-roll id="link-empty" counter="linkValueEmpty" min="1" max="2" link=" ; "
+			contributions="linkEmpty += 1"><button type="button">Empty</button></wic-roll>
+		<wic-roll id="link-cap" counter="linkValueCap" min="1" max="2" link="attack" limit="1"
+			contributions="linkCap += 1"><button type="button">Cap</button></wic-roll>
+		<wic-roll id="link-locked" counter="linkValueLocked" min="1" max="2" link="attack" lock="true">
+			<button type="button">Locked</button></wic-roll>
+		<wic-roll id="link-frozen" counter="linkValueFrozen" min="1" max="2" link="attack" freeze="true">
+			<button type="button">Frozen</button></wic-roll>
+		<wic-roll id="link-zero" counter="linkValueZero" min="1" max="2" link="attack" limit="0">
+			<button type="button">Zero</button></wic-roll>
+		<wic-show id="link-counts" expression="linkA + ':' + linkB + ':' + linkC + ':' + linkRepeat
+			+ ':' + linkUpper + ':' + linkEmpty + ':' + linkCap"></wic-show>
+		<wic-roll id="link-atomic-a" counter="atomicA" min="1" max="2" link="atomic" tallies="atomicHits"
+			contributions="atomicUnits += 1"><button type="button">Atomic A</button></wic-roll>
+		<wic-roll id="link-atomic-b" counter="atomicB" min="-1" max="0" link="atomic" tallies="atomicHits"
+			lock="atomicUnits >= 1" contributions="atomicUnits += 1"><button type="button">Atomic B</button></wic-roll>
+		<wic-show id="link-atomic-combined" expression="atomicA + ':' + atomicB + ':' + atomicUnits
+			+ ':' + atomicHits[1] + ':' + atomicHits[-1]"></wic-show>
+		<wic-show id="link-atomic-stable" expression="atomicA + atomicB + atomicUnits
+			- atomicHits[1] - atomicHits[-1]"></wic-show>
 ${scripts}
 		<img src="/image-gate.png?case=${name}" alt="" />${closingMarkup}`;
 }
@@ -355,12 +430,228 @@ async function checkRoll(page) {
 	});
 }
 
+async function checkContributionCounts(page) {
+	return page.evaluate(async () => {
+		// The first five draws reproduce the specification's changing-limits example: 2, 4, 3, 1, 6.
+		const candidates = [1, 3, 2, 0, 5, 3];
+		const original = crypto.getRandomValues;
+		let draws = 0;
+		crypto.getRandomValues = words => {
+			const candidate = candidates[draws++];
+			if (candidate === undefined) throw new Error('Unexpected contribution roll draw.');
+			words[0] = Math.floor(candidate / 2 ** 32);
+			words[1] = candidate % 2 ** 32;
+			return words;
+		};
+		try {
+			const roll = '#contribution-roll button';
+			const rerollA = '#contribution-reroll-a button';
+			const rerollB = '#contribution-reroll-b button';
+			const lowerRoll = '#contribution-lower-roll .reset-pick';
+			const lowerReroll = '#contribution-lower-reroll .reset-pick';
+			const changeAmounts = '#contribution-change-amounts .reset-pick';
+			const snapshots = [];
+			const publications = [];
+			const published = [];
+			const tallySnapshots = [];
+			const tallyPublications = [];
+			const talliesPublished = [];
+			const totals = document.getElementById('contribution-totals');
+			const tallyTotals = document.getElementById('contribution-tallies');
+			const observer = new MutationObserver(records => {
+				for (const record of records) {
+					const target = record.target === totals ? published : talliesPublished;
+					for (const node of record.addedNodes) target.push(node.textContent);
+				}
+			});
+			observer.observe(totals, { childList: true });
+			observer.observe(tallyTotals, { childList: true });
+			for (const selector of [
+				roll, roll, roll, rerollA, lowerRoll, rerollB, lowerReroll, lowerRoll, lowerReroll,
+				changeAmounts, changeAmounts, '#contribution-raise-reroll .reset-pick', rerollA, changeAmounts,
+			]) {
+				document.querySelector(selector).click();
+				await new Promise(resolve => setTimeout(resolve, 0));
+				snapshots.push([totals.textContent, draws]);
+				publications.push(published.splice(0));
+				tallySnapshots.push(tallyTotals.textContent);
+				tallyPublications.push(talliesPublished.splice(0));
+			}
+			observer.disconnect();
+			return { snapshots, publications, tallySnapshots, tallyPublications };
+		} finally {
+			crypto.getRandomValues = original;
+		}
+	});
+}
+
+async function checkTallyOnly(page) {
+	return page.evaluate(async () => {
+		const candidates = [1, 2, 1];
+		const original = crypto.getRandomValues;
+		let draws = 0;
+		crypto.getRandomValues = words => {
+			const candidate = candidates[draws++];
+			if (candidate === undefined) throw new Error('Unexpected tally-only roll draw.');
+			words[0] = Math.floor(candidate / 2 ** 32);
+			words[1] = candidate % 2 ** 32;
+			return words;
+		};
+		try {
+			const roll = '#tally-only button';
+			const query = '#tally-query-change .reset-pick';
+			const one = '#tally-size-one .reset-pick';
+			const zero = '#tally-size-zero .reset-pick';
+			const invalid = '#tally-size-invalid .reset-pick';
+			const totals = document.getElementById('tally-only-totals');
+			const initial = totals.textContent;
+			const snapshots = [];
+			for (const selector of [roll, roll, roll, query, one, one, zero, invalid, invalid, zero, query]) {
+				document.querySelector(selector).click();
+				await new Promise(resolve => setTimeout(resolve, 0));
+				snapshots.push([totals.textContent, draws]);
+			}
+			return { initial, snapshots };
+		} finally {
+			crypto.getRandomValues = original;
+		}
+	});
+}
+
+async function checkGenerationRestrictions(page) {
+	return page.evaluate(async () => {
+		// For the first pool of three, the top two 53-bit candidates are rejected before rank zero.
+		const candidates = [
+			2 ** 53 - 1, 2 ** 53 - 2, 0, 0, 0, 1, 1, 0, 0,
+			0, 0, 0, 0,
+			0, 0, 2 ** 52, 2 ** 52, 0,
+		];
+		const originalRandom = crypto.getRandomValues;
+		const originalLog = console.log;
+		const generations = [];
+		let draws = 0;
+		crypto.getRandomValues = words => {
+			const candidate = candidates[draws++];
+			if (candidate === undefined) throw new Error('Unexpected restricted roll draw.');
+			words[0] = Math.floor(candidate / 2 ** 32);
+			words[1] = candidate % 2 ** 32;
+			return words;
+		};
+		console.log = (...args) => {
+			const [prefix, payload] = args;
+			if (prefix === '[WIC] State change:' && payload?.state === 'generation'
+				&& payload.source?.id.startsWith('restricted-')) generations.push([payload.source.id, payload.value]);
+			originalLog.apply(console, args);
+		};
+		try {
+			const snapshots = {};
+			for (const [id, clicks] of [['restricted-unique', 7], ['restricted-different', 4], ['restricted-float', 3]]) {
+				snapshots[id] = [];
+				for (let click = 0; click < clicks; click++) {
+					document.querySelector(`#${id} button`).click();
+					await new Promise(resolve => setTimeout(resolve, 0));
+					snapshots[id].push([document.getElementById(`${id}-total`).textContent, draws]);
+				}
+			}
+			return { snapshots, generations };
+		} finally {
+			crypto.getRandomValues = originalRandom;
+			console.log = originalLog;
+		}
+	});
+}
+
+async function checkRestrictedRollAfterReset(page) {
+	return page.evaluate(async () => {
+		const original = crypto.getRandomValues;
+		let draws = 0;
+		crypto.getRandomValues = words => {
+			draws++;
+			if (draws > 1) throw new Error('Unexpected restricted roll draw after reset.');
+			words[0] = 0;
+			words[1] = 1;
+			return words;
+		};
+		try {
+			document.querySelector('#restricted-unique button').click();
+			await new Promise(resolve => setTimeout(resolve, 0));
+			return [document.getElementById('restricted-unique-total').textContent, draws];
+		} finally {
+			crypto.getRandomValues = original;
+		}
+	});
+}
+
+async function checkLinkedRolls(page) {
+	return page.evaluate(async () => {
+		const originalRandom = crypto.getRandomValues;
+		const originalLog = console.log;
+		let draws = 0;
+		let generations = [];
+		crypto.getRandomValues = words => {
+			draws++;
+			words[0] = 0;
+			words[1] = 0;
+			return words;
+		};
+		console.log = (...args) => {
+			const [prefix, payload] = args;
+			if (prefix === '[WIC] State change:' && payload?.state === 'generation'
+				&& payload.source?.id.startsWith('link-')) generations.push([payload.source.id, payload.value]);
+			originalLog.apply(console, args);
+		};
+		try {
+			const counts = document.getElementById('link-counts');
+			const snapshots = [];
+			for (const id of ['link-locked', 'link-frozen', 'link-zero', 'link-a', 'link-a', 'link-b',
+				'link-cap', 'link-upper', 'link-empty', 'link-reroll']) {
+				if (id === 'link-a' && snapshots.length === 4) {
+					document.getElementById('link-a').setAttribute('link', 'damage');
+				}
+				document.querySelector(`#${id} button`).click();
+				await new Promise(resolve => setTimeout(resolve, 0));
+				snapshots.push({ counts: counts.textContent, draws, generations: generations.splice(0).sort() });
+			}
+
+			const combined = document.getElementById('link-atomic-combined');
+			const stable = document.getElementById('link-atomic-stable');
+			const publications = { combined: [], stable: [] };
+			const observer = new MutationObserver(records => {
+				for (const record of records) {
+					const target = record.target === combined ? publications.combined : publications.stable;
+					for (const node of record.addedNodes) target.push(node.textContent);
+				}
+			});
+			observer.observe(combined, { childList: true });
+			observer.observe(stable, { childList: true });
+			const initial = [combined.textContent, stable.textContent,
+				document.getElementById('link-atomic-b').classList.contains('locked')];
+			document.querySelector('#link-atomic-a button').click();
+			await new Promise(resolve => setTimeout(resolve, 0));
+			observer.disconnect();
+			return {
+				snapshots, initial, publications, draws,
+				atomic: [combined.textContent, stable.textContent,
+					document.getElementById('link-atomic-b').classList.contains('locked')],
+				atomicGenerations: generations.sort(),
+			};
+		} finally {
+			crypto.getRandomValues = originalRandom;
+			console.log = originalLog;
+		}
+	});
+}
+
 async function checkCase(context, origin, name) {
 	const page = await context.newPage();
 	page.setDefaultTimeout(10000);
 	const result = { name, console: [], pageErrors: [], failedRequests: [], externalRequests: [] };
 	report.cases.push(result);
-	page.on('console', message => result.console.push({ type: message.type(), text: message.text() }));
+	const errorMessages = [];
+	page.on('console', message => {
+		result.console.push({ type: message.type(), text: message.text() });
+		if (message.type() === 'error') errorMessages.push(message);
+	});
 	page.on('pageerror', error => result.pageErrors.push(String(error)));
 	page.on('requestfailed', request => result.failedRequests.push(request.url()));
 	await page.route('**/*', route => {
@@ -432,6 +723,11 @@ async function checkCase(context, origin, name) {
 		result.initialized = await snapshot(page, authoredReferences);
 		result.numbered = await page.evaluate(snapshotNumbered, indexToken);
 		result.rollLimit = await page.locator('#runtime-roll').getAttribute('limit');
+		result.restrictionAttributes = await page.evaluate(() => {
+			const attributes = id => ['unique', 'different', 'float']
+				.map(name => document.getElementById(id).getAttribute(name));
+			return [attributes('restricted-unique'), attributes('restricted-different'), attributes('restricted-float')];
+		});
 		result.processedWithLoadHeld = !afterLoad && !gates.get(name).image.open;
 		if (beforeNativeDcl) result.startupBeforeDcl = await snapshotStartup(page);
 		if (renderBlocking) {
@@ -502,6 +798,14 @@ async function checkCase(context, origin, name) {
 			const { snapshots, rerollSnapshots } = await checkRoll(page);
 			result.rollSnapshots = snapshots;
 			result.rerollSnapshots = rerollSnapshots;
+			const contributions = await checkContributionCounts(page);
+			result.contributionSnapshots = contributions.snapshots;
+			result.contributionPublications = contributions.publications;
+			result.tallySnapshots = contributions.tallySnapshots;
+			result.tallyPublications = contributions.tallyPublications;
+			result.tallyOnly = await checkTallyOnly(page);
+			result.restrictedGeneration = await checkGenerationRestrictions(page);
+			result.linkedRolls = await checkLinkedRolls(page);
 		}
 
 		// Exercise delegated reset clicks through the built bundle after startup and runtime attribute edits.
@@ -520,6 +824,13 @@ async function checkCase(context, origin, name) {
 		result.afterReset = await snapshotReset(page, resetReferences);
 		result.rollAfterReset = await page.locator('#runtime-roll-total').textContent();
 		result.rerollAfterReset = await page.locator('#runtime-reroll-state').textContent();
+		result.contributionAfterReset = await page.locator('#contribution-totals').textContent();
+		result.talliesAfterReset = await page.locator('#contribution-tallies').textContent();
+		result.tallyOnlyAfterReset = await page.locator('#tally-only-totals').textContent();
+		result.restrictedAfterReset = await page.evaluate(() =>
+			['restricted-unique-total', 'restricted-different-total', 'restricted-float-total']
+				.map(id => document.getElementById(id).textContent));
+		if (parser) result.restrictedFirstAfterReset = await checkRestrictedRollAfterReset(page);
 		await page.locator('#reset-target').click();
 		result.afterRepeatedReset = await snapshotReset(page, resetReferences);
 		await page.locator('#reset-player .reset-pick').click();
@@ -536,6 +847,24 @@ async function checkCase(context, origin, name) {
 			await page.waitForFunction(() => document.getElementById('runtime-reroll-state').textContent === 'true');
 			result.nativeReroll = await page.locator('#runtime-roll-total').textContent();
 		}
+		result.errorDiagnostics = await Promise.all(errorMessages.map(async message => {
+			try {
+				const [prefix, payload] = message.args();
+				return { prefix: await prefix.jsonValue(), ...await payload.evaluate(value => ({
+					sourceMatches: value.source === document.getElementById('tally-only'),
+					attributeName: value.attributeName, attributeValue: value.attributeValue, reason: value.reason,
+					offendingPart: value.offendingPart, details: value.details,
+				})) };
+			} catch {
+				return null;
+			}
+		}));
+		const invalidSizeDiagnostic = diagnostic => diagnostic?.prefix === '[WIC] Configuration error:'
+			&& diagnostic.sourceMatches && diagnostic.attributeName === 'tallies'
+			&& diagnostic.attributeValue === 'only; recentOnly: 2 + tallySizeDelta'
+			&& diagnostic.offendingPart === 'recentOnly: 2 + tallySizeDelta'
+			&& diagnostic.reason === 'The tally size must be a nonnegative integer.'
+			&& diagnostic.details?.label === 'recentOnly' && diagnostic.details?.value === -1;
 		const resetState = {
 			total: '5', playerSelected: false, alternateSelected: false, forcedSelected: true, forcedFrozen: true,
 			forcedWarm: true, counterRich: false, quantity: '0', decrementLocked: true, sameContent: true,
@@ -615,9 +944,82 @@ async function checkCase(context, origin, name) {
 			rerollRestoresSavedResultsAndSkips: !parser || isDeepStrictEqual(result.rerollSnapshots, [
 				['3:true', 'true', 8], ['3:true', 'true', 8], ['6:true', 'true', 8], ['3:true', 'true', 8],
 			]),
+			rollAndRerollContributionsFollowCounts: !parser || isDeepStrictEqual(result.contributionSnapshots, [
+				['4:2:0:0', 1], ['8:4:0:0', 2], ['9:6:0:0', 3], ['17:6:10:0', 4],
+				['8:4:0:0', 4], ['35:4:10:20', 4], ['27:4:0:20', 4], ['27:6:0:20', 4],
+				['42:6:10:20', 5], ['47:9:12:20', 5], ['42:6:10:20', 5], ['42:6:10:20', 5],
+				['50:6:20:20', 6], ['57:9:24:20', 6],
+			]),
+			rollAndRerollContributionsPublishTogether: !parser || result.contributionPublications.every((values, index) =>
+				// The amount controls change independent expression dependencies, not a roll or limit action.
+				[9, 10, 13].includes(index) || values.every(value => value === result.contributionSnapshots[index][0])),
+			rollTalliesFollowConsideredResults: !parser || isDeepStrictEqual(result.tallySnapshots, [
+				'4:01000:01000', '8:01010:01010', '9:01110:00110', '17:11010:10010',
+				'8:01010:01010', '35:11000:11000', '27:01100:01100', '27:11100:10100',
+				'42:11001:10001', '47:11001:10001', '42:11001:10001', '42:11001:10001',
+				'50:11010:10010', '57:11010:10010',
+			]),
+			rollTalliesAndContributionsPublishTogether: !parser || result.tallyPublications.every((values, index) =>
+				[9, 10, 13].includes(index) || values.every(value => value === result.tallySnapshots[index])),
+			tallyOnlyRollAndReactiveLookups: !parser || isDeepStrictEqual(result.tallyOnly, {
+				initial: '2:0:0:0:0:0', snapshots: [
+					['2:1:1:0:1:0', 1], ['2:1:1:1:1:1', 2], ['2:2:2:1:1:1', 3],
+					['3:1:2:1:1:1', 3], ['3:1:2:1:1:0', 3], ['3:1:2:1:1:1', 3],
+					['3:1:2:1:0:0', 3], ['3:1:2:1:0:0', 3], ['3:1:2:1:0:0', 3],
+					['3:1:2:1:1:1', 3], ['2:2:2:1:1:1', 3],
+				],
+			}),
+			invalidTallySizeReported: !parser || result.errorDiagnostics.some(invalidSizeDiagnostic),
+			restrictionAttributesRetained: isDeepStrictEqual(result.restrictionAttributes, [
+				['', '', null], [null, '', null], ['', '', ''],
+			]),
+			uniqueAndDifferentUseEligibleRanks: !parser || isDeepStrictEqual(
+				result.restrictedGeneration.snapshots['restricted-unique'], [
+					['1', 3], ['3', 4], ['2', 5], ['3', 6], ['2', 7], ['1', 8], ['2', 9],
+				]),
+			differentOnlyAlternates: !parser || isDeepStrictEqual(
+				result.restrictedGeneration.snapshots['restricted-different'], [
+					['1', 10], ['2', 11], ['1', 12], ['2', 13],
+				]),
+			floatDifferentRejectsRepeatsAndIgnoresUnique: !parser || isDeepStrictEqual(
+				result.restrictedGeneration.snapshots['restricted-float'], [['0', 14], ['0.5', 16], ['0', 18]]),
+			restrictedGenerationLogsCountAcceptedResults: !parser || isDeepStrictEqual(result.restrictedGeneration.generations, [
+				...[1, 3, 2, 3, 2, 1, 2].map(value => ['restricted-unique', value]),
+				...[1, 2, 1, 2].map(value => ['restricted-different', value]),
+				['restricted-float', 0], ['restricted-float', 0.5], ['restricted-float', 0],
+			]),
+			linkedActionsUseSavedDirectLabelsAndEligibility: !parser || isDeepStrictEqual(result.linkedRolls.snapshots, [
+				...Array(3).fill({ counts: '0:0:0:0:0:0:0', draws: 0, generations: [] }),
+				{ counts: '1:1:0:1:0:0:1', draws: 4, generations: [
+					['link-a', 1], ['link-b', 1], ['link-cap', 1], ['link-repeat', 1],
+				] },
+				{ counts: '2:2:0:2:0:0:1', draws: 7, generations: [
+					['link-a', 1], ['link-b', 1], ['link-repeat', 1],
+				] },
+				{ counts: '3:3:1:3:0:0:1', draws: 11, generations: [
+					['link-a', 1], ['link-b', 1], ['link-c', 1], ['link-repeat', 1],
+				] },
+				{ counts: '3:3:1:3:0:0:1', draws: 11, generations: [] },
+				{ counts: '3:3:1:3:1:0:1', draws: 12, generations: [['link-upper', 1]] },
+				{ counts: '3:3:1:3:1:1:1', draws: 13, generations: [['link-empty', 1]] },
+				{ counts: '3:3:1:3:1:1:1', draws: 14, generations: [['link-a', 1]] },
+			]),
+			linkedActionsSnapshotAndPublishTogether: !parser || (
+				isDeepStrictEqual(result.linkedRolls.initial, ['0:0:0:0:0', '0', false])
+				&& isDeepStrictEqual(result.linkedRolls.atomic, ['1:-1:2:1:1', '0', true])
+				&& result.linkedRolls.publications.combined.every(value => value === '1:-1:2:1:1')
+				&& result.linkedRolls.publications.stable.every(value => value === '0')
+				&& isDeepStrictEqual(result.linkedRolls.atomicGenerations, [['link-atomic-a', 1], ['link-atomic-b', -1]])
+				&& result.linkedRolls.draws === 16
+			),
 			nativeBrowserRollIsInRange: !parser || /^[1-6]:false$/.test(result.nativeRoll),
 			nativeBrowserRerollIsInRange: !parser || /^[1-6]:false$/.test(result.nativeReroll),
 			resetClearsRoll: result.rollAfterReset === '0:false' && result.rerollAfterReset === 'true',
+			resetWithdrawsRollAndRerollContributions: result.contributionAfterReset === '0:0:0:0',
+			resetWithdrawsTallies: result.talliesAfterReset === '0:00000:00000'
+				&& result.tallyOnlyAfterReset === '2:0:0:0:0:0',
+			resetRestartsPartlyConsumedPool: isDeepStrictEqual(result.restrictedAfterReset, ['0', '0', '0'])
+				&& (!parser || isDeepStrictEqual(result.restrictedFirstAfterReset, ['2', 1])),
 			resetUsesSavedConfigurations: isDeepStrictEqual(result.afterReset, resetState),
 			repeatedResetRebuildsContributions: isDeepStrictEqual(result.afterRepeatedReset, resetState),
 			clicksResumeAfterReset: isDeepStrictEqual(result.afterResetAndSelection, {
@@ -626,7 +1028,7 @@ async function checkCase(context, origin, name) {
 			exclusiveSwapReplacesContribution: isDeepStrictEqual(result.afterExclusiveSwap, {
 				...resetState, total: '12', alternateSelected: true, counterRich: true,
 			}),
-			noRuntimeErrors: result.pageErrors.length === 0 && !result.console.some(message => message.type === 'error'),
+			noRuntimeErrors: result.pageErrors.length === 0 && result.errorDiagnostics.every(invalidSizeDiagnostic),
 			noFailedOrExternalRequests: result.failedRequests.length === 0 && result.externalRequests.length === 0,
 		};
 		result.passed = Object.values(result.checks).every(Boolean);

@@ -83,6 +83,46 @@ function fixture(keep, receiverFirst) {
 <wic-show id="lowercase-address" expression="{ ' chapter:2;{loot}\' ' : reward }"></wic-show>
 <wic-show id="literal-address" expression="'{missing:cost}'"></wic-show>
 <wic-show id="legacy-copy" expression="copy('rules', 'empty')"></wic-show>`;
+	const tallyRules = `
+<wic-clipboard id="tally-rules" tally-list="@hits; @recent: @size; @dup: 1; @tail: 1"></wic-clipboard>`;
+	const tallyReceivers = `
+<section id="dice-room" scope>
+	<wic-roll id="@die" min="1" max="6"
+		tallies="{tally-rules:tally-list}; @dup: 2; @dup: ; {missing:tallies}; @ok: 1">
+		<button type="button">Roll</button>
+	</wic-roll>
+	<my-choice id="@size_seed" force-select="true" contributions="@size += 1"></my-choice>
+	<my-choice id="@size_more" selectable contributions="@size += 1">
+		<replacement for="body"><button type="button">Increase size</button></replacement>
+	</my-choice>
+	<wic-show id="@tally_total"
+		expression="@hits[2] + ':' + @recent[2] + ':' + @dup[2] + ':' + @tail[2] + ':' + @ok[2]"></wic-show>
+</section>`;
+	const linkRules = `
+<wic-clipboard id="link-rules" labels="@team; common; 'semi;colon'; 'token'; value + 1"></wic-clipboard>`;
+	const linkReceivers = `
+<section id="link-red" scope>
+	<wic-roll id="@source" counter="@value" min="1" max="2" link="{link-rules:labels}"
+		contributions="linkRed += 1"><button type="button">Red source</button></wic-roll>
+	<wic-roll id="@peer" counter="@peer_value" min="1" max="2" link="@team"
+		contributions="linkRedPeer += 1"><button type="button">Red peer</button></wic-roll>
+</section>
+<section id="link-blue" scope>
+	<wic-roll id="@source" counter="@value" min="1" max="2" link="{link-rules:labels}"
+		contributions="linkBlue += 1"><button type="button">Blue source</button></wic-roll>
+</section>
+<wic-roll id="link-quoted" counter="quotedValue" min="1" max="2" link="'semi;colon'"
+	contributions="linkQuoted += 1"><button type="button">Quoted</button></wic-roll>
+<wic-roll id="link-split" counter="splitValue" min="1" max="2" link="semi;colon"
+	contributions="linkSplit += 1"><button type="button">Split</button></wic-roll>
+<wic-roll id="link-expression" counter="expressionValue" min="1" max="2" link="value + 1"
+	contributions="linkExpression += 1"><button type="button">Expression text</button></wic-roll>
+<wic-roll id="link-case" counter="caseValue" min="1" max="2" link="Common"
+	contributions="linkCase += 1"><button type="button">Case</button></wic-roll>
+<wic-roll id="link-token" counter="tokenValue" min="1" max="2" link="token"
+	contributions="linkToken += 1"><button type="button">Unquoted token</button></wic-roll>
+<wic-show id="link-copy-counts" expression="linkRed + ':' + linkRedPeer + ':' + linkBlue + ':' + linkQuoted
+	+ ':' + linkSplit + ':' + linkExpression + ':' + linkCase + ':' + linkToken"></wic-show>`;
 	return `<!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><title>WIC copy check</title><link rel="icon" href="data:,">
@@ -103,6 +143,8 @@ ${receiverFirst ? blue + red : red + blue}
 ${receiverFirst ? ropeCopies + rope : rope + ropeCopies}
 ${receiverFirst ? shopChoices + shopRules : shopRules + shopChoices}
 ${receiverFirst ? quotedAddressReceivers + quotedAddressSources : quotedAddressSources + quotedAddressReceivers}
+${receiverFirst ? tallyReceivers + tallyRules : tallyRules + tallyReceivers}
+${receiverFirst ? linkReceivers + linkRules : linkRules + linkReceivers}
 <my-choice id="starting-gold" force-select="true" contributions="gold += 4"></my-choice>
 <wic-increment id="gain-gold" contributions="gold += 1; soldOut += 1"><button>Gain gold</button></wic-increment>
 <section id="kit-room" scope>
@@ -147,6 +189,7 @@ async function checkCase(origin, name, keep) {
 			const attribute = (id, name) => document.getElementById(id)?.getAttribute(name) ?? null;
 			const text = id => document.getElementById(id)?.textContent;
 			const contributions = id => attribute(id, 'contributions')?.split(';').map(item => item.trim()).sort() ?? null;
+			const tallies = id => attribute(id, 'tallies')?.split(';').map(item => item.trim()).sort() ?? null;
 			return {
 				generatedId: document.querySelector('[data-generated]')?.id,
 				generatedHide: document.querySelector('[data-generated]')?.getAttribute('hide') ?? null,
@@ -187,6 +230,8 @@ async function checkCase(origin, name, keep) {
 				literalAddressExpression: attribute('literal-address', 'expression'),
 				legacyCopy: text('legacy-copy'), legacyCopyExpression: attribute('legacy-copy', 'expression'),
 				legacyCopyError: Boolean(document.querySelector('#legacy-copy.error')),
+				tallyList: tallies('_dice_room_die'), tallyTotal: text('_dice_room_tally_total'),
+				linkList: attribute('_link_red_source', 'link'), linkCopyCounts: text('link-copy-counts'),
 				shop: Array.from(document.querySelectorAll('#shop > shop-choice'), option => ({
 					id: option.id, selectable: option.getAttribute('selectable'),
 					unselectable: option.classList.contains('unselectable'),
@@ -206,6 +251,58 @@ async function checkCase(origin, name, keep) {
 			templateHideApplied: Boolean(document.querySelector('#copy-template-hide[hidden]')),
 			shopSecondShows: Array.from(document.querySelectorAll('#_shop_second > wic-show'), show => show.textContent),
 		}));
+		result.tallyCopy = await page.evaluate(async () => {
+			const candidates = [1, 1, 3];
+			const original = crypto.getRandomValues;
+			let draws = 0;
+			crypto.getRandomValues = words => {
+				const candidate = candidates[draws++];
+				if (candidate === undefined) throw new Error('Unexpected copied-tally roll draw.');
+				words[0] = Math.floor(candidate / 2 ** 32);
+				words[1] = candidate % 2 ** 32;
+				return words;
+			};
+			try {
+				const snapshots = [];
+				for (const selector of [
+					'#_dice_room_die button', '#_dice_room_die button', '#_dice_room_die button', '#_dice_room_size_more button',
+				]) {
+					document.querySelector(selector).click();
+					await new Promise(resolve => setTimeout(resolve, 0));
+					snapshots.push([document.getElementById('_dice_room_tally_total').textContent, draws]);
+				}
+				return snapshots;
+			} finally {
+				crypto.getRandomValues = original;
+			}
+		});
+		result.linkCopy = await page.evaluate(async () => {
+			const original = crypto.getRandomValues;
+			let draws = 0;
+			crypto.getRandomValues = words => {
+				draws++;
+				words[0] = 0;
+				words[1] = 0;
+				return words;
+			};
+			try {
+				const snapshots = [];
+				for (const id of ['_link_red_source', '_link_red_source', '_link_blue_source', 'link-split',
+					'link-case', 'link-token']) {
+					if (snapshots.length === 1) {
+						document.getElementById('_link_red_source').setAttribute('link', 'Common');
+						document.getElementById('_link_red_peer').setAttribute('link', 'changed');
+						document.getElementById('_link_blue_source').removeAttribute('link');
+					}
+					document.querySelector(`#${id} button`).click();
+					await new Promise(resolve => setTimeout(resolve, 0));
+					snapshots.push([document.getElementById('link-copy-counts').textContent, draws]);
+				}
+				return snapshots;
+			} finally {
+				crypto.getRandomValues = original;
+			}
+		});
 		for (const message of messages) {
 			const [prefix, payload] = message.args();
 			result.diagnostics.push({
@@ -245,6 +342,12 @@ async function checkCase(origin, name, keep) {
 			lowercaseAddress: '99', literalAddress: '{missing:cost}',
 			literalAddressExpression: keep ? "'{missing:cost}'" : null,
 			legacyCopy: '', legacyCopyExpression: null, legacyCopyError: true,
+			tallyList: keep ? [
+				'_dice_room_hits', '_dice_room_recent: _dice_room_size', '_dice_room_dup: 2',
+				'_dice_room_tail: 1', '_dice_room_ok: 1',
+			].sort() : null, tallyTotal: '0:0:0:0:0',
+			linkList: keep ? "_link_red_team; common; 'semi;colon'; 'token'; value + 1" : null,
+			linkCopyCounts: '0:0:0:0:0:0:0:0',
 			shop: [
 				['_shop_first', '_shop_low0', '', true, 'true'],
 				['_shop_second', '_shop_high0', '', false, 'false'],
@@ -260,6 +363,8 @@ async function checkCase(origin, name, keep) {
 		const matchingDiagnostic = (id, attributeName, reason) => result.diagnostics.some(item =>
 			item.id === id && item.attributeName === attributeName && item.type === 'error'
 				&& (reason === undefined || item.reason === reason));
+		const tallyDiagnostic = item => item.id === '_dice_room_die' && item.attributeName === 'tallies'
+			&& (item.offendingPart?.includes('_dice_room_dup:') || item.offendingPart === '{missing:tallies}');
 		result.checks = {
 			preparedDom: isDeepStrictEqual(result.observed, result.expected),
 			argumentCopyReactivity: isDeepStrictEqual(result.afterGain, {
@@ -277,10 +382,22 @@ async function checkCase(origin, name, keep) {
 					JSON.stringify(item.details.chain).includes(id))),
 			badTemplateDefaults: matchingDiagnostic('kit', 'lock') && matchingDiagnostic('kit', 'contributions'),
 			legacyCopyRejectedAsFunction: matchingDiagnostic('legacy-copy', 'expression', 'Unsupported function "copy".'),
+			scopedCopiedTallySizeIsReactive: isDeepStrictEqual(result.tallyCopy, [
+				['1:1:1:1:1', 1], ['2:1:2:1:1', 2], ['2:0:1:0:0', 3], ['2:1:1:0:0', 3],
+			]),
+			copiedScopedLinkLabelsAreSavedExactly: isDeepStrictEqual(result.linkCopy, [
+				['1:1:1:1:0:1:0:0', 5], ['2:2:2:2:0:2:0:0', 10], ['3:2:3:3:0:3:0:0', 14],
+				['3:2:3:3:1:3:0:0', 15], ['3:2:3:3:1:3:1:0', 16], ['3:2:3:3:1:3:1:1', 17],
+			]),
+			invalidTallyItemIsIsolated: result.diagnostics.some(item => tallyDiagnostic(item)
+				&& item.offendingPart?.includes('_dice_room_dup:')),
+			failedTallyCopyIsIsolated: result.diagnostics.some(item => tallyDiagnostic(item)
+				&& item.offendingPart === '{missing:tallies}'),
 			noUnexpectedErrors: [result.pageErrors, result.failedRequests, result.externalRequests]
 				.every(items => items.length === 0)
 				&& result.diagnostics.every(item => item.prefix === '[WIC] Configuration error:'
-					&& ['_red_choice', 'cycle-a', 'cycle-b', 'kit', 'rules', 'legacy-copy'].includes(item.id)),
+					&& (['_red_choice', 'cycle-a', 'cycle-b', 'kit', 'rules', 'legacy-copy'].includes(item.id)
+						|| tallyDiagnostic(item))),
 		};
 	} catch (error) {
 		result.error = error.stack;

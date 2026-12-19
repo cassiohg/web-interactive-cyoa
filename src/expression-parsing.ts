@@ -1,6 +1,6 @@
 import { addBinaryOp, jsep, type AnyExpression } from 'jse-eval';
 import { FUNCTION_ARITIES } from './configuration-data';
-import { IDENTIFIER_NAME, QUOTED_STRING_PATTERN, readQuotedString } from './label-validation';
+import { IDENTIFIER_NAME, QUOTED_STRING_PATTERN, readListLabel, readQuotedString } from './label-validation';
 
 // Configure the shared parser once at module initialization, removing overlapping operators before adding aliases.
 for (const operator of ['&', '|', '^', '??', '<<', '>>', '>>>']) jsep.removeBinaryOp(operator);
@@ -108,6 +108,17 @@ function validateExpression(expression: AnyExpression): InvalidExpression | unde
 			case 'ConditionalExpression': {
 				const conditional = node as jsep.ConditionalExpression;
 				pending.push(conditional.alternate, conditional.consequent, conditional.test);
+				break;
+			}
+			case 'MemberExpression': {
+				const member = node as jsep.MemberExpression;
+				if (!member.computed || member.optional || member.object.type !== 'Identifier') {
+					return { reason: `Unsupported expression node "${node.type}".`, node };
+				}
+				const label = readListLabel('tallies', (member.object as jsep.Identifier).name);
+				if ('reason' in label) return { reason: label.reason, node: member.object };
+				// The identifier supplies a tally label. Only the bracket expression reads other game state.
+				pending.push(member.property);
 				break;
 			}
 			case 'CallExpression': {

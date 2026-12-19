@@ -76,9 +76,11 @@ export function readQuotedString(text: string): string {
 export function readListLabel(
 	kind: Exclude<ConfigurationKind, 'expression'>, text: string,
 ): { label: string } | { reason: string } {
+	if (kind === 'link') return { label: text.trim() };
 	const quoted = text[0] === '"' || text[0] === "'";
+	const counterOrTally = kind === 'contributions' || kind === 'tallies';
 	let label: string;
-	if (kind !== 'contributions' && quoted) {
+	if (!counterOrTally && quoted) {
 		try {
 			label = readQuotedString(text);
 		} catch {
@@ -93,8 +95,8 @@ export function readListLabel(
 		return { reason: 'Invalid WIC identifier label.' };
 	}
 
-	if (kind === 'contributions' && FUNCTION_ARITIES[label]) {
-		return { reason: `Counter label "${label}" is reserved for a WIC function.` };
+	if (counterOrTally && FUNCTION_ARITIES[label]) {
+		return { reason: `${kind === 'tallies' ? 'Tally' : 'Counter'} label "${label}" is reserved for a WIC function.` };
 	}
 	if (kind === 'colors' && RESERVED_COLORS.has(label)) {
 		return { reason: `Color label "${label}" is reserved for an instance state.` };
@@ -107,7 +109,7 @@ export function readListLabel(
 
 /**
  * Validates one local label, decoding quoted groups and colors, and reports rejection before expression parsing.
- * @param kind Contribution, group or color format that determines spelling and reserved-name rules.
+ * @param kind List format that determines spelling and reserved-name rules.
  * @param item Existing local entry whose accepted label is saved without rewriting its source spelling.
  * @param element Actual source element retained for diagnostics, including after edits or removal.
  * @param attributeName Captured attribute name supplied to label diagnostics.
@@ -129,7 +131,7 @@ export function parseListLabel(
 		return true;
 	}
 
-	// Bare groups retain just their label text; explicit pairs reconstruct the same source form as expression errors.
+	// Bare items retain just their label text; explicit pairs reconstruct the same source form as expression errors.
 	const separator = kind === 'contributions' ? '+=' : ':';
 	diagnostics.error({
 		source: element,

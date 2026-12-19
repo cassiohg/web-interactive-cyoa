@@ -4,9 +4,12 @@ import { Window } from 'happy-dom';
 import type { WicElementConfiguration } from '../src/configuration-data.ts';
 import { EMPTY_SCOPE } from '../src/configuration-scopes.ts';
 import { diagnostics } from '../src/diagnostics.ts';
+import type { RerollConfiguration, RollConfiguration } from '../src/rolls.ts';
 import type { SavedTemplate } from '../src/template-discovery.ts';
 import { TEMPLATE_NESTING_LIMIT } from '../src/template-nesting.ts';
-import { getWicState, initializeWicState, updateCounterContribution } from '../src/wic-state.ts';
+import {
+	getWicState, initializeWicState, updateCountedCounterContribution, updateCounterContribution, type RollCounterContribution,
+} from '../src/wic-state.ts';
 
 describe('WIC state', () => {
 	let window: Window;
@@ -75,6 +78,53 @@ describe('WIC state', () => {
 		expect(state.readCounterTotal('gold')).toBe(0);
 		expect(state.contributions.has('gold')).toBe(false);
 		expect(errorSpy).not.toHaveBeenCalled();
+	});
+
+	test('tracks the result, roll list and retained reroll list as independent amounts for the same counter', () => {
+		initializeWicState(new Map(), false);
+		const state = getWicState();
+		const roll: RollConfiguration = {
+			...configuration(), element: document.createElement('wic-roll'), kind: 'roll', settings: null,
+		};
+		const reroll: RerollConfiguration = {
+			...configuration(), element: document.createElement('wic-reroll'), kind: 'reroll',
+			roll: null, lockedByExpression: false, resultError: false,
+		};
+		const result: RollCounterContribution = { configuration: roll, owner: roll.element, attributeName: 'counter' };
+		const list: RollCounterContribution = { configuration: roll, owner: roll.element, attributeName: 'contributions' };
+		const skips: RollCounterContribution = { configuration: reroll, owner: roll.element, attributeName: 'contributions' };
+
+		updateCounterContribution(state, result, 'gold', 3);
+		updateCountedCounterContribution(state, list, 'gold', 2, 4);
+		updateCountedCounterContribution(state, skips, 'gold', 1, -2);
+		flush();
+		expect(state.readCounterTotal('gold')).toBe(9);
+		expect(state.contributions.get('gold')).toEqual(new Map([[result, 3], [list, 8], [skips, -2]]));
+
+		updateCountedCounterContribution(state, skips, 'gold', 0, 0);
+		updateCounterContribution(state, result, 'gold', 5);
+		flush();
+		expect(state.readCounterTotal('gold')).toBe(13);
+		expect(state.contributions.get('gold')).toEqual(new Map([[result, 5], [list, 8]]));
+		expect(errorSpy).not.toHaveBeenCalled();
+	});
+
+	test('names the counter attribute when a result contribution overflows a total', () => {
+		initializeWicState(new Map(), false);
+		const state = getWicState();
+		const roll: RollConfiguration = {
+			...configuration(), element: document.createElement('wic-roll'), kind: 'roll', settings: null,
+		};
+		roll.attributes.set('counter', { kind: undefined, originalValue: 'gold', resolvedValue: 'gold' });
+		const result: RollCounterContribution = { configuration: roll, owner: roll.element, attributeName: 'counter' };
+		// Exercise aggregate overflow directly, as the individual authored contributions are validated before writing.
+		updateCounterContribution(state, configuration(), 'gold', 1e308);
+		updateCounterContribution(state, result, 'gold', 1e308);
+		flush();
+		expect(state.readCounterTotal('gold')).toBe(Infinity);
+		expect(errorSpy).toHaveBeenCalledWith(expect.objectContaining({
+			source: roll.element, attributeName: 'counter', attributeValue: 'gold', details: { label: 'gold', total: Infinity },
+		}));
 	});
 
 	test.each([1, -1])('keeps an overflowed counter after withdrawing a finite contribution (sign: %j)', sign => {

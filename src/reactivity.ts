@@ -1,16 +1,17 @@
-import { createEffect, createRoot, createSignal, createStore, flush, onCleanup, runWithOwner, untrack } from '@solidjs/signals';
+import {
+	createEffect, createRoot, createSignal, createStore, flush, onCleanup, runWithOwner, untrack,
+} from '@solidjs/signals';
 import {
 	applyClonerFrozen, applyClonerLimit, applyClonerLock, applyRemoverLock, enforceClonerLimit,
 	type ClonerConfiguration, type ClonerRemoverConfiguration,
 } from './cloning';
 import type { WicElementConfiguration } from './configuration-data';
-import { MAX_COUNTER_CONTRIBUTION } from './constants';
 import { debugName, diagnostics } from './diagnostics';
 import { requestDisplayUpdate, synchronizeDisplayCopies } from './display-copies';
 import type { ExpressionValue } from './expression-evaluation';
 import {
 	createContributionReaders, createExpressionReader, createExpressionValueReader, getExpressionSource,
-	isValidCounterContribution, registerExpressionEffect,
+	registerExpressionEffect,
 } from './expression-readers';
 import {
 	applyDecrementLock, applyIncrementBounds, applyIncrementColor, applyIncrementFrozen, applyIncrementLocks,
@@ -20,7 +21,7 @@ import { setupInstanceReactivity } from './reactivity-instance';
 import { setPickerFrozen } from './picker';
 import { setupRerollReactivity, setupRollReactivity } from './rolls';
 import type { PreparedElementConfiguration } from './template-expansion';
-import { getWicState, updateCounterContribution, type WicState } from './wic-state';
+import { getWicState, updateCountedCounterContribution, updateCounterContribution, type WicState } from './wic-state';
 
 /** Shared activation signals retained for one WIC lifetime. */
 export interface ReactivityControls {
@@ -162,8 +163,11 @@ export function setupReactivity(
 		configuration.attributes.get('lock')?.resolved?.kind === 'expression';
 	const hasRerollResult = configuration.kind === 'reroll' &&
 		configuration.attributes.get('result')?.resolved?.kind === 'expression';
+	const tallies = configuration.kind === 'roll' && configuration.settings?.float === false
+		? configuration.attributes.get('tallies')?.resolved : undefined;
+	const hasTallySizes = tallies?.kind === 'tallies' && tallies.items.some(item => item.expression);
 	const reactive = configuration.kind === 'instance' ? configuration.reactive :
-		hasControlExpression || hasPairedLock || hasRerollResult || configuration.kind === 'increment' ||
+		hasControlExpression || hasPairedLock || hasRerollResult || hasTallySizes || configuration.kind === 'increment' ||
 		configuration.kind === 'picker' || configuration.element.localName === 'wic-show';
 	if (!reactive) return;
 	const { evaluationEnabled, freezeEnabled } = getReactivityControls(state);
@@ -330,27 +334,15 @@ function setupIncrementReactivity(
 	// Share each per-click reader, then stage all amounts for this count in the same counter update phase.
 	const contributions = [...createContributionReaders(configuration, state)];
 	if (contributions.length) {
-		const attribute = configuration.attributes.get('contributions')!;
 		createEffect(() => {
 			if (!evaluationEnabled()) return;
 			const count = state.increments.get(element)?.readCount();
 			if (count === undefined) return;
-			return { count, amounts: count === 0 ? null : contributions.map(([, read]) => count * read()) };
+			return { count, amounts: count === 0 ? null : contributions.map(([, read]) => read()) };
 		}, result => {
 			if (!result || state.increments.get(element)?.configuration !== configuration) return;
 			for (const [index, [label]] of contributions.entries()) {
-				const amount = result.amounts?.[index];
-				if (amount === undefined || isValidCounterContribution(amount)) {
-					updateCounterContribution(state, configuration, label, amount);
-				} else {
-					diagnostics.error({
-						source: element, attributeName: 'contributions', attributeValue: attribute.originalValue,
-						offendingPart: label,
-						reason: `Expected a finite counter contribution with magnitude at most ${MAX_COUNTER_CONTRIBUTION}.`,
-						details: { label, count: result.count, value: amount },
-					});
-					updateCounterContribution(state, configuration, label, 0);
-				}
+				updateCountedCounterContribution(state, configuration, label, result.count, result.amounts?.[index] ?? 0);
 			}
 		}, { name: debugName(configuration, 'Apply increment contributions') });
 		onCleanup(() => runWithOwner(null, () => {

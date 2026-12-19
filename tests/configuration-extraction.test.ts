@@ -83,6 +83,7 @@ describe('configuration extraction', () => {
 		{ kind: 'contributions', name: 'contributions', invalid: 'missing; gold +=' },
 		{ kind: 'groups', name: 'exclusive', invalid: ': true; group:' },
 		{ kind: 'colors', name: 'colors', invalid: 'missing; dark:' },
+		{ kind: 'tallies', name: 'tallies', invalid: ': 1; recent:' },
 	] as const)('accepts empty $name lists and reports each malformed item', fixture => {
 		for (const value of ['', ' \t ', '; ;\n']) {
 			expect(extract(fixture.kind, value, fixture.name).extracted).toEqual({ items: [] });
@@ -91,6 +92,64 @@ describe('configuration extraction', () => {
 
 		expect(extract(fixture.kind, fixture.invalid, fixture.name).extracted).toEqual({ items: [] });
 		expect(errors.map(error => error.offendingPart)).toEqual(fixture.invalid.split('; '));
+	});
+
+	test('extracts bare tallies and explicit sizes without treating a conditional colon as a separator', () => {
+		const attribute = extract('tallies', 'hits; recent: ready ? 2 : 4; hits: 1; : 2; empty: ; after: 3', 'tallies');
+		expect(attribute.extracted).toEqual({ items: [
+			{ kind: 'entry', labelText: 'hits', expressionText: null },
+			{ kind: 'entry', labelText: 'recent', expressionText: 'ready ? 2 : 4' },
+			{ kind: 'entry', labelText: 'hits', expressionText: '1' },
+			{ kind: 'entry', labelText: 'after', expressionText: '3' },
+		] });
+		expect(errors.map(error => error.offendingPart)).toEqual([': 2', 'empty:']);
+	});
+
+	test('discards tally items containing failed copies and preserves independently valid neighbors', () => {
+		const attribute: CapturedAttribute = { kind: 'tallies', originalValue: 'saved', resolvedValue: 'saved' };
+		extractConfigurationAttribute(source, 'tallies', attribute, [
+			'first; broken: ', '; middle: 2; alsoBroken', '; last: 1',
+		]);
+		expect(attribute.extracted).toEqual({ items: [
+			{ kind: 'entry', labelText: 'first', expressionText: null },
+			{ kind: 'entry', labelText: 'middle', expressionText: '2' },
+			{ kind: 'entry', labelText: 'last', expressionText: '1' },
+		] });
+		expect(errors).toEqual([]);
+	});
+
+	test('extracts complete link labels as exact trimmed text without parsing separators inside each item', () => {
+		const attribute = extract('link', String.raw` attack; Attack; team red; key: value; score += 3;
+			"quoted;label"; "bad\xZZ"; "{rules:link}"; 'escaped\'quote'; attack `, 'link');
+		expect(attribute.extracted).toEqual({ items: [
+			{ kind: 'entry', labelText: 'attack', expressionText: null },
+			{ kind: 'entry', labelText: 'Attack', expressionText: null },
+			{ kind: 'entry', labelText: 'team red', expressionText: null },
+			{ kind: 'entry', labelText: 'key: value', expressionText: null },
+			{ kind: 'entry', labelText: 'score += 3', expressionText: null },
+			{ kind: 'entry', labelText: '"quoted;label"', expressionText: null },
+			{ kind: 'entry', labelText: String.raw`"bad\xZZ"`, expressionText: null },
+			{ kind: 'entry', labelText: '"{rules:link}"', expressionText: null },
+			{ kind: 'entry', labelText: String.raw`'escaped\'quote'`, expressionText: null },
+			{ kind: 'entry', labelText: 'attack', expressionText: null },
+		] });
+		expect(errors).toEqual([]);
+	});
+
+	test('ignores empty link segments and isolates items interrupted by failed copies', () => {
+		for (const value of ['', ' \t ', '; ;\n']) {
+			expect(extract('link', value, 'link').extracted).toEqual({ items: [] });
+		}
+		const attribute: CapturedAttribute = { kind: 'link', originalValue: 'saved', resolvedValue: 'saved' };
+		extractConfigurationAttribute(source, 'link', attribute, [
+			' first ; partial', 'tail; middle; broken ', '; last ',
+		]);
+		expect(attribute.extracted).toEqual({ items: [
+			{ kind: 'entry', labelText: 'first', expressionText: null },
+			{ kind: 'entry', labelText: 'middle', expressionText: null },
+			{ kind: 'entry', labelText: 'last', expressionText: null },
+		] });
+		expect(errors).toEqual([]);
 	});
 
 	test('extracts contribution pairs without parsing expressions or applying duplicate precedence', () => {
@@ -196,6 +255,10 @@ describe('configuration extraction', () => {
 			kind: 'colors', valid: 'bright: true', invalid: ['missing', ': true', 'dark:'],
 			entry: { kind: 'entry', labelText: 'bright', expressionText: 'true' },
 		},
+		{
+			kind: 'tallies', valid: 'hits', invalid: [': 1', 'recent:'],
+			entry: { kind: 'entry', labelText: 'hits', expressionText: null },
+		},
 	] as const)(
 		'isolates malformed $kind items and reports their captured attribute context', ({ kind, valid, invalid, entry }) => {
 			const resolved = [valid, ...invalid, valid].join('; ');
@@ -228,6 +291,14 @@ describe('configuration extraction', () => {
 		{
 			kind: 'colors', valid: 'bright: true', tail: `'unterminated; fake: true`,
 			entry: { kind: 'entry', labelText: 'bright', expressionText: 'true' },
+		},
+		{
+			kind: 'tallies', valid: 'hits', tail: `recent: 'unterminated; fake: 2`,
+			entry: { kind: 'entry', labelText: 'hits', expressionText: null },
+		},
+		{
+			kind: 'link', valid: 'attack', tail: `team 'unterminated; fake`,
+			entry: { kind: 'entry', labelText: 'attack', expressionText: null },
 		},
 	] as const)(
 		'discards one unterminated $kind tail while preserving completed items', ({ kind, valid, tail, entry }) => {

@@ -2,10 +2,11 @@ import { createStore, type StoreSetter } from '@solidjs/signals';
 import type { WicElementConfiguration } from './configuration-data';
 import { DEFAULT_DYNAMIC_PARAMETERS, EMPTY_SCOPE, type DynamicParameters, type IndexScope } from './configuration-scopes';
 import type { Clone, Cloner, ClonerConfiguration } from './cloning';
+import { MAX_COUNTER_CONTRIBUTION } from './constants';
 import { diagnostics } from './diagnostics';
 import type { DisplayCopiesState } from './display-copies';
 import { createExpressionContext, type InstanceStateName } from './expression-evaluation';
-import { createExpressionReaders } from './expression-readers';
+import { createExpressionReaders, isValidCounterContribution } from './expression-readers';
 import type { HiddenStyles } from './hidden';
 import type { Increment, IncrementConfiguration } from './increments';
 import type { ExclusiveGroupMember } from './reactivity-instance';
@@ -13,11 +14,19 @@ import type { PickerState } from './picker';
 import type { SavedTemplate } from './template-discovery';
 import type { PreparedElementConfiguration } from './template-expansion';
 import type { ReactivityControls } from './reactivity';
-import type { Roll } from './rolls';
+import type { RerollConfiguration, Roll, RollConfiguration } from './rolls';
 import type { SummaryState } from './summary';
+import { createTallyStore } from './tallies';
 import { TEMPLATE_NESTING_LIMIT } from './template-nesting';
 
 type CounterTotals = Partial<Record<string, number>>;
+
+/** Identifies one roll-owned contribution or list, even when its source is a removed reroll. */
+export interface RollCounterContribution {
+	readonly configuration: RollConfiguration | RerollConfiguration;
+	readonly owner: Element;
+	readonly attributeName: 'counter' | 'contributions';
+}
 
 /** Shared default values for static instances and the base defaults for reactive instances. */
 export const STATIC_INSTANCE_STATES = Object.freeze({
@@ -48,12 +57,14 @@ export interface WicState {
 	readonly pickers: PickerState;
 	readonly displayCopies: DisplayCopiesState;
 	readonly setCounters: StoreSetter<CounterTotals>;
-	readonly contributions: Map<string, Map<Element, number>>;
+	readonly setTallies: ReturnType<typeof createTallyStore>['setTallies'];
+	readonly contributions: Map<string, Map<Element | RollCounterContribution, number>>;
 	readonly exclusiveGroups: Map<string, Map<ExclusiveGroupMember, (() => boolean) | null>>;
 	readonly expressionContext: Record<string, unknown>;
 	readonly expressionReaders: ReturnType<typeof createExpressionReaders>;
 	readonly lookupStates: Parameters<typeof createExpressionContext>[1];
 	readonly readCounterTotal: (label: string) => number;
+	readonly readTallyCount: (label: string, value: number) => number;
 	clicksInitialized: boolean;
 	clicksEnabled: boolean;
 	reactivity?: ReactivityControls;
@@ -85,7 +96,7 @@ export function initializeWicState(
 		if (!keepConfigurations) template.element.remove();
 	}
 
-	// Keep the counter totals and expression context for the initial document and later subtrees.
+	// Keep the counter and tally totals and expression context for the initial document and later subtrees.
 	const preparedElements = new WeakMap<Element, PreparedElementConfiguration | 'other'>();
 	const lookupStates: WicState['lookupStates'] = id => {
 		const configuration = sources.get(id) as PreparedElementConfiguration | undefined;
@@ -94,6 +105,7 @@ export function initializeWicState(
 	};
 	const [counters, setCounters] = createStore<CounterTotals>({}, { name: 'counters' });
 	const readCounterTotal = (label: string) => counters[counterKey(label)] ?? 0;
+	const { setTallies, readTallyCount } = createTallyStore();
 	state = {
 		templates, keepConfigurations, templateNestingLimit, parameters, sources,
 		preparedElements, preparedScopeIds: new WeakMap(), preparedIndexScopes: new WeakMap(),
@@ -108,34 +120,35 @@ export function initializeWicState(
 			roots: new WeakSet(), observers: new Map(), records: [], admitted: new Map(), blocked: new Map(),
 			pending: false, scheduled: false, synchronizing: false,
 		},
-		setCounters, contributions: new Map(), exclusiveGroups: new Map(),
+		setCounters, setTallies, contributions: new Map(), exclusiveGroups: new Map(),
 		clicksInitialized: false, clicksEnabled: false,
-		expressionContext: createExpressionContext(readCounterTotal, lookupStates), lookupStates, readCounterTotal,
+		expressionContext: createExpressionContext(readCounterTotal, lookupStates, readTallyCount),
+		lookupStates, readCounterTotal, readTallyCount,
 		expressionReaders: createExpressionReaders(),
 	};
 }
 
 /**
- * Replaces one element's contribution and stages the affected counter total.
+ * Replaces one contribution and stages the affected counter total.
  * @param wic Shared counters and active contributions for this WIC lifetime.
- * @param configuration The element whose saved configuration supplies diagnostic context.
+ * @param source The saved configuration or roll-owned identity supplying the diagnostic context and contribution key.
  * @param label Resolved label of the counter receiving the contribution.
  * @param amount Current contribution. Omit to withdraw it.
  */
 export function updateCounterContribution(
-	wic: WicState, configuration: WicElementConfiguration, label: string, amount?: number,
+	wic: WicState, source: WicElementConfiguration | RollCounterContribution, label: string, amount?: number,
 ): void {
+	const configuration = 'configuration' in source ? source.configuration : source;
 	const { element } = configuration;
+	const contribution = 'configuration' in source ? source : element;
 	let entries = wic.contributions.get(label);
-	const previous = entries?.get(element);
+	const previous = entries?.get(contribution);
 	if (amount === previous) return;
 	if (!entries) wic.contributions.set(label, entries = new Map());
-	if (amount === undefined) entries.delete(element);
-	else entries.set(element, amount);
+	if (amount === undefined) entries.delete(contribution);
+	else entries.set(contribution, amount);
 	if (!entries.size) wic.contributions.delete(label);
-	if ('kind' in configuration && (configuration.kind === 'increment' || configuration.kind === 'roll')) {
-		diagnostics.providedStateChange(configuration, 'contribution', amount, label);
-	}
+	logCounterContributionChange(configuration, label, amount);
 
 	// Apply only this contribution's change to the latest total, including earlier writes in the same batch.
 	const difference = (amount ?? 0) - (previous ?? 0);
@@ -143,14 +156,54 @@ export function updateCounterContribution(
 	wic.setCounters(draft => {
 		const total = (draft[key] ?? 0) + difference;
 		if (!Number.isFinite(total) && draft[key] !== total) {
+			const attributeName = 'attributeName' in source ? source.attributeName : 'contributions';
 			diagnostics.error({
-				source: element, attributeName: 'contributions',
-				attributeValue: configuration.attributes.get('contributions')?.originalValue ?? null,
+				source: element, attributeName,
+				attributeValue: configuration.attributes.get(attributeName)?.originalValue ?? null,
 				reason: `Counter "${label}" overflowed.`, details: { label, total },
 			});
 		}
 		draft[key] = total;
 	});
+}
+
+/**
+ * Applies a counted list's per-click amount, checking the product before writing it.
+ * @param wic Shared counters and active contributions for this WIC lifetime.
+ * @param source The saved configuration or roll-owned identity for the contribution list.
+ * @param label Resolved counter label.
+ * @param count Current signed increment count or considered roll or reroll count.
+ * @param amountPerClick Current validated amount per click; unused when the count is zero.
+ */
+export function updateCountedCounterContribution(
+	wic: WicState, source: WicElementConfiguration | RollCounterContribution, label: string,
+	count: number, amountPerClick: number,
+): void {
+	let amount = count === 0 ? undefined : count * amountPerClick;
+	if (amount !== undefined && !isValidCounterContribution(amount)) {
+		const configuration = 'configuration' in source ? source.configuration : source;
+		diagnostics.error({
+			source: configuration.element, attributeName: 'contributions',
+			attributeValue: configuration.attributes.get('contributions')!.originalValue, offendingPart: label,
+			reason: `Expected a finite counter contribution with magnitude at most ${MAX_COUNTER_CONTRIBUTION}.`,
+			details: { label, count, value: amount },
+		});
+		amount = 0;
+	}
+	updateCounterContribution(wic, source, label, amount);
+}
+
+/**
+ * Reports a provided element's changed counter contribution, including a global reset withdrawal.
+ * @param configuration The saved configuration of the source of the contribution.
+ * @param label The counter receiving the contribution.
+ * @param amount Current contribution. Omit to report a withdrawal.
+ */
+export function logCounterContributionChange(configuration: WicElementConfiguration, label: string, amount?: number): void {
+	if ('kind' in configuration && (configuration.kind === 'increment' || configuration.kind === 'roll' ||
+		configuration.kind === 'reroll')) {
+		diagnostics.providedStateChange(configuration, 'contribution', amount, label);
+	}
 }
 
 /** Keeps designer labels such as __proto__ away from special store property names. */

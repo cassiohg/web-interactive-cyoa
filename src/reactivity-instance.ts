@@ -52,7 +52,7 @@ function createSelectableReader(
 	const state = configuration.state!;
 	const amounts = getConstantContributions(configuration);
 	const prospectiveContext = amounts ? registerProspectiveContext(wic, amounts) : createExpressionContext(
-		label => wic.readCounterTotal(label) + (contributions.get(label)?.() ?? 0), wic.lookupStates,
+		label => wic.readCounterTotal(label) + (contributions.get(label)?.() ?? 0), wic.lookupStates, wic.readTallyCount,
 	);
 	const readCurrent = createExpressionValueReader(wic, source, wic.expressionContext, name, { inline: true });
 	const readProspective = createExpressionValueReader(

@@ -785,6 +785,97 @@ describe('initializeElements', () => {
 		expect(errorSpy).not.toHaveBeenCalled();
 	});
 
+	test.each([false, true])('saves the bare roll restrictions by presence with keepConfigurations=%j', keep => {
+		document.body.innerHTML = `
+			<section id="trip" scope>
+				<wic-roll id="integer" counter="gold" min="1" max="3" unique="false @" different="ignored"></wic-roll>
+				<wic-roll id="fractional" counter="gold" min="1" max="3" float unique different></wic-roll>
+			</section>
+		`;
+		initializeWicState(new Map(), keep);
+		initializeElements(document);
+		const integer = document.getElementById('integer')!;
+		const fractional = document.getElementById('fractional')!;
+		const { rolls } = getWicState();
+		expect(rolls.get(integer)?.configuration.settings).toMatchObject({ unique: true, different: true, float: false });
+		expect(rolls.get(integer)?.pool).toBeDefined();
+		expect(rolls.get(fractional)?.configuration.settings).toMatchObject({ unique: true, different: true, float: true });
+		expect(rolls.get(fractional)?.pool).toBeUndefined();
+		for (const roll of [integer, fractional]) {
+			for (const name of ['unique', 'different']) expect(roll.getAttribute(name)).toBe(keep ? '' : null);
+		}
+		expect(warnSpy).toHaveBeenCalledTimes(2);
+		expect(warnSpy).toHaveBeenCalledWith(expect.objectContaining({
+			source: integer, attributeName: 'unique', attributeValue: 'false @',
+		}));
+		expect(warnSpy).toHaveBeenCalledWith(expect.objectContaining({
+			source: integer, attributeName: 'different', attributeValue: 'ignored',
+		}));
+		expect(errorSpy).not.toHaveBeenCalled();
+	});
+
+	test.each([false, true])('prepares copied, scoped and isolated link labels with keepConfigurations=%j', keep => {
+		document.body.innerHTML = `
+			<section id="trip" scope>
+				<wic-roll id="lead" counter="gold" min="1" max="6"
+					link="{rules:links}; own label; Attack; Attack; '{missing:quoted}'"></wic-roll>
+				<wic-roll id="peer" counter="silver" min="1" max="6" link="@shared"></wic-roll>
+				<wic-roll id="lower" counter="copper" min="1" max="6" link="attack"></wic-roll>
+				<wic-roll id="edited" counter="wood" min="1" max="6" link="rewritten"></wic-roll>
+				<wic-roll id="faulty" counter="stone" min="1" max="6"
+					link="first; partial{missing:links}tail; last; 'unterminated; ignored"></wic-roll>
+				<wic-clipboard id="rules" links="@shared; copied label; Attack"></wic-clipboard>
+			</section>
+		`;
+		initializeWicState(new Map(), keep);
+		const { wicElementsConfigurations } = initializeElements(document);
+		const get = (id: string) => document.getElementById(id)!;
+		const lead = get('lead');
+		const peer = get('peer');
+		const faulty = get('faulty');
+		const { rolls } = getWicState();
+		const labels = new Set(['_trip_shared', 'copied label', 'Attack', 'own label', "'{missing:quoted}'"]);
+		expect(rolls.get(lead)?.linkLabels).toEqual(labels);
+		expect(rolls.get(peer)?.linkLabels).toEqual(new Set(['_trip_shared']));
+		expect(rolls.get(get('lower'))?.linkLabels).toEqual(new Set(['attack']));
+		expect(rolls.get(faulty)?.linkLabels).toEqual(new Set(['first', 'last']));
+		const savedLink = wicElementsConfigurations.get(lead)?.attributes.get('link');
+		expect(savedLink?.originalValue).toBe("{rules:links}; own label; Attack; Attack; '{missing:quoted}'");
+		expect(new Set(savedLink?.resolvedValue.split('; '))).toEqual(labels);
+		if (keep) {
+			expect(new Set(lead.getAttribute('link')!.split('; '))).toEqual(labels);
+			expect(new Set(faulty.getAttribute('link')!.split('; '))).toEqual(new Set(['first', 'last']));
+		} else {
+			expect(lead.hasAttribute('link')).toBe(false);
+			expect(faulty.hasAttribute('link')).toBe(false);
+		}
+		expect(errorSpy).toHaveBeenCalledWith(expect.objectContaining({
+			source: faulty, attributeName: 'link', offendingPart: "'unterminated; ignored",
+		}));
+		expect(errorSpy.mock.calls.some(([diagnostic]) => diagnostic.source === lead)).toBe(false);
+		expect(lead.classList.contains('error')).toBe(false);
+
+		// Prepared lists, not later HTML edits, determine which live rolls participate.
+		lead.setAttribute('link', 'rewritten');
+		peer.setAttribute('link', 'different');
+		expect(initializeElements(lead).wicElementsConfigurations.size).toBe(0);
+		expect(rolls.get(lead)?.linkLabels).toEqual(labels);
+		using random = spyOn(window.crypto, 'getRandomValues').mockImplementation(words => {
+			(words as Uint32Array)[0] = 0;
+			(words as Uint32Array)[1] = 0;
+			return words;
+		});
+		initializeClicks(document);
+		(lead as HTMLElement).click();
+		flush();
+		expect(rolls.get(lead)?.results).toHaveLength(1);
+		expect(rolls.get(peer)?.results).toHaveLength(1);
+		expect(rolls.get(get('lower'))?.results).toHaveLength(0);
+		expect(rolls.get(get('edited'))?.results).toHaveLength(0);
+		expect(rolls.get(faulty)?.results).toHaveLength(0);
+		expect(random).toHaveBeenCalledTimes(2);
+	});
+
 	test.each([false, true])('resolves forward controls with keepConfigurations=%j', keepConfigurations => {
 		document.body.innerHTML = `
 			<template id="Choice-Card">

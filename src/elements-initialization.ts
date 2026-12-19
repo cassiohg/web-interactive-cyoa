@@ -7,7 +7,7 @@ import { initializeIncrementsAndDecrements, type DecrementConfiguration, type In
 import { applyConstantInstanceStates, initializeInstanceState } from './reactivity-instance';
 import { activateReactivity, pauseReactivity, setupReactivity } from './reactivity';
 import { preparePickerSources, registerPickers, resolvePickerSources, type PickerConfiguration } from './picker';
-import { initializeRollsAndRerolls, type RerollConfiguration, type RollConfiguration } from './rolls';
+import { initializeRollsAndRerolls, validateRollOutputs, type RerollConfiguration, type RollConfiguration } from './rolls';
 import { registerSummaries, resolveSummarySources, type SummaryConfiguration } from './summary';
 import { getWicState, type WicState } from './wic-state';
 import {
@@ -58,6 +58,7 @@ export function initializeElements(
 
 	// Build the batch after traversal so copies can refer to elements visited later.
 	resolveConfigurationCopies(state.sources, receivers, state.parameters);
+	for (const roll of rolls) validateRollOutputs(roll);
 	const removeShowChildren = (element: Element) => removeElements(state, element.children);
 	for (const { wicElementsConfigurations } of preparations) {
 		for (const configuration of wicElementsConfigurations.values()) {

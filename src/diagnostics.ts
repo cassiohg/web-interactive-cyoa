@@ -74,16 +74,18 @@ export const diagnostics = {
 	 * @param configuration Saved configuration of the element whose value changed.
 	 * @param state Name of the changed value.
 	 * @param value Applied value, including an uncapped limit or an absent contribution.
-	 * @param label Counter label, when reporting a contribution.
+	 * @param label Counter or tally label, when reporting a contribution.
+	 * @param result Number whose occurrence count changed, when reporting a tally contribution.
 	 */
 	providedStateChange(
 		configuration: WicElementConfiguration,
-		state: 'limit' | 'reroll-limit' | 'min' | 'max' | 'contribution' | 'generation' | 'count' | 'locked' | 'frozen',
-		value: number | boolean | null | undefined, label?: string,
+		state: 'limit' | 'reroll-limit' | 'min' | 'max' | 'contribution' | 'tally' | 'generation' | 'count' | 'locked' | 'frozen',
+		value: number | boolean | null | undefined, label?: string, result?: number,
 	): void {
 		if (!stateChangeEnabled) return;
 		console.log('[WIC] State change:', {
-			source: configuration.element, state, value, ...(label !== undefined && { label }),
+			source: configuration.element, state, value,
+			...(label !== undefined && { label }), ...(result !== undefined && { number: result }),
 		});
 	},
 };
