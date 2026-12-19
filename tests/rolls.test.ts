@@ -134,6 +134,28 @@ test('scales floating-point draws with a fractional bound or a bare float attrib
 	expect(errors).not.toHaveBeenCalled();
 });
 
+test('restores the exact saved fractional result and withdraws it completely as the limit falls', () => {
+	candidates.push(0, candidateCount * 3 / 4);
+	start(`
+		<wic-roll id="roll" counter="gold" min="0.1" max="1.1" limit="2 - lower"></wic-roll>
+		<wic-increment id="lower" contributions="lower += 1"></wic-increment>
+		<wic-show id="display" expression="gold"></wic-show>
+	`);
+	click('roll');
+	click('roll');
+	const state = getWicState();
+	const roll = state.rolls.get(element('roll'))!;
+	expect(roll.results).toEqual([0.1, 0.85]);
+	click('lower');
+	expect(state.readCounterTotal('gold')).toBe(roll.results[0]!);
+	expect(element('display').textContent).toBe('0.1');
+	click('lower');
+	expect(state.readCounterTotal('gold')).toBe(0);
+	expect(element('display').textContent).toBe('0');
+	expect(state.contributions.has('gold')).toBe(false);
+	expect(randomValues).toHaveBeenCalledTimes(2);
+});
+
 test('draws independent unique pools and rejects against the current eligible count', () => {
 	using logs = spyOn(console, 'log').mockImplementation(() => {});
 	setStateChangeLogging(true);
@@ -313,6 +335,32 @@ test.each([
 	if (badCounter) expect(errors).toHaveBeenCalledWith(expect.objectContaining({
 		source: element('roll'), attributeName: 'counter', attributeValue: "'bad'",
 	}));
+});
+
+test.each([false, true])('ignores floating-point tallies locally and saves them for copies (keep: %j)', keep => {
+	candidates.push(0, 0, 0);
+	start(`
+		<wic-roll id="float" min="1" max="2" counter="gold" float
+			tallies="{missing:tallies}; bad-name; invalid: 1 +"></wic-roll>
+		<wic-roll id="fraction" min="1.5" max="2" counter="gold" tallies="{@rules:list}"></wic-roll>
+		<section id="area" scope>
+			<wic-clipboard id="@rules" list="@hits: 1"></wic-clipboard>
+			<wic-roll id="integer" min="1" max="2" tallies="{fraction:tallies}"></wic-roll>
+		</section>
+	`, keep);
+	const state = getWicState();
+	for (const id of ['float', 'fraction']) {
+		const source = element(id);
+		expect(source.hasAttribute('tallies')).toBe(false);
+		expect(source.matches('.error')).toBe(false);
+		expect(state.rolls.get(source)!.tallies).toHaveLength(0);
+		click(id);
+	}
+	expect(state.readCounterTotal('gold')).toBe(2.5);
+	expect(element('integer').getAttribute('tallies')).toBe(keep ? '_area_hits: 1' : null);
+	click('integer');
+	expect(state.readTallyCount('_area_hits', 1)).toBe(1);
+	expect(errors).not.toHaveBeenCalled();
 });
 
 test.each([false, true])('resolves scoped tally copies and isolates invalid list items (retention: %j)', keep => {
@@ -1451,6 +1499,51 @@ test('holds each lock while frozen but validates the reroll result and settles n
 	expect(randomValues).toHaveBeenCalledTimes(3);
 });
 
+test('settles a new reroll lock against a frozen roll and holds it through later initialization until thaw', () => {
+	candidates.push(0, 1);
+	start(`
+		<template id="hold-choice" selectable></template>
+		<hold-choice id="hold"></hold-choice>
+		<hold-choice id="release" contributions="keys += 1"></hold-choice>
+		<template id="reroll-choice">
+			<wic-reroll id="retry" for="die" lock="true"></wic-reroll>
+			<wic-reroll id="other" for="die" lock="cost > keys"></wic-reroll>
+			<wic-show id="status" expression="frozen('retry') + ':' + locked('retry') + ':' + locked('other')"></wic-show>
+			<hold-choice force-select="true" contributions="cost += 1"></hold-choice>
+		</template>
+		<wic-roll id="die" freeze="selected('hold')" min="1" max="2" counter="gold"></wic-roll>
+		<wic-reroll id="existing" for="die" lock="cost > keys"></wic-reroll>
+		<wic-cloner id="clone" template="reroll-choice" location="#out"></wic-cloner>
+		<wic-cloner id="another" template="hold-choice" location="#out"></wic-cloner>
+		<div id="out"></div>
+	`);
+	for (const id of ['die', 'hold', 'clone']) click(id);
+	const roll = getWicState().rolls.get(element('die'))!;
+	const saved = history(roll);
+	expect(element('status').textContent).toBe('true:true:true');
+	expect(element('retry').matches('.frozen.locked')).toBe(true);
+	expect(element('other').matches('.frozen.locked')).toBe(true);
+	expect(element('existing').matches('.frozen:not(.locked)')).toBe(true);
+
+	// The shared lock expression becomes false. Initializing another clone must leave both new locks held.
+	for (const id of ['release', 'another', 'retry', 'other', 'existing']) click(id);
+	expect(element('status').textContent).toBe('true:true:true');
+	expect(element('other').matches('.frozen.locked')).toBe(true);
+	expect(history(roll)).toEqual(saved);
+
+	click('hold');
+	expect(element('status').textContent).toBe('false:true:false');
+	expect(element('retry').matches('.locked:not(.frozen)')).toBe(true);
+	expect(element('other').matches('.locked, .frozen')).toBe(false);
+	click('retry');
+	expect(history(roll)).toEqual(saved);
+	expect(randomValues).toHaveBeenCalledTimes(1);
+	click('other');
+	expect(roll.results).toEqual([1, 2]);
+	expect(roll.consideredResultPositions).toEqual([1]);
+	expect(errors).not.toHaveBeenCalled();
+});
+
 test('allows a reroll without a result expression to skip a fractional result', () => {
 	candidates.push(candidateCount / 4, candidateCount * 3 / 4);
 	start(`
@@ -1463,6 +1556,43 @@ test('allows a reroll without a result expression to skip a fractional result', 
 	click('reroll');
 	expect(element('display').textContent).toBe('1.25');
 	expect(getWicState().rolls.get(element('roll'))?.results).toEqual([0.75, 1.25]);
+	expect(errors).not.toHaveBeenCalled();
+});
+
+test('releases unused reroll clones but keeps a removed reroll with a currently excluded skip', () => {
+	candidates.push(0, 1);
+	start(`
+		<template id="my-choice" selectable></template>
+		<template id="reroll-card">
+			<wic-reroll id="reroll" for="roll" contributions="paid += price + 1"></wic-reroll>
+		</template>
+		<wic-roll id="roll" min="1" max="2" counter="gold" reroll-limit="1 - disabled"></wic-roll>
+		<my-choice id="disable" contributions="disabled += 1; price += 2"></my-choice>
+		<wic-cloner id="create" template="reroll-card" location="#slot"></wic-cloner>
+		<wic-cloner-remover id="remove" for="create"></wic-cloner-remover>
+		<div id="slot"></div>
+	`);
+	const state = getWicState();
+	const roll = state.rolls.get(element('roll'))!;
+	const uses = () => state.expressionReaders.readers.get(state.expressionContext)?.get('price + 1')?.uses ?? 0;
+	for (const id of ['roll', 'create', 'reroll', 'disable', 'remove']) click(id);
+	expect(roll.consideredSkips).toBe(0);
+	expect(state.readCounterTotal('paid')).toBe(0);
+	expect(uses()).toBe(1);
+
+	// New controls with the same ID cannot own the skip recorded by the first control.
+	for (let i = 0; i < 3; i++) {
+		click('create');
+		expect(uses()).toBe(2);
+		click('remove');
+		expect(uses()).toBe(1);
+		expect(roll.rerolls.size).toBe(1);
+	}
+	click('disable');
+	expect(roll.consideredSkips).toBe(1);
+	expect(state.readCounterTotal('gold')).toBe(2);
+	expect(state.readCounterTotal('paid')).toBe(1);
+	expect(randomValues).toHaveBeenCalledTimes(2);
 	expect(errors).not.toHaveBeenCalled();
 });
 

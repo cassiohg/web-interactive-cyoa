@@ -109,6 +109,31 @@ describe('WIC state', () => {
 		expect(errorSpy).not.toHaveBeenCalled();
 	});
 
+	test('recovers fractional contributions when larger amounts change or leave a shared counter', () => {
+		initializeWicState(new Map(), false);
+		const state = getWicState();
+		const first = configuration();
+		const second = configuration();
+		const third = configuration();
+		updateCounterContribution(state, first, 'gold', 4e15);
+		updateCounterContribution(state, second, 'gold', 0.1);
+		updateCounterContribution(state, third, 'gold', 1);
+		flush();
+		expect(state.readCounterTotal('gold')).toBe(4e15 + 1);
+
+		// The rounded total alone cannot recover the contribution of 0.1.
+		updateCounterContribution(state, first, 'gold', 2);
+		flush();
+		expect(state.readCounterTotal('gold')).toBe(3.1);
+		updateCounterContribution(state, third, 'gold');
+		updateCounterContribution(state, first, 'gold');
+		flush();
+		expect(state.readCounterTotal('gold')).toBe(0.1);
+		updateCounterContribution(state, second, 'gold');
+		flush();
+		expect(state.readCounterTotal('gold')).toBe(0);
+	});
+
 	test('names the counter attribute when a result contribution overflows a total', () => {
 		initializeWicState(new Map(), false);
 		const state = getWicState();

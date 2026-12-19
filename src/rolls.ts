@@ -1,23 +1,22 @@
-import { createEffect, createRoot, createSignal, runWithOwner, untrack } from '@solidjs/signals';
+import { createEffect } from '@solidjs/signals';
 import type { CapturedAttributes, ResolvedListEntry, WicElementConfiguration } from './configuration-data';
 import { MAX_COUNTER_CONTRIBUTION } from './constants';
 import { debugName, diagnostics } from './diagnostics';
 import type { ExpressionValue } from './expression-evaluation';
-import {
-	createContributionReaders, createExpressionReader, createExpressionValueReader, getExpressionSource,
-} from './expression-readers';
+import { createExpressionReader, createExpressionValueReader, getExpressionSource } from './expression-readers';
 import { readListLabel } from './label-validation';
 import {
 	applyProvidedState, initializeProvidedStates, settleReactivity, validLimit, type ProvidedStates,
 } from './reactivity';
 import {
-	clearUniqueRollPool, createUniqueRollPool, drawRollResult, type RollGenerationSettings, type UniqueRollPool,
-} from './roll-generation';
-import { clearTallyTotals, countTallyResults, updateTallyContribution, type RollTally } from './tallies';
+	applyRollCounterContributions, disposeRollContributionList, resetRollContributionList, setupRollContributionList,
+	type RollContributionList,
+} from './roll-contributions';
+import { createUniqueRollPool, type RollGenerationSettings, type UniqueRollPool } from './roll-generation';
+import { clearRollHistory, recordRerollClick, recordRollClick, updateConsideredHistory } from './roll-history';
+import { appendRollTallies, applyRollTallies, clearTallyTotals, withdrawRollTallies, type RollTally } from './tallies';
 import { getOptionalAttribute, rejectSavedAttribute } from './wic-elements-with-targets';
-import {
-	updateCountedCounterContribution, updateCounterContribution, type RollCounterContribution, type WicState,
-} from './wic-state';
+import { updateCounterContribution, type RollCounterContribution, type WicState } from './wic-state';
 
 interface RollSettings extends RollGenerationSettings {
 	readonly counter: string | undefined;
@@ -34,28 +33,12 @@ export type RerollConfiguration = WicElementConfiguration & ProvidedStates & {
 	readonly kind: 'reroll';
 	roll: Element | null;
 	lockedByExpression: boolean;
+	initializingLock?: boolean;
 	result?: number;
 	resultError: boolean;
 };
 
-/** A roll-owned list and its live amount readers, with the count and amounts last applied together. */
-interface RollContributionList {
-	readonly identity: RollCounterContribution;
-	readonly readers: readonly (readonly [string, () => number])[];
-	readonly setCount: (count: number) => void;
-	readonly dispose: () => void;
-	appliedCount: number;
-	appliedAmounts?: readonly number[];
-}
-
-/** Amounts read before a roll history update stages any new game-state values. */
-interface RollContributionUpdate {
-	readonly list: RollContributionList;
-	readonly count: number;
-	readonly amounts: number[] | undefined;
-}
-
-/** The roll retains this record even when WIC removes the paired reroll control. */
+/** Recorded skips retain their reroll's count and list even when WIC removes the control. */
 interface Reroll {
 	readonly configuration: RerollConfiguration;
 	contributions?: RollContributionList;
@@ -112,12 +95,18 @@ export function readRollSettings(
 	if (counter && label && 'reason' in label) rejectSavedAttribute(element, 'counter', counter, label.reason);
 	const min = readRollBound(element, attributes, 'min');
 	const max = readRollBound(element, attributes, 'max');
+
+	// Floating-point rolls keep the saved string for other receivers but never prepare or publish a local tally list.
+	const float = attributes.has('float') || (min !== undefined && !Number.isInteger(min)) ||
+		(max !== undefined && !Number.isInteger(max));
+	const tallies = attributes.get('tallies');
+	if (float && tallies) tallies.rejected = true;
+
 	if (min === undefined || max === undefined) return { kind: 'roll', settings: null };
 	if (min >= max) {
 		rejectSavedAttribute(element, 'max', attributes.get('max')!, 'The wic-roll max attribute must be greater than min.');
 		return { kind: 'roll', settings: null };
 	}
-	const float = attributes.has('float') || !Number.isInteger(min) || !Number.isInteger(max);
 	return {
 		kind: 'roll', settings: {
 			counter: label && 'label' in label ? label.label : undefined, min, max, float,
@@ -170,9 +159,7 @@ export function initializeRollsAndRerolls(
 			rollClicks: 0, rerollClicks: 0, limit: null, rerollLimit: null, frozen: false, lockedByExpression: false,
 		};
 		state.rolls.set(configuration.element, roll);
-		roll.contributions = setupRollContributionList(state, configuration, configuration.element, () => {
-			return roll.consideredResultPositions.length;
-		});
+		roll.contributions = setupRollContributionList(state, configuration, configuration.element);
 		initializeProvidedStates(configuration, { locked: false, frozen: false });
 		applyProvidedState(configuration, 'locked', false);
 		applyProvidedState(configuration, 'frozen', false);
@@ -185,10 +172,10 @@ export function initializeRollsAndRerolls(
 		if (roll) {
 			const reroll: Reroll = { configuration, count: 0 };
 			roll.rerolls.set(configuration, reroll);
-			reroll.contributions = setupRollContributionList(state, configuration, roll.configuration.element, () => reroll.count);
+			reroll.contributions = setupRollContributionList(state, configuration, roll.configuration.element);
 		} else configuration.roll = null;
 
-		const locked = Boolean(roll && rerollLocked(roll, configuration));
+		const locked = Boolean(roll && initializeRerollLock(roll, configuration));
 		const frozen = roll?.frozen ?? false;
 		initializeProvidedStates(configuration, { locked, frozen });
 		applyProvidedState(configuration, 'locked', locked);
@@ -196,70 +183,6 @@ export function initializeRollsAndRerolls(
 		configuration.resultError = !!configuration.attributes.get('result')?.rejected;
 		applyRerollError(configuration);
 	}
-}
-
-/** Sets up a list in its roll's lifetime so removing a reroll control cannot stop its amount readers. */
-function setupRollContributionList(
-	state: WicState, configuration: RollConfiguration | RerollConfiguration, owner: Element, getCount: () => number,
-): RollContributionList | undefined {
-	const attribute = configuration.attributes.get('contributions')?.resolved;
-	if (attribute?.kind !== 'contributions' || !attribute.items.length) return;
-	return runWithOwner(null, () => createRoot(dispose => {
-		const readers = [...createContributionReaders(configuration, state)];
-		const [readCount, setCount] = createSignal(0, { name: debugName(configuration, 'Considered count') });
-		const list: RollContributionList = {
-			identity: { configuration, owner, attributeName: 'contributions' }, readers, setCount, dispose, appliedCount: 0,
-		};
-		const { evaluationEnabled } = state.reactivity!;
-
-		// Amounts remain reactive during freeze. A zero count withdraws the amounts and stops reading their expressions.
-		createEffect(() => {
-			if (!evaluationEnabled()) return;
-			const count = readCount();
-			return { count, amounts: readRollContributionAmounts(list, count) };
-		}, result => {
-			// A limit effect in this update may have already applied a different count and its corresponding amounts.
-			if (result && result.count === getCount()) applyRollContributionAmounts(state, list, result.count, result.amounts);
-		}, { name: debugName(configuration, 'Apply counted contributions') });
-		return list;
-	}));
-}
-
-/** Reads the current amounts per click for a list with a positive considered count. */
-function readRollContributionAmounts(list: RollContributionList, count: number): number[] | undefined {
-	return count === 0 ? undefined : list.readers.map(([, read]) => read());
-}
-
-/** Applies each list amount once for the current count and value, whether history or a live expression changed. */
-function applyRollContributionAmounts(
-	state: WicState, list: RollContributionList, count: number, amounts: readonly number[] | undefined,
-): void {
-	const { identity, readers, appliedCount, appliedAmounts } = list;
-	for (const [index, [label]] of readers.entries()) {
-		const amount = amounts?.[index];
-		// History publication and the count signal's effect can both reach the same amount in one reactive update.
-		if (count === appliedCount && amount === appliedAmounts?.[index]) continue;
-		updateCountedCounterContribution(state, identity, label, count, amount ?? 0);
-	}
-	list.appliedCount = count;
-	list.appliedAmounts = amounts;
-}
-
-/** Releases one list's readers and withdraws any amounts still owned by its roll. */
-function disposeRollContributionList(state: WicState, list: RollContributionList | undefined): void {
-	if (!list) return;
-	list.dispose();
-	const { identity } = list;
-	for (const [label] of list.readers) updateCounterContribution(state, identity, label);
-}
-
-/** Generates one result, preserves its position and logs the generation even if its number repeats. */
-function generateResult(roll: Roll, settings: RollSettings): void {
-	const { configuration, results, skips } = roll;
-	const result = drawRollResult(configuration.element.ownerDocument.defaultView!.crypto, settings, results.at(-1), roll.pool);
-	results.push(result);
-	skips.push(undefined);
-	diagnostics.providedStateChange(configuration, 'generation', result);
 }
 
 /** The roll's expression and considered result count determine whether it can accept an ordinary click. */
@@ -271,6 +194,14 @@ function rollLocked(roll: Roll): boolean {
 function rerollLocked(roll: Roll, reroll: RerollConfiguration): boolean {
 	return reroll.lockedByExpression || roll.consideredResultPositions.length === 0 ||
 		(roll.rerollLimit !== null && roll.consideredSkips >= roll.rerollLimit);
+}
+
+/** Starts the lock from the paired roll's counts before the reroll's own expression settles. */
+function initializeRerollLock(roll: Roll, reroll: RerollConfiguration): boolean {
+	reroll.lockedByExpression = false;
+	// Only a new or reset reroll can apply its lock expression while its paired roll stays frozen.
+	if (roll.frozen && reroll.attributes.get('lock')?.resolved?.kind === 'expression') reroll.initializingLock = true;
+	return rerollLocked(roll, reroll);
 }
 
 /** Publishes locks only for the controls still owned by this unfrozen roll. */
@@ -287,84 +218,15 @@ function applyRerollError(configuration: RerollConfiguration): void {
 	configuration.element.classList.toggle('error', configuration.roll === null || configuration.resultError);
 }
 
-/** Rebuilds the considered positions and counts in generation order using the current limits. */
-function considerRollHistory(roll: Roll, limit: number, rerollLimit: number): void {
-	const { results, skips, consideredResultPositions, rerolls } = roll;
-	consideredResultPositions.length = 0;
-	roll.consideredSkips = 0;
-	for (const reroll of rerolls.values()) reroll.count = 0;
-
-	// The scan may reach a previously recorded skip again when the result limit or the earlier skips change.
-	for (let position = 0; position < results.length && consideredResultPositions.length < limit; position++) {
-		const reroll = skips[position];
-		if (reroll && roll.consideredSkips < rerollLimit) {
-			roll.consideredSkips++;
-			reroll.count++;
-		} else {
-			consideredResultPositions.push(position);
-		}
-	}
-}
-
-/** Fills the minimum saved history length and computes the considered results and skips from that history. */
-function updateConsideredHistory(roll: Roll): void {
-	const { configuration, results, rollClicks, rerollClicks } = roll;
-	const { settings } = configuration;
-	const limit = Math.max(0, roll.limit ?? Infinity);
-	const rerollLimit = Math.max(0, roll.rerollLimit ?? Infinity);
-
-	// A change to either limit can require generation independently of the result and skip counts in the scan.
-	if (settings) {
-		const requiredResults = Math.min(limit, rollClicks) + Math.min(rerollLimit, rerollClicks);
-		while (results.length < requiredResults) generateResult(roll, settings);
-	}
-
-	considerRollHistory(roll, limit, rerollLimit);
-}
-
-/** Reads the current list amounts for the complete considered history of one roll. */
-function readRollContributionUpdates(roll: Roll): RollContributionUpdate[] {
-	const updates: RollContributionUpdate[] = [];
-	if (roll.contributions) {
-		const count = roll.consideredResultPositions.length;
-		updates.push({ list: roll.contributions, count, amounts: readRollContributionAmounts(roll.contributions, count) });
-	}
-	for (const { contributions: list, count } of roll.rerolls.values()) {
-		if (list) updates.push({ list, count, amounts: readRollContributionAmounts(list, count) });
-	}
-	return updates;
-}
-
-/** Stages the result, list and tally contributions from a freshly considered history. */
-function applyRollContributions(state: WicState, roll: Roll, contributions: readonly RollContributionUpdate[]): void {
-	const { configuration: { settings }, results } = roll;
-	if (settings?.counter !== undefined) {
-		const end = roll.consideredResultPositions.at(-1);
-		updateCounterContribution(state, roll.resultContribution, settings.counter, end === undefined ? undefined : results[end]);
-	}
-	for (const { list, count, amounts } of contributions) {
-		list.setCount(count);
-		applyRollContributionAmounts(state, list, count, amounts);
-	}
+/**
+ * A new skip or a limit change can alter any part of the considered history, including previously recorded skips.
+ * WIC recomputes the counts before staging their contributions and the corresponding locks.
+ */
+function applyRollHistory(state: WicState, roll: Roll): void {
+	updateConsideredHistory(roll);
+	applyRollCounterContributions(state, [roll]);
 	applyRollTallies(state, roll);
-}
-
-/** Computes every participating roll's history and publishes their game-state changes in one update. */
-function applyRollHistories(state: WicState, rolls: readonly Roll[]): void {
-	for (const roll of rolls) updateConsideredHistory(roll);
-
-	// Read list amounts from the same game state before publishing any of the participants' contributions or locks.
-	const contributions = untrack(() => rolls.map(readRollContributionUpdates));
-	for (const [index, roll] of rolls.entries()) applyRollContributions(state, roll, contributions[index]!);
-	for (const roll of rolls) applyRollLocks(roll);
-}
-
-/** Publishes each tally from its roll's considered result positions and current applied size. */
-function applyRollTallies(state: WicState, roll: Roll): void {
-	for (const tally of roll.tallies) {
-		const counts = countTallyResults(roll.results, roll.consideredResultPositions, tally.size);
-		updateTallyContribution(state, roll.configuration, tally, counts);
-	}
+	applyRollLocks(roll);
 }
 
 /** Determines whether a live roll can participate in an ordinary click using its settled settings and states. */
@@ -405,11 +267,10 @@ export function handleRollClick(state: WicState, configuration: RollConfiguratio
 	const { clicksEnabled } = state;
 	state.clicksEnabled = false;
 	try {
-		for (const participant of participants) {
-			generateResult(participant, participant.configuration.settings!);
-			participant.rollClicks++;
-		}
-		applyRollHistories(state, participants);
+		for (const participant of participants) recordRollClick(participant);
+		applyRollCounterContributions(state, participants);
+		for (const participant of participants) appendRollTallies(state, participant);
+		for (const participant of participants) applyRollLocks(participant);
 	} finally {
 		state.clicksEnabled = clicksEnabled;
 	}
@@ -426,20 +287,11 @@ export function handleRerollClick(state: WicState, configuration: RerollConfigur
 	const roll = configuration.roll && state.rolls.get(configuration.roll);
 	if (!roll || !roll.configuration.settings || roll.frozen || configuration.resultError ||
 		rerollLocked(roll, configuration)) return;
-	const reroll = roll.rerolls.get(configuration)!;
 
-	// Target only a currently considered result, using the first occurrence of an explicit value or the last result.
-	const position = configuration.result === undefined ? roll.consideredResultPositions.at(-1) :
-		roll.consideredResultPositions.find(position => roll.results[position] === configuration.result);
-	if (position === undefined) return;
-
-	// An unlocked reroll has considered fewer skips than its cap, so the target has no recorded skip to overwrite.
 	const { clicksEnabled } = state;
 	state.clicksEnabled = false;
 	try {
-		roll.skips[position] = reroll;
-		roll.rerollClicks++;
-		applyRollHistories(state, [roll]);
+		if (recordRerollClick(roll, configuration)) applyRollHistory(state, roll);
 	} finally {
 		state.clicksEnabled = clicksEnabled;
 	}
@@ -473,7 +325,7 @@ function applyRollLimitsAndTallySizes(
 			}
 		}
 		// A size-only update can use the existing considered positions without rebuilding the roll history.
-		if (limitChanged || rerollLimitChanged) applyRollHistories(state, [roll]);
+		if (limitChanged || rerollLimitChanged) applyRollHistory(state, roll);
 		else applyRollTallies(state, roll);
 	} finally {
 		state.clicksEnabled = clicksEnabled;
@@ -567,20 +419,29 @@ export function setupRollReactivity(
  * @param configuration The prepared reroll that supplies the expressions.
  * @param state Shared roll registry and expression readers.
  * @param evaluationEnabled The shared ordinary evaluation control.
+ * @param freezeEnabled The shared freeze evaluation control.
  */
 export function setupRerollReactivity(
-	configuration: RerollConfiguration, state: WicState, evaluationEnabled: () => boolean,
+	configuration: RerollConfiguration, state: WicState, evaluationEnabled: () => boolean, freezeEnabled: () => boolean,
 ): void {
 	const readLock = createExpressionReader(configuration, 'lock', state);
 	const readResult = createExpressionReader(configuration, 'result', state);
 	if (readLock) {
 		createEffect(() => {
-			if (!evaluationEnabled() || configuration.state?.frozen) return;
+			if (!evaluationEnabled()) return;
+
+			// Let the lock settle with other expressions. Once freeze evaluation resumes, later initialization
+			// or reset elsewhere in the document must leave this reroll's held lock alone.
+			if (configuration.initializingLock) {
+				if (!freezeEnabled()) return Boolean(readLock());
+				configuration.initializingLock = false;
+			}
+			if (configuration.state?.frozen) return;
 			const roll = configuration.roll && state.rolls.get(configuration.roll);
 			if (!roll?.configuration.readFrozen?.()) return Boolean(readLock());
 		}, locked => {
 			const roll = configuration.roll && state.rolls.get(configuration.roll);
-			if (!roll || roll.frozen || locked === undefined) return;
+			if (!roll || locked === undefined || (roll.frozen && !configuration.initializingLock)) return;
 			configuration.lockedByExpression = locked;
 			applyProvidedState(configuration, 'locked', rerollLocked(roll, configuration));
 		}, { name: debugName(configuration, 'Apply reroll lock') });
@@ -605,18 +466,6 @@ export function setupRerollReactivity(
 			applyRerollError(configuration);
 		}, { name: debugName(configuration, 'Validate reroll result') });
 	}
-}
-
-/** Clears all saved results, skips and counts when their owning roll is reset or removed. */
-function clearRollHistory(roll: Roll): void {
-	roll.results.length = 0;
-	roll.skips.length = 0;
-	roll.consideredResultPositions.length = 0;
-	roll.consideredSkips = 0;
-	roll.rollClicks = 0;
-	roll.rerollClicks = 0;
-	if (roll.pool) clearUniqueRollPool(roll.pool);
-	for (const reroll of roll.rerolls.values()) reroll.count = 0;
 }
 
 /**
@@ -653,18 +502,20 @@ export function removeRoll(state: WicState, configuration: RollConfiguration, re
 }
 
 /**
- * Detaches a removed reroll control while its paired roll owns the recorded skips and counts.
+ * Detaches a removed control and keeps its list if a saved skip can contribute to its count.
+ * @param state The live roll registry and shared counter records.
  * @param configuration The reroll being removed.
  */
-export function removeReroll(configuration: RerollConfiguration): void {
+export function removeReroll(state: WicState, configuration: RerollConfiguration): void {
+	const roll = configuration.roll && state.rolls.get(configuration.roll);
 	configuration.roll = null;
-}
+	if (!roll) return;
 
-/** Withdraws the previous tally occurrence counts for a single roll. */
-function withdrawRollTallies(state: WicState, roll: Roll): void {
-	for (const tally of roll.tallies) {
-		if (tally.counts.size) updateTallyContribution(state, roll.configuration, tally, new Map());
-	}
+	// A zero count can hide skips outside either limit. Only a control without any recorded skip stays at zero forever.
+	const reroll = roll.rerolls.get(configuration)!;
+	if (reroll.count || roll.skips.includes(reroll)) return;
+	roll.rerolls.delete(configuration);
+	disposeRollContributionList(state, reroll.contributions);
 }
 
 /**
@@ -688,29 +539,20 @@ export function resetRolls(state: WicState, elements?: ReadonlySet<Element>): vo
 	for (const [element, roll] of state.rolls) {
 		// Resetting only a reroll keeps the applied history and counts owned by its roll.
 		if (elements && !elements.has(element)) {
-			if (!roll.frozen) {
-				for (const reroll of roll.rerolls.keys()) {
-					if (reroll.roll !== element || !elements.has(reroll.element)) continue;
-					reroll.lockedByExpression = false;
-					applyProvidedState(reroll, 'locked', rerollLocked(roll, reroll));
-				}
+			for (const reroll of roll.rerolls.keys()) {
+				if (reroll.roll !== element || !elements.has(reroll.element)) continue;
+				applyProvidedState(reroll, 'locked', initializeRerollLock(roll, reroll));
 			}
 			continue;
 		}
 
 		// Resetting the roll releases removed reroll records, retains live pairings and starts both limits uncapped.
 		clearRollHistory(roll);
-		if (roll.contributions) {
-			roll.contributions.setCount(0);
-			applyRollContributionAmounts(state, roll.contributions, 0, undefined);
-		}
+		resetRollContributionList(roll.contributions);
 		for (const { configuration: reroll, contributions } of roll.rerolls.values()) {
 			if (reroll.roll === element) {
 				reroll.lockedByExpression = false;
-				if (contributions) {
-					contributions.setCount(0);
-					applyRollContributionAmounts(state, contributions, 0, undefined);
-				}
+				resetRollContributionList(contributions);
 			} else {
 				disposeRollContributionList(state, contributions);
 				roll.rerolls.delete(reroll);

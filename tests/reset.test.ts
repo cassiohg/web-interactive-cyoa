@@ -261,6 +261,52 @@ test.each(['roll reset', 'roll removal', 'global reset'] as const)(
 	},
 );
 
+test('settles only the targeted reroll lock when its roll remains frozen', () => {
+	using errors = spyOn(diagnostics, 'error').mockImplementation(() => {});
+	using random = spyOn(window.crypto, 'getRandomValues').mockImplementation(words => {
+		(words as Uint32Array).fill(0);
+		return words;
+	});
+	start(`
+		<template id="my-choice" selectable></template>
+		<my-choice id="hold"></my-choice>
+		<my-choice id="block"></my-choice>
+		<wic-roll id="die" min="1" max="2" counter="gold" tallies="hits" different
+			freeze="selected('hold')" limit="1" reroll-limit="2"></wic-roll>
+		<wic-reroll id="retry" for="die" lock="selected('block')" contributions="gold += 10"></wic-reroll>
+		<wic-reroll id="other" for="die" lock="selected('block')"></wic-reroll>
+		<wic-reset id="reset-retry" selector="#retry"></wic-reset>
+		<wic-show id="locks" expression="locked('retry') + ':' + locked('other')"></wic-show>
+		<wic-show id="total" expression="gold + ':' + hits[1] + ':' + hits[2]"></wic-show>
+	`);
+	for (const id of ['die', 'retry', 'hold', 'block']) click(id);
+	expect(element('locks').textContent).toBe('false:false');
+	expect(element('total').textContent).toBe('12:0:1');
+
+	// Both rerolls read the same expression, but only the one inside the reset can apply its current value.
+	click('reset-retry');
+	expect(element('locks').textContent).toBe('true:false');
+	expect(element('retry').matches('.frozen.locked')).toBe(true);
+	expect(element('other').matches('.frozen:not(.locked)')).toBe(true);
+	click('block');
+	expect(element('locks').textContent).toBe('true:false');
+	click('reset-retry');
+	expect(element('locks').textContent).toBe('false:false');
+	expect(element('retry').matches('.frozen:not(.locked)')).toBe(true);
+	click('retry');
+
+	// The paired roll still owns the skip and the amount contributed by the reset control.
+	const roll = getWicState().rolls.get(element('die'))!;
+	expect(roll.frozen).toBe(true);
+	expect(roll.results).toEqual([1, 2]);
+	expect(roll.skips.map(skip => skip?.configuration.id)).toEqual(['retry', undefined]);
+	expect(roll.consideredResultPositions).toEqual([1]);
+	expect([roll.rollClicks, roll.rerollClicks, roll.consideredSkips]).toEqual([1, 1, 1]);
+	expect(element('total').textContent).toBe('12:0:1');
+	expect(random).toHaveBeenCalledTimes(2);
+	expect(errors).not.toHaveBeenCalled();
+});
+
 test('preserves other rolls in a bounded tally reset and clears all tallies on global reset', () => {
 	using errors = spyOn(diagnostics, 'error').mockImplementation(() => {});
 	using logs = spyOn(console, 'log').mockImplementation(() => {});

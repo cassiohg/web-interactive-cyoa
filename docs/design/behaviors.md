@@ -734,6 +734,8 @@ The `counter` attribute names one unquoted [counter label](#contributions). The 
 - An integer roll requires a valid `counter` or at least one valid tally.
 - A roll with `float` or a fractional bound generates floating-point numbers, requires a valid `counter` and ignores `tallies` and `unique`.
 
+On a floating-point roll, WIC skips local preparation and validation of `tallies` and removes the attribute even with [`keep-configurations`](#keep-configurations) active. Other receivers can still [copy](#copy-sources-and-receiver-scope) its saved string.
+
 If the roll fails these requirements, WIC logs a configuration error, applies `.error` and prevents generation. For an out-of-range bound, the diagnostic identifies the attribute, its authored value and the allowed range.
 
 ### Considered results and skips
@@ -821,6 +823,8 @@ A reroll is [eligible to receive clicks](#clicks) and follows its [roll's freeze
 - Its own `lock` expression is truthy.
 - The roll has no considered results.
 - The number of considered skips equals or exceeds the roll's applied `reroll-limit`.
+
+When a reroll pairs with an already frozen roll or is [reset](#resetting-and-removing-rolls-and-rerolls) while its roll stays frozen, WIC sets that reroll's lock using these same conditions. It applies the reroll's own `lock` expression with the roll's held counts and skip limit, then holds the resulting lock until the reroll is reset again or the roll becomes unfrozen.
 
 WIC applies `.locked` exactly while the reroll is locked. The optional `contributions` list uses [this reroll's count](#roll-and-reroll-contributions).
 

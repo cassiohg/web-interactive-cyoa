@@ -175,7 +175,7 @@ ${indexedMarkup}
 		<reset-choice id="tally-size-one" selectable contributions="tallySizeDelta += -1"></reset-choice>
 		<reset-choice id="tally-size-zero" selectable contributions="tallySizeDelta += -2"></reset-choice>
 		<reset-choice id="tally-size-invalid" selectable contributions="tallySizeDelta += -1"></reset-choice>
-		<wic-show id="tally-only-totals" expression="only + ':' + only[only] + ':' + only[2] + ':' + only[3]
+		<wic-show id="tally-only-totals" expression="only + ':' + only[only] + ':' + only[0x2] + ':' + only[3]
 			+ ':' + recentOnly[2] + ':' + recentOnly[3]"></wic-show>
 		<wic-roll id="restricted-unique" counter="restrictedUnique" min="1" max="3" unique different>
 			<button type="button">Roll unique and different</button>
@@ -183,7 +183,8 @@ ${indexedMarkup}
 		<wic-roll id="restricted-different" counter="restrictedDifferent" min="1" max="2" different>
 			<button type="button">Roll different</button>
 		</wic-roll>
-		<wic-roll id="restricted-float" counter="restrictedFloat" min="0" max="1" float unique different>
+		<wic-roll id="restricted-float" counter="restrictedFloat" min="0.1" max="1.1" float unique different
+			tallies="bad-name; {missing:tallies}">
 			<button type="button">Roll different float</button>
 		</wic-roll>
 		<wic-show id="restricted-unique-total" expression="restrictedUnique"></wic-show>
@@ -220,6 +221,29 @@ ${indexedMarkup}
 			+ ':' + atomicHits[1] + ':' + atomicHits[-1]"></wic-show>
 		<wic-show id="link-atomic-stable" expression="atomicA + atomicB + atomicUnits
 			- atomicHits[1] - atomicHits[-1]"></wic-show>
+		<wic-roll id="shared-owner" counter="sharedGold" min="1" max="3" link="pair" tallies="sharedHits: 2"
+			contributions="sharedGold += 2" limit="3" reroll-limit="1 - skipDisabled" freeze="selected('hold-pair')">
+			Roll both
+		</wic-roll>
+		<wic-roll id="shared-other" counter="sharedGold" min="1" max="3" link="pair" tallies="sharedHits: 2"
+			contributions="sharedGold += 3">Roll both</wic-roll>
+		<template id="retry-controls">
+			<wic-reroll id="fixed-retry" for="shared-owner" lock="true">Locked retry</wic-reroll>
+			<wic-reroll id="shared-retry" for="shared-owner" lock="!selected('allow-retry')"
+				contributions="sharedGold += 10 - discount; retryAmount += 10 - discount">Retry</wic-reroll>
+			<wic-show id="retry-states" expression="frozen('shared-retry') + ':' + locked('fixed-retry')
+				+ ':' + locked('shared-retry')"></wic-show>
+		</template>
+		<reset-choice id="hold-pair" selectable></reset-choice>
+		<reset-choice id="allow-retry" selectable contributions="discount += 2"></reset-choice>
+		<reset-choice id="disable-skip" selectable contributions="skipDisabled += 1"></reset-choice>
+		<wic-cloner id="add-retry" template="retry-controls" location="#retries">Add</wic-cloner>
+		<wic-cloner-remover id="remove-retry" for="add-retry">Remove</wic-cloner-remover>
+		<div id="retries"></div>
+		<wic-reset id="reset-retry" selector="#shared-retry">Reset one retry</wic-reset>
+		<wic-reset id="reset-owner" selector="#shared-owner">Reset one roll</wic-reset>
+		<wic-show id="shared-totals" expression="sharedGold + ':' + retryAmount
+			+ ':' + sharedHits[1] + ':' + sharedHits[2] + ':' + sharedHits[3]"></wic-show>
 ${scripts}
 		<img src="/image-gate.png?case=${name}" alt="" />${closingMarkup}`;
 }
@@ -524,7 +548,8 @@ async function checkGenerationRestrictions(page) {
 		const candidates = [
 			2 ** 53 - 1, 2 ** 53 - 2, 0, 0, 0, 1, 1, 0, 0,
 			0, 0, 0, 0,
-			0, 0, 2 ** 52, 2 ** 52, 0,
+			// Returning from 0.85 to 0.1 must restore the original number exactly in the counter.
+			0, 0, 3 * 2 ** 51, 3 * 2 ** 51, 0,
 		];
 		const originalRandom = crypto.getRandomValues;
 		const originalLog = console.log;
@@ -642,6 +667,58 @@ async function checkLinkedRolls(page) {
 	});
 }
 
+async function checkSharedRolls(page) {
+	return page.evaluate(async () => {
+		// Both participants draw 1, 2 and 3 regardless of generation order. Only the owner rerolls its 3 into a 1.
+		const candidates = [0, 0, 1, 1, 2, 2, 0];
+		const original = crypto.getRandomValues;
+		let draws = 0;
+		crypto.getRandomValues = words => {
+			const candidate = candidates[draws++];
+			if (candidate === undefined) throw new Error('Unexpected shared roll draw.');
+			words[0] = 0;
+			words[1] = candidate;
+			return words;
+		};
+
+		const totals = document.getElementById('shared-totals');
+		const published = [];
+		const observer = new MutationObserver(records => {
+			for (const record of records) {
+				for (const node of record.addedNodes) published.push(node.textContent);
+			}
+		});
+		observer.observe(totals, { childList: true });
+		const snapshots = [];
+		const publications = [];
+		const locks = [];
+		try {
+			for (const id of [
+				'shared-owner', 'shared-owner', 'shared-owner', 'hold-pair', 'add-retry', 'allow-retry', 'shared-retry',
+				'reset-retry', 'shared-retry', 'hold-pair', 'fixed-retry', 'shared-retry',
+				'disable-skip', 'remove-retry', 'allow-retry', 'disable-skip',
+				'reset-owner', 'allow-retry',
+			]) {
+				document.getElementById(id).click();
+				await new Promise(resolve => setTimeout(resolve, 0));
+				snapshots.push([totals.textContent, draws]);
+				publications.push(published.splice(0));
+				const states = document.getElementById('retry-states');
+				if (states) {
+					const fixed = document.getElementById('fixed-retry');
+					const retry = document.getElementById('shared-retry');
+					locks.push([states.textContent, fixed.matches('.frozen'), fixed.matches('.locked'),
+						retry.matches('.frozen'), retry.matches('.locked')]);
+				}
+			}
+			return { snapshots, publications, locks, removed: !document.getElementById('shared-retry') };
+		} finally {
+			observer.disconnect();
+			crypto.getRandomValues = original;
+		}
+	});
+}
+
 async function checkCase(context, origin, name) {
 	const page = await context.newPage();
 	page.setDefaultTimeout(10000);
@@ -723,6 +800,7 @@ async function checkCase(context, origin, name) {
 		result.initialized = await snapshot(page, authoredReferences);
 		result.numbered = await page.evaluate(snapshotNumbered, indexToken);
 		result.rollLimit = await page.locator('#runtime-roll').getAttribute('limit');
+		result.floatTallies = await page.locator('#restricted-float').getAttribute('tallies');
 		result.restrictionAttributes = await page.evaluate(() => {
 			const attributes = id => ['unique', 'different', 'float']
 				.map(name => document.getElementById(id).getAttribute(name));
@@ -806,6 +884,7 @@ async function checkCase(context, origin, name) {
 			result.tallyOnly = await checkTallyOnly(page);
 			result.restrictedGeneration = await checkGenerationRestrictions(page);
 			result.linkedRolls = await checkLinkedRolls(page);
+			result.sharedRolls = await checkSharedRolls(page);
 		}
 
 		// Exercise delegated reset clicks through the built bundle after startup and runtime attribute edits.
@@ -970,6 +1049,7 @@ async function checkCase(context, origin, name) {
 				],
 			}),
 			invalidTallySizeReported: !parser || result.errorDiagnostics.some(invalidSizeDiagnostic),
+			ignoredFloatTalliesRemoved: result.floatTallies === null,
 			restrictionAttributesRetained: isDeepStrictEqual(result.restrictionAttributes, [
 				['', '', null], [null, '', null], ['', '', ''],
 			]),
@@ -982,11 +1062,11 @@ async function checkCase(context, origin, name) {
 					['1', 10], ['2', 11], ['1', 12], ['2', 13],
 				]),
 			floatDifferentRejectsRepeatsAndIgnoresUnique: !parser || isDeepStrictEqual(
-				result.restrictedGeneration.snapshots['restricted-float'], [['0', 14], ['0.5', 16], ['0', 18]]),
+				result.restrictedGeneration.snapshots['restricted-float'], [['0.1', 14], ['0.85', 16], ['0.1', 18]]),
 			restrictedGenerationLogsCountAcceptedResults: !parser || isDeepStrictEqual(result.restrictedGeneration.generations, [
 				...[1, 3, 2, 3, 2, 1, 2].map(value => ['restricted-unique', value]),
 				...[1, 2, 1, 2].map(value => ['restricted-different', value]),
-				['restricted-float', 0], ['restricted-float', 0.5], ['restricted-float', 0],
+				['restricted-float', 0.1], ['restricted-float', 0.85], ['restricted-float', 0.1],
 			]),
 			linkedActionsUseSavedDirectLabelsAndEligibility: !parser || isDeepStrictEqual(result.linkedRolls.snapshots, [
 				...Array(3).fill({ counts: '0:0:0:0:0:0:0', draws: 0, generations: [] }),
@@ -1012,6 +1092,27 @@ async function checkCase(context, origin, name) {
 				&& isDeepStrictEqual(result.linkedRolls.atomicGenerations, [['link-atomic-a', 1], ['link-atomic-b', -1]])
 				&& result.linkedRolls.draws === 16
 			),
+			frozenPairingSettlesLocksOnCreationAndReset: !parser || isDeepStrictEqual(result.sharedRolls.locks, [
+				...Array(3).fill(['true:true:true', true, true, true, true]),
+				// The reset retry is unlocked but remains frozen. Only the owner's thaw allows its click.
+				...Array(2).fill(['true:true:false', true, true, true, false]),
+				...Array(2).fill(['false:true:false', false, true, false, false]),
+				...Array(2).fill(['false:true:true', false, true, false, true]),
+			]),
+			linkedRollsRetainRemovedSkipsUntilOwnerReset: !parser || (
+				result.sharedRolls.removed && isDeepStrictEqual(result.sharedRolls.snapshots, [
+					['7:0:2:0:0', 2], ['14:0:2:2:0', 4], ...Array(9).fill(['21:0:0:2:2', 6]),
+					// The skip contributes 8 before removal. Restoring the cap applies its current amount of 10.
+					['27:8:1:2:1', 7], ...Array(3).fill(['21:0:0:2:2', 7]), ['29:10:1:2:1', 7],
+					['12:0:0:1:1', 7], ['12:0:0:1:1', 7],
+				])
+			),
+			sharedCounterAndTalliesPublishTogether: !parser || result.sharedRolls.publications.every((values, index) => {
+				const total = result.sharedRolls.snapshots[index][0];
+				// Every change must reach the observer, and every write must show the complete result of the action.
+				if (!values.length) return total === result.sharedRolls.snapshots[index - 1]?.[0];
+				return values.every(value => value === total);
+			}),
 			nativeBrowserRollIsInRange: !parser || /^[1-6]:false$/.test(result.nativeRoll),
 			nativeBrowserRerollIsInRange: !parser || /^[1-6]:false$/.test(result.nativeReroll),
 			resetClearsRoll: result.rollAfterReset === '0:false' && result.rerollAfterReset === 'true',

@@ -172,6 +172,21 @@ describe('configuration expression syntax', () => {
 		expect(parseConfigurationExpression(expression)).toHaveProperty('expression');
 	});
 
+	test.each([
+		['0x2', 2], ['0Xf_f', 255], ['0b10', 2], ['0B1_000', 8], ['0o2', 2], ['0O1_0', 8],
+		['1_000', 1000], ['1_0.2_5', 10.25], ['.0_2e+0_2', 2], ['2_0e-1', 2],
+	])('reads the numeric literal %s in a tally lookup', (raw, value) => {
+		expect(parseConfigurationExpression(`hits[${raw}]`)).toMatchObject({
+			expression: { type: 'MemberExpression', property: { type: 'Literal', raw, value } },
+		});
+	});
+
+	test.each([
+		'0x', '0x_2', '0b12', '0o8', '0_2', '01_2', '1__0', '1_', '1_.0', '1._0', '1e_3', '1_0e+', '0x2n', '0x2.5',
+	])('rejects the malformed numeric literal %s in a tally lookup', raw => {
+		expect(parseConfigurationExpression(`hits[${raw}]`)).toHaveProperty('reason', expect.any(String));
+	});
+
 	test.each(['selected', 'selectable', 'locked', 'forceSelected', 'frozen', 'hidden', 'round', 'floor', 'ceil'])(
 		'rejects the reserved function name %s as a tally label', name => {
 			expect(parseConfigurationExpression(`${name}[1]`)).toHaveProperty('reason', expect.any(String));

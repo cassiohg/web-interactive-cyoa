@@ -334,6 +334,7 @@
 			<section id="expressions" hidden>
 				<h2>Expressions</h2>
 				<p>Use expressions to read game state and calculate values. They can use numbers, <code>true</code> and <code>false</code>, quoted strings, counter labels, and calls to WIC functions.</p>
+				<p>Expressions accept decimal, binary, octal and hexadecimal numbers. For example, <code>hits[10]</code> and <code>hits[0xA]</code> read the same tally count. You can separate digits with underscores, as in <code>1_000</code>.</p>
 				<div class="example">
 					<div class="preview">
 						<h3>Live example</h3>
@@ -728,7 +729,7 @@
 						<tr><th scope="row"><code>id</code></th><td>Optional. The saved ID used by paired rerolls and state functions. It is visible on the source element in state-change logs.</td></tr>
 						<tr><th scope="row"><code>counter</code></th><td>The unquoted counter label that receives the last considered result. An integer roll requires a valid counter or at least one valid tally. A floating-point roll requires a valid counter.</td></tr>
 						<tr><th scope="row"><code>min</code>, <code>max</code></th><td>Required finite numeric bounds with magnitude at most <code>Number.MAX_SAFE_INTEGER / 2</code>. The minimum must be strictly less than the maximum. A present blank value becomes zero.</td></tr>
-						<tr><th scope="row"><code>float</code></th><td>Bare. Uses floating-point draws even with integer bounds. By default, two integer bounds give integer draws that include both endpoints. Rolls with floating-point draws ignore tallies and <code>unique</code>.</td></tr>
+						<tr><th scope="row"><code>float</code></th><td>Bare. Uses floating-point draws even with integer bounds. By default, two integer bounds give integer draws that include both endpoints. Floating-point rolls ignore <code>unique</code> and skip local validation of <code>tallies</code>. WIC removes <code>tallies</code> even with <code>keep-configurations</code> active. Other elements can still copy the saved string.</td></tr>
 						<tr><th scope="row"><code>unique</code></th><td>Bare. Draws each integer from the configured range once per pool. Every generated number is consumed, even when skipped or outside the considered limit. The next generation after exhaustion starts a fresh pool. Ignored in floating-point mode.</td></tr>
 						<tr><th scope="row"><code>different</code></th><td>Bare. Excludes the immediately preceding generated number from the next generation, including the first draw of a fresh unique pool and floating-point draws.</td></tr>
 						<tr><th scope="row"><code>link</code></th><td>An optional list of link labels, such as <code>attack; damage</code>. Labels match exactly after surrounding whitespace is ignored. A valid, unfrozen and unlocked clicked roll generates once for itself and each eligible live prepared roll that shares at least one label with it.</td></tr>
@@ -741,6 +742,7 @@
 					</tbody>
 				</table>
 				<p>Whenever a limit changes, WIC preserves the saved results and recorded skips. The capped totals of successful ordinary roll and reroll clicks determine the minimum number of saved results. If the history is shorter, WIC generates the missing numbers. WIC scans in generation order, considering recorded skips while permitted by <code>reroll-limit</code> and stopping when it reaches <code>limit</code> considered results or the end of the history. The last considered result contributes to the counter. If there are zero considered results, the roll withdraws its contribution.</p>
+				<p>For example, if a roll is the only contributor to a counter and its saved results are <code>0.1</code> and <code>0.85</code>, lowering <code>limit</code> to one restores <code>0.1</code>. Lowering it to zero returns the counter to zero.</p>
 				<p>Generation uses <code>unique</code> and <code>different</code> for every new number, including a reroll replacement or automatic generation after a limit change. Reusing a saved result consumes no additional pool entry. Resetting or removing the roll clears its pool.</p>
 				<p>For linked rolls A with <code>link="attack"</code>, B with <code>link="attack; damage"</code> and C with <code>link="damage"</code>, clicking an eligible A rolls A and also B if B is eligible. Clicking an eligible B rolls B and each of A and C that is eligible. WIC matches live prepared rolls, including rolls in clones and detached picker template expansions. It determines the participants before generating and applies all their changes in one game-state update. A linked roll generates only once per shared click, even if it shares several labels with the clicked roll. Rerolls and automatic generation affect only their own roll.</p>
 				<p>For example, after rolls of 2, 5 and 4, lowering <code>limit</code> to two makes the considered results 2 and 5. Skipping the 2 brings the saved 4 into consideration. This roll's tally contribution for the number 2 becomes zero. The roll's own list and each reroll's list can contribute to the same counter as the last considered result, and WIC adds each contribution independently. Resetting or removing the roll clears the saved history and withdraws all of its counter and tally contributions, including the rerolls' lists.</p>
@@ -760,7 +762,8 @@
 						<tr><th scope="row"><code>contributions</code></th><td>An optional list of <code>label += expression</code> entries. WIC multiplies each current amount by the number of considered skips belonging to this reroll, using the same validation and zero-count withdrawal as the roll's list.</td></tr>
 					</tbody>
 				</table>
-				<p>A reroll follows its roll's freeze state. Its result expression and contribution list continue to evaluate during freeze. Resetting the reroll alone preserves the roll's history and contributions. Removing the reroll preserves its recorded skips and keeps its list reactive in its original context until the roll is reset or removed. When WIC removes the paired roll, the surviving reroll loses its pairing and receives <code>.error</code>.</p>
+				<p>A reroll follows its roll's freeze state. If it pairs with an already frozen roll, WIC sets its initial lock using its own <code>lock</code> expression and the roll's held counts and skip limit. Resetting just that reroll recalculates its lock the same way. WIC holds the lock between resets until the roll becomes unfrozen. The result expression and contribution list continue to evaluate during freeze.</p>
+				<p>Resetting the reroll alone preserves the roll's history and contributions. Removing the reroll preserves its recorded skips and keeps its list reactive in its original context until the roll is reset or removed. When WIC removes the paired roll, the surviving reroll loses its pairing and receives <code>.error</code>.</p>
 			</section>
 
 			<section id="wic-summary" hidden>

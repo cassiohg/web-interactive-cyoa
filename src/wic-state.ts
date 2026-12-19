@@ -20,6 +20,10 @@ import { createTallyStore } from './tallies';
 import { TEMPLATE_NESTING_LIMIT } from './template-nesting';
 
 type CounterTotals = Partial<Record<string, number>>;
+type CounterContributions = Map<Element | RollCounterContribution, number>;
+
+// A rounded total can conceal part of an active contribution. The marker expires with the counter's last entry.
+const totalsWithRounding = new WeakSet<CounterContributions>();
 
 /** Identifies one roll-owned contribution or list, even when its source is a removed reroll. */
 export interface RollCounterContribution {
@@ -58,7 +62,7 @@ export interface WicState {
 	readonly displayCopies: DisplayCopiesState;
 	readonly setCounters: StoreSetter<CounterTotals>;
 	readonly setTallies: ReturnType<typeof createTallyStore>['setTallies'];
-	readonly contributions: Map<string, Map<Element | RollCounterContribution, number>>;
+	readonly contributions: Map<string, CounterContributions>;
 	readonly exclusiveGroups: Map<string, Map<ExclusiveGroupMember, (() => boolean) | null>>;
 	readonly expressionContext: Record<string, unknown>;
 	readonly expressionReaders: ReturnType<typeof createExpressionReaders>;
@@ -128,6 +132,25 @@ export function initializeWicState(
 	};
 }
 
+/** Replacing or withdrawing an amount must leave a sum of the active amounts, even after a rounded addition. */
+function updatedCounterTotal(
+	entries: CounterContributions, current: number, previous: number | undefined, amount: number | undefined,
+): number {
+	// An overflowed total persists until global reset. Otherwise, only safe integer changes can always use a difference.
+	if (!Number.isFinite(current)) return current;
+	if (amount !== undefined && !Number.isSafeInteger(amount)) totalsWithRounding.add(entries);
+	if (previous !== undefined && totalsWithRounding.has(entries)) {
+		let total = 0;
+		for (const value of entries.values()) total += value;
+		return total;
+	}
+
+	// A new contribution comes last in the same order used above, so adding it never requires a second traversal.
+	const total = current + ((amount ?? 0) - (previous ?? 0));
+	if (!Number.isSafeInteger(total)) totalsWithRounding.add(entries);
+	return total;
+}
+
 /**
  * Replaces one contribution and stages the affected counter total.
  * @param wic Shared counters and active contributions for this WIC lifetime.
@@ -150,11 +173,10 @@ export function updateCounterContribution(
 	if (!entries.size) wic.contributions.delete(label);
 	logCounterContributionChange(configuration, label, amount);
 
-	// Apply only this contribution's change to the latest total, including earlier writes in the same batch.
-	const difference = (amount ?? 0) - (previous ?? 0);
+	// The draft includes earlier writes in this batch, including other contributions to the same label.
 	const key = counterKey(label);
 	wic.setCounters(draft => {
-		const total = (draft[key] ?? 0) + difference;
+		const total = updatedCounterTotal(entries, draft[key] ?? 0, previous, amount);
 		if (!Number.isFinite(total) && draft[key] !== total) {
 			const attributeName = 'attributeName' in source ? source.attributeName : 'contributions';
 			diagnostics.error({

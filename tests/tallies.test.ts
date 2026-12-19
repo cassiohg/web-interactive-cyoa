@@ -136,6 +136,16 @@ describe('tally storage and contributions', () => {
 			updateTallyContribution(state, source, hits, new Map([[3, 2], [4, 2]]));
 			flush();
 			expect(observations).toEqual([0, 1, 2]);
+
+			// Removing the final occurrence releases the key. A reader of that missing number must still react later.
+			updateTallyContribution(state, source, hits);
+			updateTallyContribution(state, source, other);
+			flush();
+			expect(observations).toEqual([0, 1, 2, 0]);
+			state.setTallies(draft => { expect(Object.keys(draft)).toEqual([]); });
+			updateTallyContribution(state, source, hits, new Map([[3, 1]]));
+			flush();
+			expect(observations).toEqual([0, 1, 2, 0, 1]);
 		} finally {
 			dispose();
 		}

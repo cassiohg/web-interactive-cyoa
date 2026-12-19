@@ -197,7 +197,7 @@ export function setupReactivity(
 		} else if (configuration.kind === 'roll') {
 			setupRollReactivity(configuration, state, evaluationEnabled, freezeEnabled);
 		} else if (configuration.kind === 'reroll') {
-			setupRerollReactivity(configuration, state, evaluationEnabled);
+			setupRerollReactivity(configuration, state, evaluationEnabled, freezeEnabled);
 		} else if (configuration.kind === 'picker') {
 			const readFreeze = createExpressionReader(configuration, 'freeze', state);
 			createEffect(() => freezeEnabled() ? Boolean(readFreeze?.()) : undefined, frozen => {

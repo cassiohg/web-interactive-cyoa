@@ -565,7 +565,7 @@ export function removeElements(state: WicState, roots: Iterable<Element>): void 
 		} else if (configuration.kind === 'roll') {
 			removeRoll(state, configuration, elements);
 		} else if (configuration.kind === 'reroll') {
-			removeReroll(configuration);
+			removeReroll(state, configuration);
 		}
 		// Disposing the element's reactive behavior also withdraws its active counter contributions.
 		configuration.disposeReactivity?.();

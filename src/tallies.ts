@@ -1,6 +1,7 @@
 import { createStore } from '@solidjs/signals';
 import type { WicElementConfiguration } from './configuration-data';
 import { diagnostics } from './diagnostics';
+import type { Roll } from './rolls';
 import type { WicState } from './wic-state';
 
 type TallyTotals = Partial<Record<string, number>>;
@@ -9,7 +10,7 @@ type TallyTotals = Partial<Record<string, number>>;
 export interface RollTally {
 	readonly label: string;
 	size: number | null;
-	counts: Map<number, number>;
+	readonly counts: Map<number, number>;
 }
 
 /** WIC identifiers cannot contain a colon. The prefix also protects special store property names. */
@@ -45,41 +46,95 @@ export function countTallyResults(
 	return counts;
 }
 
+/** The setter draft includes the other rolls' pending writes to the same number in this update. */
+function applyTallyCount(
+	draft: TallyTotals, configuration: WicElementConfiguration, tally: RollTally, value: number, count: number,
+): void {
+	const { label, counts } = tally;
+	const previous = counts.get(value) ?? 0;
+	if (previous === count) return;
+	if (count) counts.set(value, count);
+	else counts.delete(value);
+
+	// An absent number reads as zero. Drop its key when the last contributing roll withdraws it.
+	const key = tallyKey(label, value);
+	const total = (draft[key] ?? 0) + (count - previous);
+	if (total) draft[key] = total;
+	else delete draft[key];
+	diagnostics.providedStateChange(configuration, 'tally', count, label, value);
+}
+
+/**
+ * Updates just the numbers entering and leaving each tally on an ordinary click.
+ * @param state The shared tally totals.
+ * @param roll The participating roll with one new considered result at the end of its history.
+ */
+export function appendRollTallies(state: WicState, roll: Roll): void {
+	const { configuration, results, consideredResultPositions: positions } = roll;
+	const result = results[results.length - 1]!;
+	for (const tally of roll.tallies) {
+		const { size, counts } = tally;
+		if (size === 0) continue;
+
+		// Only a full, limited tally loses an occurrence. Skipped positions never occupy a place in its suffix.
+		const leavingPosition = size === null ? undefined : positions.at(-size - 1);
+		const leaving = leavingPosition === undefined ? undefined : results[leavingPosition];
+		if (leaving === result) continue;
+		state.setTallies(draft => {
+			if (leaving !== undefined) applyTallyCount(draft, configuration, tally, leaving, counts.get(leaving)! - 1);
+			applyTallyCount(draft, configuration, tally, result, (counts.get(result) ?? 0) + 1);
+		});
+	}
+}
+
 /**
  * Replaces one roll's occurrences for a tally and stages the corresponding changes in the shared totals.
  * @param state The shared tally store.
  * @param configuration The roll contributing to the tally, for diagnostics.
  * @param tally The roll's tally record retaining its previous occurrence counts.
- * @param counts The replacement counts; an empty map withdraws the tally contribution.
+ * @param counts The replacement counts. Omit to withdraw the tally contribution.
  */
 export function updateTallyContribution(
-	state: WicState, configuration: WicElementConfiguration, tally: RollTally, counts: Map<number, number>,
+	state: WicState, configuration: WicElementConfiguration, tally: RollTally, counts?: ReadonlyMap<number, number>,
 ): void {
-	const { label, counts: previous } = tally;
-	if (!previous.size && !counts.size) return;
-
-	// Apply differences using the setter draft so the total includes other rolls' pending writes in this update.
+	if (!tally.counts.size && !counts?.size) return;
 	state.setTallies(draft => {
-		for (const [value, count] of counts) {
-			const difference = count - (previous.get(value) ?? 0);
-			if (!difference) continue;
-			const key = tallyKey(label, value);
-			draft[key] = (draft[key] ?? 0) + difference;
-			diagnostics.providedStateChange(configuration, 'tally', count, label, value);
+		for (const value of tally.counts.keys()) {
+			if (!counts?.has(value)) applyTallyCount(draft, configuration, tally, value, 0);
 		}
-		for (const [value, count] of previous) {
-			if (counts.has(value)) continue;
-			const key = tallyKey(label, value);
-			draft[key] = (draft[key] ?? 0) - count;
-			diagnostics.providedStateChange(configuration, 'tally', 0, label, value);
+		if (counts) {
+			for (const [value, count] of counts) applyTallyCount(draft, configuration, tally, value, count);
 		}
 	});
-	tally.counts = counts;
 }
 
-/** Zeroes all shared tally counts during a global reset after withdrawing each roll's occurrences. */
+/**
+ * Recounts each tally when skips, limits or tally sizes can change earlier considered positions.
+ * @param state The shared tally totals.
+ * @param roll The roll with its current considered positions and applied sizes.
+ */
+export function applyRollTallies(state: WicState, roll: Roll): void {
+	for (const tally of roll.tallies) {
+		const counts = countTallyResults(roll.results, roll.consideredResultPositions, tally.size);
+		updateTallyContribution(state, roll.configuration, tally, counts);
+	}
+}
+
+/**
+ * Withdraws just the occurrences owned by a roll.
+ * @param state The shared tally totals.
+ * @param roll The roll being reset or removed.
+ */
+export function withdrawRollTallies(state: WicState, roll: Roll): void {
+	for (const tally of roll.tallies) updateTallyContribution(state, roll.configuration, tally);
+}
+
+/**
+ * Clears shared tally counts after withdrawing each roll's occurrences during a global reset.
+ * @param state The shared tally totals.
+ */
 export function clearTallyTotals(state: WicState): void {
 	state.setTallies(draft => {
-		for (const key of Object.keys(draft)) draft[key] = 0;
+		for (const key of Object.keys(draft)) delete draft[key];
 	});
 }
