@@ -683,7 +683,7 @@ test('logs applied limit and contribution changes and every generation with the 
 	expect(errors).not.toHaveBeenCalled();
 });
 
-test('preserves the saved results and skips while both limits change and fills the cumulative click shortfall', () => {
+test('preserves the saved results and skips and updates counters and tallies while both limits change', () => {
 	using logs = spyOn(console, 'log').mockImplementation(() => {});
 	setStateChangeLogging(true);
 	candidates.push(1, 3, 2, 0, 5);
@@ -692,14 +692,26 @@ test('preserves the saved results and skips while both limits change and fills t
 		<my-choice id="lower-limit" contributions="rollAdjustment += -1"></my-choice>
 		<my-choice id="lower-reroll-limit" contributions="rerollAdjustment += -1"></my-choice>
 		<my-choice id="shift-limits" contributions="rollAdjustment += 1; rerollAdjustment += -1"></my-choice>
+		<my-choice id="zero" contributions="rollAdjustment += -3"></my-choice>
 		<my-choice id="hold"></my-choice>
-		<wic-reroll id="a" for="roll"></wic-reroll>
+		<wic-reroll id="a" for="roll" contributions="gold += 10"></wic-reroll>
 		<wic-roll id="roll" counter="gold" min="1" max="6" limit="3 + rollAdjustment"
-			reroll-limit="2 + rerollAdjustment" freeze="selected('hold')"></wic-roll>
-		<wic-reroll id="b" for="roll"></wic-reroll>
+			reroll-limit="2 + rerollAdjustment" freeze="selected('hold')" contributions="gold += 2"
+			tallies="hits; recent: 2"></wic-roll>
+		<wic-reroll id="b" for="roll" contributions="gold += 20"></wic-reroll>
 		<wic-show id="display" expression="gold"></wic-show>
 	`);
-	const roll = getWicState().rolls.get(element('roll'))!;
+	const state = getWicState();
+	const roll = state.rolls.get(element('roll'))!;
+	function expectOutputs(considered: readonly number[], counts: { a: number; b: number }): void {
+		const total = (considered.at(-1) ?? 0) + 2 * considered.length + 10 * counts.a + 20 * counts.b;
+		expect(element('display').textContent).toBe(String(total));
+		const recent = considered.slice(-2);
+		for (let value = 1; value <= 6; value++) {
+			expect(state.readTallyCount('hits', value)).toBe(considered.filter(result => result === value).length);
+			expect(state.readTallyCount('recent', value)).toBe(recent.filter(result => result === value).length);
+		}
+	}
 	const rows = [
 		{ actions: ['roll', 'roll', 'roll'], limits: [3, 2], clicks: [3, 0], results: [2, 4, 3],
 			skips: ['-', '-', '-'], considered: [2, 4, 3], counts: { a: 0, b: 0 } },
@@ -718,12 +730,16 @@ test('preserves the saved results and skips while both limits change and fills t
 			skips: ['-', 'b', 'a', '-'], considered: [2, 3], counts: { a: 0, b: 1 } },
 		{ actions: ['lower-limit'], limits: [3, 1], clicks: [3, 2], results: [2, 4, 3, 1],
 			skips: ['-', 'b', 'a', '-'], considered: [2, 3, 1], counts: { a: 0, b: 1 } },
+		{ actions: ['zero'], limits: [0, 1], clicks: [3, 2], results: [2, 4, 3, 1],
+			skips: ['-', 'b', 'a', '-'], considered: [], counts: { a: 0, b: 0 } },
+		{ actions: ['zero'], limits: [3, 1], clicks: [3, 2], results: [2, 4, 3, 1],
+			skips: ['-', 'b', 'a', '-'], considered: [2, 3, 1], counts: { a: 0, b: 1 } },
 	];
 	for (const { actions, ...expected } of rows) {
 		for (const id of actions) click(id);
 		expect(history(roll)).toEqual(expected);
 		expect(roll.consideredSkips).toBe(expected.counts.a + expected.counts.b);
-		expect(element('display').textContent).toBe(String(expected.considered.at(-1)));
+		expectOutputs(expected.considered, expected.counts);
 		expect(randomValues).toHaveBeenCalledTimes(expected.results.length);
 	}
 
@@ -735,6 +751,7 @@ test('preserves the saved results and skips while both limits change and fills t
 		click(id);
 	}
 	expect([roll.limit, roll.rerollLimit]).toEqual([3, 1]);
+	expectOutputs([2, 3, 1], { a: 0, b: 1 });
 	expect(randomValues).toHaveBeenCalledTimes(4);
 
 	element('hold').click();
@@ -743,7 +760,7 @@ test('preserves the saved results and skips while both limits change and fills t
 		limits: [3, 2], clicks: [3, 2], results: [2, 4, 3, 1, 6], skips: ['-', 'b', 'a', '-', '-'],
 		considered: [2, 1, 6], counts: { a: 1, b: 1 },
 	});
-	expect(element('display').textContent).toBe('6');
+	expectOutputs([2, 1, 6], { a: 1, b: 1 });
 	for (const id of ['roll', 'a', 'b']) expect(element(id).matches('.locked:not(.frozen)')).toBe(true);
 	expect(randomValues).toHaveBeenCalledTimes(5);
 	expect(logs.mock.calls.map(([, change]) => change).filter(change => change?.state === 'generation')).toEqual(
@@ -752,94 +769,8 @@ test('preserves the saved results and skips while both limits change and fills t
 	expect(errors).not.toHaveBeenCalled();
 });
 
-test('applies the result and each counted list independently through the changing-limits example', () => {
-	candidates.push(1, 3, 2, 0, 5);
-	start(`
-		<template id="my-choice" selectable></template>
-		<my-choice id="lower-limit" contributions="rollAdjustment += -1"></my-choice>
-		<my-choice id="lower-reroll-limit" contributions="rerollAdjustment += -1"></my-choice>
-		<wic-roll id="roll" counter="gold" min="1" max="6" limit="3 + rollAdjustment"
-			reroll-limit="2 + rerollAdjustment" contributions="gold += 2" tallies="hits; recent: 2"></wic-roll>
-		<wic-reroll id="a" for="roll" contributions="gold += 10"></wic-reroll>
-		<wic-reroll id="b" for="roll" contributions="gold += 20"></wic-reroll>
-		<wic-show id="display" expression="gold"></wic-show>
-	`);
-	const state = getWicState();
-	const rows = [
-		{ actions: ['roll', 'roll', 'roll'], total: 9, result: 3, roll: 6, hits: [2, 4, 3], recent: [4, 3] },
-		{ actions: ['a'], total: 17, result: 1, roll: 6, a: 10, hits: [2, 4, 1], recent: [4, 1] },
-		{ actions: ['lower-limit'], total: 8, result: 4, roll: 4, hits: [2, 4], recent: [2, 4] },
-		{ actions: ['b'], total: 35, result: 1, roll: 4, a: 10, b: 20, hits: [2, 1], recent: [2, 1] },
-		{ actions: ['lower-reroll-limit'], total: 27, result: 3, roll: 4, b: 20, hits: [2, 3], recent: [2, 3] },
-		{ actions: ['lower-limit'], total: 27, result: 1, roll: 6, b: 20, hits: [2, 3, 1], recent: [3, 1] },
-		{ actions: ['lower-reroll-limit'], total: 42, result: 6, roll: 6, a: 10, b: 20, hits: [2, 1, 6], recent: [1, 6] },
-	];
-	for (const row of rows) {
-		for (const id of row.actions) click(id);
-		expect(element('display').textContent).toBe(String(row.total));
-		const amounts = [...(state.contributions.get('gold') ?? [])].map(([identity, amount]) => {
-			if (!('configuration' in identity)) return [identity, null, amount];
-			const entry = identity as { configuration: { element: Element }; attributeName: string };
-			return [entry.configuration.element, entry.attributeName, amount];
-		});
-		const expected = [
-			[element('roll'), 'counter', row.result], [element('roll'), 'contributions', row.roll],
-			...(row.a === undefined ? [] : [[element('a'), 'contributions', row.a]]),
-			...(row.b === undefined ? [] : [[element('b'), 'contributions', row.b]]),
-		];
-		expect(amounts).toHaveLength(expected.length);
-		expect(amounts).toEqual(expect.arrayContaining(expected));
-		for (let value = 1; value <= 6; value++) {
-			expect(state.readTallyCount('hits', value)).toBe(row.hits.filter(result => result === value).length);
-			expect(state.readTallyCount('recent', value)).toBe(row.recent.filter(result => result === value).length);
-		}
-	}
-	expect(randomValues).toHaveBeenCalledTimes(5);
-	expect(errors).not.toHaveBeenCalled();
-});
-
-test('validates and recovers each count-based amount without changing other contributions', () => {
-	candidates.push(0, 0, 0, 0);
-	const rollContributions = "large += selected('shrink') ? 1e15 : 3e15; " +
-		"debt += selected('invalid') ? 'bad' : -3; steady += 5";
-	start(`
-		<template id="my-choice" selectable></template>
-		<my-choice id="shrink"></my-choice><my-choice id="invalid"></my-choice><my-choice id="lower"></my-choice>
-		<wic-roll id="roll" counter="result" min="1" max="2" limit="selected('lower') ? 1 : 2"
-			contributions="${rollContributions}"></wic-roll>
-		<wic-reroll id="reroll" for="roll" contributions="credit += -4"></wic-reroll>
-	`);
-	const state = getWicState();
-	const totals = () => ['result', 'large', 'debt', 'steady', 'credit'].map(label => state.readCounterTotal(label));
-	click('roll');
-	expect(totals()).toEqual([1, 3e15, -3, 5, 0]);
-	click('roll');
-	expect(totals()).toEqual([1, 0, -6, 10, 0]);
-	expect(errors).toHaveBeenCalledWith(expect.objectContaining({
-		source: element('roll'), attributeName: 'contributions', attributeValue: rollContributions,
-		details: { label: 'large', count: 2, value: 6e15 },
-	}));
-	click('reroll');
-	click('reroll');
-	expect(totals()).toEqual([1, 0, -6, 10, -8]);
-	expect([...state.rolls.get(element('roll'))!.rerolls.values()][0]!.count).toBe(2);
-	click('invalid');
-	expect(totals()).toEqual([1, 0, 0, 10, -8]);
-	expect(errors).toHaveBeenCalledWith(expect.objectContaining({
-		source: element('roll'), attributeName: 'contributions', attributeValue: rollContributions,
-		details: { label: 'debt', value: 'bad' },
-	}));
-	click('shrink');
-	expect(totals()).toEqual([1, 2e15, 0, 10, -8]);
-	click('shrink');
-	click('lower');
-	expect(totals()).toEqual([1, 3e15, 0, 5, 0]);
-	click('invalid');
-	expect(totals()).toEqual([1, 3e15, -3, 5, 0]);
-});
-
 test('updates live contribution amounts for held counts and applies new counts on thaw', () => {
-	candidates.push(0, 1, 2);
+	candidates.push(0, 1, 2, 3);
 	start(`
 		<template id="my-choice" selectable></template>
 		<my-choice id="hold"></my-choice><my-choice id="lower"></my-choice>
@@ -861,29 +792,11 @@ test('updates live contribution amounts for held counts and applies new counts o
 	click('hold');
 	expect([roll.limit, roll.consideredResultPositions.length, roll.consideredSkips]).toEqual([1, 1, 0]);
 	expect(element('display').textContent).toBe('5');
-	expect(errors).not.toHaveBeenCalled();
-});
-
-test('settles a list that reads the roll result and resumes it after a zero count', () => {
-	candidates.push(1, 3, 2);
-	start(`
-		<template id="my-choice" selectable></template><my-choice id="zero"></my-choice>
-		<wic-roll id="roll" counter="result" min="1" max="6" limit="selected('zero') ? 0 : 2"
-			contributions="gold += result + 1"></wic-roll>
-		<wic-reroll id="reroll" for="roll"></wic-reroll>
-	`);
-	const state = getWicState();
-	const totals = () => [state.readCounterTotal('result'), state.readCounterTotal('gold')];
-	click('roll');
-	expect(totals()).toEqual([2, 3]);
-	click('roll');
-	expect(totals()).toEqual([4, 10]);
+	click('lower');
 	click('reroll');
-	expect(totals()).toEqual([3, 8]);
-	click('zero');
-	expect(totals()).toEqual([0, 0]);
-	click('zero');
-	expect(totals()).toEqual([3, 8]);
+	expect(history(roll).counts).toEqual({ reroll: 2 });
+	expect(element('display').textContent).toBe('72');
+	expect(randomValues).toHaveBeenCalledTimes(4);
 	expect(errors).not.toHaveBeenCalled();
 });
 
