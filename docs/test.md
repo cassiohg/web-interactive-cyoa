@@ -49,6 +49,8 @@ bun run tests/check-vitedev.cjs
 
 Each root `*.test.ts` suite shares its basename with a `src/` module and exercises that module's exported functions. When a function calls another module, assert the caller's behavior and leave the dependency's detailed cases in its own suite. The standalone `check-*.cjs` browser scripts run separately and cover startup through the distributed script and the Vite development server.
 
+When writing or updating tests, if you already know another test in a better-suited file covers the same behavior, remove any redundant case and improve the existing test in that file to preserve the intended coverage.
+
 ## Run source checks
 
 Run `bun run test` to check TypeScript and run all source suites without building or launching Chrome.
@@ -60,14 +62,14 @@ bun run typecheck
 bun test tests/readiness.test.ts tests/elements-initialization.test.ts
 ```
 
-Change the file arguments to select other suites. Run typechecking as well because Bun transpiles TypeScript when executing tests. The source suites use controlled DOM and event inputs. Use the browser checks for native event timing and startup.
+Change the file arguments to select other suites. Run typechecking as well because Bun transpiles TypeScript when executing tests. The source suites use controlled DOM and event inputs. Use the browser checks for native event timing, startup and representative interactions through the built script.
 
 ## Choose browser checks
 
 | Command | Purpose |
 | --- | --- |
 | `bun run tests/check-bundle.cjs` | Verify classic-script startup without dependency requests, runtime errors or added globals. |
-| `bun run tests/check-runtime.cjs` | Verify native initialization timing, one-time settings and template expansion using the built script. Exercise deterministic rolls, reroll targeting, frozen pairings, limit changes and shared counters and tallies through clone removal and bounded reset. |
+| `bun run tests/check-runtime.cjs` | Verify native initialization and rendering timing, one-time setup, representative browser clicks and reactive DOM publication, native random draws and reset using the built script. |
 | `bun run tests/check-preparation.cjs` | Verify combined template expansion, scoped substitution, directive cleanup and diagnostic sources using the built script. |
 | `bun run tests/check-cloning.cjs` | Verify clone creation, removal order, reset and placement checks using the built script. |
 | `bun run tests/check-summary.cjs` | Verify mirror rendering, DOM synchronization, cycle exclusions, and clone and reset integration using the built script. |
