@@ -50,7 +50,7 @@ describe('configuration expression syntax', () => {
 	});
 
 	test.each([
-		['0', 0], ['1.25', 1.25], ['true', true], ['false', false], ['"text;:+=value"', 'text;:+=value'],
+		['0', 0], ['1.25', 1.25], ['2e3', 2000], ['true', true], ['false', false], ['"text;:+=value"', 'text;:+=value'],
 		["'escaped\\'text'", "escaped'text"], [String.raw`"\x41\u0042\u{1F600}\141++"`, 'AB😀a++'],
 	])('decodes the literal %s while retaining its spelling', (raw, value) => {
 		expect(parseConfigurationExpression(raw)).toEqual({ expression: { type: 'Literal', raw, value } });
@@ -173,16 +173,15 @@ describe('configuration expression syntax', () => {
 	});
 
 	test.each([
-		['0x2', 2], ['0Xf_f', 255], ['0b10', 2], ['0B1_000', 8], ['0o2', 2], ['0O1_0', 8],
-		['1_000', 1000], ['1_0.2_5', 10.25], ['.0_2e+0_2', 2], ['2_0e-1', 2],
-	])('reads the numeric literal %s in a tally lookup', (raw, value) => {
+		['1_000', 1000], ['1_0.2_5', 10.25], ['.0_2e+0_2', 2], ['2_0E-1', 2],
+	])('reads the decimal literal %s with digit separators in a tally lookup', (raw, value) => {
 		expect(parseConfigurationExpression(`hits[${raw}]`)).toMatchObject({
 			expression: { type: 'MemberExpression', property: { type: 'Literal', raw, value } },
 		});
 	});
 
 	test.each([
-		'0x', '0x_2', '0b12', '0o8', '0_2', '01_2', '1__0', '1_', '1_.0', '1._0', '1e_3', '1_0e+', '0x2n', '0x2.5',
+		'0_2', '01_2', '1__0', '1_', '1_.0', '1._0', '1e_3', '1_0e+',
 	])('rejects the malformed numeric literal %s in a tally lookup', raw => {
 		expect(parseConfigurationExpression(`hits[${raw}]`)).toHaveProperty('reason', expect.any(String));
 	});

@@ -175,7 +175,7 @@ ${indexedMarkup}
 		<reset-choice id="tally-size-one" selectable contributions="tallySizeDelta += -1"></reset-choice>
 		<reset-choice id="tally-size-zero" selectable contributions="tallySizeDelta += -2"></reset-choice>
 		<reset-choice id="tally-size-invalid" selectable contributions="tallySizeDelta += -1"></reset-choice>
-		<wic-show id="tally-only-totals" expression="only + ':' + only[only] + ':' + only[0x2] + ':' + only[3]
+		<wic-show id="tally-only-totals" expression="only + ':' + only[only] + ':' + only[2_0 / 10] + ':' + only[3]
 			+ ':' + recentOnly[2] + ':' + recentOnly[3]"></wic-show>
 		<wic-roll id="restricted-unique" counter="restrictedUnique" min="1" max="3" unique different>
 			<button type="button">Roll unique and different</button>

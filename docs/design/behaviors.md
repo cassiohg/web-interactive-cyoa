@@ -211,6 +211,8 @@ Several configurations expect expressions to return a boolean, numeric or string
 2. Counter labels can be used as variables inside expressions and supply their current counter values. The state function names and `round`, `ceil`, and `floor` are reserved.
 3. `label[expression]` reads the [tally](#tallies) for the number given by the expression. For example, `hits[3]` reads the count of threes and `hits[lastRoll]` reads the count of the number in the `lastRoll` counter. A bare `hits` reads the `hits` counter, unrelated to any tally.
 
+Numeric literals use decimal notation, including fractions and scientific notation. Optional digit separators (`_`) may appear between digits in the integer, fractional or exponent part according to JavaScript's decimal literal rules. For example, `1_000` represents `1000`.
+
 Designers can use [`{id:attribute}`](#copying) to supply any part of an expression. WIC resolves copies before parsing the expression.
 
 A WIC identifier follows JavaScript's `IdentifierName` character rules, without JavaScript reserved-word filtering. Identifier characters must be written directly; Unicode escape sequences are not supported. The names `true` and `false` are reserved WIC boolean literals and cannot be identifiers. The names `null` and `this` are ordinary counter labels in expressions and do not represent JavaScript's null value or this binding.
@@ -1031,7 +1033,7 @@ The `@` attribute sets the substitution string for [scope parameters](#scope-par
 
 Each substitution string can contain multiple Unicode code points. WIC rejects a nonempty setting containing any of these characters because they are part of expression, copy, or selector syntax.
 
-- ASCII letters (`a`–`z` and `A`–`Z`), ASCII digits (`0`–`9`), and `_` form identifiers such as counter labels. Digits and `.` form numeric literals, and `.` also introduces CSS class selectors.
+- ASCII letters (`a`–`z` and `A`–`Z`), ASCII digits (`0`–`9`), and `_` form identifiers such as counter labels. Digits, `.` and `_` are used in decimal literals, and `.` also introduces CSS class selectors.
 - `-`, `+`, `*`, `/`, `^`, and `%` are used in arithmetic operators. `?`, `!`, `&`, `=`, `|`, `>`, and `<` are used in conditional, logical, or comparison operators.
 - `(` and `)` group expressions and function arguments. `,` separates arguments and CSS selectors, `;` separates configuration list entries, and `:` separates labels from expressions and also appears in conditional expressions and CSS pseudo-selectors.
 - `{` and `}` enclose [copy addresses](#copy-addresses). The colon inside the braces separates the ID from the attribute name.

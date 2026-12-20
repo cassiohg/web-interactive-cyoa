@@ -34,18 +34,18 @@ const CLOSE_PARENTHESIS = ')'.charCodeAt(0);
 
 // JavaScript permits a separator only between digits of the same part of a number.
 const DIGITS = String.raw`\d(?:_?\d)*`;
-const NUMERIC_LITERAL = new RegExp([
-	String.raw`0x[\da-f](?:_?[\da-f])*`, String.raw`0b[01](?:_?[01])*`, String.raw`0o[0-7](?:_?[0-7])*`,
+const DECIMAL_LITERAL = new RegExp(
 	String.raw`(?:(?:0|[1-9](?:_?\d)*)(?:\.(?:${DIGITS})?)?|\.${DIGITS})(?:e[+-]?${DIGITS})?`,
-].join('|'), 'iy');
+	'iy',
+);
 
 /** Uses jsep's operators and expression nodes with WIC's stricter expression and argument boundaries. */
 class SyntaxParser extends Jsep {
 	override gobbleNumericLiteral(): jsep.Literal {
-		// Extend jsep's decimal reader at the token boundary so quoted strings and identifiers remain untouched.
-		NUMERIC_LITERAL.lastIndex = this.index;
-		const raw = NUMERIC_LITERAL.exec(this.expr)?.[0];
-		if (!raw || (!raw.includes('_') && !/^0[box]/i.test(raw))) return super.gobbleNumericLiteral();
+		// Handle digit separators at the token boundary so quoted strings and identifiers remain untouched.
+		DECIMAL_LITERAL.lastIndex = this.index;
+		const raw = DECIMAL_LITERAL.exec(this.expr)?.[0];
+		if (!raw?.includes('_')) return super.gobbleNumericLiteral();
 		this.index += raw.length;
 		return { type: 'Literal', raw, value: Number(raw.replaceAll('_', '')) };
 	}
