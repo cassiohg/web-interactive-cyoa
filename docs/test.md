@@ -5,7 +5,7 @@ Use this guide to select and execute those checks. Product behavior is defined i
 
 ## Prerequisites
 
-Run commands from the repository root. Use the Bun version declared in `package.json`. If dependencies are not installed, run:
+Run commands from the repository root. Use Bun 1.4.4 or newer, following the minimum version declared in `package.json`. If dependencies are not installed, run:
 
 ```sh
 bun install
