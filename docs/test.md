@@ -89,5 +89,3 @@ Distinguish an assertion failure from a setup or harness failure. Restricted env
 
 Browser preparation runs before local servers start. Installer status goes to stderr; download/extraction failures appear as setup errors in the JSON report. If an interrupted install leaves an incomplete version directory, remove only
 that directory identified by the installer error and rerun the browser command.
-
-Record the command, exit status, relevant failure and report path in the task's recovery log. Keep per-run results in that log and the generated reports ratherthan this execution guide.
