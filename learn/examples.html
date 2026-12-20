@@ -478,65 +478,53 @@
 
 			<section id="example-4">
 				<h2>Example 4</h2>
-				<p>Use the four roll buttons in order. Each rolls a number from 1 to 3. The first result for an option selects its first choice, and the second selects its second choice. If both choices for the rolled option are already selected, use the same button again until it selects an available choice.</p>
+				<p>Roll four times a number from 1 to 3. The first result for an option selects its first choice, and the second selects its second choice. If both choices for the rolled option are already selected, use the same button again until it selects an available choice.</p>
 				<div class="preview">
 					<h3>Try it</h3>
 					<div id="example4" class="demo">
-						<wic-clipboard id="roll-rules"
-							third-valid="roll3 > 0 && (roll3 != roll1 || roll3 != roll2)"
-							fourth-valid="roll4 > 0 &&
-								((roll1 == roll4 ? 1 : 0) + (roll2 == roll4 ? 1 : 0) + (roll3 == roll4 ? 1 : 0)) < 2"
-							hits="(roll1 == OPTION ? 1 : 0) + (roll2 == OPTION ? 1 : 0) +
-								(roll3 == OPTION && ({roll-rules:third-valid}) ? 1 : 0) +
-								(roll4 == OPTION && ({roll-rules:fourth-valid}) ? 1 : 0)">
-						</wic-clipboard>
-
 						<div class="choices rolls">
-							<wic-roll class="button" counter="roll1" min="1" max="3" limit="1">
-								Roll 1
-								<wic-show expression="roll1 ? roll1 + ' accepted' : 'Ready'"></wic-show>
-							</wic-roll>
-							<wic-roll class="button" counter="roll2" min="1" max="3" limit="roll1 > 0 ? 1 : 0">
-								Roll 2
-								<wic-show expression="roll2 ? roll2 + ' accepted' : (roll1 ? 'Ready' : 'Waiting')"></wic-show>
-							</wic-roll>
-							<wic-roll class="button" counter="roll3" min="1" max="3" freeze="roll2 == 0 || ({roll-rules:third-valid})">
-								Roll 3
-								<wic-show expression="roll3
-									? roll3 + (({roll-rules:third-valid}) ? ' accepted' : ' is full. Roll again.')
-									: (roll2 ? 'Ready' : 'Waiting')"></wic-show>
-							</wic-roll>
-							<wic-roll class="button" counter="roll4" min="1" max="3"
-								freeze="!({roll-rules:third-valid}) || ({roll-rules:fourth-valid})">
-								Roll 4
-								<wic-show expression="roll4
-									? roll4 + (({roll-rules:fourth-valid}) ? ' accepted' : ' is full. Roll again.')
-									: (({roll-rules:third-valid}) ? 'Ready' : 'Waiting')"></wic-show>
+							<wic-roll class="button" counter="roll" min="1" max="3" tallies="rolls" lock="choices4 >= 4">
+								Roll
+								<wic-show expression="roll"></wic-show>
 							</wic-roll>
 						</div>
 
-						<template id="roll-option-choice" arguments="OPTION;CHOICE;POINTS" contributions="points4 += POINTS"
-						          force-select="({roll-rules:hits}) >= CHOICE">
-							<p>Choice <wic-show expression="CHOICE"></wic-show></p>
+						<template id="roll-option-choice" arguments="OPTION;CHOICE;POINTS"
+						          force-select="rolls[OPTION] >= CHOICE" contributions="points4 += POINTS; choices4 += 1">
+							<p><placeholder for="choice-name"></placeholder></p>
 							<p>points +<wic-show expression="POINTS"></wic-show></p>
+						</template>
+						<template id="roll-option" arguments="OPTION;P1;P2">
+							<p><placeholder for="option-name"></placeholder></p>
+							<roll-option-choice>
+								<arguments option="OPTION" choice="1" points="P1"></arguments>
+								<replacement for="choice-name"><placeholder for="choice1-name"></placeholder></replacement>
+							</roll-option-choice>
+							<roll-option-choice>
+								<arguments option="OPTION" choice="2" points="P2"></arguments>
+								<replacement for="choice-name"><placeholder for="choice2-name"></placeholder></replacement>
+							</roll-option-choice>
 						</template>
 
 						<div class="choices">
-							<section>
-								<p>Option 1</p>
-								<roll-option-choice><arguments option="1" choice="1" points="2"></arguments></roll-option-choice>
-								<roll-option-choice><arguments option="1" choice="2" points="2"></arguments></roll-option-choice>
-							</section>
-							<section>
-								<p>Option 2</p>
-								<roll-option-choice><arguments option="2" choice="1" points="4"></arguments></roll-option-choice>
-								<roll-option-choice><arguments option="2" choice="2" points="1"></arguments></roll-option-choice>
-							</section>
-							<section>
-								<p>Option 3</p>
-								<roll-option-choice><arguments option="3" choice="1" points="1"></arguments></roll-option-choice>
-								<roll-option-choice><arguments option="3" choice="2" points="5"></arguments></roll-option-choice>
-							</section>
+							<roll-option>
+								<arguments option="1" p1="2" p2="2"></arguments>
+								<replacement for="option-name">Option 1</replacement>
+								<replacement for="choice1-name">Choice 1</replacement>
+								<replacement for="choice2-name">Choice 2</replacement>
+							</roll-option>
+							<roll-option>
+								<arguments option="2" p1="4" p2="1"></arguments>
+								<replacement for="option-name">Second option</replacement>
+								<replacement for="choice1-name">Choice A</replacement>
+								<replacement for="choice2-name">Choice B</replacement>
+							</roll-option>
+							<roll-option>
+								<arguments option="3" p1="1" p2="5"></arguments>
+								<replacement for="option-name">3rd option</replacement>
+								<replacement for="choice1-name">First choice</replacement>
+								<replacement for="choice2-name">Second choice</replacement>
+							</roll-option>
 						</div>
 
 						<div class="example-result">
@@ -550,7 +538,6 @@
 					<pre tabindex="0" role="region" aria-labelledby="htmlcaption4"><code class="language-html"
 						data-example="example4"></code></pre>
 				</figure>
-				<p>The first two rolls use <code>limit</code> because their results always have a choice available. The last two use <code>freeze</code> to keep the first valid result. The choices use <code>force-select</code> to select themselves after one or two accepted results for their option.</p>
 			</section>
 		</main>
 	</div>
