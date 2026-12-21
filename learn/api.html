@@ -578,12 +578,34 @@
 				<div class="example">
 					<div class="preview">
 						<h3>Animate a roll</h3>
-						<p>Roll a six-sided die. The result animates even when successive rolls produce the same number.</p>
+						<p>Roll a six-sided die. The animation uses the previous and current results to cycle through shuffled faces before revealing the new result, even when successive rolls produce the same number.</p>
 						<div class="demo">
 							<template id="example-show-animation">
 								<style>
-									.die-result { display: inline-block; animation: pop 300ms ease-out paused forwards; }
-									@keyframes pop { 50% { transform: scale(1.4); } }
+									.die-result {
+										--previous-face: var(--wic-previous-number, 1);
+										--face-offset: 0;
+										counter-reset: die-face calc(1 + mod(var(--wic-current-number, 1) -
+										                             1 + var(--face-offset), 6));
+										font-size: 0;
+										animation: rolling 500ms steps(1, end) 1ms paused forwards;
+									}
+									.die-result:not(:empty)::after {
+										content: counter(die-face);
+										font-size: 0.9375rem;
+									}
+									@keyframes rolling {
+										/* Nonzero offsets show other die faces. Zero reveals the result. */
+										0%   { --face-offset: calc(1 + mod(var(--previous-face) + 2, 5)); }
+										8%   { --face-offset: calc(1 + mod(var(--previous-face) + 4, 5)); }
+										17%  { --face-offset: calc(1 + mod(var(--previous-face) + 1, 5)); }
+										26%  { --face-offset: calc(1 + mod(var(--previous-face) + 3, 5)); }
+										37%  { --face-offset: calc(1 + mod(var(--previous-face), 5)); }
+										49%  { --face-offset: calc(1 + mod(var(--previous-face) + 4, 5)); }
+										63%  { --face-offset: calc(1 + mod(var(--previous-face) + 2, 5)); }
+										80%  { --face-offset: calc(1 + mod(var(--previous-face) + 1, 5)); }
+										100% { --face-offset: 0; }
+									}
 								</style>
 								<wic-roll id="die" min="1" max="6"><button type="button">Roll</button></wic-roll>
 								<p>Result: <wic-show for="die" class="die-result" animate></wic-show></p>
