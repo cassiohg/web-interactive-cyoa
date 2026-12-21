@@ -4,7 +4,8 @@ const { mkdtempSync, readFileSync, writeFileSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const { chromium } = require('playwright');
-const { CHROME_VERSION, ensureChrome } = require('./setup-chrome.cjs');
+const { CHROME_VERSION, ensureChrome } = require('./fixtures/setup-chrome.cjs');
+const { printBrowserReport } = require('./fixtures/browser-report.cjs');
 
 const outputDirectory = mkdtempSync(join(tmpdir(), 'wic-check-shows-'));
 const bundlePath = join(__dirname, '..', 'dist', 'wic.min.js');
@@ -532,6 +533,6 @@ async function runChecks(page) {
 		report.passed = Object.values(report.checks).every(Boolean);
 		if (!report.passed) process.exitCode = 1;
 		writeFileSync(join(outputDirectory, 'report.json'), JSON.stringify(report, null, 2) + '\n');
-		console.log(JSON.stringify(report, null, 2));
+		printBrowserReport(report);
 	}
 })();

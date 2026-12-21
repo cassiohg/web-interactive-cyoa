@@ -1,5 +1,6 @@
 const { chromium } = require('playwright');
-const { CHROME_VERSION, ensureChrome } = require('./setup-chrome.cjs');
+const { CHROME_VERSION, ensureChrome } = require('./fixtures/setup-chrome.cjs');
+const { printBrowserReport } = require('./fixtures/browser-report.cjs');
 const { mkdirSync, mkdtempSync, readFileSync, writeFileSync } = require('node:fs');
 const { createHash } = require('node:crypto');
 const { join, resolve } = require('node:path');
@@ -145,6 +146,6 @@ let server;
 		report.filesUnchanged = JSON.stringify(report.initialHashes) === JSON.stringify(report.finalHashes);
 		if (!report.filesUnchanged) { report.passed = false; process.exitCode = 1; }
 		writeFileSync(join(outputDirectory, 'report.json'), JSON.stringify(report, null, 2) + '\n');
-		console.log(JSON.stringify(report, null, 2));
+		printBrowserReport(report);
 	}
 })();

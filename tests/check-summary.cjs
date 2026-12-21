@@ -1,5 +1,6 @@
 const { chromium } = require('playwright');
-const { CHROME_VERSION, ensureChrome } = require('./setup-chrome.cjs');
+const { CHROME_VERSION, ensureChrome } = require('./fixtures/setup-chrome.cjs');
+const { printBrowserReport } = require('./fixtures/browser-report.cjs');
 const { createServer } = require('node:http');
 const { createHash } = require('node:crypto');
 const { mkdtempSync, readFileSync, writeFileSync } = require('node:fs');
@@ -486,6 +487,6 @@ async function checkDiagnostics(messages, checks) {
 		report.passed = Object.values(report.checks).every(Boolean);
 		if (!report.passed) process.exitCode = 1;
 		writeFileSync(join(outputDirectory, 'report.json'), JSON.stringify(report, null, 2) + '\n');
-		console.log(JSON.stringify(report, null, 2));
+		printBrowserReport(report);
 	}
 })();

@@ -1,5 +1,6 @@
 const { chromium } = require('playwright');
-const { CHROME_VERSION, ensureChrome } = require('./setup-chrome.cjs');
+const { CHROME_VERSION, ensureChrome } = require('./fixtures/setup-chrome.cjs');
+const { printBrowserReport } = require('./fixtures/browser-report.cjs');
 const { createServer } = require('node:http');
 const { mkdtempSync, readFileSync, writeFileSync } = require('node:fs');
 const { createHash } = require('node:crypto');
@@ -519,6 +520,6 @@ async function checkCase(context, origin, name) {
 		report.passed = Object.values(report.checks).every(Boolean);
 		if (!report.passed) process.exitCode = 1;
 		writeFileSync(join(root, 'report.json'), JSON.stringify(report, null, 2) + '\n');
-		console.log(JSON.stringify(report, null, 2));
+		printBrowserReport(report);
 	}
 })();
