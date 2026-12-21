@@ -114,7 +114,7 @@ export function applyConstantInstanceStates(configuration: PreparedInstanceConfi
 	const { element, mutableStates } = configuration;
 	const state = configuration.state ?? STATIC_INSTANCE_STATES;
 	const eligibleForClicks = configuration.selectablePresent;
-	if (!mutableStates?.hidden) setHidden(element, state.hidden, wic.hiddenStyles, wic.showAnimations);
+	if (!mutableStates?.hidden) setHidden(element, state.hidden, wic.hiddenStyles);
 	for (const name of CLASS_STATES) {
 		if (mutableStates?.[name]) continue;
 		const active = name === 'selectable' ? eligibleForClicks && !state.selectable : state[name];
@@ -339,7 +339,7 @@ export function setupInstanceReactivity(
 			previous => evaluationEnabled() ? state.hidden : previous,
 			(hidden, previous) => {
 				if (hidden === undefined) return;
-				setHidden(element, hidden, wic.hiddenStyles, wic.showAnimations);
+				setHidden(element, hidden, wic.hiddenStyles);
 				if (hidden !== (previous ?? false) && configuration.id !== null) {
 					diagnostics.stateChange(configuration.id, 'hidden', hidden, element);
 				}

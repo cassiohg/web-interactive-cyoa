@@ -3,7 +3,7 @@ import type { CapturedAttributes, WicElementConfiguration } from './configuratio
 import { diagnostics } from './diagnostics';
 import {
 	isInDisplayCopy, isInDisplayTree, observeDisplayCopies, requestDisplayUpdate, synchronizeDisplayCopies,
-	registerDisplayCopy, withdrawDisplayCopy,
+	registerDisplayCopy, withdrawDisplayCopy, type DisplayCopy,
 } from './display-copies';
 import { authoredInlineStyle, setHidden } from './hidden';
 import { copyMirror, findDuplicateId } from './mirror-copying';
@@ -35,7 +35,7 @@ interface Picker {
 	readonly matches: Set<Element>;
 	readonly menu: HTMLElement;
 	readonly emptyDisplay: HTMLElement;
-	readonly copies: Map<Element, Element>;
+	readonly copies: Map<Element, DisplayCopy>;
 	readonly collisions: Map<Element, string>;
 	emptyMenu?: readonly Node[];
 	emptyMenuCollision?: string;
@@ -55,7 +55,7 @@ export interface PickerState {
 export interface PickerUpdate {
 	readonly picker: Picker;
 	readonly sources: readonly Element[];
-	readonly replacements: ReadonlySet<Element>;
+	readonly replacements: ReadonlyMap<Element, DisplayCopy | undefined>;
 	readonly open: boolean;
 	readonly menuEmpty: boolean;
 	readonly changed: boolean;
@@ -186,7 +186,7 @@ export function registerPickers(
 			const emptyDisplay = element.ownerDocument.createElement('div');
 			emptyDisplay.style.display = 'contents';
 			const menu = element.ownerDocument.createElement('wic-picker-options');
-			setHidden(menu, true, state.hiddenStyles, state.showAnimations);
+			setHidden(menu, true, state.hiddenStyles);
 			emptyDisplay.append(...element.childNodes);
 			element.append(emptyDisplay, menu);
 			picker = {
@@ -279,7 +279,8 @@ export function handlePickerOptionClick(state: WicState, target: EventTarget): b
 	if (state.pickers.open !== picker || (target as Element).parentNode !== picker.menu) return true;
 	flush();
 	synchronizeDisplayCopies(state);
-	if (state.pickers.open !== picker || picker.frozen || picker.copies.get(source)?.parentNode !== picker.menu) return true;
+	if (state.pickers.open !== picker || picker.frozen ||
+		picker.copies.get(source)?.root.parentNode !== picker.menu) return true;
 	const instance = getAvailableInstance(state, picker, source);
 	if (!instance) return true;
 	if (!instance.state?.selected && !instance.changeSelection?.(true)) return true;
@@ -325,12 +326,12 @@ export function planPickerUpdate(
 	const open = state.pickers.open === picker && isInDisplayTree(state, element);
 	const host = open ? picker.menu : element;
 	const menuEmpty = open && sources.length === 0 && !!picker.configuration.menuEmpty;
-	const replacements = new Set<Element>();
+	const replacements = new Map<Element, DisplayCopy | undefined>();
 	for (const source of sources) {
-		const root = picker.copies.get(source);
-		if (root?.parentNode !== host || nestedChanged(source) ||
+		const copy = picker.copies.get(source);
+		if (copy?.root.parentNode !== host || nestedChanged(source) ||
 			dirtyShows.some(show => source.contains(show)) ||
-			changes.some(record => source.contains(record.target))) replacements.add(source);
+			changes.some(record => source.contains(record.target))) replacements.set(source, copy);
 	}
 	const hasFallback = !!picker.emptyMenu?.some(node => node.parentNode === picker.menu);
 	const changed = replacements.size > 0 ||
@@ -342,10 +343,9 @@ export function planPickerUpdate(
 /** Withdraws picker copies and their IDs before any replacement is mounted. */
 export function withdrawPickerCopies(state: WicState, update: PickerUpdate): void {
 	const { picker, sources, replacements } = update;
-	for (const [source, root] of picker.copies) {
+	for (const [source, copy] of picker.copies) {
 		if (sources.includes(source) && !replacements.has(source)) continue;
-		withdrawDisplayCopy(state, picker.configuration.element, source, sources.includes(source));
-		root.remove();
+		withdrawDisplayCopy(state, copy, replacements.has(source));
 		picker.copies.delete(source);
 	}
 	for (const source of picker.collisions.keys()) {
@@ -383,7 +383,7 @@ function expandEmptyMenu(state: WicState, picker: Picker): readonly Node[] {
 export function applyPickerUpdate(
 	state: WicState, update: PickerUpdate, visibilityStyles: Map<Node, string | null>,
 ): void {
-	const { picker, sources, open, menuEmpty } = update;
+	const { picker, sources, open, menuEmpty, replacements } = update;
 	const { element, id } = picker.configuration;
 	const host = open ? picker.menu : element;
 
@@ -405,14 +405,14 @@ export function applyPickerUpdate(
 		}
 		picker.collisions.delete(source);
 		for (const value of ids) stagedIds.add(value);
-		state.displayCopies.roots.add(copy);
-		registerDisplayCopy(state, element, source, pairs);
-		picker.copies.set(source, copy);
+		const record = { root: copy };
+		registerDisplayCopy(state, record, pairs, replacements.get(source));
+		picker.copies.set(source, record);
 		if (open) state.pickers.options.set(copy, { picker, source });
 	}
 	let next: Element | null = open ? null : picker.menu;
 	for (let index = sources.length - 1; index >= 0; index--) {
-		const copy = picker.copies.get(sources[index]!);
+		const copy = picker.copies.get(sources[index]!)?.root;
 		if (!copy) continue;
 		if (copy.parentNode !== host || copy.nextSibling !== next) host.insertBefore(copy, next);
 		next = copy;
@@ -436,11 +436,11 @@ export function applyPickerUpdate(
 		picker.emptyMenuCollision = duplicate;
 	}
 	if (picker.menu.hidden === open) {
-		setHidden(picker.menu, !open, state.hiddenStyles, state.showAnimations);
+		setHidden(picker.menu, !open, state.hiddenStyles);
 		visibilityStyles.set(picker.menu, picker.menu.getAttribute('style'));
 	}
 	if (picker.emptyDisplay.hidden !== !!picker.assigned) {
-		setHidden(picker.emptyDisplay, !!picker.assigned, state.hiddenStyles, state.showAnimations);
+		setHidden(picker.emptyDisplay, !!picker.assigned, state.hiddenStyles);
 		visibilityStyles.set(picker.emptyDisplay, picker.emptyDisplay.getAttribute('style'));
 	}
 	picker.sources = sources;
@@ -466,10 +466,7 @@ export function removePickerElements(state: WicState, elements: ReadonlySet<Elem
 			}
 		}
 		if (removed) {
-			for (const [copySource, copy] of picker.copies) {
-				withdrawDisplayCopy(state, element, copySource, false);
-				copy.remove();
-			}
+			for (const copy of picker.copies.values()) withdrawDisplayCopy(state, copy);
 			state.pickers.entries.delete(element);
 		} else {
 			for (const source of elements) picker.matches.delete(source);

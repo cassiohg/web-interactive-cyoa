@@ -611,13 +611,15 @@ During [template expansion](#template-expansion), WIC discards the authored cont
 
 The designer defines animations on the `wic-show` in the page's CSS and sets `animation-play-state: paused`. Without `animate`, WIC leaves playback to the page.
 
-With `animate` present, WIC plays the paused CSS animations on the existing `wic-show` from the beginning each time it assigns text to the display, even if the text is identical or playback is already in progress.
+With `animate` present, WIC plays the paused CSS animations on the existing `wic-show` from the beginning each time it assigns text while the display is renderable, even if the text is identical or playback is already in progress.
+
+WIC applies this rule independently to the original `wic-show` and the corresponding `wic-show` in every [summary mirror](#mirror-synchronization) and [picker copy](#display-and-clicks), including nested copies. A display that is detached or hidden by `display: none` on itself or an ancestor at the time of assignment receives the new value without animation. When a display becomes renderable, WIC may start the animation from the beginning, but must not resume an interrupted animation from its previous playback position.
+
+For example, if a hidden mirror's value changes from `1` to `2` and then to `3`, the mirror shows `3` when revealed. If the value then changes to `4`, the animation uses `3` as the previous value and `4` as the current value.
 
 WIC shows the initial value without animation, including in a new clone. It also skips playback for an `expression` assignment caused solely by [resuming reactive evaluation](#reactivity). For example, when a cloner creates a clone, a new `wic-show` inside the clone starts without animation, while an existing animated `wic-show` paired with the cloner animates the new count.
 
-When WIC triggers playback, it supplies all four CSS custom properties on that `wic-show`. WIC supplies the same values and triggers playback on the corresponding `wic-show` in every [summary mirror](#mirror-synchronization) and [picker copy](#display-and-clicks), including nested copies. The properties remain available after playback finishes until the next assignment.
-
-If a display is detached or hidden by `display: none` when WIC triggers playback, WIC keeps its latest playback assignment pending and plays it from the beginning when the display becomes renderable.
+WIC supplies the same values for all four CSS custom properties on each display where the assignment triggers playback. The properties remain available after playback finishes until the next assignment.
 
 The previous value is the value being replaced. If there is no previous value, as on the first roll, WIC uses the current value for both. The designer can use the numbers in a CSS calculation or display either string with `content`.
 

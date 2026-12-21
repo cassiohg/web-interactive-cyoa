@@ -25,6 +25,8 @@ const fixture = `<!doctype html>
     font-size: 0;
   }
   wic-show.fresh-display::after { content: counter(rendered-value); font-size: 16px; }
+  /* A newly paused animation on reveal stays in its delay and shows the underlying current number. */
+  hidden-card .fresh-display { --displayed-number: var(--wic-current-number, 0); animation-delay: 1ms; }
   @keyframes count-value {
     from { --displayed-number: var(--wic-previous-number, 0); }
     to { --displayed-number: var(--wic-current-number, 0); }
@@ -236,8 +238,8 @@ async function runChecks(page) {
 
 	await click(page, 'hidden-source');
 	const revealed = await inspect(page, ['summary__hidden-show']);
-	check('hiddenMirrorStartsLatestPlaybackOnReveal', allShowsMatch(revealed, '4', values('4', '4', 4, 4)) &&
-		revealed[0].animation.time < 4000, revealed);
+	check('hiddenMirrorRevealsLatestValueSilently', allShowsMatch(revealed, '4', values('4', '4', 4, 4), 'paused') &&
+		revealed[0].animation.time === 0, revealed);
 
 	await click(page, 'reroll');
 	const reroll = await inspect(page, ['reroll-count']);
@@ -249,13 +251,20 @@ async function runChecks(page) {
 	const colors = await inspect(page, ['color-show', 'color-summary__color-show']);
 	check('assignmentPlaysCssAddedByReactiveColors', allShowsMatch(colors, '1', values('0', '1', 0, 1)), colors);
 
-	// Hiding an already finished copy destroys its CSS animation object. Revealing it alone must keep its current value.
+	// Hide one running animation and one completed count together. Chrome recreates both at their paused start.
 	await page.evaluate(() => {
+		const playing = document.getElementById('summary__hidden-show').getAnimations()
+			.find(animation => animation instanceof CSSAnimation);
+		if (playing?.playState !== 'running') throw new Error('Expected playback before hiding the mirror.');
+		playing.currentTime = 8000;
 		const show = document.getElementById('summary__hidden-count');
 		show.getAnimations().find(animation => animation instanceof CSSAnimation).finish();
 	});
 	await click(page, 'hidden-source');
 	await click(page, 'hidden-source');
+	const interrupted = await inspect(page, ['summary__hidden-show']);
+	check('revealingMirrorDoesNotResumeInterruptedPlayback',
+		interrupted[0]?.animation?.state === 'paused' && interrupted[0].animation.time === 0, interrupted);
 	const shownAgain = await page.evaluate(() => {
 		const show = document.getElementById('summary__hidden-count');
 		const style = getComputedStyle(show);
@@ -272,17 +281,27 @@ async function runChecks(page) {
 	await click(page, 'hidden-increment');
 	const cssHidden = await inspect(page, ['css-show']);
 	await page.evaluate(() => { document.getElementById('runtime-visibility').sheet.cssRules[0].style.display = 'block'; });
-	try {
-		await page.waitForFunction(() => document.getElementById('css-show').getAnimations()
-			.some(animation => animation instanceof CSSAnimation && animation.playState === 'running'), null, { timeout: 5000 });
-	} catch {
-		// The observation below records a missing retry as a behavior failure.
-	}
+	await settle(page);
 	const cssRevealed = await inspect(page, ['css-show']);
-	check('cssomVisibilityChangeStartsPendingPlayback', cssHidden[0]?.text === '2' && cssHidden[0]?.animation === null &&
+	check('cssomRevealShowsLatestValueSilently', cssHidden[0]?.text === '2' && cssHidden[0]?.animation === null &&
 		JSON.stringify(cssHidden[0]?.values) === JSON.stringify(values('1', '2', 1, 2)) &&
-		allShowsMatch(cssRevealed, '2', values('1', '2', 1, 2)) && cssRevealed[0].animation.time < 4000,
+		allShowsMatch(cssRevealed, '2', values('1', '2', 1, 2), 'paused') && cssRevealed[0].animation.time === 0,
 		{ cssHidden, cssRevealed });
+	await click(page, 'hidden-increment');
+	const next = await inspect(page, ['css-show']);
+	check('firstVisibleAssignmentUsesLastHiddenValue', allShowsMatch(next, '3', values('2', '3', 2, 3)), next);
+
+	// A detached display keeps its assigned text and values, with no deferred playback on reinsertion.
+	await page.evaluate(() => {
+		window.detachedShow = document.getElementById('css-show');
+		window.detachedShow.remove();
+	});
+	await click(page, 'hidden-increment');
+	await page.evaluate(() => document.getElementById('css-hidden').append(window.detachedShow));
+	await settle(page);
+	const reattached = await inspect(page, ['css-show']);
+	check('reattachedDisplayDoesNotResumeOrReplay', allShowsMatch(reattached, '4', values('3', '4', 3, 4), 'paused') &&
+		reattached[0].animation.time === 0, reattached);
 
 	await click(page, 'hide-roll');
 	const cleared = await inspect(page, [...rollShows, 'summary__hidden-show']);
@@ -475,7 +494,7 @@ async function runChecks(page) {
 			correctBrowser: report.browserVersion === CHROME_VERSION,
 			noExperimentalFlags: Boolean(report.commandLine) && !report.commandLine.some(argument =>
 				/^--(enable-features|enable-blink-features|js-flags|enable-experimental)/.test(argument)),
-			behavior: Object.keys(report.behaviorChecks).length === 28 && Object.values(report.behaviorChecks).every(Boolean),
+			behavior: Object.keys(report.behaviorChecks).length === 31 && Object.values(report.behaviorChecks).every(Boolean),
 			exactUnchangedBundle: Boolean(report.bundleHash) && report.bundleHash === report.servedBundleHash &&
 				report.bundleHash === report.finalBundleHash,
 			noRuntimeOrHarnessErrors: report.errors.length === 0 && report.pageErrors.length === 0,

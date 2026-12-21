@@ -15,7 +15,7 @@ import type { SavedTemplate } from './template-discovery';
 import type { PreparedElementConfiguration } from './template-expansion';
 import type { ReactivityControls } from './reactivity';
 import type { RerollConfiguration, Roll, RollConfiguration } from './rolls';
-import { createShowAnimationState, type ShowAnimationState } from './show-animations';
+import type { ShowAnimationState } from './show-animations';
 import type { PairedShows } from './shows';
 import type { SummaryState } from './summary';
 import { createTallyStore } from './tallies';
@@ -94,10 +94,6 @@ export function initializeWicState(
 	parameters = DEFAULT_DYNAMIC_PARAMETERS,
 ): void {
 	for (const observer of state?.displayCopies.observers.values() ?? []) observer.disconnect();
-	if (state?.showAnimations.cancelPendingFrame) {
-		state.showAnimations.cancelPendingFrame();
-		state.showAnimations.cancelPendingFrame = undefined;
-	}
 	// Register saved definitions so copies can find them even after their declarations are removed.
 	const sources = new Map<string, WicElementConfiguration>();
 	for (const template of templates.values()) {
@@ -122,7 +118,7 @@ export function initializeWicState(
 		templates, keepConfigurations, templateNestingLimit, parameters, sources,
 		preparedElements, preparedScopeIds: new WeakMap(), preparedIndexScopes: new WeakMap(),
 		cloners: new Map(), clones: new Map(), increments: new Map(), rolls: new Map(), hiddenStyles: new WeakMap(),
-		showTargets: new Map(), showAnimations: createShowAnimationState(),
+		showTargets: new Map(), showAnimations: new WeakMap(),
 		pendingLimitChecks: new Set(), limitCheckScheduled: false,
 		summaries: {
 			entries: new Map(), mirrorRoots: new WeakSet(),

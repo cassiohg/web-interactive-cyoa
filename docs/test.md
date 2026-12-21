@@ -76,7 +76,7 @@ Change the file arguments to select other suites. Run typechecking as well becau
 | `bun run tests/check-summary.cjs` | Verify mirror rendering, DOM synchronization, cycle exclusions, and clone and reset integration using the built script. |
 | `bun run tests/check-copies.cjs` | Verify receiver-scoped copies, reusable definitions, list precedence, cycles and ordinary replacement markup through built-script startup. |
 | `bun run tests/check-picker.cjs` | Verify picker selection, copied displays, source availability and independent cleanup using the built script. |
-| `bun run tests/check-shows.cjs` | Verify paired values, animated assignments, CSS properties, playback on hidden and nested copies, expression updates and initialization using the built script. |
+| `bun run tests/check-shows.cjs` | Verify paired values, CSS properties, playback on visible and nested copies, hidden and detached assignments, interrupted playback, expression updates and initialization using the built script. |
 | `bun run tests/check-vitedev.cjs` | Verify Vite serves the embedded page at `/` and loads `/src/index.ts` and its dependencies. Chrome checks that the inline CSS applies and WIC places a span containing `Expanded` inside the empty `my-choice` instance. |
 
 Development loading can work while production bundling is broken. A correct final page can also hide initialization at the wrong time. These checks keep those questions separate.
@@ -85,7 +85,7 @@ The scripts configure their own Chrome launches and run independently of `playwr
 
 ## Read results and diagnose failures
 
-Bun prints suite results and assertion failures in the terminal. Browser scripts print JSON with `passed`, `checks` and `outputDirectory`. Open `report.json` in that temporary directory for diagnostics and any generated HTML or screenshot. A nonzero exit status or `passed: false` means the check did not succeed.
+Bun prints suite results and assertion failures in the terminal. Most browser scripts print JSON with `passed`, `checks` and `outputDirectory`. Open `report.json` in that temporary directory for diagnostics and any generated HTML or screenshot. The picker check prints only `passed` and `browserVersion` on success and reports failures in the terminal. A nonzero exit status or `passed: false` means the check did not succeed.
 
 Distinguish an assertion failure from a setup or harness failure. Restricted environments can block local listeners, Chrome launches or captured child-process output. Resolve the required execution permissions before interpreting a blocked run as evidence about WIC behavior.
 

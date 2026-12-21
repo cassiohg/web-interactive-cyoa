@@ -7,7 +7,7 @@ import {
 } from './cloning';
 import type { WicElementConfiguration } from './configuration-data';
 import { debugName, diagnostics } from './diagnostics';
-import { requestDisplayUpdate, synchronizeDisplayCopies } from './display-copies';
+import { scheduleDisplayUpdate, synchronizeDisplayCopies } from './display-copies';
 import type { ExpressionValue } from './expression-evaluation';
 import {
 	createContributionReaders, createExpressionReader, createExpressionValueReader,
@@ -127,7 +127,7 @@ export function settleReactivity(state: WicState): void {
 		}
 	} finally {
 		state.clicksEnabled = clicksEnabled;
-		if (clicksEnabled && (state.displayCopies.pending || state.summaries.pending.size)) requestDisplayUpdate(state);
+		if (clicksEnabled) scheduleDisplayUpdate(state);
 	}
 }
 

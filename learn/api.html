@@ -556,7 +556,7 @@
 
 			<section id="wic-show" hidden>
 				<h2><code>wic-show</code></h2>
-				<p>Displays the current result of an expression or a value from a paired <code>wic-roll</code>, <code>wic-reroll</code>, <code>increment</code> or <code>cloner</code> as plain text. The optional <code>animate</code> attribute plays designer-authored CSS animations on assignment.</p>
+				<p>Displays the current result of an expression or a value from a paired <code>wic-roll</code>, <code>wic-reroll</code>, <code>wic-increment</code> or <code>wic-cloner</code> as plain text. The optional <code>animate</code> attribute plays designer-authored CSS animations on assignment.</p>
 				<div class="example">
 					<div class="preview">
 						<h3>Live example</h3>
@@ -618,7 +618,8 @@
 				</table>
 				<p>When there is no considered roll result, its paired display stays empty without error or animation. A missing, blank or invalid required expression or a failed or lost pairing assigns the empty string and applies <code>.error</code>. A valid value, including an empty string, clears the class. The target's own error class does not propagate to its displays, and their colors evaluate independently.</p>
 				<h3>Animating assignments</h3>
-				<p>Define CSS animations on the display with <code>animation-play-state: paused</code>. WIC starts them from the beginning with <code>animate</code> on each text assignment, even if playback is still in progress or the text is identical. The initial value and unchanged expression results on resumption are silent. Without <code>animate</code>, the page controls playback.</p>
+				<p>Define CSS animations on the display with <code>animation-play-state: paused</code>. With <code>animate</code>, WIC starts them from the beginning when it assigns text to a renderable display, even if playback is still in progress or the text is identical. The initial value and unchanged expression results on resumption are silent. Without <code>animate</code>, the page controls playback.</p>
+				<p>WIC checks each display independently, including nested summary mirrors and picker copies. A detached display or one hidden by <code>display: none</code> on itself or an ancestor receives the value without animation. A visible copy can still animate. WIC never resumes interrupted playback from its old position. A restart on reveal is optional, and this version leaves the animation paused.</p>
 				<p>When playing an assignment, WIC supplies these CSS custom properties until the next assignment. If there is no previous value, it uses the current value for both.</p>
 				<table class="attributes">
 					<thead><tr><th scope="col">CSS custom property</th><th scope="col">Value</th></tr></thead>
@@ -630,7 +631,8 @@
 					</tbody>
 				</table>
 				<p>Text uses JavaScript's <code>String(value)</code> representation. Number properties preserve finite numbers and use <code>2147483647</code> for <code>Infinity</code>, <code>-2147483648</code> for <code>-Infinity</code>, and zero for <code>NaN</code>, strings and booleans. An expression failure is an assignment of the empty string. For example, <code>10</code>, an error, then <code>14</code> animates from <code>10</code> to empty text and then from empty text to <code>14</code>.</p>
-				<p>Every corresponding display in a summary mirror or picker copy receives the same playback and values, including nested copies. If a display is hidden by <code>display: none</code> or detached at assignment time, WIC starts its latest pending animation from the beginning when it becomes renderable.</p>
+				<p>Each display that animates receives the same four values. If a hidden display changes from <code>1</code> to <code>2</code> and then to <code>3</code>, it shows <code>3</code> when revealed. The next change to <code>4</code> animates from <code>3</code> to <code>4</code>.</p>
+				<p>If CSS draws a counter in place of the text, the browser can show the paused first frame on reveal. For a count starting at zero, use <code>var(--wic-current-number, 0)</code> as the underlying value with <code>animation-delay: 1ms</code> and <code>animation-fill-mode: forwards</code>. The paused delay shows the current number even when the first keyframe uses the previous number.</p>
 			</section>
 
 			<section id="wic-cloner" hidden>

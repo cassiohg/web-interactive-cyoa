@@ -1,7 +1,9 @@
 import type { WicElementConfiguration } from './configuration-data';
 import { HTML_NAMESPACE_URI } from './constants';
 import { diagnostics } from './diagnostics';
-import { isInDisplayCopy, isInDisplayTree, registerDisplayCopy, withdrawDisplayCopy } from './display-copies';
+import {
+	isInDisplayCopy, isInDisplayTree, registerDisplayCopy, withdrawDisplayCopy, type DisplayCopy,
+} from './display-copies';
 import { authoredInlineStyle, setHidden, type HiddenStyles } from './hidden';
 import { copyMirror, findDuplicateId, mirrorRootClass } from './mirror-copying';
 import { querySavedSelector } from './wic-elements-with-targets';
@@ -13,8 +15,7 @@ export type SummaryConfiguration = WicElementConfiguration & {
 	sources: readonly Element[];
 };
 
-interface Mirror {
-	readonly root: Element;
+interface Mirror extends DisplayCopy {
 	readonly sourceStyle: string | null;
 }
 
@@ -37,7 +38,7 @@ export interface SummaryUpdate {
 	readonly changed: boolean;
 	readonly summary: Summary;
 	readonly sources: readonly Element[];
-	readonly replacements: Set<Element>;
+	readonly replacements: ReadonlyMap<Element, Mirror | undefined>;
 	readonly hidden: Map<Element, boolean>;
 }
 
@@ -105,10 +106,7 @@ export function removeSummaryElements(state: WicState, elements: ReadonlySet<Ele
 		if (elements.has(configuration.element)) {
 			entries.delete(configuration.element);
 			pending.delete(summary);
-			for (const [source, { root }] of mirrors) {
-				withdrawDisplayCopy(state, configuration.element, source, false);
-				root.remove();
-			}
+			for (const mirror of mirrors.values()) withdrawDisplayCopy(state, mirror);
 			configuration.sources = [];
 			mirrors.clear();
 			matches.clear();
@@ -119,8 +117,8 @@ export function removeSummaryElements(state: WicState, elements: ReadonlySet<Ele
 		// A source can be removed elsewhere in the document while its mirror is inside another source's content.
 		for (const element of elements) {
 			if (!matches.delete(element)) continue;
-			withdrawDisplayCopy(state, configuration.element, element, false);
-			mirrors.get(element)?.root.remove();
+			const mirror = mirrors.get(element);
+			if (mirror) withdrawDisplayCopy(state, mirror);
 			mirrors.delete(element);
 			collisions.delete(element);
 			pending.add(summary);
@@ -163,7 +161,7 @@ export function planSummaryUpdate(
 	let changed = state.summaries.pending.delete(summary) ||
 		sources.length !== previous.length || sources.some((source, index) => source !== previous[index]);
 	const retryCollisions = changes.some(record => record.type === 'childList' || record.attributeName === 'id');
-	const replacements = new Set<Element>();
+	const replacements = new Map<Element, Mirror | undefined>();
 	const hidden = new Map<Element, boolean>();
 
 	for (const source of sources) {
@@ -174,7 +172,7 @@ export function planSummaryUpdate(
 		const replace = mirror
 			? dependencyChanged || records.some(record => changesCopiedContent(record, source, mirror, state.hiddenStyles))
 			: !summary.collisions.has(source) || retryCollisions || dependencyChanged || records.length > 0;
-		if (replace) replacements.add(source);
+		if (replace) replacements.set(source, mirror);
 		if (!replace && !records.length && !changes.some(record => record.target === mirror?.root)) continue;
 		const prepared = state.preparedElements.get(source);
 		const hide = typeof prepared !== 'object' || prepared.kind !== 'instance' || !prepared.state?.selected;
@@ -198,8 +196,7 @@ export function withdrawSummaryCopies(state: WicState, { summary, sources, repla
 	const current = new Set(sources);
 	for (const [source, mirror] of summary.mirrors) {
 		if (current.has(source) && !replacements.has(source)) continue;
-		withdrawDisplayCopy(state, summary.configuration.element, source, current.has(source));
-		mirror.root.remove();
+		withdrawDisplayCopy(state, mirror, replacements.has(source));
 		summary.mirrors.delete(source);
 	}
 	for (const source of summary.collisions.keys()) {
@@ -221,7 +218,7 @@ export function applySummaryUpdate(
 		const hide = hidden.get(source)!;
 		if (!replacements.has(source)) {
 			const { root } = summary.mirrors.get(source)!;
-			setHidden(root, hide, hiddenStyles, state.showAnimations);
+			setHidden(root, hide, hiddenStyles);
 			visibilityStyles.set(root, root.getAttribute('style'));
 			continue;
 		}
@@ -241,11 +238,11 @@ export function applySummaryUpdate(
 		}
 		summary.collisions.delete(source);
 		for (const value of ids) stagedIds.add(value);
-		setHidden(mirror, hide, hiddenStyles, state.showAnimations);
+		setHidden(mirror, hide, hiddenStyles);
 		mirrorRoots.add(mirror);
-		state.displayCopies.roots.add(mirror);
-		registerDisplayCopy(state, element, source, pairs);
-		summary.mirrors.set(source, { root: mirror, sourceStyle });
+		const record = { root: mirror, sourceStyle };
+		registerDisplayCopy(state, record, pairs, replacements.get(source));
+		summary.mirrors.set(source, record);
 	}
 	summary.configuration.sources = sources;
 	placeMirrors(summary, sources);

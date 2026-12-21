@@ -77,7 +77,7 @@ export function initializeElements(
 	initializePairedShows(state, shows);
 	registerSummaries(state, summaries);
 	registerPickers(state, pickers);
-	if (summaries.size || pickers.size || shows.some(show => show.animate)) {
+	if (summaries.size || pickers.size) {
 		observeDisplayCopies(state, root.nodeType === 9 ? root as Document : root.ownerDocument!);
 	}
 	registerPreparedClone?.(preparation);
