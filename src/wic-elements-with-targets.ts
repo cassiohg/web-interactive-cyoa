@@ -44,7 +44,7 @@ export function resolveForTarget(
 	return null;
 }
 
-/** Resolves a display's nonblank saved reference to a prepared value source, including a detached source. */
+/** Resolves the nonblank saved reference of a wic-show to a prepared value source, including a detached source. */
 export function resolveShowTarget(
 	element: Element, attribute: CapturedAttribute, sources: ReadonlyMap<string, WicElementConfiguration>,
 ): Element | null {

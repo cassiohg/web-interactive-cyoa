@@ -40,6 +40,7 @@ const fixture = `<!doctype html>
 </template>
 <template id="hidden-card">
   <wic-show id="hidden-show" for="die" class="pulse" animate></wic-show>
+  <wic-show id="saved-number" for="die" class="fresh-display" animate></wic-show>
   <wic-show id="hidden-count" for="increment" class="fresh-display" animate></wic-show>
 </template>
 <template id="host-card">
@@ -59,10 +60,11 @@ const fixture = `<!doctype html>
 
 <toggle-choice id="other-gate" selectable></toggle-choice>
 <toggle-choice id="hide-roll" selectable></toggle-choice>
+<toggle-choice id="reduce-roll" selectable></toggle-choice>
 <toggle-choice id="failure" selectable></toggle-choice>
 <toggle-choice id="recovery" selectable></toggle-choice>
 <toggle-choice id="typed-switch" selectable></toggle-choice>
-<wic-roll id="die" min="4" max="5" limit="selected('hide-roll') ? 0 : 3">Roll</wic-roll>
+<wic-roll id="die" min="4" max="5" limit="selected('hide-roll') ? 0 : selected('reduce-roll') ? 2 : 3">Roll</wic-roll>
 <wic-reroll id="reroll" for="die">Reroll</wic-reroll>
 <wic-show id="reroll-count" for="reroll" class="pulse" animate></wic-show>
 <wic-increment id="increment">Add</wic-increment>
@@ -236,12 +238,23 @@ async function runChecks(page) {
 	check('equalRollRestartsAfterNoFillCompletion', allShowsMatch(replay, '4', values('4', '4', 4, 4)) &&
 		replay.every(show => show.animation.time < 4000), replay);
 
+	// The second four is already saved. Moving back to it must stop playback even though the text stays the same.
+	await click(page, 'reduce-roll');
+	const equalSaved = await inspect(page, rollShows);
+	check('savedEqualRollStopsPlayback', allShowsMatch(equalSaved, '4', values('4', '4', 4, 4), 'paused') &&
+		equalSaved.every(show => show.animation.time === 0), equalSaved);
+	await click(page, 'reduce-roll');
+
 	await click(page, 'hidden-source');
 	const revealed = await inspect(page, ['summary__hidden-show']);
 	check('hiddenMirrorRevealsLatestValueSilently', allShowsMatch(revealed, '4', values('4', '4', 4, 4), 'paused') &&
 		revealed[0].animation.time === 0, revealed);
 
+	// The reroll generates a five so that the next return to a saved four also rebuilds the copies.
+	await page.evaluate(() => { window.nextCandidate = 1; });
 	await click(page, 'reroll');
+	const generated = await inspect(page, rollShows);
+	check('generatedRerollAnimatesFromSavedValue', allShowsMatch(generated, '5', values('4', '5', 4, 5)), generated);
 	const reroll = await inspect(page, ['reroll-count']);
 	check('rerollSuppliesItsCount', allShowsMatch(reroll, '1', values('0', '1', 0, 1)), reroll);
 	await click(page, 'increment');
@@ -303,13 +316,24 @@ async function runChecks(page) {
 	check('reattachedDisplayDoesNotResumeOrReplay', allShowsMatch(reattached, '4', values('3', '4', 3, 4), 'paused') &&
 		reattached[0].animation.time === 0, reattached);
 
+	await click(page, 'reduce-roll');
+	const saved = await inspect(page, [...rollShows, 'summary__hidden-show']);
+	check('savedRollUpdatesPropertiesWithoutPlaybackOnRebuiltCopies',
+		allShowsMatch(saved, '4', values('5', '4', 5, 4), 'paused') && saved.every(show => show.animation.time === 0), saved);
+	const counters = await page.evaluate(() => ['saved-number', 'summary__saved-number'].map(id => {
+		const style = getComputedStyle(document.getElementById(id));
+		return { id, previous: style.getPropertyValue('--wic-previous-number').trim(), counter: style.counterReset };
+	}));
+	check('pausedCountersShowSavedNumber', counters.every(item =>
+		item.previous === '5' && item.counter === 'rendered-value 4'), counters);
+
 	await click(page, 'hide-roll');
 	const cleared = await inspect(page, [...rollShows, 'summary__hidden-show']);
 	check('noConsideredRollClearsValuesAndPlayback', cleared.every(show => !show.missing && show.text === '' && !show.error &&
 		show.values.every(value => value === '') && show.animation?.state !== 'running'), cleared);
 	await click(page, 'hide-roll');
 	const restored = await inspect(page, rollShows);
-	check('restoredRollResultAnimates', allShowsMatch(restored, '4', values('4', '4', 4, 4)), restored);
+	check('restoredRollAfterEmptyHistoryIsSilent', allShowsMatch(restored, '4', values('4', '4', 4, 4), 'paused'), restored);
 
 	await click(page, 'failure');
 	const failure = await inspect(page, ['expression']);
@@ -456,9 +480,14 @@ async function runChecks(page) {
 		report.commandLine = (await cdp.send('Browser.getBrowserCommandLine')).arguments;
 		await cdp.detach();
 		context = await browser.newContext({ serviceWorkers: 'block' });
-		// The fixture selects the lower bound on each draw so repeated results do not depend on chance.
+		// Each draw uses the lower bound unless the check supplies a different candidate for that draw.
 		await context.addInitScript(() => {
-			Object.defineProperty(crypto, 'getRandomValues', { value: array => { array.fill(0); return array; } });
+			Object.defineProperty(crypto, 'getRandomValues', { value: array => {
+				array.fill(0);
+				array[1] = window.nextCandidate ?? 0;
+				window.nextCandidate = 0;
+				return array;
+			} });
 		});
 		const page = await context.newPage();
 		page.setDefaultTimeout(10000);
@@ -494,7 +523,7 @@ async function runChecks(page) {
 			correctBrowser: report.browserVersion === CHROME_VERSION,
 			noExperimentalFlags: Boolean(report.commandLine) && !report.commandLine.some(argument =>
 				/^--(enable-features|enable-blink-features|js-flags|enable-experimental)/.test(argument)),
-			behavior: Object.keys(report.behaviorChecks).length === 31 && Object.values(report.behaviorChecks).every(Boolean),
+			behavior: Object.keys(report.behaviorChecks).length === 35 && Object.values(report.behaviorChecks).every(Boolean),
 			exactUnchangedBundle: Boolean(report.bundleHash) && report.bundleHash === report.servedBundleHash &&
 				report.bundleHash === report.finalBundleHash,
 			noRuntimeOrHarnessErrors: report.errors.length === 0 && report.pageErrors.length === 0,

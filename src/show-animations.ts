@@ -17,7 +17,7 @@ interface ShowAnimationEntry extends ShowCssAnimations {
 	carrier?: Animation;
 }
 
-/** A display owns its animation resources for as long as WIC retains its element. */
+/** Each wic-show owns its animation resources for as long as WIC retains the element. */
 export type ShowAnimationState = WeakMap<Element, ShowAnimationEntry>;
 
 /** Only a renderable copy being replaced can pass playback positions to its replacement. */
@@ -99,9 +99,9 @@ function applyProperties(element: Element, entry: ShowAnimationEntry, properties
 }
 
 /**
- * Supplies the assignment to one display and plays its CSS animations only if it can render now.
+ * Supplies the assignment to one wic-show and plays its CSS animations only if it can render now.
  * @param state Animation records for the current WIC lifetime.
- * @param element The original or copied display receiving the assignment.
+ * @param element The original or copied wic-show receiving the assignment.
  * @param properties Previous and current values shared by the original and all its copies.
  */
 export function playShowAnimation(state: ShowAnimationState, element: Element, properties: ShowAnimationProperties): void {
@@ -111,21 +111,28 @@ export function playShowAnimation(state: ShowAnimationState, element: Element, p
 }
 
 /**
- * Removes the supplied properties and stops playback when a roll has no considered result.
+ * Stops playback when a roll returns to a saved result or has no considered result.
  * @param state Animation records for the current WIC lifetime.
- * @param element The original or copied display that stays paired with the roll.
+ * @param element The original or copied wic-show that stays paired with the roll.
+ * @param properties The previous and saved values, or null when the roll has no considered result.
  */
-export function clearShowAnimation(state: ShowAnimationState, element: Element): void {
-	const entry = state.get(element);
+export function stopShowAnimation(
+	state: ShowAnimationState, element: Element, properties: ShowAnimationProperties | null,
+): void {
+	// A newly mounted copy needs the saved values even though it has no previous animation to stop.
+	const entry = properties ? entryFor(state, element) : state.get(element);
 	if (!entry) return;
-	cancelAnimation(entry.carrier);
-	entry.carrier = undefined;
-	entry.properties = undefined;
-	resetCssAnimations(element, entry);
+	if (properties) applyProperties(element, entry, properties);
+	else {
+		cancelAnimation(entry.carrier);
+		entry.carrier = undefined;
+		entry.properties = undefined;
+	}
+	if (entry.controlled.size) resetCssAnimations(element, entry);
 }
 
 /**
- * Releases all animation resources when WIC disposes a display.
+ * Releases all animation resources when WIC disposes a wic-show.
  * @param state Animation records for the current WIC lifetime.
  * @param element The removed original or withdrawn copy.
  */
@@ -140,7 +147,7 @@ export function removeShowAnimation(state: ShowAnimationState, element: Element)
 /**
  * Captures the values a copy will need after mounting.
  * @param state Animation records for the current WIC lifetime.
- * @param element The original display for a new copy, or the outgoing display for a replacement.
+ * @param element The original wic-show for a new copy, or the outgoing wic-show for a replacement.
  * @param newCopy Whether the copy has no previous playback of its own.
  * @returns The current properties and any uninterrupted playback, if WIC has supplied values.
  */
@@ -162,8 +169,8 @@ export function captureShowAnimation(
 /**
  * Applies a copy's properties and continues uninterrupted playback across an unrelated rebuild.
  * @param state Animation records for the current WIC lifetime.
- * @param element The newly mounted display.
- * @param snapshot Properties for a new copy or the outgoing display's properties and any saved playback.
+ * @param element The newly mounted wic-show.
+ * @param snapshot Properties for a new copy or the outgoing copy's properties and any saved playback.
  */
 export function restoreShowAnimation(state: ShowAnimationState, element: Element, snapshot: ShowAnimationSnapshot): void {
 	const entry = entryFor(state, element);

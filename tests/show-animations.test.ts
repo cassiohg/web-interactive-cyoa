@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { Window } from 'happy-dom';
 import {
-	captureShowAnimation, clearShowAnimation, playShowAnimation, removeShowAnimation, restoreShowAnimation,
-	showAnimationProperties, type ShowAnimationState,
+	captureShowAnimation, playShowAnimation, removeShowAnimation, restoreShowAnimation, showAnimationProperties,
+	stopShowAnimation, type ShowAnimationState,
 } from '../src/show-animations.ts';
 import { FakeElement } from './fixtures/show-animations.ts';
 
@@ -91,13 +91,37 @@ describe('show playback', () => {
 		expect(animation.currentTime).toBe(0);
 	});
 
+	test('stops only WIC playback for a saved result and keeps the new properties until the next assignment', () => {
+		const state: ShowAnimationState = new WeakMap();
+		const show = new FakeElement();
+		const animation = show.addCssAnimation();
+		const other = show.addCssAnimation('running');
+		show.cssPlayStates[1] = 'running';
+		other.play();
+		playShowAnimation(state, show.asElement(), showAnimationProperties(3, 6));
+		animation.currentTime = other.currentTime = 35;
+
+		const saved = showAnimationProperties(6, 3);
+		stopShowAnimation(state, show.asElement(), saved);
+		expect(animation.plays).toBe(1);
+		expect(animation.playState).toBe('paused');
+		expect(animation.currentTime).toBe(0);
+		expect(other.playState).toBe('running');
+		expect(other.currentTime).toBe(35);
+		expect(show.carrier?.effect.frames[0]).toEqual({ ...saved });
+
+		playShowAnimation(state, show.asElement(), showAnimationProperties(3, 4));
+		expect(animation.plays).toBe(2);
+		expect(animation.playState).toBe('running');
+	});
+
 	test('clears values and stops playback, then permits another assignment', () => {
 		const state: ShowAnimationState = new WeakMap();
 		const show = new FakeElement();
 		const animation = show.addCssAnimation();
 		playShowAnimation(state, show.asElement(), showAnimationProperties(1, 2));
 		const carrier = show.carrier!;
-		clearShowAnimation(state, show.asElement());
+		stopShowAnimation(state, show.asElement(), null);
 		expect(carrier.canceled).toBe(true);
 		expect(animation.playState).toBe('paused');
 		expect(animation.currentTime).toBe(0);
@@ -114,7 +138,7 @@ describe('show playback', () => {
 			document.body.append(show);
 			const state: ShowAnimationState = new WeakMap();
 			playShowAnimation(state, show, showAnimationProperties(1, 2));
-			clearShowAnimation(state, show);
+			stopShowAnimation(state, show, null);
 			removeShowAnimation(state, show);
 			expect(captureShowAnimation(state, show)).toBeUndefined();
 		} finally {

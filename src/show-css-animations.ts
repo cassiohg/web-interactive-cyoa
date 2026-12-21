@@ -10,7 +10,7 @@ export interface SavedPlayback {
 	readonly playState: AnimationPlayState;
 }
 
-/** Walks the ancestry that can hide a display, including slots and shadow hosts. */
+/** Walks the ancestry that can hide a wic-show, including slots and shadow hosts. */
 function displayParent(element: Element): Element | null {
 	const parent = element.assignedSlot ?? element.parentElement;
 	if (parent) return parent;
@@ -19,9 +19,9 @@ function displayParent(element: Element): Element | null {
 }
 
 /**
- * Checks whether the display can play its CSS animations.
- * @param element The original or copied display.
- * @returns Whether the display is connected and neither it nor an ancestor has display: none.
+ * Checks whether the wic-show can play its CSS animations.
+ * @param element The original or copied wic-show.
+ * @returns Whether the element is connected and neither it nor an ancestor has display: none.
  */
 export function isRenderable(element: Element): boolean {
 	if (!element.isConnected) return false;
@@ -33,7 +33,7 @@ export function isRenderable(element: Element): boolean {
 	return true;
 }
 
-/** Selects only CSS animations that target the display itself. */
+/** Selects only CSS animations that target the wic-show itself. */
 function cssAnimations(element: Element): CSSAnimation[] {
 	const constructor = element.ownerDocument.defaultView?.CSSAnimation;
 	if (!constructor || typeof element.getAnimations !== 'function') return [];
@@ -131,8 +131,8 @@ function discoverAnimations(element: Element, entry: ShowCssAnimations): CSSAnim
 
 /**
  * Restarts the animations declared paused, including those already playing.
- * @param element The renderable display receiving the assignment.
- * @param entry The display's record of CSS animations WIC controls.
+ * @param element The renderable wic-show receiving the assignment.
+ * @param entry The element's record of CSS animations WIC controls.
  */
 export function restartCssAnimations(element: Element, entry: ShowCssAnimations): void {
 	for (const animation of discoverAnimations(element, entry)) {
@@ -149,8 +149,8 @@ export function restartCssAnimations(element: Element, entry: ShowCssAnimations)
 
 /**
  * Captures playback before WIC withdraws a renderable copy.
- * @param element The outgoing display.
- * @param entry The display's animation handles and their declaration positions.
+ * @param element The outgoing wic-show.
+ * @param entry The element's animation handles and their declaration positions.
  * @returns The names, times and play states of animations WIC still controls, in order within each name.
  */
 export function captureCssPlayback(element: Element, entry: ShowCssAnimations): SavedPlayback[] {
@@ -164,9 +164,9 @@ export function captureCssPlayback(element: Element, entry: ShowCssAnimations): 
 
 /**
  * Matches the previous copy's playback to the replacement's own CSS declarations.
- * @param element The mounted, renderable replacement display.
+ * @param element The mounted, renderable replacement wic-show.
  * @param entry The replacement's record of CSS animations WIC controls.
- * @param saved Playback captured from the outgoing display, in order within each name.
+ * @param saved Playback captured from the outgoing wic-show, in order within each name.
  */
 export function restoreCssPlayback(element: Element, entry: ShowCssAnimations, saved: readonly SavedPlayback[]): void {
 	const available = discoverAnimations(element, entry);
@@ -186,9 +186,9 @@ export function restoreCssPlayback(element: Element, entry: ShowCssAnimations, s
 }
 
 /**
- * Returns controlled animations to their paused start when a roll has no considered result.
- * @param element The display being cleared.
- * @param entry The display's record of CSS animations WIC controls.
+ * Returns controlled animations to their paused start when the paired roll supplies a saved result or no result.
+ * @param element The original or copied wic-show whose playback must stop.
+ * @param entry The element's record of CSS animations WIC controls.
  */
 export function resetCssAnimations(element: Element, entry: ShowCssAnimations): void {
 	discoverAnimations(element, entry);

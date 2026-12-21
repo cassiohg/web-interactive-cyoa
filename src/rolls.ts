@@ -203,16 +203,17 @@ function applyRerollError(configuration: RerollConfiguration): void {
 	configuration.element.classList.toggle('error', configuration.roll === null || configuration.resultError);
 }
 
-/** Publishes the last considered position independently of the counter and tallies. */
-function publishRollResult(state: WicState, roll: Roll): void {
+/** Ordinary rolls always append their last considered result. A reroll or limit change can reuse a saved position. */
+function publishRollResult(state: WicState, roll: Roll, savedCount = 0): void {
 	const { configuration, consideredResultPositions, results } = roll;
 	const end = consideredResultPositions.at(-1);
-	publishPairedShows(state, configuration.element, end, end === undefined ? undefined : results[end]!);
+	const generated = end !== undefined && end >= savedCount;
+	publishPairedShows(state, configuration.element, end, end === undefined ? undefined : results[end]!, generated);
 }
 
 /** A history rebuild can also change the individual considered skip counts. */
-function publishRollShows(state: WicState, roll: Roll): void {
-	publishRollResult(state, roll);
+function publishRollShows(state: WicState, roll: Roll, savedCount: number): void {
+	publishRollResult(state, roll, savedCount);
 	for (const { configuration: reroll, count } of roll.rerolls.values()) {
 		if (reroll.roll === roll.configuration.element) publishPairedShows(state, reroll.element, count);
 	}
@@ -223,11 +224,13 @@ function publishRollShows(state: WicState, roll: Roll): void {
  * WIC recomputes the counts before staging their contributions and the corresponding locks.
  */
 function applyRollHistory(state: WicState, roll: Roll): void {
+	// WIC can append several results in one update. The old length separates saved positions from new ones.
+	const savedCount = roll.results.length;
 	updateConsideredHistory(roll);
 	applyRollCounterContributions(state, [roll]);
 	applyRollTallies(state, roll);
 	applyRollLocks(roll);
-	publishRollShows(state, roll);
+	publishRollShows(state, roll, savedCount);
 }
 
 /** Determines whether a live roll can participate in an ordinary click using its settled settings and states. */
@@ -571,6 +574,6 @@ export function resetRolls(state: WicState, elements?: ReadonlySet<Element>): vo
 		roll.lockedByExpression = false;
 		applyRollFrozen(roll, false);
 		applyRollLocks(roll);
-		publishRollShows(state, roll);
+		publishRollShows(state, roll, 0);
 	}
 }

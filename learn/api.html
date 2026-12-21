@@ -560,7 +560,7 @@
 				<div class="example">
 					<div class="preview">
 						<h3>Live example</h3>
-						<p>The display changes color at value four.</p>
+						<p>The <code>wic-show</code> changes color at value four.</p>
 						<div class="demo">
 							<template id="example-show">
 								<wic-increment contributions="val += 1">
@@ -603,25 +603,26 @@
 						<tr><th scope="row"><code>for</code></th><td>Optional. Names a <code>wic-roll</code>, <code>wic-reroll</code>, <code>wic-increment</code> or <code>wic-cloner</code> by saved ID. The pairing is resolved once during initialization. An absent or blank value uses <code>expression</code>.</td></tr>
 						<tr><th scope="row"><code>expression</code></th><td>Required when <code>for</code> is absent or blank. WIC replaces the element's contents as the expression's result changes. A nonblank <code>for</code> skips preparation and evaluation of this expression and removes the attribute even with <code>keep-configurations</code> active. Other receivers can still copy its saved string.</td></tr>
 						<tr><th scope="row"><code>colors</code></th><td>CSS class and expression pairs, using the same list syntax as instances.</td></tr>
-						<tr><th scope="row"><code>animate</code></th><td>Bare. Plays the display's paused CSS animations from the beginning for each eligible text assignment.</td></tr>
+						<tr><th scope="row"><code>animate</code></th><td>Bare. Plays the paused CSS animations on the <code>wic-show</code> from the beginning for each eligible text assignment.</td></tr>
 					</tbody>
 				</table>
 				<h3>Paired values</h3>
 				<table class="attributes">
 					<thead><tr><th scope="col">Target</th><th scope="col">Displayed value</th></tr></thead>
 					<tbody>
-						<tr><th scope="row"><a href="#wic-roll"><code>wic-roll</code></a></th><td>The last considered result. The display updates when the roll's considered end position changes, including through limit changes and equal numbers at distinct positions. When there is no considered roll result, its paired display stays empty without error or animation.</td></tr>
+						<tr><th scope="row"><a href="#wic-roll"><code>wic-roll</code></a></th><td>The last considered result. The <code>wic-show</code> updates when the end index changes, including when a limit change restores a saved result or consecutive results are equal. With no considered result, the <code>wic-show</code> stays empty without error or animation.</td></tr>
 						<tr><th scope="row"><a href="#wic-roll"><code>wic-reroll</code></a></th><td>The number of considered skips belonging to that <code>wic-reroll</code>.</td></tr>
 						<tr><th scope="row"><a href="#wic-increment"><code>wic-increment</code></a></th><td>The increment's current count.</td></tr>
 						<tr><th scope="row"><a href="#wic-cloner"><code>wic-cloner</code></a></th><td>The number of retained clones, including detached clones.</td></tr>
 					</tbody>
 				</table>
-				<p>A missing, blank or invalid required expression or a failed or lost pairing assigns the empty string and applies <code>.error</code>. A valid value, including an empty string, clears the class. The target's own error class does not propagate to its displays, and their colors evaluate independently.</p>
+				<p>A missing, blank or invalid required expression or a failed or lost pairing assigns the empty string and applies <code>.error</code>. A valid value, including an empty string, clears the class. The target's own error class does not propagate to the <code>wic-show</code>, and its <code>colors</code> evaluate independently.</p>
 
 				<h3>Animating assignments</h3>
-				<p>Define CSS animations on the <code>wic-show</code> with <code>animation-play-state: paused</code>. With attribute <code>animate</code>, WIC starts them from the beginning when it assigns text to a renderable <code>wic-show</code>. The initial value and unchanged expression results won't play an animation.
-				<p>WIC checks each <code>wic-show</code> independently, including nested <code>wic-summary</code> mirrors and <code>wic-picker</code> copies. A detached <code>wic-show</code> or one hidden by <code>display: none</code> on itself or an ancestor receives the new text content without animation. A visible copy can still animate. WIC never resumes interrupted playback from its old position. A restart on reveal is optional, and this version leaves the animation paused.</p>
-				<p>When playing an animation, WIC supplies these CSS custom properties until the next animation. If there is no previous value, it uses the current value for both.</p>
+				<p>Define CSS animations on the <code>wic-show</code> with <code>animation-play-state: paused</code>. With <code>animate</code>, WIC starts them from the beginning when it assigns text to a renderable <code>wic-show</code>, even during playback. Initial values and unchanged expression results on resumption are silent.</p>
+				<p>When <code>for</code> names a <code>wic-roll</code>, the last considered result animates only if the roll generated it in the same update. A reroll or limit change can bring back a saved result. WIC then stops playback and shows that result immediately without animation.</p>
+				<p>WIC checks each <code>wic-show</code> independently, including nested <code>wic-summary</code> mirrors and <code>wic-picker</code> copies. A detached <code>wic-show</code> or one hidden by <code>display: none</code> on itself or an ancestor receives the new value without animation. A visible copy can still animate. Revealing or reattaching a <code>wic-show</code> does not start or resume playback.</p>
+				<p>With <code>animate</code>, WIC updates all four CSS custom properties for both animated assignments and returns to saved roll results. They remain available until the next assignment. If there is no previous value, WIC uses the current value for both.</p>
 				<table class="attributes">
 					<thead><tr><th scope="col">CSS custom property</th><th scope="col">Value</th></tr></thead>
 					<tbody>
@@ -633,7 +634,7 @@
 				</table>
 				<p>Text uses JavaScript's <code>String(value)</code> representation. Number properties preserve finite numbers and use <code>2147483647</code> for <code>Infinity</code>, <code>-2147483648</code> for <code>-Infinity</code>, and zero for <code>NaN</code>, strings and booleans. An expression failure is an assignment of the empty string. For example, <code>10</code>, an error, then <code>14</code> animates from <code>10</code> to empty text and then from empty text to <code>14</code>.</p>
 				<p>Each <code>wic-show</code> that animates receives the same four values. If a hidden <code>wic-show</code> changes from <code>1</code> to <code>2</code> and then to <code>3</code>, it shows <code>3</code> when revealed. The next change to <code>4</code> animates from <code>3</code> to <code>4</code>.</p>
-				<p>If CSS draws a counter in place of the text, the browser can show the paused first frame on reveal. For a count starting at zero, use <code>var(--wic-current-number, 0)</code> as the underlying value with <code>animation-delay: 1ms</code> and <code>animation-fill-mode: forwards</code>. The paused delay shows the current number even when the first keyframe uses the previous number.</p>
+				<p>If CSS draws a counter in place of the text, the paused first frame can appear when a saved result returns or a hidden <code>wic-show</code> becomes visible. For a count starting at zero, use <code>var(--wic-current-number, 0)</code> as the underlying value with <code>animation-delay: 1ms</code> and <code>animation-fill-mode: forwards</code>. The paused delay shows the current number even when the first keyframe uses the previous number.</p>
 			</section>
 
 			<section id="wic-cloner" hidden>
@@ -723,7 +724,7 @@
 				<table class="attributes">
 					<thead><tr><th scope="col">Attribute</th><th scope="col">Description</th></tr></thead>
 					<tbody>
-						<tr><th scope="row"><code>id</code></th><td>Names the increment for a decrement, display or copy to target.</td></tr>
+						<tr><th scope="row"><code>id</code></th><td>Names the increment for a decrement, <code>wic-show</code> or copy to target.</td></tr>
 						<tr><th scope="row"><code>contributions</code></th><td>Counter amounts per click, using the same list syntax as instances. WIC multiplies each current amount by the count and applies the contribution limit to the product. An invalid amount or product logs an error and contributes zero until valid. Defaults to an empty list.</td></tr>
 						<tr><th scope="row"><code>min</code>, <code>max</code></th><td>Optional reactive expressions for the inclusive lower and upper count bounds. Each result must be an integer. Missing, blank, or discarded expressions default to zero for <code>min</code> and <code>4503599627370495</code> for <code>max</code>.</td></tr>
 						<tr><th scope="row"><code>colors</code></th><td>CSS classes and their expressions. Applies to itself and every paired <code>wic-decrement</code>.</td></tr>
@@ -749,7 +750,7 @@
 				<div class="example">
 					<div class="preview">
 						<h3>Live example</h3>
-						<p>Roll a six-sided die up to three times. Re-roll the last result once. The displays show the current result, the roll counts and the number of sixes among the results.</p>
+						<p>Roll a six-sided die up to three times. Re-roll the last result once. The <code>wic-show</code> elements show the current result, the roll counts and the number of sixes among the results.</p>
 						<div class="demo">
 							<template id="example-roll">
 								<wic-roll id="die-roll" counter="die" min="1" max="6" limit="3" reroll-limit="1"
@@ -778,7 +779,7 @@
 						<tr><th scope="row"><code>id</code></th><td>Optional. The saved ID used by paired rerolls, <code>wic-show</code> and state functions. It is visible on the source element in state-change logs.</td></tr>
 						<tr><th scope="row"><code>limit</code></th><td>An optional reactive integer expression that caps the number of considered results. It starts uncapped and keeps its last applied cap if evaluation fails or returns a noninteger value. Zero and negative caps allow zero considered results. When a limit decreases below the amount of results produced, the amount of considered results decreases. Example: if 3 results have been produced and limit drops to 2, only the first 2 results are considered but the last one remains saved in case it increases to 3 or more.</td></tr>
 						<tr><th scope="row"><code>reroll-limit</code></th><td>An optional reactive expression that caps the number of considered re-rolls shared by the roll's paired rerolls. It follows the same cap validation and fallback as <code>limit</code>. When a reroll-limit decreases below the amount of re-rolls, only the first re-rolls are considered but the disconsidered ones remain saved in case it increases past the amount of re-rolls.</td></tr>
-						<tr><th scope="row"><code>counter</code></th><td>Optional. An unquoted counter label that receives the last considered result. WIC discards an invalid label and logs the error. Any roll may generate without a counter, tallies or a paired display.</td></tr>
+						<tr><th scope="row"><code>counter</code></th><td>Optional. An unquoted counter label that receives the last considered result. WIC discards an invalid label and logs the error. Any roll may generate without a counter, tallies or a paired <code>wic-show</code>.</td></tr>
 						<tr><th scope="row"><code>min</code>, <code>max</code></th><td>Required finite numeric bounds. The minimum must be strictly less than the maximum and a blank value becomes zero.</td></tr>
 						<tr><th scope="row"><code>float</code></th><td>Bare. Uses floating-point draws even with integer bounds. By default, two integer bounds give integer draws that include both endpoints. Floating-point rolls ignore <code>unique</code> and <code>tallies</code>, removing <code>tallies</code> even with <code>keep-configurations</code> active. Other elements can still copy the saved string.</td></tr>
 						<tr><th scope="row"><code>unique</code></th><td>Bare. Draws each integer from the configured range once per pool. Every generated number is consumed, even when re-rolled. The next generation after pool exhaustion starts a fresh pool. Ignored in floating-point mode.</td></tr>
@@ -794,7 +795,7 @@
 				<table class="attributes">
 					<thead><tr><th scope="col">Attribute</th><th scope="col">Description</th></tr></thead>
 					<tbody>
-						<tr><th scope="row"><code>id</code></th><td>Optional. The saved ID used by displays and state functions.</td></tr>
+						<tr><th scope="row"><code>id</code></th><td>Optional. The saved ID used by <code>wic-show</code> elements and state functions.</td></tr>
 						<tr><th scope="row"><code>for</code></th><td>Required. Names the paired <code>wic-roll</code> by saved ID. A missing or invalid pairing applies <code>.error</code> and disables any action.</td></tr>
 						<tr><th scope="row"><code>result</code></th><td>An optional expression that must return an integer. A click skips the earliest occurrence of that number. If the value has zero matching results, the click is ignored. An empty or absent expression targets the last considered result. A rejected expression or invalid evaluation applies <code>.error</code> and blocks clicks. A valid evaluation clears the result error, and WIC keeps <code>.error</code> while there is a pairing error.</td></tr>
 						<tr><th scope="row"><code>contributions</code></th><td>An optional list of <code>label += expression</code> entries. WIC multiplies each current contribution amount by the number of considered re-rolls belonging to this <code>wic-reroll</code>. It works like a <a href="#wic-increment"><code>wic-increment contributions="..."</code></a> and withdraws contributions when its individual count is zero.</td></tr>
@@ -822,7 +823,7 @@
 
 			<section id="wic-summary" hidden>
 				<h2><code>wic-summary</code></h2>
-				<p>Displays live HTML copies, called mirrors, of selected source instances in document order. <a href="#wic-show">Display animations</a> propagate to corresponding displays in mirrors, including nested mirrors.</p>
+				<p>Displays live HTML copies, called mirrors, of selected source instances in document order. The <a href="#wic-show"><code>wic-show</code> animation rules</a> apply to each mirror, including nested mirrors.</p>
 				<div class="example">
 					<div class="preview">
 						<h3>Live example</h3>
@@ -861,7 +862,7 @@
 
 			<section id="wic-picker" hidden>
 				<h2><code>wic-picker</code></h2>
-				<p>Provides a slot that can hold one option. The element's authored contents supply the empty slot display. The menu and filled slot contain live copies that follow the <a href="#wic-show">display animation rules</a>.</p>
+				<p>Provides a slot that can hold one option. The element's authored contents supply the empty slot display. The menu and filled slot contain live copies that follow the <a href="#wic-show"><code>wic-show</code> animation rules</a>.</p>
 				<div class="example">
 					<div class="preview">
 						<h3>Live example</h3>

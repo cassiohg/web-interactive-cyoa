@@ -75,6 +75,11 @@ function click(id: string): void {
 	flush();
 }
 
+function clickAndSynchronize(id: string): void {
+	click(id);
+	synchronizeDisplayCopies(getWicState());
+}
+
 function history(roll: Roll) {
 	return {
 		limits: [roll.limit, roll.rerollLimit], clicks: [roll.rollClicks, roll.rerollClicks], results: [...roll.results],
@@ -349,7 +354,7 @@ test.each([
 });
 
 test('publishes each considered position independently of its counter, including restored equal results', () => {
-	using playback = spyOn(showAnimations, 'playShowAnimation').mockImplementation(() => {});
+	using playback = spyOn(showAnimations, 'playShowAnimation');
 	candidates.push(0, 0, 1);
 	start(`
 		<template id="my-choice" selectable></template>
@@ -361,30 +366,80 @@ test('publishes each considered position independently of its counter, including
 	`);
 	const result = element('result');
 	const state = getWicState();
-	const clickAndSynchronize = (id: string) => {
-		click(id);
-		synchronizeDisplayCopies(state);
-	};
+	const roll = state.rolls.get(element('roll'))!;
 	expect(result.textContent).toBe('');
 	expect(element('total').textContent).toBe('20');
-	for (const [index, id] of ['roll', 'roll', 'reduce', 'reduce'].entries()) {
-		clickAndSynchronize(id);
-		expect(playback).toHaveBeenCalledTimes(index + 1);
-	}
+	clickAndSynchronize('roll');
+	clickAndSynchronize('roll');
+	expect(playback).toHaveBeenCalledTimes(2);
 	expect(playback.mock.calls.map(([, target, properties]) => [target, properties])).toEqual(
-		Array(4).fill([result, expect.objectContaining({ '--wic-current-number': '1' })]),
+		Array(2).fill([result, expect.objectContaining({ '--wic-current-number': '1' })]),
 	);
+	for (const positions of [[0], [0, 1]]) {
+		clickAndSynchronize('reduce');
+		expect(roll.consideredResultPositions).toEqual(positions);
+		expect(playback).toHaveBeenCalledTimes(2);
+		expect(state.showAnimations.get(result)?.properties).toEqual(showAnimations.showAnimationProperties(1, 1));
+	}
 	expect(result.textContent).toBe('1');
 	expect(element('total').textContent).toBe('21');
 	clickAndSynchronize('reset-roll');
 	expect(result.textContent).toBe('');
-	expect(playback).toHaveBeenCalledTimes(4);
+	expect(playback).toHaveBeenCalledTimes(2);
+	expect(state.showAnimations.get(result)?.properties).toBeUndefined();
 	expect(element('total').textContent).toBe('20');
 	clickAndSynchronize('roll');
 	expect(result.textContent).toBe('2');
-	expect(playback).toHaveBeenCalledTimes(5);
-	expect(playback.mock.calls[4]?.[2]).toEqual(expect.objectContaining({ '--wic-current-number': '2' }));
+	expect(playback).toHaveBeenCalledTimes(3);
+	expect(playback.mock.calls[2]?.[2]).toEqual(expect.objectContaining({ '--wic-current-number': '2' }));
 	expect(element('total').textContent).toBe('22');
+	expect(errors).not.toHaveBeenCalled();
+});
+
+test('shows saved reroll results silently and plays only the last result generated when the limit increases', () => {
+	using playback = spyOn(showAnimations, 'playShowAnimation');
+	candidates.push(1, 4, 3, 2, 3);
+	start(`
+		<template id="my-choice" selectable></template>
+		<my-choice id="reduce"></my-choice>
+		<wic-roll id="roll" min="1" max="6" counter="gold" limit="selected('reduce') ? 1 : 3"></wic-roll>
+		<wic-reroll id="reroll" for="roll"></wic-reroll>
+		<wic-show id="result" for="roll" animate></wic-show>
+		<wic-show id="total" expression="gold"></wic-show><wic-show id="skips" for="reroll"></wic-show>
+	`);
+	const state = getWicState();
+	const roll = state.rolls.get(element('roll'))!;
+	const result = element('result');
+	function expectResult(previous: number, current: number, plays: number): void {
+		expect(result.textContent).toBe(String(current));
+		expect(element('total').textContent).toBe(String(current));
+		const properties = showAnimations.showAnimationProperties(previous, current);
+		expect(state.showAnimations.get(result)?.properties).toEqual(properties);
+		expect(playback).toHaveBeenCalledTimes(plays);
+	}
+
+	for (let index = 0; index < 3; index++) clickAndSynchronize('roll');
+	expect(roll.results).toEqual([2, 5, 4]);
+	expectResult(5, 4, 3);
+	clickAndSynchronize('reduce');
+	expect(roll.consideredResultPositions).toEqual([0]);
+	expectResult(4, 2, 3);
+	clickAndSynchronize('reroll');
+	expect(roll.consideredResultPositions).toEqual([1]);
+	expect(element('skips').textContent).toBe('1');
+	expectResult(2, 5, 3);
+	clickAndSynchronize('reroll');
+	expect(roll.consideredResultPositions).toEqual([2]);
+	expect(element('skips').textContent).toBe('2');
+	expectResult(5, 4, 3);
+	expect(randomValues).toHaveBeenCalledTimes(3);
+
+	// WIC generates two results together. Only the final four reaches the wic-show, even though it already shows four.
+	clickAndSynchronize('reduce');
+	expect(roll.results).toEqual([2, 5, 4, 3, 4]);
+	expect(roll.consideredResultPositions).toEqual([2, 3, 4]);
+	expectResult(4, 4, 4);
+	expect(randomValues).toHaveBeenCalledTimes(5);
 	expect(errors).not.toHaveBeenCalled();
 });
 

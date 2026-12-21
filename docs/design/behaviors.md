@@ -99,7 +99,7 @@ Every placeholder already in a cloned template scope belongs to that template, i
 
 ## Template arguments
 
-A template declares the strings to substitute in its `arguments` attribute. An instance supplies values through its direct `<arguments>` children. Here the designer supplies one color for the instance's class, its `colors` list, and a nested display.
+A template declares the strings to substitute in its `arguments` attribute. An instance supplies values through its direct `<arguments>` children. Here the designer supplies one color for the instance's class, its `colors` list, and a nested `wic-show`.
 
 ```html
 <template id="my-choice" arguments="color;price" class="color" colors="shine: color > 0">
@@ -568,7 +568,7 @@ An index parameter in the clipboard's `id` reads the counter when WIC visits the
 
 ## wic-show
 
-A `wic-show` displays the result of an `expression` or a value from a provided element named by `for`. The [bare attribute](#bare-attributes) `animate` lets the designer use CSS to animate the display even when consecutive values are equal.
+A `wic-show` displays the result of an `expression` or a value from a provided element named by `for`. The [bare attribute](#bare-attributes) `animate` lets the designer use CSS to animate the `wic-show` even when consecutive values are equal.
 
 ```html
 <style>
@@ -580,11 +580,11 @@ A `wic-show` displays the result of an `expression` or a value from a provided e
 <wic-show for="die" class="die-result" animate></wic-show>
 ```
 
-The display starts empty. If the player rolls a four twice, the display shows `4` both times and the animation plays for each roll. The two fours occupy different positions in the roll's saved results.
+The `wic-show` starts empty. If the player rolls a four twice, WIC assigns `4` both times and plays the animation for each roll. The two fours occupy different positions in the roll's saved results.
 
 ### Choosing the displayed value
 
-When `for` is absent, empty or whitespace-only, `expression` is required. WIC displays the expression's result and updates the display when that result changes.
+When `for` is absent, empty or whitespace-only, `expression` is required. The `wic-show` displays the expression's result and updates when that result changes.
 
 When `for` is nonblank, WIC resolves it once at [initialization](#provided-elements) to pair the `wic-show` with one of the following targets by saved ID.
 
@@ -603,7 +603,7 @@ For either source, WIC replaces the contents of the `wic-show` with the current 
 
 WIC logs a configuration error, assigns the empty string and applies `.error` if the required `expression` is missing, blank or invalid, including when copying or evaluation fails. It does the same if a nonblank `for` fails to identify a supported target or WIC removes the target while the `wic-show` survives. A valid result, including an empty string, clears `.error`.
 
-A target's own `.error` does not propagate to the `wic-show`. WIC displays the target's value whenever it is available. While a paired roll has no considered results, the display is empty without `.error` or animation.
+A target's own `.error` does not propagate to the `wic-show`. WIC displays the target's value whenever it is available. While a paired roll has no considered results, the `wic-show` is empty without `.error` or animation.
 
 During [template expansion](#template-expansion), WIC discards the authored contents of each `wic-show` without preparing them. This applies at startup and when a cloner creates an instance.
 
@@ -611,19 +611,23 @@ During [template expansion](#template-expansion), WIC discards the authored cont
 
 The designer defines animations on the `wic-show` in the page's CSS and sets `animation-play-state: paused`. Without `animate`, WIC leaves playback to the page.
 
-With `animate` present, WIC plays the paused CSS animations on the existing `wic-show` from the beginning each time it assigns text while the display is renderable, even if the text is identical or playback is already in progress.
+When WIC assigns text to a renderable `wic-show` with `animate`, it plays the paused CSS animations on the existing `wic-show` from the beginning, even if the text is identical or playback is already in progress.
 
-WIC applies this rule independently to the original `wic-show` and the corresponding `wic-show` in every [summary mirror](#mirror-synchronization) and [picker copy](#display-and-clicks), including nested copies. A display that is detached or hidden by `display: none` on itself or an ancestor at the time of assignment receives the new value without animation. When a display becomes renderable, WIC may start the animation from the beginning, but must not resume an interrupted animation from its previous playback position.
+When a paired `wic-roll` supplies its last considered result, WIC plays the animations only if the roll [generated that result](#generating-a-result) in the same update. When a previously saved result becomes the last considered result, WIC stops any playback it started on the `wic-show` and shows the saved result immediately without animation.
 
-For example, if a hidden mirror's value changes from `1` to `2` and then to `3`, the mirror shows `3` when revealed. If the value then changes to `4`, the animation uses `3` as the previous value and `4` as the current value.
+WIC applies these rules independently to the original `wic-show` and the corresponding `wic-show` in every [summary mirror](#mirror-synchronization) and [picker copy](#display-and-clicks), including nested copies. A `wic-show` that is detached or hidden by `display: none` on itself or an ancestor at the time of assignment receives the new value without animation. WIC must not resume an interrupted animation from its previous playback position.
+
+For example, suppose the value of a `wic-show` in a hidden mirror changes from `1` to `2` and then to `3`. When WIC reveals the mirror, the `wic-show` shows `3` without animation. If the value then changes to `4`, the animation uses `3` as the previous value and `4` as the current value.
 
 WIC shows the initial value without animation, including in a new clone. It also skips playback for an `expression` assignment caused solely by [resuming reactive evaluation](#reactivity). For example, when a cloner creates a clone, a new `wic-show` inside the clone starts without animation, while an existing animated `wic-show` paired with the cloner animates the new count.
 
-WIC supplies the same values for all four CSS custom properties on each display where the assignment triggers playback. The properties remain available after playback finishes until the next assignment.
+WIC supplies the same values for all four CSS custom properties on each `wic-show` where the assignment triggers playback. With `animate` present, WIC also updates all four properties when a previously saved roll result becomes the last considered result. The properties remain available until the next assignment, including after playback finishes.
 
 The previous value is the value being replaced. If there is no previous value, as on the first roll, WIC uses the current value for both. The designer can use the numbers in a CSS calculation or display either string with `content`.
 
-For example, suppose an expression returns `10`, fails and then returns `14`. WIC assigns the empty string on failure, then replaces it with `14` on recovery. Both assignments trigger playback.
+For example, if a saved `3` replaces `6` while the animation for `6` is playing, WIC stops playback and sets the previous number to `6` and the current number to `3`. The next assignment uses `3` as its previous value.
+
+If an expression returns `10`, fails and then returns `14`, WIC assigns the empty string on failure, then replaces it with `14` on recovery. Both assignments trigger playback.
 
 | CSS custom property | Value | On failure | On recovery |
 | --- | --- | --- | --- |
@@ -1056,7 +1060,7 @@ WIC uses one pause and the same settling sequence as [instance initialization](#
    - [Removers](#wic-cloner-remover) that remain paired lose any `.error` caused by a `count` failure.
    - [Increments](#wic-increment) return to their unfrozen state with a count of zero and their [default bounds](#evaluating-the-increment-limits). [Decrements](#wic-decrement) continue to follow their pairing rules.
    - [Pickers](#removal-and-reset) release their assignments and close their menus.
-5. Reenable reactive expression evaluation while freeze evaluation remains disabled, then call `flush()` to let instance states, counter and tally contributions, colors, `wic-show` displays, limits, locks, and corresponding DOM effects settle.
+5. Reenable reactive expression evaluation while freeze evaluation remains disabled, then call `flush()` to let instance states, counter and tally contributions, colors, `wic-show` values, limits, locks, and corresponding DOM effects settle.
 6. Reenable freeze evaluation and call `flush()` again to let its resulting state changes and DOM effects settle. Remaining summary mirrors automatically reflect the DOM changes caused by resetting instance state. Allow those mirror updates to settle.
 7. Reenable WIC click handling. Reset is complete.
 

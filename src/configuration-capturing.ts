@@ -126,7 +126,7 @@ function readProvidedElementSettings(
 ) {
 	switch (element.localName) {
 		case 'wic-show': {
-			// Even an unresolved pairing supplies the display's only local value source. Copies can still use the saved string.
+			// A paired wic-show skips its local expression even if pairing fails. Copies can still use the saved string.
 			const paired = !!getOptionalAttribute(attributes, 'for');
 			const expression = attributes.get('expression');
 			if (paired && expression) expression.rejected = true;

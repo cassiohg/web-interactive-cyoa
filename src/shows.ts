@@ -11,7 +11,7 @@ import {
 } from './show-animations';
 import type { WicState } from './wic-state';
 
-/** A prepared display retains its pairing and the value last assigned before conversion to text. */
+/** A prepared wic-show retains its pairing and the value last assigned before conversion to text. */
 export type ShowConfiguration = WicElementConfiguration & {
 	readonly kind: 'show';
 	/** A nonblank for selects pairing even when its saved reference cannot be resolved. */
@@ -19,7 +19,7 @@ export type ShowConfiguration = WicElementConfiguration & {
 	readonly animate: boolean;
 	target: Element | null;
 	initializing: boolean;
-	/** Undefined means the display has no value. An error assigns the string ''. */
+	/** Undefined means the wic-show has no value. An error assigns the string ''. */
 	value?: ExpressionValue;
 	error?: boolean;
 };
@@ -28,9 +28,11 @@ interface PairedValue {
 	/** A roll's end index or the count supplied by one of the other targets. */
 	readonly key: number | undefined;
 	readonly value: number | undefined;
+	/** A saved roll result changes the value and CSS properties without starting playback. */
+	readonly play: boolean;
 }
 
-/** A target shares delivery of its applied value while at least one prepared display follows it. */
+/** A target shares delivery of its applied value while at least one prepared wic-show follows it. */
 export interface PairedShows {
 	readonly receivers: Set<ShowConfiguration>;
 	readonly dispose: () => void;
@@ -38,7 +40,7 @@ export interface PairedShows {
 	readonly publication?: { current: PairedValue; readonly set: (value: PairedValue) => void };
 }
 
-/** Registers a display's local expression while ordinary evaluation is paused. */
+/** Registers the local expression of a wic-show while ordinary evaluation is paused. */
 export function setupShowExpressionReactivity(
 	configuration: ShowConfiguration, state: WicState, evaluationEnabled: () => boolean,
 ): void {
@@ -53,7 +55,7 @@ export function setupShowExpressionReactivity(
 			const unchanged = configuration.error === error &&
 				(configuration.value === value || Object.is(configuration.value, value));
 			if (unchanged && previous !== undefined) return;
-			// After a pause, restore the display's contents even if the result has stayed the same, without playing it.
+			// When evaluation resumes, WIC restores the contents of the wic-show silently if the result is unchanged.
 			assignShow(state, configuration, value, error, !unchanged);
 		}, debugName(configuration, 'Update wic-show text'),
 	);
@@ -84,7 +86,7 @@ function readPairedValue(state: WicState, target: Element): PairedValue {
 	const roll = state.rolls.get(target);
 	if (roll) {
 		const key = roll.consideredResultPositions.at(-1);
-		return { key, value: key === undefined ? undefined : roll.results[key]! };
+		return { key, value: key === undefined ? undefined : roll.results[key]!, play: false };
 	}
 	const increment = state.increments.get(target);
 	const cloner = state.cloners.get(target);
@@ -97,7 +99,7 @@ function readPairedValue(state: WicState, target: Element): PairedValue {
 		const owner = reroll.roll ? state.rolls.get(reroll.roll) : undefined;
 		count = owner?.rerolls.get(reroll)?.count ?? 0;
 	}
-	return { key: count, value: count };
+	return { key: count, value: count, play: false };
 }
 
 /** Owns one shared delivery effect by the target's pairing lifetime. */
@@ -119,33 +121,34 @@ function registerPairedShows(state: WicState, target: Element, configuration: Sh
 		const publication = { current, set };
 		state.showTargets.set(target, { receivers, dispose, publication });
 		createEffect(read, reading => {
-			if (publication.current === reading) deliverPairedValue(state, receivers, target, reading.value);
+			if (publication.current === reading) deliverPairedValue(state, receivers, target, reading.value, reading.play);
 		}, { name: 'Apply paired wic-show value' });
 	}));
 }
 
 /**
  * Stages a target's new value for publication in Solid's effect phase.
- * @param state The WIC lifetime owning the target and its paired displays.
+ * @param state The WIC lifetime owning the target and its paired wic-show elements.
  * @param target Prepared value source.
  * @param key Current end index for a roll, or the current count. Undefined means no considered result.
  * @param value Number displayed for this key. Counts supply their own key as the value.
+ * @param play Whether this assignment can start playback. Rolls allow it only for a newly generated result.
  */
 export function publishPairedShows(
-	state: WicState, target: Element, key: number | undefined, value: number | undefined = key,
+	state: WicState, target: Element, key: number | undefined, value: number | undefined = key, play = true,
 ): void {
 	const publication = state.showTargets.get(target)?.publication;
 	if (!publication || publication.current.key === key) return;
-	publication.current = { key, value };
+	publication.current = { key, value, play };
 	publication.set(publication.current);
 }
 
 /** Applies a settled value to each receiver still following this target. */
 function deliverPairedValue(
-	state: WicState, receivers: ReadonlySet<ShowConfiguration>, target: Element, value: number | undefined,
+	state: WicState, receivers: ReadonlySet<ShowConfiguration>, target: Element, value: number | undefined, play = true,
 ): void {
 	for (const configuration of receivers) {
-		if (configuration.target === target) assignShow(state, configuration, value, false);
+		if (configuration.target === target) assignShow(state, configuration, value, false, play);
 	}
 }
 
@@ -154,7 +157,7 @@ function assignShow(
 	state: WicState, configuration: ShowConfiguration, value: ExpressionValue | undefined, error: boolean, play = true,
 ): void {
 	const { element, target } = configuration;
-	// Later insertions can introduce prepared children. Their cleanup can also remove this display or its paired target.
+	// Later insertions can introduce prepared children. Their cleanup can also remove this wic-show or its paired target.
 	const hadElements = !!element.firstElementChild;
 	if (hadElements) removeElements(state, element.children);
 	if (state.preparedElements.get(element) !== configuration || configuration.target !== target) return;
@@ -175,16 +178,17 @@ function assignShow(
 	if (configuration.animate) {
 		if (value === undefined) {
 			animation = null;
-		} else if (play && !configuration.initializing) {
+		} else if (!configuration.initializing && (play || configuration.paired)) {
+			// A saved roll result replaces the CSS values. An unchanged expression on resumption keeps them.
 			animation = showAnimationProperties(previous ?? value, value);
 		}
 	}
-	requestShowUpdate(state, element, hadElements || textChanged || errorChanged, animation);
+	requestShowUpdate(state, element, hadElements || textChanged || errorChanged, animation, play);
 }
 
 type RemovedPairing = readonly [ShowConfiguration, Element];
 
-/** Unregisters removed displays and targets before their prepared records or owner values are discarded. */
+/** Unregisters removed wic-show elements and targets before their prepared records or owner values are discarded. */
 export function removeShowPairings(state: WicState, elements: ReadonlySet<Element>): RemovedPairing[] {
 	for (const element of elements) {
 		const configuration = state.preparedElements.get(element);
@@ -202,7 +206,7 @@ export function removeShowPairings(state: WicState, elements: ReadonlySet<Elemen
 		if (configuration.animate) removeShowAnimation(state.showAnimations, element);
 	}
 
-	// Only surviving displays of the removed targets need an error assignment after removal finishes.
+	// Only surviving wic-show elements paired with the removed targets need an error assignment after removal finishes.
 	const surviving: RemovedPairing[] = [];
 	for (const target of elements) {
 		const group = state.showTargets.get(target);
@@ -218,7 +222,7 @@ export function removeShowPairings(state: WicState, elements: ReadonlySet<Elemen
 	return surviving;
 }
 
-/** Reports the permanent pairing error to surviving displays after the complete removal batch. */
+/** Reports the permanent pairing error to surviving wic-show elements after the complete removal batch. */
 export function applyRemovedShowTargets(state: WicState, pairings: readonly RemovedPairing[]): void {
 	for (const [configuration, target] of pairings) {
 		if (state.preparedElements.get(configuration.element) !== configuration) continue;

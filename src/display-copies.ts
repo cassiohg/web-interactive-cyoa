@@ -1,8 +1,8 @@
 import { diagnostics } from './diagnostics';
 import { applyPickerUpdate, planPickerCopies, planPickerUpdate, withdrawPickerCopies, type PickerUpdate } from './picker';
 import {
-	captureShowAnimation, clearShowAnimation, playShowAnimation, removeShowAnimation,
-	restoreShowAnimation, type ShowAnimationProperties, type ShowAnimationSnapshot,
+	captureShowAnimation, playShowAnimation, removeShowAnimation, restoreShowAnimation, stopShowAnimation,
+	type ShowAnimationProperties, type ShowAnimationSnapshot,
 } from './show-animations';
 import {
 	applySummaryUpdate, planSummaryCopies, planSummaryUpdate, withdrawSummaryCopies,
@@ -27,7 +27,7 @@ interface CopiedShow {
 	element: Element;
 }
 
-/** A mounted mirror or picker copy owns its animated displays until it is withdrawn. */
+/** A mounted mirror or picker copy owns its animated wic-show elements until it is withdrawn. */
 export interface DisplayCopy {
 	readonly root: Element;
 	shows?: Map<Element | CopiedShow, CopiedShow>;
@@ -36,6 +36,7 @@ export interface DisplayCopy {
 interface ShowUpdate {
 	readonly element: Element;
 	readonly animation: ShowAnimationProperties | null;
+	readonly play: boolean;
 }
 
 export interface DisplayCopiesState {
@@ -65,14 +66,16 @@ export function createDisplayCopiesState(): DisplayCopiesState {
 }
 
 /**
- * Records a display assignment independently of DOM observation, including equal-text assignments.
- * @param state The WIC lifetime owning the display and its copies.
- * @param element The prepared original display.
- * @param contentChanged Whether WIC changed the display's children, text or error class.
- * @param animation The assigned CSS values, null to clear playback, or undefined for a silent assignment.
+ * Records a wic-show assignment independently of DOM observation, including equal-text assignments.
+ * @param state The WIC lifetime owning the wic-show and its copies.
+ * @param element The prepared original wic-show.
+ * @param contentChanged Whether WIC changed the element's children, text or error class.
+ * @param animation The assigned CSS values, null to clear them, or undefined to leave them unchanged.
+ * @param play Whether WIC should play the assignment on each renderable wic-show.
  */
 export function requestShowUpdate(
-	state: WicState, element: Element, contentChanged: boolean, animation?: ShowAnimationProperties | null,
+	state: WicState, element: Element, contentChanged: boolean,
+	animation: ShowAnimationProperties | null | undefined, play: boolean,
 ): void {
 	const display = state.displayCopies;
 	// A picker can still display an assigned source detached outside the observed roots.
@@ -80,7 +83,7 @@ export function requestShowUpdate(
 		display.dirtyShows.add(element);
 		display.pending = true;
 	}
-	if (animation !== undefined) display.showUpdates.push({ element, animation });
+	if (animation !== undefined) display.showUpdates.push({ element, animation, play });
 	scheduleDisplayUpdate(state);
 }
 
@@ -110,7 +113,7 @@ export function withdrawDisplayCopy(state: WicState, copy: DisplayCopy, replacin
 /**
  * Registers a copy after its IDs pass collision checks.
  * @param state The WIC lifetime owning the copy.
- * @param copy The admitted root and its display records.
+ * @param copy The admitted root and its copied wic-show records.
  * @param pairs Original and copied elements retained by the mirror traversal.
  * @param previous The withdrawn copy of this source, when replacing one.
  */
@@ -131,7 +134,7 @@ export function registerDisplayCopy(
 		if (show) show.element = element;
 		else {
 			show = { original, element };
-			// A new display starts at the current value without inheriting the source's playback time.
+			// A new copy starts at the current value without inheriting the source's playback time.
 			const snapshot = captureShowAnimation(state.showAnimations, original, true);
 			if (snapshot) display.restores.set(show, snapshot);
 		}
@@ -144,18 +147,23 @@ export function registerDisplayCopy(
 	}
 }
 
+/** The original and all its copies receive the same assignment, including a return to a saved roll result. */
+function applyShowUpdate(state: WicState, element: Element, { animation, play }: ShowUpdate): void {
+	if (animation && play) playShowAnimation(state.showAnimations, element, animation);
+	else stopShowAnimation(state.showAnimations, element, animation);
+}
+
 function finishDisplayAnimations(state: WicState): void {
 	const { showUpdates, showsByOriginal, restores, copiedShows } = state.displayCopies;
 	// Colors and copy mounting have settled. A fresh assignment always supersedes the old copy's playback.
-	for (const { element, animation } of showUpdates) {
+	for (const update of showUpdates) {
+		const { element } = update;
 		const prepared = state.preparedElements.get(element);
 		if (typeof prepared !== 'object' || prepared.kind !== 'show') continue;
-		if (animation === null) clearShowAnimation(state.showAnimations, element);
-		else playShowAnimation(state.showAnimations, element, animation);
+		applyShowUpdate(state, element, update);
 		for (const show of showsByOriginal.get(element) ?? []) {
 			restores.delete(show);
-			if (animation === null) clearShowAnimation(state.showAnimations, show.element);
-			else playShowAnimation(state.showAnimations, show.element, animation);
+			applyShowUpdate(state, show.element, update);
 		}
 	}
 	showUpdates.length = 0;
