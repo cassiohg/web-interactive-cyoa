@@ -70,7 +70,7 @@ describe('initializeClicks', () => {
 			expect(document.getElementById('blocked')!.classList.contains('selected')).toBe(false);
 		});
 
-	test('an unavailable reroll takes the click before an eligible choice ancestor', () => {
+	test('an unavailable wic-reroll takes the click before an eligible choice ancestor', () => {
 		using errors = spyOn(diagnostics, 'error').mockImplementation(() => {});
 		using random = spyOn(window.crypto, 'getRandomValues').mockImplementation(words => {
 			(words as Uint32Array).fill(0);

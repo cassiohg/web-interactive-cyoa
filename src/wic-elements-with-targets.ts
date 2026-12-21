@@ -34,7 +34,7 @@ export function resolveForTarget(
 		const configuration = sources.get(attribute.resolvedValue);
 		if (configuration) {
 			const target = configuration.element;
-			// A prepared roll can be in a detached picker expansion; its saved configuration establishes its identity.
+			// A prepared wic-roll can be in a detached picker expansion; its saved configuration establishes its identity.
 			if (target.localName === targetName && (targetName === 'wic-roll'
 				? target.ownerDocument === element.ownerDocument && 'kind' in configuration && configuration.kind === 'roll'
 				: isInDocument(target, element.ownerDocument))) return target;

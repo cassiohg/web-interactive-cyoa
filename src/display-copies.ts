@@ -147,7 +147,7 @@ export function registerDisplayCopy(
 	}
 }
 
-/** The original and all its copies receive the same assignment, including a return to a saved roll result. */
+/** The original and all its copies receive the same assignment, including a return to a saved wic-roll result. */
 function applyShowUpdate(state: WicState, element: Element, { animation, play }: ShowUpdate): void {
 	if (animation && play) playShowAnimation(state.showAnimations, element, animation);
 	else stopShowAnimation(state.showAnimations, element, animation);

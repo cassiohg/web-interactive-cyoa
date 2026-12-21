@@ -222,7 +222,7 @@ export function createExpressionReader(configuration: WicElementConfiguration, n
 }
 
 /**
- * Creates reusable amount readers for the resolved contributions on an instance, increment, roll or reroll.
+ * Creates reusable amount readers for the resolved contributions on an instance, increment, wic-roll or wic-reroll.
  * @param configuration The element's saved configuration.
  * @param wic The WIC lifetime that owns the expression context and readers.
  * @param bounded Whether these amounts are final contributions subject to the magnitude limit.

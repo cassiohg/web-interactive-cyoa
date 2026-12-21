@@ -398,7 +398,7 @@ async function runChecks(page) {
 	await settled();
 	await count('#move-summary > #move-summary__move-a', 1);
 
-	// Linked rolls include detached picker originals and later clones, never their displayed copies.
+	// Linked wic-roll elements include detached picker originals and later clones, never their displayed copies.
 	const linked = await page.evaluate(async () => {
 		const original = crypto.getRandomValues;
 		let draws = 0;

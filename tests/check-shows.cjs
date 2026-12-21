@@ -65,7 +65,7 @@ const fixture = `<!doctype html>
 <toggle-choice id="recovery" selectable></toggle-choice>
 <toggle-choice id="typed-switch" selectable></toggle-choice>
 <wic-roll id="die" min="4" max="5" limit="selected('hide-roll') ? 0 : selected('reduce-roll') ? 2 : 3">Roll</wic-roll>
-<wic-reroll id="reroll" for="die">Reroll</wic-reroll>
+<wic-reroll id="reroll" for="die">Re-roll</wic-reroll>
 <wic-show id="reroll-count" for="reroll" class="pulse" animate></wic-show>
 <wic-increment id="increment">Add</wic-increment>
 <wic-show id="increment-count" for="increment" class="pulse" animate></wic-show>
@@ -250,7 +250,7 @@ async function runChecks(page) {
 	check('hiddenMirrorRevealsLatestValueSilently', allShowsMatch(revealed, '4', values('4', '4', 4, 4), 'paused') &&
 		revealed[0].animation.time === 0, revealed);
 
-	// The reroll generates a five so that the next return to a saved four also rebuilds the copies.
+	// The re-roll makes the wic-roll generate a five, so returning to a saved four also rebuilds the copies.
 	await page.evaluate(() => { window.nextCandidate = 1; });
 	await click(page, 'reroll');
 	const generated = await inspect(page, rollShows);

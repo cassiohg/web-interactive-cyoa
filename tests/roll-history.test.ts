@@ -117,7 +117,7 @@ test('appends an ordinary result after the skip cap falls and after it rises', (
 	updateConsideredHistory(roll);
 	expect(considered(roll, a, b)).toEqual({ positions: [1, 2, 3, 4, 5, 6, 7, 8], counts: [0, 1], skips: 1 });
 
-	// Both clicks are accepted because the roll has fewer considered results than its applied limit.
+	// Both clicks are accepted because the wic-roll has fewer considered results than its applied limit.
 	recordRollClick(roll);
 	expect(roll.results).toEqual([1, 2, 3, 4, 5, 6, 1, 2, 3, 4]);
 	expect(considered(roll, a, b)).toEqual({ positions: [1, 2, 3, 4, 5, 6, 7, 8, 9], counts: [0, 1], skips: 1 });
@@ -143,7 +143,7 @@ for (const changedLimit of ['limit', 'reroll-limit'] as const) {
 		updateConsideredHistory(roll);
 		expect(considered(roll, a, b)).toEqual({ positions: [2, 5], counts: [2, 2], skips: 4 });
 
-		// The replacement is already saved, so this reroll increases the click total without generating a result.
+		// The replacement is already saved, so this re-roll increases the click total without generating a result.
 		a.result = 6;
 		expect(recordRerollClick(roll, a)).toBe(true);
 		updateConsideredHistory(roll);

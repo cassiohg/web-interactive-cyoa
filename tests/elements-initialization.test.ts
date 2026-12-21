@@ -785,7 +785,7 @@ describe('initializeElements', () => {
 		expect(errorSpy).not.toHaveBeenCalled();
 	});
 
-	test.each([false, true])('saves the bare roll restrictions by presence with keepConfigurations=%j', keep => {
+	test.each([false, true])('saves the bare wic-roll restrictions by presence with keepConfigurations=%j', keep => {
 		document.body.innerHTML = `
 			<section id="trip" scope>
 				<wic-roll id="integer" counter="gold" min="1" max="3" unique="false @" different="ignored"></wic-roll>
@@ -855,7 +855,7 @@ describe('initializeElements', () => {
 		expect(errorSpy.mock.calls.some(([diagnostic]) => diagnostic.source === lead)).toBe(false);
 		expect(lead.classList.contains('error')).toBe(false);
 
-		// Prepared lists, not later HTML edits, determine which live rolls participate.
+		// Prepared lists, not later HTML edits, determine which live wic-roll elements participate.
 		lead.setAttribute('link', 'rewritten');
 		peer.setAttribute('link', 'different');
 		expect(initializeElements(lead).wicElementsConfigurations.size).toBe(0);
@@ -927,7 +927,7 @@ describe('initializeElements', () => {
 		expect(errorSpy).not.toHaveBeenCalled();
 	});
 
-	test.each([false, true])('prepares forward rerolls and preserves valid configuration with keepConfigurations=%j', keep => {
+	test.each([false, true])('prepares forward wic-reroll elements and preserves valid configuration with keepConfigurations=%j', keep => {
 		document.body.innerHTML = `
 			<template id="my-choice"></template>
 			<section id="kit" scope>

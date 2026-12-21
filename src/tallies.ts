@@ -6,7 +6,7 @@ import type { WicState } from './wic-state';
 
 type TallyTotals = Partial<Record<string, number>>;
 
-/** Each roll owns the applied size and its previous occurrence counts for an accepted tally label. */
+/** Each wic-roll owns the applied size and its previous occurrence counts for an accepted tally label. */
 export interface RollTally {
 	readonly label: string;
 	size: number | null;
@@ -28,8 +28,8 @@ export function createTallyStore() {
 }
 
 /**
- * Counts occurrences in the specified suffix of a roll's considered results.
- * @param results The roll's saved results in generation order.
+ * Counts occurrences in the specified suffix of a wic-roll's considered results.
+ * @param results The wic-roll's saved results in generation order.
  * @param positions The positions of its considered results.
  * @param size The applied tally size, or null for all considered results.
  * @returns The number of occurrences for each result in that suffix.
@@ -46,7 +46,7 @@ export function countTallyResults(
 	return counts;
 }
 
-/** The setter draft includes the other rolls' pending writes to the same number in this update. */
+/** The setter draft includes the other wic-roll elements' pending writes to the same number in this update. */
 function applyTallyCount(
 	draft: TallyTotals, configuration: WicElementConfiguration, tally: RollTally, value: number, count: number,
 ): void {
@@ -56,7 +56,7 @@ function applyTallyCount(
 	if (count) counts.set(value, count);
 	else counts.delete(value);
 
-	// An absent number reads as zero. Drop its key when the last contributing roll withdraws it.
+	// An absent number reads as zero. Drop its key when the last contributing wic-roll withdraws it.
 	const key = tallyKey(label, value);
 	const total = (draft[key] ?? 0) + (count - previous);
 	if (total) draft[key] = total;
@@ -67,7 +67,7 @@ function applyTallyCount(
 /**
  * Updates just the numbers entering and leaving each tally on an ordinary click.
  * @param state The shared tally totals.
- * @param roll The participating roll with one new considered result at the end of its history.
+ * @param roll The participating wic-roll with one new considered result at the end of its history.
  */
 export function appendRollTallies(state: WicState, roll: Roll): void {
 	const { configuration, results, consideredResultPositions: positions } = roll;
@@ -88,10 +88,10 @@ export function appendRollTallies(state: WicState, roll: Roll): void {
 }
 
 /**
- * Replaces one roll's occurrences for a tally and stages the corresponding changes in the shared totals.
+ * Replaces one wic-roll's occurrences for a tally and stages the corresponding changes in the shared totals.
  * @param state The shared tally store.
- * @param configuration The roll contributing to the tally, for diagnostics.
- * @param tally The roll's tally record retaining its previous occurrence counts.
+ * @param configuration The wic-roll contributing to the tally, for diagnostics.
+ * @param tally The wic-roll's tally record retaining its previous occurrence counts.
  * @param counts The replacement counts. Omit to withdraw the tally contribution.
  */
 export function updateTallyContribution(
@@ -111,7 +111,7 @@ export function updateTallyContribution(
 /**
  * Recounts each tally when skips, limits or tally sizes can change earlier considered positions.
  * @param state The shared tally totals.
- * @param roll The roll with its current considered positions and applied sizes.
+ * @param roll The wic-roll with its current considered positions and applied sizes.
  */
 export function applyRollTallies(state: WicState, roll: Roll): void {
 	for (const tally of roll.tallies) {
@@ -121,16 +121,16 @@ export function applyRollTallies(state: WicState, roll: Roll): void {
 }
 
 /**
- * Withdraws just the occurrences owned by a roll.
+ * Withdraws just the occurrences owned by a wic-roll.
  * @param state The shared tally totals.
- * @param roll The roll being reset or removed.
+ * @param roll The wic-roll being reset or removed.
  */
 export function withdrawRollTallies(state: WicState, roll: Roll): void {
 	for (const tally of roll.tallies) updateTallyContribution(state, roll.configuration, tally);
 }
 
 /**
- * Clears shared tally counts after withdrawing each roll's occurrences during a global reset.
+ * Clears shared tally counts after withdrawing each wic-roll's occurrences during a global reset.
  * @param state The shared tally totals.
  */
 export function clearTallyTotals(state: WicState): void {

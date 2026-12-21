@@ -80,7 +80,7 @@ describe('WIC state', () => {
 		expect(errorSpy).not.toHaveBeenCalled();
 	});
 
-	test('tracks the result, roll list and retained reroll list as independent amounts for the same counter', () => {
+	test('tracks the result, wic-roll list and retained wic-reroll list as independent amounts for the same counter', () => {
 		initializeWicState(new Map(), false);
 		const state = getWicState();
 		const roll: RollConfiguration = {

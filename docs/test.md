@@ -76,7 +76,7 @@ Change the file arguments to select other suites. Run typechecking as well becau
 | `bun run tests/check-summary.cjs` | Verify mirror rendering, DOM synchronization, cycle exclusions, and clone and reset integration using the built script. |
 | `bun run tests/check-copies.cjs` | Verify receiver-scoped copies, reusable definitions, list precedence, cycles and ordinary replacement markup through built-script startup. |
 | `bun run tests/check-picker.cjs` | Verify picker selection, copied displays, source availability and independent cleanup using the built script. |
-| `bun run tests/check-shows.cjs` | Verify paired values, CSS properties, playback for newly generated roll results, silent returns to saved results, nested copies, hidden and detached assignments, interrupted playback, expression updates and initialization using the built script. |
+| `bun run tests/check-shows.cjs` | Verify paired values, CSS properties, playback for newly generated results from a `wic-roll`, silent returns to saved results, nested copies, hidden and detached assignments, interrupted playback, expression updates and initialization using the built script. |
 | `bun run tests/check-vitedev.cjs` | Verify Vite serves the embedded page at `/` and loads `/src/index.ts` and its dependencies. Chrome checks that the inline CSS applies and WIC places a span containing `Expanded` inside the empty `my-choice` instance. |
 
 Development loading can work while production bundling is broken. A correct final page can also hide initialization at the wrong time. These checks keep those questions separate.

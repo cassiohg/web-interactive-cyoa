@@ -453,7 +453,7 @@ test('updates each contribution independently and commits automatic selection wi
 	}
 });
 
-test('publishes a roll result, both counted lists and tallies together to reactive consumers', () => {
+test('publishes a wic-roll result, both counted lists and tallies together to reactive consumers', () => {
 	let candidate = 1;
 	using random = spyOn(window.crypto, 'getRandomValues').mockImplementation(words => {
 		(words as Uint32Array)[0] = 0;
@@ -475,7 +475,7 @@ test('publishes a roll result, both counted lists and tallies together to reacti
 				state.readTallyCount('hits', 2), state.readTallyCount('hits', 4),
 			],
 			observation => { observations.push(observation); },
-			{ name: 'Observe roll result and counted lists' },
+			{ name: 'Observe wic-roll result and counted lists' },
 		);
 		return dispose;
 	});
@@ -512,7 +512,7 @@ test('publishes a changed limit and current contribution amount together', () =>
 		createEffect(
 			() => ['gold', 'units'].map(label => state.readCounterTotal(label)),
 			observation => { observations.push(observation); },
-			{ name: 'Observe a roll limit and contribution amount change' },
+			{ name: 'Observe a wic-roll limit and contribution amount change' },
 		);
 		return dispose;
 	});
@@ -647,7 +647,7 @@ test('snapshots linked participants and publishes their result, list and tally c
 				state.readTallyCount('hits', 2), state.readTallyCount('hits', -2), state.readTallyCount('hits', 7),
 			],
 			observation => { observations.push(observation); },
-			{ name: 'Observe linked roll outputs' },
+			{ name: 'Observe linked wic-roll outputs' },
 		);
 		return dispose;
 	});

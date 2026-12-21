@@ -150,7 +150,7 @@ test('discards only matched selections saved by force-selection and respects out
 	expect(element('total').textContent).toBe('2');
 });
 
-test('resets included counts and roll history while preserving outside controls on the same counter', () => {
+test('resets included counts and wic-roll history while preserving outside controls on the same counter', () => {
 	using random = spyOn(window.crypto, 'getRandomValues').mockImplementation(words => {
 		(words as Uint32Array).fill(0);
 		return words;
@@ -186,7 +186,7 @@ test('resets included counts and roll history while preserving outside controls 
 });
 
 test.each(['roll reset', 'roll removal', 'global reset'] as const)(
-	'%s withdraws the roll and both retained and surviving reroll lists', action => {
+	'%s withdraws the wic-roll and both retained and surviving wic-reroll lists', action => {
 		using errors = spyOn(diagnostics, 'error').mockImplementation(() => {});
 		using logs = spyOn(console, 'log').mockImplementation(() => {});
 		using random = spyOn(window.crypto, 'getRandomValues').mockImplementation(words => {
@@ -261,7 +261,7 @@ test.each(['roll reset', 'roll removal', 'global reset'] as const)(
 	},
 );
 
-test('settles only the targeted reroll lock when its roll remains frozen', () => {
+test('settles only the targeted wic-reroll lock when its wic-roll remains frozen', () => {
 	using errors = spyOn(diagnostics, 'error').mockImplementation(() => {});
 	using random = spyOn(window.crypto, 'getRandomValues').mockImplementation(words => {
 		(words as Uint32Array).fill(0);
@@ -283,7 +283,7 @@ test('settles only the targeted reroll lock when its roll remains frozen', () =>
 	expect(element('locks').textContent).toBe('false:false');
 	expect(element('total').textContent).toBe('12:0:1');
 
-	// Both rerolls read the same expression, but only the one inside the reset can apply its current value.
+	// Both wic-reroll elements read the same expression, but only the one inside the reset can apply its current value.
 	click('reset-retry');
 	expect(element('locks').textContent).toBe('true:false');
 	expect(element('retry').matches('.frozen.locked')).toBe(true);
@@ -295,7 +295,7 @@ test('settles only the targeted reroll lock when its roll remains frozen', () =>
 	expect(element('retry').matches('.frozen:not(.locked)')).toBe(true);
 	click('retry');
 
-	// The paired roll still owns the skip and the amount contributed by the reset control.
+	// The paired wic-roll still owns the skip and the amount contributed by the reset control.
 	const roll = getWicState().rolls.get(element('die'))!;
 	expect(roll.frozen).toBe(true);
 	expect(roll.results).toEqual([1, 2]);
@@ -307,7 +307,7 @@ test('settles only the targeted reroll lock when its roll remains frozen', () =>
 	expect(errors).not.toHaveBeenCalled();
 });
 
-test('preserves other rolls in a bounded tally reset and clears all tallies on global reset', () => {
+test('preserves other wic-roll elements in a bounded tally reset and clears all tallies on global reset', () => {
 	using errors = spyOn(diagnostics, 'error').mockImplementation(() => {});
 	using logs = spyOn(console, 'log').mockImplementation(() => {});
 	using random = spyOn(window.crypto, 'getRandomValues').mockImplementation(words => {

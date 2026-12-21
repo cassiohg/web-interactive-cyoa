@@ -111,10 +111,10 @@ export function playShowAnimation(state: ShowAnimationState, element: Element, p
 }
 
 /**
- * Stops playback when a roll returns to a saved result or has no considered result.
+ * Stops playback when a wic-roll returns to a saved result or has no considered result.
  * @param state Animation records for the current WIC lifetime.
- * @param element The original or copied wic-show that stays paired with the roll.
- * @param properties The previous and saved values, or null when the roll has no considered result.
+ * @param element The original or copied wic-show that stays paired with the wic-roll.
+ * @param properties The previous and saved values, or null when the wic-roll has no considered result.
  */
 export function stopShowAnimation(
 	state: ShowAnimationState, element: Element, properties: ShowAnimationProperties | null,

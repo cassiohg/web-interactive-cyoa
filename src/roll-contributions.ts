@@ -6,7 +6,7 @@ import {
 	updateCountedCounterContribution, updateCounterContribution, type RollCounterContribution, type WicState,
 } from './wic-state';
 
-/** A roll-owned list and its live amount readers, with the count and amounts last applied together. */
+/** A wic-roll's list and its live amount readers, with the count and amounts last applied together. */
 export interface RollContributionList {
 	readonly identity: RollCounterContribution;
 	readonly readers: readonly (readonly [string, () => number])[];
@@ -24,11 +24,11 @@ interface RollContributionUpdate {
 }
 
 /**
- * Registers amount readers with the owning roll's lifetime, independently of the paired control's lifetime.
+ * Registers amount readers with the owning wic-roll's lifetime, independently of the paired control's lifetime.
  * @param state The shared expression readers and counter totals.
- * @param configuration The roll or reroll supplying the list and its saved diagnostic context.
- * @param owner The roll element whose reset or removal withdraws the list.
- * @returns The roll-owned list, or undefined when there are no accepted contributions.
+ * @param configuration The wic-roll or wic-reroll supplying the list and its saved diagnostic context.
+ * @param owner The wic-roll whose reset or removal withdraws the list.
+ * @returns The list owned by the wic-roll, or undefined when there are no accepted contributions.
  */
 export function setupRollContributionList(
 	state: WicState, configuration: RollConfiguration | RerollConfiguration, owner: Element,
@@ -69,9 +69,9 @@ function applyListUpdate(state: WicState, { list, count, amounts }: RollContribu
 }
 
 /**
- * Stages the result and counted list contributions for all participating rolls in one update.
+ * Stages the result and counted list contributions for all participating wic-roll elements in one update.
  * @param state The shared counter totals and active contribution records.
- * @param rolls The rolls whose considered positions and skip counts are up to date.
+ * @param rolls The wic-roll elements whose considered positions and skip counts are up to date.
  */
 export function applyRollCounterContributions(state: WicState, rolls: readonly Roll[]): void {
 	// Read all amounts from the same game state, without subscribing the limit effect to those amounts.
@@ -100,7 +100,7 @@ export function applyRollCounterContributions(state: WicState, rolls: readonly R
 
 /**
  * Clears a surviving list after reset has withdrawn its owner's counter contributions.
- * @param list The roll or reroll list, if present.
+ * @param list The wic-roll or wic-reroll list, if present.
  */
 export function resetRollContributionList(list: RollContributionList | undefined): void {
 	if (!list) return;
@@ -110,9 +110,9 @@ export function resetRollContributionList(list: RollContributionList | undefined
 }
 
 /**
- * Releases a list's readers and withdraws any amounts still owned by its roll.
+ * Releases a list's readers and withdraws any amounts still owned by its wic-roll.
  * @param state The shared counter totals and active contribution records.
- * @param list The roll or reroll list, if present.
+ * @param list The wic-roll or wic-reroll list, if present.
  */
 export function disposeRollContributionList(state: WicState, list: RollContributionList | undefined): void {
 	if (!list) return;

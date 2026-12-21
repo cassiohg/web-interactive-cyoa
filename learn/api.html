@@ -379,15 +379,15 @@
 						<tr><th scope="row"><code>hidden(id)</code></th><td>Whether the instance is hidden.</td></tr>
 					</tbody>
 				</table>
-				<p>Instances expose all six states. Cloners, cloner removers, increments, decrements, rolls and rerolls expose <code>locked()</code> and <code>frozen()</code>. Pickers expose <code>frozen()</code>.</p>
+				<p>Instances expose all six states. Cloners, cloner removers, increments, decrements, <code>wic-roll</code> and <code>wic-reroll</code> elements expose <code>locked()</code> and <code>frozen()</code>. Pickers expose <code>frozen()</code>.</p>
 				<h3>Rounding</h3>
 				<p><code>round(value, places)</code> rounds to the nearest value at the requested precision, with ties toward positive infinity. <code>floor(value, places)</code> rounds down and <code>ceil(value, places)</code> rounds up. The optional number of decimal places is a nonnegative integer and defaults to zero. For example, <code>round(5 / 3, 2)</code> returns <code>1.67</code>. Invalid arguments make the expression invalid.</p>
 				<h3>Counters</h3>
 				<p>Counters are values that exist through the whole game. The place in the document where they are defined, or used, don't change how they are accessed, or modified.</p>
-				<p>WIC adds the active contributions from selected instances, increments, rolls and rerolls. A counter reads as zero until something contributes to it.</p>
+				<p>WIC adds the active contributions from selected instances, increments, <code>wic-roll</code> and <code>wic-reroll</code> elements. A counter reads as zero until something contributes to it.</p>
 				<p>Counter labels follow JavaScript identifier character rules, with characters written directly. Using a JavaScript Unicode escape such as in caf\u00E9 is invalid in a WIC counter name. The state function names, <code>round</code>, <code>floor</code>, <code>ceil</code>, and the boolean literals <code>true</code> and <code>false</code> are reserved.</p>
 				<h3>Tallies</h3>
-				<p>A tally counts occurrences of each number across the integer rolls contributing to its label. Use <code>hits[3]</code> to read the count of threes, or <code>hits[lastRoll]</code> to read the count of the number in <code>lastRoll</code>. The bracket expression must return a number. A number with no occurrences reads as zero. A bare label, such as <code>hits</code>, reads its separate counter value. Tally labels use the counter label rules.</p>
+				<p>A tally counts occurrences of each number across the <code>wic-roll</code> elements that generate integers and contribute to its label. Use <code>hits[3]</code> to read the count of threes, or <code>hits[lastRoll]</code> to read the count of the number in <code>lastRoll</code>. The bracket expression must return a number. A number with no occurrences reads as zero. A bare label, such as <code>hits</code>, reads its separate counter value. Tally labels use the counter label rules.</p>
 			</section>
 
 			<section id="copy" hidden>
@@ -641,10 +641,8 @@
 				<p>A missing, blank or invalid required expression or a failed or lost pairing assigns the empty string and applies <code>.error</code>. A valid value, including an empty string, clears the class. The target's own error class does not propagate to the <code>wic-show</code>, and its <code>colors</code> evaluate independently.</p>
 
 				<h3>Animating assignments</h3>
-				<p>Define CSS animations on the <code>wic-show</code> with <code>animation-play-state: paused</code>. With <code>animate</code>, WIC starts them from the beginning when it assigns text to a renderable <code>wic-show</code>, even during playback. Initial values and unchanged expression results on resumption are silent.</p>
-				<p>When <code>for</code> names a <code>wic-roll</code>, the last considered result animates only if the roll generated it in the same update. A reroll or limit change can bring back a saved result. WIC then stops playback and shows that result immediately without animation.</p>
-				<p>WIC checks each <code>wic-show</code> independently, including nested <code>wic-summary</code> mirrors and <code>wic-picker</code> copies. A detached <code>wic-show</code> or one hidden by <code>display: none</code> on itself or an ancestor receives the new value without animation. A visible copy can still animate. Revealing or reattaching a <code>wic-show</code> does not start or resume playback.</p>
-				<p>With <code>animate</code>, WIC updates all four CSS custom properties for both animated assignments and returns to saved roll results. They remain available until the next assignment. If there is no previous value, WIC uses the current value for both.</p>
+				<p>Define CSS animations on the <code>wic-show</code> with <code>animation-play-state: paused</code>. With <code>animate</code>, WIC starts them from the beginning when a renderable <code>wic-show</code> updates its text content, even during playback. Initial values and unchanged expression results don't trigger an animation.</p>
+				<p>On each text content change, WIC updates the four following CSS custom properties and keep them available until the next update. If there is no previous value, WIC uses the current value for both.</p>
 				<table class="attributes">
 					<thead><tr><th scope="col">CSS custom property</th><th scope="col">Value</th></tr></thead>
 					<tbody>
@@ -655,7 +653,8 @@
 					</tbody>
 				</table>
 				<p>Text uses JavaScript's <code>String(value)</code> representation. Number properties preserve finite numbers and use <code>2147483647</code> for <code>Infinity</code>, <code>-2147483648</code> for <code>-Infinity</code>, and zero for <code>NaN</code>, strings and booleans. An expression failure is an assignment of the empty string. For example, <code>10</code>, an error, then <code>14</code> animates from <code>10</code> to empty text and then from empty text to <code>14</code>.</p>
-				<p>Each <code>wic-show</code> that animates receives the same four values. If a hidden <code>wic-show</code> changes from <code>1</code> to <code>2</code> and then to <code>3</code>, it shows <code>3</code> when revealed. The next change to <code>4</code> animates from <code>3</code> to <code>4</code>.</p>
+				<p>WIC checks each <code>wic-show</code> independently, including nested <code>wic-summary</code> mirrors and <code>wic-picker</code> copies. Each <code>wic-show</code> that animates receives the same four values. If a hidden <code>wic-show</code> changes from <code>1</code> to <code>2</code> and then to <code>3</code>, it shows <code>3</code> when revealed. The next change to <code>4</code> animates from <code>3</code> to <code>4</code>.</p>
+				<p>When <code>for</code> names a <code>wic-roll</code>, the last considered result animates only if it is generated it in the same update. A re-roll or limit change can bring back a saved result. WIC then stops playback and shows that result immediately without animation.</p>
 				<p>If CSS draws a counter in place of the text, the paused first frame can appear when a saved result returns or a hidden <code>wic-show</code> becomes visible. For a count starting at zero, use <code>var(--wic-current-number, 0)</code> as the underlying value with <code>animation-delay: 1ms</code> and <code>animation-fill-mode: forwards</code>. The paused delay shows the current number even when the first keyframe uses the previous number.</p>
 			</section>
 
@@ -768,18 +767,18 @@
 
 			<section id="wic-roll" hidden>
 				<h2><code>wic-roll</code>, <code>wic-reroll</code></h2>
-				<p>Rolling generates and saves a random number on clicks. A roll can contribute to a counter, count occurrences of individual results in tallies or supply its last considered result directly to a <code>wic-show</code>. A paired <code>wic-reroll</code> can skip a result and bring another into consideration.</p>
+				<p>Players roll by clicking a <code>wic-roll</code>, which generates and saves random numbers. The <code>wic-roll</code> can contribute to a counter, count occurrences of individual results in tallies or supply its last considered result directly to a <code>wic-show</code>. Players re-roll by clicking a paired <code>wic-reroll</code> to skip a result and bring another into consideration.</p>
 				<div class="example">
 					<div class="preview">
 						<h3>Live example</h3>
-						<p>Roll a six-sided die up to three times. Re-roll the last result once. The <code>wic-show</code> elements show the current result, the roll counts and the number of sixes among the results.</p>
+						<p>Roll a six-sided die up to three times. Re-roll the last result once. The <code>wic-show</code> elements show the current result, the counts of rolls and re-rolls, and the amount of sixes among the results.</p>
 						<div class="demo">
 							<template id="example-roll">
 								<wic-roll id="die-roll" counter="die" min="1" max="6" limit="3" reroll-limit="1"
 									contributions="die_count += 1" tallies="die_hits; recent_hits: 2">
 									<button type="button">Roll die</button>
 								</wic-roll>
-								<wic-reroll for="die-roll" contributions="skip_count += 1"><button type="button">Reroll last result</button></wic-reroll>
+								<wic-reroll for="die-roll" contributions="skip_count += 1"><button type="button">Re-roll last result</button></wic-reroll>
 								<wic-reset><button type="button">Start over</button></wic-reset>
 								<p>Result: <wic-show expression="die > 0 ? die : '—'"></wic-show></p>
 								<p>Rolls: <wic-show expression="die_count"></wic-show></p>
@@ -798,19 +797,19 @@
 				<table class="attributes">
 					<thead><tr><th scope="col">Attribute</th><th scope="col">Description</th></tr></thead>
 					<tbody>
-						<tr><th scope="row"><code>id</code></th><td>Optional. The saved ID used by paired rerolls, <code>wic-show</code> and state functions. It is visible on the source element in state-change logs.</td></tr>
+						<tr><th scope="row"><code>id</code></th><td>Optional. The saved ID used by paired <code>wic-reroll</code> elements, <code>wic-show</code> and state functions. It is visible on the source element in state-change logs.</td></tr>
 						<tr><th scope="row"><code>limit</code></th><td>An optional reactive integer expression that caps the number of considered results. It starts uncapped and keeps its last applied cap if evaluation fails or returns a noninteger value. Zero and negative caps allow zero considered results. When a limit decreases below the amount of results produced, the amount of considered results decreases. Example: if 3 results have been produced and limit drops to 2, only the first 2 results are considered but the last one remains saved in case it increases to 3 or more.</td></tr>
-						<tr><th scope="row"><code>reroll-limit</code></th><td>An optional reactive expression that caps the number of considered re-rolls shared by the roll's paired rerolls. It follows the same cap validation and fallback as <code>limit</code>. When a reroll-limit decreases below the amount of re-rolls, only the first re-rolls are considered but the disconsidered ones remain saved in case it increases past the amount of re-rolls.</td></tr>
-						<tr><th scope="row"><code>counter</code></th><td>Optional. An unquoted counter label that receives the last considered result. WIC discards an invalid label and logs the error. Any roll may generate without a counter, tallies or a paired <code>wic-show</code>.</td></tr>
+						<tr><th scope="row"><code>reroll-limit</code></th><td>An optional reactive expression that caps the number of considered re-rolls across all <code>wic-reroll</code> elements paired with this <code>wic-roll</code>. It follows the same cap validation and fallback as <code>limit</code>. When <code>reroll-limit</code> decreases below the amount of re-rolls, only the first re-rolls are considered but the others are kept saved so they can be reconsidered if this limit increases again.</td></tr>
+						<tr><th scope="row"><code>counter</code></th><td>Optional. An unquoted counter label that receives the last considered result. WIC discards an invalid label and logs the error. Any <code>wic-roll</code> may generate without a counter, tallies or a paired <code>wic-show</code>.</td></tr>
 						<tr><th scope="row"><code>min</code>, <code>max</code></th><td>Required finite numeric bounds. The minimum must be strictly less than the maximum and a blank value becomes zero.</td></tr>
-						<tr><th scope="row"><code>float</code></th><td>Bare. Uses floating-point draws even with integer bounds. By default, two integer bounds give integer draws that include both endpoints. Floating-point rolls ignore <code>unique</code> and <code>tallies</code>, removing <code>tallies</code> even with <code>keep-configurations</code> active. Other elements can still copy the saved string.</td></tr>
+						<tr><th scope="row"><code>float</code></th><td>Bare. Uses floating-point draws even with integer bounds. By default, two integer bounds give integer draws that include both endpoints. A <code>wic-roll</code> that generates floating-point numbers ignores <code>unique</code> and <code>tallies</code>, removing <code>tallies</code> even with <code>keep-configurations</code> active. Other elements can still copy the saved string.</td></tr>
 						<tr><th scope="row"><code>unique</code></th><td>Bare. Draws each integer from the configured range once per pool. Every generated number is consumed, even when re-rolled. The next generation after pool exhaustion starts a fresh pool. Ignored in floating-point mode.</td></tr>
 						<tr><th scope="row"><code>different</code></th><td>Bare. Excludes the immediately preceding generated number from the next generation, including the first draw of a fresh unique pool and floating-point draws.</td></tr>
-						<tr><th scope="row"><code>link</code></th><td>An optional list of link labels, such as <code>attack; damage</code>. Surrounding white space is ignored. A valid, unfrozen and unlocked clicked roll generates once for itself and each eligible live roll that shares at least one label with it.</td></tr>
-						<tr><th scope="row"><code>tallies</code></th><td>An optional list of tally labels, such as <code>history; recent: 2 + bonus</code>. Each label counts occurrences from all considered results, or the specified number of most recent considered results when it has a size expression. The size must be a nonnegative integer. Zero withdraws this roll's occurrences. Invalid evaluations keep the last applied size, initially uncapped. Counts aggregate across all wic-roll elements with the same tally label.</td></tr>
+						<tr><th scope="row"><code>link</code></th><td>An optional list of link labels, such as <code>attack; damage</code>. Surrounding white space is ignored. A valid, unfrozen and unlocked <code>wic-roll</code> generates one result for it and each eligible live <code>wic-roll</code> that shares at least one label with it.</td></tr>
+						<tr><th scope="row"><code>tallies</code></th><td>An optional list of tally labels, such as <code>history; recent: 2 + bonus</code>. Each label counts occurrences from all considered results, or the specified number of most recent considered results when it has a size expression. The size must be a nonnegative integer. Zero withdraws this <code>wic-roll</code>'s occurrences. Invalid evaluations keep the last applied size, initially uncapped. Counts aggregate across all <code>wic-roll</code> elements with the same tally label.</td></tr>
 						<tr><th scope="row"><code>contributions</code></th><td>An optional list of <code>label += expression</code> entries. WIC multiplies each current expression by the number of considered results. It works like a <a href="#wic-increment"><code>wic-increment contributions="..."</code></a> and withdraws contributions when the count is zero.</td></tr>
-						<tr><th scope="row"><code>lock</code></th><td>An optional expression that locks the roll while truthy. The roll also locks while its considered result count reaches the applied limit (limit reached). Invalid or absent expressions default to false.</td></tr>
-						<tr><th scope="row"><code>freeze</code></th><td>A truthy expression holds both limits, tally sizes, considered counts and the locks of the roll and its paired rerolls. It blocks clicks on all of those controls. The contribution lists remain reactive for the held counts. Defaults to false.</td></tr>
+						<tr><th scope="row"><code>lock</code></th><td>An optional expression that locks the <code>wic-roll</code> while truthy. The element also locks while its considered result count reaches the applied limit (limit reached). Invalid or absent expressions default to false.</td></tr>
+						<tr><th scope="row"><code>freeze</code></th><td>A truthy expression holds both limits, tally sizes, considered counts and the locks of the <code>wic-roll</code> and its paired <code>wic-reroll</code> elements. It blocks clicks on all of those controls. The contribution lists remain reactive for the held counts. Defaults to false.</td></tr>
 					</tbody>
 				</table>
 				<h3><code>wic-reroll</code> Attributes</h3>
@@ -825,22 +824,22 @@
 					</tbody>
 				</table>
 				<p>A <code>wic-reroll</code> follows its <code>wic-roll</code>'s freeze state. The result expression and contribution list continue to evaluate during freeze.</p>
-				<p>When more than one <code>wic-reroll</code> is paired to the same <code>wic-roll</code>, a click in each <code>wic-reroll</code> counts towards the same re-roll total count.</p>
+				<p>When more than one <code>wic-reroll</code> is paired to the same <code>wic-roll</code>, every successful re-roll counts towards the same re-roll total.</p>
 
-				<h3>Roll's history </h3>
-				<p>When a <code>wic-roll</code> is clicked, a new number is randomly generated (using the browser's <code>crypto.getRandomValues()</code>) until its roll count reaches limit, if it has one. When <code>limit</code> decreases below its count, the generated numbers are not discarded, they are kept in the roll's history, but the considered results are reduced to fit the new limit. If a paired <code>wic-reroll</code> is clicked before <code>limit</code> increases back up, the history skips one result in its paired <code>wic-roll</code> and, because it has available history, instead of generating a new number, the considered results include the next number already generated saved in that history, meaning the <code>wic-reroll</code> would not generate any new number in this occasion, just reuse one. If the <code>reroll-limit</code> decreases below the re-roll count, the last re-rolls are discosidered but the <code>wic-roll</code>'s history is still kept saved.</p>
-				<p>The window of considered results resizes and skip numbers to fit the new limits, consequently updating the tallies, contribution count and the counter assign to attribute <code>counter</code>. When those limits increase back at once and there are not enough numbers generated saved in the history, for the amount of rolls and re-rolls reentering the considered results window, new numbers are generated automatically to complete that short history. WIC considers the generated numbers the player would have if the limits had always been the values they currently are. This makes rolls and re-rolls timeless and players can't regenerate previously generated results by manipulating the limits, which are values that come from live expressions. Ultimately they can restart the game as many times as they want to get other results.</p>
-				<p>When re-rolls become disconsidered, due to limits decreasing, only the individual re-rolls that became disconsidered counts towards decreasing their respective <code>wic-reroll</code> contribution count.</p>
+				<h3><code>wic-roll</code> history</h3>
+				<p>When a player rolls by clicking a <code>wic-roll</code>, a new number is randomly generated (using the browser's <code>crypto.getRandomValues()</code>) until its roll count reaches limit, if it has one. When <code>limit</code> decreases below its count, WIC keeps the generated numbers in the <code>wic-roll</code>'s history and reduces the considered results to fit the new limit. If the player re-rolls by clicking a paired <code>wic-reroll</code> while a saved result is available beyond the last considered result, WIC skips one considered result and brings the next saved result into consideration. If <code>reroll-limit</code> decreases below the number of considered re-rolls, WIC considers fewer re-rolls and retains the saved history.</p>
+				<p>WIC adjusts the considered results and skips to fit the new limits, consequently updating the tallies, contribution count and the counter named by <code>counter</code>. When those limits increase and there are too few saved results for the amount of considered rolls and re-rolls, WIC generates the missing numbers automatically. WIC considers the generated numbers the player would have if the limits had always been the values they currently are. Players can't regenerate previously generated results by manipulating the limits, which come from live expressions. Ultimately, they can always restart the game to get other results.</p>
+				<p>When a decrease in the limits causes re-rolls to cease being considered, each affected re-roll decreases the contribution count of the <code>wic-reroll</code> that recorded it.</p>
 
 				<h3><code>unique</code></h3>
 				<p>When <code>unique</code> is used, every number generated by rolling, or re-rolling, is drawn from the <code>wic-roll</code>'s current pool, which covers the whole min max range. Unless a pool exhausts, in which case the next generation draws from a complete new pool. When changing the considered results, reusing a result that has already been saved consumes no additional pool entry. This means re-rolling can only produce the same number if its replacement (newly generated or reused) comes from a different pool. Using <code>different</code> prevents the first generation of a new pool from being the same as the last generation of the previous pool. For example, having <code>unique</code> and <code>different</code> with a range of 1–2 and supposing [1, 2] has already been generated. Re-rolling 1 must generate 1 again because the fresh pool excludes 2.</p>
-				<p>Resetting or removing the roll clears its pool.</p>
+				<p>Resetting or removing the <code>wic-roll</code> clears its pool.</p>
 
-				<h3>Roll's links</h3>
-				<p>For linked <code>wic-roll</code> A with <code>link="attack"</code>, B with <code>link="attack; damage"</code> and C with <code>link="damage"</code>, clicking an eligible A rolls A and also B if B is eligible. Clicking an eligible B rolls B and each of A and C that is eligible. It determines the participants before generating and applies all their changes. A linked <code>wic-roll</code> generates only once per shared click, even if it shares several labels with the clicked <code>wic-roll</code>. Re-rolls affect only their paired <code>wic-roll</code>.</p>
+				<h3><code>wic-roll</code> links</h3>
+				<p>For linked <code>wic-roll</code> elements A with <code>link="attack"</code>, B with <code>link="attack; damage"</code> and C with <code>link="damage"</code>, clicking an eligible A generates one result for A and another for B if B is eligible. Clicking an eligible B generates one result for B and one for each of A and C that is eligible. WIC determines the participants before generating and applies all their changes. A linked <code>wic-roll</code> generates only once per shared click, even if it shares several labels with the clicked <code>wic-roll</code>. Re-rolling affects only the <code>wic-roll</code> paired with the clicked <code>wic-reroll</code>.</p>
 				
 				<h3>Resetting</h3>
-				<p>Resetting the <code>wic-reroll</code> alone preserves the roll's history and contributions. Removing the <code>wic-reroll</code> preserves its recorded skips and keeps its contributions list reactive in its original context until the roll is reset or removed. When WIC removes the paired <code>wic-roll</code>, the surviving <code>wic-reroll</code> loses its pairing and receives <code>.error</code>.</p>
+				<p>Resetting the <code>wic-reroll</code> alone preserves the paired <code>wic-roll</code>'s history and contributions. Removing the <code>wic-reroll</code> preserves its recorded skips and keeps its contributions list reactive in its original context until the <code>wic-roll</code> is reset or removed. When WIC removes the paired <code>wic-roll</code>, the surviving <code>wic-reroll</code> loses its pairing and receives <code>.error</code>.</p>
 			</section>
 
 			<section id="wic-summary" hidden>
@@ -932,7 +931,7 @@
 			<section id="wic-reset" hidden>
 				<h2><code>wic-reset</code></h2>
 				<p>Restores default WIC state on click, then reapplies the saved configuration.</p>
-				<p>Resetting a cloner removes its clones wherever they are. Resetting a roll clears its results, skips and click totals. Resetting a paired reroll alone preserves the roll's history. An increment returns to zero and its default bounds before its rules settle again. A picker releases its assignment and closes its menu.</p>
+				<p>Resetting a cloner removes its clones wherever they are. Resetting a <code>wic-roll</code> clears its results, skips and click totals. Resetting a paired <code>wic-reroll</code> alone preserves the <code>wic-roll</code>'s history. An increment returns to zero and its default bounds before its rules settle again. A picker releases its assignment and closes its menu.</p>
 				<div class="example">
 					<div class="preview">
 						<h3>Live example</h3>
@@ -993,7 +992,7 @@
 							<th scope="row"><code>keep-configurations</code></th>
 							<td>Retains the evaluated debug element and saved strings on templates and clipboards. On receivers, it shows the final accepted expressions and lists after copies, substitutions, validation, and list precedence. WIC removes attributes whose expression was discarded and removes discarded items from retained lists.</td>
 						</tr>
-						<tr><th scope="row"><code>state-change</code></th><td>Logs changes to instance states, roll limits, roll and reroll counter contributions, roll tally contributions, and increment bounds, contributions, count, lock, and freeze. It also logs every roll generation, including consecutive equal results. Each log includes the source element.</td></tr>
+						<tr><th scope="row"><code>state-change</code></th><td>Logs changes to instance states, <code>wic-roll</code> limits, <code>wic-roll</code> and <code>wic-reroll</code> counter contributions, <code>wic-roll</code> tally contributions, and increment bounds, contributions, count, lock, and freeze. It also logs every result generated by a <code>wic-roll</code>, including consecutive equal results. Each log includes the source element.</td></tr>
 					</tbody>
 				</table>
 				<p>A bare attribute, a blank value, <code>true</code>, <code>t</code>, or <code>1</code> enables the setting. WIC trims whitespace. All other values and absent attributes disable it.</p>

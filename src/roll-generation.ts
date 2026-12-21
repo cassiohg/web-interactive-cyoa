@@ -19,7 +19,7 @@ export function createUniqueRollPool(): UniqueRollPool {
 	return { remaining: 0, positions: new Map() };
 }
 
-/** Clears the pool at roll reset or removal, starting the next generation from a fresh pool. */
+/** Clears the pool at wic-roll reset or removal, starting the next generation from a fresh pool. */
 export function clearUniqueRollPool(pool: UniqueRollPool): void {
 	pool.remaining = 0;
 	pool.positions.clear();
@@ -57,11 +57,11 @@ function takePoolPosition(pool: UniqueRollPool, position: number): number {
 }
 
 /**
- * Generates one eligible random number and consumes it from the integer roll's pool when present.
- * @param crypto The roll's document crypto used to draw 53-bit candidates.
+ * Generates one eligible random number and consumes it from the integer wic-roll's pool when present.
+ * @param crypto The wic-roll's document crypto used to draw 53-bit candidates.
  * @param settings The validated generation bounds, effective mode and consecutive generation restriction.
  * @param previous The immediately preceding generated number, or undefined before the first generation.
- * @param pool The integer roll's own pool when unique is active.
+ * @param pool The integer wic-roll's own pool when unique is active.
  * @returns A generated number within the bounds.
  */
 export function drawRollResult(

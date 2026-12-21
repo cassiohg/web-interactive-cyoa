@@ -25,10 +25,10 @@ export type ShowConfiguration = WicElementConfiguration & {
 };
 
 interface PairedValue {
-	/** A roll's end index or the count supplied by one of the other targets. */
+	/** A wic-roll's end index or the count supplied by one of the other targets. */
 	readonly key: number | undefined;
 	readonly value: number | undefined;
-	/** A saved roll result changes the value and CSS properties without starting playback. */
+	/** A saved wic-roll result changes the value and CSS properties without starting playback. */
 	readonly play: boolean;
 }
 
@@ -94,7 +94,7 @@ function readPairedValue(state: WicState, target: Element): PairedValue {
 	if (increment) count = untrack(increment.readCount);
 	else if (cloner) count = cloner.roots.size;
 	else {
-		// Reference resolution accepted a prepared reroll. An unpaired reroll has no considered skips.
+		// Reference resolution accepted a prepared wic-reroll. An unpaired wic-reroll has no considered skips.
 		const reroll = state.preparedElements.get(target) as RerollConfiguration;
 		const owner = reroll.roll ? state.rolls.get(reroll.roll) : undefined;
 		count = owner?.rerolls.get(reroll)?.count ?? 0;
@@ -115,7 +115,8 @@ function registerPairedShows(state: WicState, target: Element, configuration: Sh
 			return;
 		}
 
-		// Roll histories and retained clone roots use plain records. Their owners stage publications with the game update.
+		// Histories of wic-roll elements and retained clone roots use plain records.
+		// Their owners stage publications with the game update.
 		const current = readPairedValue(state, target);
 		const [read, set] = createSignal(current, { name: `Display paired value (${target.localName})` });
 		const publication = { current, set };
@@ -130,9 +131,9 @@ function registerPairedShows(state: WicState, target: Element, configuration: Sh
  * Stages a target's new value for publication in Solid's effect phase.
  * @param state The WIC lifetime owning the target and its paired wic-show elements.
  * @param target Prepared value source.
- * @param key Current end index for a roll, or the current count. Undefined means no considered result.
+ * @param key Current end index for a wic-roll, or the current count. Undefined means no considered result.
  * @param value Number displayed for this key. Counts supply their own key as the value.
- * @param play Whether this assignment can start playback. Rolls allow it only for a newly generated result.
+ * @param play Whether this assignment can start playback. A wic-roll allows it only for a newly generated result.
  */
 export function publishPairedShows(
 	state: WicState, target: Element, key: number | undefined, value: number | undefined = key, play = true,
@@ -152,7 +153,7 @@ function deliverPairedValue(
 	}
 }
 
-/** Applies a value, an empty roll, or an error through the same text and playback handling. */
+/** Applies a value, an absent wic-roll result, or an error through the same text and playback handling. */
 function assignShow(
 	state: WicState, configuration: ShowConfiguration, value: ExpressionValue | undefined, error: boolean, play = true,
 ): void {
@@ -179,7 +180,7 @@ function assignShow(
 		if (value === undefined) {
 			animation = null;
 		} else if (!configuration.initializing && (play || configuration.paired)) {
-			// A saved roll result replaces the CSS values. An unchanged expression on resumption keeps them.
+			// A saved wic-roll result replaces the CSS values. An unchanged expression on resumption keeps them.
 			animation = showAnimationProperties(previous ?? value, value);
 		}
 	}

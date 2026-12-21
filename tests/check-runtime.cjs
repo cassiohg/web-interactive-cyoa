@@ -100,7 +100,7 @@ function fixture(name) {
 		<wic-reset><button type="button" id="runtime-reset">Reset</button></wic-reset>
 		<wic-roll id="runtime-roll" counter="rolled" min="1" max="6"><button type="button">Roll</button></wic-roll>
 		<wic-reroll id="runtime-reroll" for="runtime-roll" contributions="retries += 1">
-			<button type="button">Reroll</button>
+			<button type="button">Re-roll</button>
 		</wic-reroll>
 		<wic-show id="runtime-roll-total" expression="rolled + ':' + retries"></wic-show>
 ${scripts}
@@ -377,7 +377,7 @@ async function checkCase(context, origin, name) {
 		});
 		await publications.dispose();
 
-		// One loading mode also exercises the real browser crypto API through a roll and its reroll.
+		// One loading mode also exercises the real browser crypto API through a wic-roll and its paired wic-reroll.
 		if (parser) {
 			await page.locator('#runtime-roll button').click();
 			await page.waitForFunction(() => /^[1-6]:0$/.test(document.getElementById('runtime-roll-total').textContent));

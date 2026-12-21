@@ -67,7 +67,7 @@ function setupList(
 	return list;
 }
 
-/** Creates a roll whose considered positions and counts each test supplies directly. */
+/** Creates a wic-roll record whose considered positions and counts each test supplies directly. */
 function makeRoll(id: string, counter: string | undefined, contributions?: Readonly<Record<string, string>>): Roll {
 	const saved: RollConfiguration = {
 		...configuration('wic-roll', id, contributions), kind: 'roll',
@@ -178,7 +178,7 @@ test('applies the last considered result and each list using its own considered 
 	expect(errors).not.toHaveBeenCalled();
 });
 
-test('applies a counted list on a roll without a result counter', () => {
+test('applies a counted list on a wic-roll without a result counter', () => {
 	const roll = makeRoll('roll', undefined, { gold: '2' });
 	roll.results.push(3, 5);
 	roll.skips.push(undefined, undefined);
@@ -245,7 +245,7 @@ test('validates and recovers each counted amount without changing other contribu
 	expect(totals()).toEqual([1, 3e15, -3, 5, 0]);
 });
 
-test('setup keeps roll and reroll amounts live for held counts', () => {
+test('setup keeps wic-roll and wic-reroll amounts live for held counts', () => {
 	const roll = makeRoll('roll', 'result', { gold: 'bonus + 2' });
 	const reroll = addReroll(roll, 'reroll', { gold: 'bonus * 3 + 1' });
 	roll.limit = 5;
@@ -328,7 +328,7 @@ test('withdraws a result-dependent list and stops reading its amounts until the 
 	expect(errors).not.toHaveBeenCalled();
 });
 
-test('reads every participating roll and reroll list before writing any counter contribution', () => {
+test('reads every participating wic-roll and wic-reroll list before writing any counter contribution', () => {
 	input.state = { selected: true };
 	state.sources.set('input', input);
 	const first = makeRoll('first', 'firstResult', { gold: "locked('first') ? 0 : 2", silver: "selected('input') ? 1 : 0" });

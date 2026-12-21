@@ -27,7 +27,7 @@ type CounterContributions = Map<Element | RollCounterContribution, number>;
 // A rounded total can conceal part of an active contribution. The marker expires with the counter's last entry.
 const totalsWithRounding = new WeakSet<CounterContributions>();
 
-/** Identifies one roll-owned contribution or list, even when its source is a removed reroll. */
+/** Identifies a contribution or list owned by a wic-roll, even when its source is a removed wic-reroll. */
 export interface RollCounterContribution {
 	readonly configuration: RollConfiguration | RerollConfiguration;
 	readonly owner: Element;
@@ -156,7 +156,7 @@ function updatedCounterTotal(
 /**
  * Replaces one contribution and stages the affected counter total.
  * @param wic Shared counters and active contributions for this WIC lifetime.
- * @param source The saved configuration or roll-owned identity supplying the diagnostic context and contribution key.
+ * @param source The saved configuration or identity of a wic-roll contribution, supplying diagnostic context and key.
  * @param label Resolved label of the counter receiving the contribution.
  * @param amount Current contribution. Omit to withdraw it.
  */
@@ -194,9 +194,9 @@ export function updateCounterContribution(
 /**
  * Applies a counted list's per-click amount, checking the product before writing it.
  * @param wic Shared counters and active contributions for this WIC lifetime.
- * @param source The saved configuration or roll-owned identity for the contribution list.
+ * @param source The saved configuration or identity owned by a wic-roll for the contribution list.
  * @param label Resolved counter label.
- * @param count Current signed increment count or considered roll or reroll count.
+ * @param count Current signed increment count, count of considered results, or count of considered skips.
  * @param amountPerClick Current validated amount per click; unused when the count is zero.
  */
 export function updateCountedCounterContribution(

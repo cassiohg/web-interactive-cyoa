@@ -48,7 +48,7 @@ afterEach(async () => {
 		const configuration = preparedElements.get(element);
 		if (typeof configuration === 'object') configuration.disposeReactivity?.();
 	}
-	// The roll registry also includes controls in prepared picker sources outside the document.
+	// The wic-roll registry also includes controls in prepared picker sources outside the document.
 	for (const source of sources.values()) {
 		const configuration = preparedElements.get(source.element);
 		if (typeof configuration === 'object') configuration.disposeReactivity?.();
@@ -396,7 +396,7 @@ test('publishes each considered position independently of its counter, including
 	expect(errors).not.toHaveBeenCalled();
 });
 
-test('shows saved reroll results silently and plays only the last result generated when the limit increases', () => {
+test('shows saved re-roll results silently and plays only the last result generated when the limit increases', () => {
 	using playback = spyOn(showAnimations, 'playShowAnimation');
 	candidates.push(1, 4, 3, 2, 3);
 	start(`
@@ -571,7 +571,7 @@ test('holds cap, contribution, and lock while frozen and applies the current lim
 	expect(display.textContent).toBe('5:true:false');
 	expect(element('roll').matches('.frozen:not(.locked)')).toBe(true);
 	expect(rounding).not.toHaveBeenCalledWith(98.25);
-	// Leave thawing pending for the roll's delegated click handler to settle.
+	// Leave thawing pending for the wic-roll's delegated click handler to settle.
 	element('hold').click();
 	click('roll');
 	expect(display.textContent).toBe('2:false:true');
@@ -639,7 +639,7 @@ test('shares a state-dependent limit while frozen receivers keep and later updat
 	expect(errors).not.toHaveBeenCalled();
 });
 
-test('resets a frozen roll to its initial state and discards the results behind its cap', () => {
+test('resets a frozen wic-roll to its initial state and discards the results behind its cap', () => {
 	candidates.push(1, 4, 3);
 	start(`
 		<template id="my-choice" selectable></template>
@@ -663,7 +663,7 @@ test('resets a frozen roll to its initial state and discards the results behind 
 	expect(errors).not.toHaveBeenCalled();
 });
 
-test.each(['connected', 'detached'])('withdraws the roll contribution when WIC removes a %s clone', attachment => {
+test.each(['connected', 'detached'])('withdraws the wic-roll contribution when WIC removes a %s clone', attachment => {
 	candidates.push(1, 4, 3);
 	start(`
 		<template id="roll-card">
@@ -698,7 +698,7 @@ test.each(['connected', 'detached'])('withdraws the roll contribution when WIC r
 	expect(errors).not.toHaveBeenCalled();
 });
 
-test('cleans up a roll owned by a removed independent picker', () => {
+test('cleans up a wic-roll owned by a removed independent picker', () => {
 	candidates.push(0);
 	start(`
 		<template id="menu-source">
@@ -729,7 +729,7 @@ test('cleans up a roll owned by a removed independent picker', () => {
 	expect(errors).not.toHaveBeenCalled();
 });
 
-test('copies limit and freeze expressions through a roll to a preceding receiver', () => {
+test('copies limit and freeze expressions through a wic-roll to a preceding receiver', () => {
 	candidates.push(0);
 	start(`
 		<template id="my-choice" selectable></template>
@@ -748,7 +748,7 @@ test('copies limit and freeze expressions through a roll to a preceding receiver
 	expect(errors).not.toHaveBeenCalled();
 });
 
-test('logs applied limit and contribution changes and every generation with the roll source', () => {
+test('logs applied limit and contribution changes and every generation with the wic-roll source', () => {
 	using logs = spyOn(console, 'log').mockImplementation(() => {});
 	setStateChangeLogging(true);
 	candidates.push(0, 0);
@@ -914,7 +914,7 @@ test('updates live contribution amounts for held counts and applies new counts o
 	expect(errors).not.toHaveBeenCalled();
 });
 
-test('aggregates repeated results across rolls and retains the last valid reactive tally size', () => {
+test('aggregates repeated results across wic-roll elements and retains the last valid reactive tally size', () => {
 	candidates.push(1, 1, 2, 1, 2);
 	const sizes = "stage == 0 ? 'bad' : stage == 1 ? 2 : stage == 2 ? -1 : stage == 3 ? 1.5 : " +
 		"stage == 4 ? 'bad' : stage == 5 ? 0 : 1";
@@ -955,7 +955,7 @@ test('aggregates repeated results across rolls and retains the last valid reacti
 	expect(randomValues).toHaveBeenCalledTimes(5);
 });
 
-test('holds tally sizes and limits while frozen but updates a list reading another roll tally', () => {
+test('holds tally sizes and limits while frozen but updates a list reading a tally from another wic-roll', () => {
 	candidates.push(0, 1, 2, 0, 0);
 	start(`
 		<template id="my-choice" selectable></template>
@@ -984,7 +984,7 @@ test('holds tally sizes and limits while frozen but updates a list reading anoth
 	expect(errors).not.toHaveBeenCalled();
 });
 
-test('consumes unique and different results only on generation across rerolls, limits, freeze and reset', () => {
+test('consumes unique and different results only on generation across re-rolls, limits, freeze and reset', () => {
 	using logs = spyOn(console, 'log').mockImplementation(() => {});
 	setStateChangeLogging(true);
 	// Rank selection gives the first pool in order [2, 4, 3, 1, 6, 5], then starts a new pool with 1.
@@ -1013,7 +1013,7 @@ test('consumes unique and different results only on generation across rerolls, l
 		limits: [3, 1], clicks: [3, 2], results: [2, 4, 3, 1], skips: ['-', 'b', 'a', '-'],
 		considered: [2, 3, 1], counts: { a: 0, b: 1 },
 	});
-	// B's reroll and the changing limits use saved results without consuming another pool value.
+	// B's re-roll and the changing limits use saved results without consuming another pool value.
 	expect(randomValues).toHaveBeenCalledTimes(4);
 	click('hold');
 	click('lower-reroll-limit');
@@ -1049,7 +1049,7 @@ test('consumes unique and different results only on generation across rerolls, l
 	expect(errors).not.toHaveBeenCalled();
 });
 
-test('starts a fresh unique pool when WIC removes and recreates a roll clone', () => {
+test('starts a fresh unique pool when WIC removes and recreates a wic-roll clone', () => {
 	candidates.push(0, 0, 0);
 	start(`
 		<template id="roll-card"><wic-roll id="roll" counter="gold" min="1" max="3" unique></wic-roll></template>
@@ -1169,7 +1169,7 @@ test('links a later clone and a detached independent picker source, and excludes
 	const privateRoll = state.rolls.get(privateElement)!;
 	expect(privateElement.isConnected).toBe(false);
 
-	// A rendered option is a display copy; clicking its roll chooses the option without rolling.
+	// A rendered option is a display copy; clicking its wic-roll chooses the option without rolling.
 	click('private-picker');
 	synchronizeDisplayCopies(state);
 	const optionRoll = element('private-picker').querySelector('wic-picker-options wic-roll') as HTMLElement;
@@ -1299,7 +1299,7 @@ test.each([false, true])('uses saved scoped copied link labels after DOM edits (
 	expect(errors).not.toHaveBeenCalled();
 });
 
-test('rejects a blocked clicked roll and excludes blocked participants from an accepted action', () => {
+test('rejects a blocked clicked wic-roll and excludes blocked participants from an accepted action', () => {
 	candidates.push(...Array<number>(5).fill(0));
 	start(`
 		<wic-roll id="start" counter="gold" min="1" max="2" link="team"></wic-roll>
@@ -1330,7 +1330,7 @@ test('rejects a blocked clicked roll and excludes blocked participants from an a
 	expect(errors).toHaveBeenCalledWith(expect.objectContaining({ source: element('invalid') }));
 });
 
-test('keeps linked pools independent and confines rerolls and automatic generation to their owner', () => {
+test('keeps linked pools independent and confines re-rolls and automatic generation to their owner', () => {
 	using logs = spyOn(console, 'log').mockImplementation(() => {});
 	setStateChangeLogging(true);
 	candidates.push(...Array<number>(9).fill(0));
@@ -1444,7 +1444,7 @@ test('retains each invalid applied limit independently and treats nonpositive ca
 	expect(randomValues).toHaveBeenCalledTimes(3);
 });
 
-test('validates reroll results reactively and targets the first occurrence only on an accepted click', () => {
+test('validates wic-reroll result expressions reactively and targets the first occurrence only on an accepted click', () => {
 	candidates.push(1, 4, 1, 5, 0);
 	start(`
 		<template id="my-choice" selectable></template>
@@ -1489,7 +1489,7 @@ test('validates reroll results reactively and targets the first occurrence only 
 	expect(randomValues).toHaveBeenCalledTimes(5);
 });
 
-test('holds each lock while frozen but validates the reroll result and settles new locks before a thawed click', () => {
+test('holds each lock while frozen but validates the wic-reroll result and settles new locks before a thawed click', () => {
 	candidates.push(1, 3, 2);
 	start(`
 		<template id="my-choice" selectable></template>
@@ -1526,7 +1526,7 @@ test('holds each lock while frozen but validates the reroll result and settles n
 	expect(randomValues).toHaveBeenCalledTimes(3);
 });
 
-test('settles a new reroll lock against a frozen roll and holds it through later initialization until thaw', () => {
+test('settles a new wic-reroll lock against a frozen wic-roll and holds it through later initialization until thaw', () => {
 	candidates.push(0, 1);
 	start(`
 		<template id="hold-choice" selectable></template>
@@ -1571,7 +1571,7 @@ test('settles a new reroll lock against a frozen roll and holds it through later
 	expect(errors).not.toHaveBeenCalled();
 });
 
-test('allows a reroll without a result expression to skip a fractional result', () => {
+test('allows a wic-reroll without a result expression to skip a fractional result', () => {
 	candidates.push(candidateCount / 4, candidateCount * 3 / 4);
 	start(`
 		<wic-roll id="roll" counter="gold" min="0.5" max="1.5" limit="1"></wic-roll>
@@ -1586,7 +1586,7 @@ test('allows a reroll without a result expression to skip a fractional result', 
 	expect(errors).not.toHaveBeenCalled();
 });
 
-test('releases unused reroll clones but keeps a removed reroll with a currently excluded skip', () => {
+test('releases unused wic-reroll clones but keeps a removed wic-reroll with a currently excluded skip', () => {
 	candidates.push(0, 1);
 	start(`
 		<template id="my-choice" selectable></template>
@@ -1623,7 +1623,7 @@ test('releases unused reroll clones but keeps a removed reroll with a currently 
 	expect(errors).not.toHaveBeenCalled();
 });
 
-test('keeps the skips and counts of a removed reroll until the roll resets', () => {
+test('keeps the skips and counts of a removed wic-reroll until the wic-roll resets', () => {
 	candidates.push(1, 3, 2, 5);
 	start(`
 		<template id="my-choice" selectable></template>
@@ -1678,7 +1678,7 @@ test('keeps the skips and counts of a removed reroll until the roll resets', () 
 	expect(errors).not.toHaveBeenCalled();
 });
 
-test('retains a removed reroll\'s scoped copied list when a new control reuses its ID', () => {
+test('retains a removed wic-reroll\'s scoped copied list when a new control reuses its ID', () => {
 	using logs = spyOn(console, 'log').mockImplementation(() => {});
 	setStateChangeLogging(true);
 	candidates.push(1, 3, 2, 0);
@@ -1741,7 +1741,7 @@ test('retains a removed reroll\'s scoped copied list when a new control reuses i
 	expect(randomValues).toHaveBeenCalledTimes(4);
 });
 
-test('unpairs surviving rerolls when WIC removes their roll and keeps the pairing error on later result evaluations', () => {
+test('unpairs surviving wic-reroll elements when WIC removes their wic-roll and keeps the pairing error on later result evaluations', () => {
 	candidates.push(1, 3);
 	start(`
 		<template id="my-choice" selectable></template>
@@ -1785,7 +1785,7 @@ test('unpairs surviving rerolls when WIC removes their roll and keeps the pairin
 	expect(getWicState().rolls.get(element('roll'))?.rerolls.size).toBe(0);
 });
 
-test('pairs a reroll by saved ID with a prepared roll in a detached picker expansion', () => {
+test('pairs a wic-reroll by saved ID with a prepared wic-roll in a detached picker expansion', () => {
 	candidates.push(1, 3);
 	start(`
 		<template id="source"><wic-roll id="roll" counter="gold" min="1" max="6"></wic-roll></template>
@@ -1799,7 +1799,7 @@ test('pairs a reroll by saved ID with a prepared roll in a detached picker expan
 	expect(original.isConnected).toBe(false);
 	expect(element('reroll').matches('.locked:not(.error)')).toBe(true);
 	expect(roll.rerolls.size).toBe(1);
-	// A document click can reach the original roll after page code mounts the prepared element.
+	// A document click can reach the original wic-roll after page code mounts the prepared element.
 	document.body.append(original);
 	click('roll');
 	click('reroll');

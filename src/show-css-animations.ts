@@ -186,7 +186,7 @@ export function restoreCssPlayback(element: Element, entry: ShowCssAnimations, s
 }
 
 /**
- * Returns controlled animations to their paused start when the paired roll supplies a saved result or no result.
+ * Returns controlled animations to their paused start when the paired wic-roll supplies a saved result or no result.
  * @param element The original or copied wic-show whose playback must stop.
  * @param entry The element's record of CSS animations WIC controls.
  */

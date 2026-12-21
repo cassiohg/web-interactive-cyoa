@@ -38,14 +38,14 @@ export type RerollConfiguration = WicElementConfiguration & ProvidedStates & {
 	resultError: boolean;
 };
 
-/** Recorded skips retain their reroll's count and list even when WIC removes the control. */
+/** Recorded skips retain their wic-reroll's count and list even when WIC removes the control. */
 interface Reroll {
 	readonly configuration: RerollConfiguration;
 	contributions?: RollContributionList;
 	count: number;
 }
 
-/** A prepared roll's saved history, applied limits and considered results and skips. */
+/** A prepared wic-roll's saved history, applied limits and considered results and skips. */
 export interface Roll {
 	readonly configuration: RollConfiguration;
 	readonly results: number[];
@@ -82,10 +82,10 @@ function readRollBound(element: Element, attributes: CapturedAttributes, name: '
 }
 
 /**
- * Validates any nonempty counter label and both bounds, determining the roll's effective generation mode.
+ * Validates any nonempty counter label and both bounds, determining the wic-roll's effective generation mode.
  * @param element The source element used for diagnostics.
  * @param attributes The captured values after dynamic substitution.
- * @returns The captured roll settings, or null settings when a required bound failed validation.
+ * @returns The captured wic-roll settings, or null settings when a required bound failed validation.
  */
 export function readRollSettings(
 	element: Element, attributes: CapturedAttributes,
@@ -96,7 +96,7 @@ export function readRollSettings(
 	const min = readRollBound(element, attributes, 'min');
 	const max = readRollBound(element, attributes, 'max');
 
-	// Floating-point rolls keep the saved string for other receivers but never prepare or publish a local tally list.
+	// A floating-point wic-roll keeps the saved string for other receivers but never prepares or publishes a local tally list.
 	const float = attributes.has('float') || (min !== undefined && !Number.isInteger(min)) ||
 		(max !== undefined && !Number.isInteger(max));
 	const tallies = attributes.get('tallies');
@@ -115,7 +115,7 @@ export function readRollSettings(
 	};
 }
 
-/** Returns the accepted tally entries that an integer roll will use. */
+/** Returns the accepted tally entries that an integer wic-roll will use. */
 function getRollTallyEntries(configuration: RollConfiguration): readonly ResolvedListEntry[] | undefined {
 	if (!configuration.settings || configuration.settings.float) return;
 	const attribute = configuration.attributes.get('tallies')?.resolved;
@@ -123,15 +123,15 @@ function getRollTallyEntries(configuration: RollConfiguration): readonly Resolve
 }
 
 /**
- * Registers rolls and attaches rerolls after reference queries and before reactive evaluation begins.
- * @param state Shared roll registry.
- * @param rolls Newly prepared rolls with their saved settings and resolved expressions.
- * @param rerolls Newly prepared rerolls with their resolved pairings.
+ * Registers wic-roll elements and attaches wic-reroll elements between reference queries and reactive evaluation.
+ * @param state Shared wic-roll registry.
+ * @param rolls Newly prepared wic-roll elements with their saved settings and resolved expressions.
+ * @param rerolls Newly prepared wic-reroll elements with their resolved pairings.
  */
 export function initializeRollsAndRerolls(
 	state: WicState, rolls: readonly RollConfiguration[], rerolls: readonly RerollConfiguration[],
 ): void {
-	// Register all new rolls first so a reroll can precede its paired roll in the same preparation batch.
+	// Register all new wic-roll elements first so a wic-reroll can precede its paired wic-roll in the same batch.
 	for (const configuration of rolls) {
 		const { settings } = configuration;
 		const links = configuration.attributes.get('link')?.resolved;
@@ -151,7 +151,7 @@ export function initializeRollsAndRerolls(
 		configuration.element.classList.toggle('error', configuration.settings === null);
 	}
 
-	// A new reroll can pair with an earlier roll and takes its current freeze and considered counts into account.
+	// A new wic-reroll can pair with an earlier wic-roll and takes its current freeze and considered counts into account.
 	for (const configuration of rerolls) {
 		const roll = configuration.roll && state.rolls.get(configuration.roll);
 		if (roll) {
@@ -170,26 +170,26 @@ export function initializeRollsAndRerolls(
 	}
 }
 
-/** The roll's expression and considered result count determine whether it can accept an ordinary click. */
+/** The wic-roll's expression and considered result count determine whether it can accept an ordinary click. */
 function rollLocked(roll: Roll): boolean {
 	return roll.lockedByExpression || (roll.limit !== null && roll.consideredResultPositions.length >= roll.limit);
 }
 
-/** Each paired reroll has its own lock expression and shares the roll's considered result and skip counts. */
+/** Each paired wic-reroll has its own lock expression and shares the wic-roll's considered result and skip counts. */
 function rerollLocked(roll: Roll, reroll: RerollConfiguration): boolean {
 	return reroll.lockedByExpression || roll.consideredResultPositions.length === 0 ||
 		(roll.rerollLimit !== null && roll.consideredSkips >= roll.rerollLimit);
 }
 
-/** Starts the lock from the paired roll's counts before the reroll's own expression settles. */
+/** Starts the lock from the paired wic-roll's counts before the wic-reroll's own expression settles. */
 function initializeRerollLock(roll: Roll, reroll: RerollConfiguration): boolean {
 	reroll.lockedByExpression = false;
-	// Only a new or reset reroll can apply its lock expression while its paired roll stays frozen.
+	// Only a new or reset wic-reroll can apply its lock expression while its paired wic-roll stays frozen.
 	if (roll.frozen && reroll.attributes.get('lock')?.resolved?.kind === 'expression') reroll.initializingLock = true;
 	return rerollLocked(roll, reroll);
 }
 
-/** Publishes locks only for the controls still owned by this unfrozen roll. */
+/** Publishes locks only for the controls still owned by this unfrozen wic-roll. */
 function applyRollLocks(roll: Roll): void {
 	if (roll.frozen) return;
 	applyProvidedState(roll.configuration, 'locked', rollLocked(roll));
@@ -203,7 +203,7 @@ function applyRerollError(configuration: RerollConfiguration): void {
 	configuration.element.classList.toggle('error', configuration.roll === null || configuration.resultError);
 }
 
-/** Ordinary rolls always append their last considered result. A reroll or limit change can reuse a saved position. */
+/** Ordinary rolls always append their last considered result. A re-roll or limit change can reuse a saved position. */
 function publishRollResult(state: WicState, roll: Roll, savedCount = 0): void {
 	const { configuration, consideredResultPositions, results } = roll;
 	const end = consideredResultPositions.at(-1);
@@ -233,12 +233,12 @@ function applyRollHistory(state: WicState, roll: Roll): void {
 	publishRollShows(state, roll, savedCount);
 }
 
-/** Determines whether a live roll can participate in an ordinary click using its settled settings and states. */
+/** Determines whether a live wic-roll can participate in an ordinary click using its settled settings and states. */
 function canRollAct(roll: Roll): boolean {
 	return roll.configuration.settings !== null && !roll.frozen && !rollLocked(roll);
 }
 
-/** Collects the clicked roll and each eligible live roll sharing a label directly with it. */
+/** Collects the clicked wic-roll and each eligible live wic-roll sharing a label directly with it. */
 function collectLinkedRolls(state: WicState, clicked: Roll): Roll[] {
 	const participants = [clicked];
 	const { linkLabels } = clicked;
@@ -256,9 +256,9 @@ function collectLinkedRolls(state: WicState, clicked: Roll): Roll[] {
 }
 
 /**
- * Accepts one ordinary click, generating once for the clicked roll and its directly linked eligible rolls.
- * @param state Shared state that owns the live rolls and their contributions.
- * @param configuration The clicked roll's saved configuration.
+ * Accepts one ordinary click, generating once for the clicked wic-roll and its directly linked eligible wic-roll elements.
+ * @param state Shared state that owns the live wic-roll elements and their contributions.
+ * @param configuration The clicked wic-roll's saved configuration.
  */
 export function handleRollClick(state: WicState, configuration: RollConfiguration): void {
 	settleReactivity(state);
@@ -282,9 +282,9 @@ export function handleRollClick(state: WicState, configuration: RollConfiguratio
 }
 
 /**
- * Skips one considered result if the paired reroll can act after pending updates settle.
- * @param state Shared state that owns the roll and its contribution.
- * @param configuration The clicked reroll's saved configuration.
+ * Skips one considered result if the paired wic-reroll can act after pending updates settle.
+ * @param state Shared state that owns the wic-roll and its contribution.
+ * @param configuration The clicked wic-reroll's saved configuration.
  */
 export function handleRerollClick(state: WicState, configuration: RerollConfiguration): void {
 	settleReactivity(state);
@@ -329,7 +329,7 @@ function applyRollLimitsAndTallySizes(
 				if (size !== undefined) roll.tallies[index]!.size = size;
 			}
 		}
-		// A size-only update can use the existing considered positions without rebuilding the roll history.
+		// A size-only update can use the existing considered positions without rebuilding the wic-roll history.
 		if (limitChanged || rerollLimitChanged) applyRollHistory(state, roll);
 		else applyRollTallies(state, roll);
 	} finally {
@@ -361,7 +361,7 @@ function createRollTallySizeReaders(configuration: RollConfiguration, state: Wic
 	});
 }
 
-/** Applies freeze to the roll and all rerolls still paired with it. */
+/** Applies freeze to the wic-roll and all wic-reroll elements still paired with it. */
 function applyRollFrozen(roll: Roll, frozen: boolean): void {
 	roll.frozen = frozen;
 	applyProvidedState(roll.configuration, 'frozen', frozen);
@@ -371,9 +371,9 @@ function applyRollFrozen(roll: Roll, frozen: boolean): void {
 }
 
 /**
- * Registers a roll's reactive limits, tally sizes, lock and freeze while expression evaluation is paused.
- * @param configuration The prepared roll that supplies the expressions.
- * @param state Shared roll registry and expression readers.
+ * Registers a wic-roll's reactive limits, tally sizes, lock and freeze while expression evaluation is paused.
+ * @param configuration The prepared wic-roll that supplies the expressions.
+ * @param state Shared wic-roll registry and expression readers.
  * @param evaluationEnabled The shared ordinary evaluation control.
  * @param freezeEnabled The shared freeze evaluation control.
  */
@@ -395,7 +395,7 @@ export function setupRollReactivity(
 		createEffect(() => freezeEnabled() ? Boolean(readFreeze()) : undefined, frozen => {
 			const roll = state.rolls.get(element);
 			if (roll && frozen !== undefined) applyRollFrozen(roll, frozen);
-		}, { name: debugName(configuration, 'Apply roll freeze') });
+		}, { name: debugName(configuration, 'Apply wic-roll freeze') });
 	}
 	if (readLimit || readRerollLimit || tallySizeReaders) {
 		createEffect(() => {
@@ -407,7 +407,7 @@ export function setupRollReactivity(
 			if (roll && !roll.frozen && limits) {
 				applyRollLimitsAndTallySizes(state, roll, limits.limit, limits.rerollLimit, limits.sizes);
 			}
-		}, { name: debugName(configuration, 'Apply roll limits and tally sizes') });
+		}, { name: debugName(configuration, 'Apply wic-roll limits and tally sizes') });
 	}
 	if (readLock) {
 		createEffect(() => evaluationEnabled() && !isFrozen?.() ? Boolean(readLock()) : undefined, locked => {
@@ -415,14 +415,14 @@ export function setupRollReactivity(
 			if (!roll || roll.frozen || locked === undefined) return;
 			roll.lockedByExpression = locked;
 			applyProvidedState(configuration, 'locked', rollLocked(roll));
-		}, { name: debugName(configuration, 'Apply roll lock') });
+		}, { name: debugName(configuration, 'Apply wic-roll lock') });
 	}
 }
 
 /**
- * Registers a reroll's lock and live result validation while expression evaluation is paused.
- * @param configuration The prepared reroll that supplies the expressions.
- * @param state Shared roll registry and expression readers.
+ * Registers a wic-reroll's lock and live result validation while expression evaluation is paused.
+ * @param configuration The prepared wic-reroll that supplies the expressions.
+ * @param state Shared wic-roll registry and expression readers.
  * @param evaluationEnabled The shared ordinary evaluation control.
  * @param freezeEnabled The shared freeze evaluation control.
  */
@@ -436,7 +436,7 @@ export function setupRerollReactivity(
 			if (!evaluationEnabled()) return;
 
 			// Let the lock settle with other expressions. Once freeze evaluation resumes, later initialization
-			// or reset elsewhere in the document must leave this reroll's held lock alone.
+			// or reset elsewhere in the document must leave this wic-reroll's held lock alone.
 			if (configuration.initializingLock) {
 				if (!freezeEnabled()) return Boolean(readLock());
 				configuration.initializingLock = false;
@@ -449,7 +449,7 @@ export function setupRerollReactivity(
 			if (!roll || locked === undefined || (roll.frozen && !configuration.initializingLock)) return;
 			configuration.lockedByExpression = locked;
 			applyProvidedState(configuration, 'locked', rerollLocked(roll, configuration));
-		}, { name: debugName(configuration, 'Apply reroll lock') });
+		}, { name: debugName(configuration, 'Apply wic-reroll lock') });
 	}
 
 	// Result validation stays live even during freeze. Only a click uses the saved value to choose a target position.
@@ -469,14 +469,14 @@ export function setupRerollReactivity(
 			configuration.result = result ?? undefined;
 			configuration.resultError = result === null;
 			applyRerollError(configuration);
-		}, { name: debugName(configuration, 'Validate reroll result') });
+		}, { name: debugName(configuration, 'Validate wic-reroll result') });
 	}
 }
 
 /**
- * Unregisters a removed roll, unpairs its surviving rerolls and withdraws all its contributions.
- * @param state Shared roll and counter records.
- * @param configuration The roll being removed.
+ * Unregisters a removed wic-roll, unpairs its surviving wic-reroll elements and withdraws all its contributions.
+ * @param state Shared wic-roll and counter records.
+ * @param configuration The wic-roll being removed.
  * @param removedElements All elements being removed in the same cleanup operation.
  */
 export function removeRoll(state: WicState, configuration: RollConfiguration, removedElements: ReadonlySet<Element>): void {
@@ -489,7 +489,7 @@ export function removeRoll(state: WicState, configuration: RollConfiguration, re
 	withdrawRollTallies(state, roll);
 	disposeRollContributionList(state, roll.contributions);
 
-	// Rerolls outside the removed subtrees lose their pairing permanently, even if WIC later creates another roll.
+	// Surviving wic-reroll elements lose their pairing permanently, even if WIC later creates another wic-roll.
 	const survivingRerolls: Element[] = [];
 	for (const { configuration: reroll, contributions } of roll.rerolls.values()) {
 		disposeRollContributionList(state, contributions);
@@ -511,8 +511,8 @@ export function removeRoll(state: WicState, configuration: RollConfiguration, re
 
 /**
  * Detaches a removed control and keeps its list if a saved skip can contribute to its count.
- * @param state The live roll registry and shared counter records.
- * @param configuration The reroll being removed.
+ * @param state The live wic-roll registry and shared counter records.
+ * @param configuration The wic-reroll being removed.
  */
 export function removeReroll(state: WicState, configuration: RerollConfiguration): void {
 	const roll = configuration.roll && state.rolls.get(configuration.roll);
@@ -527,7 +527,7 @@ export function removeReroll(state: WicState, configuration: RerollConfiguration
 }
 
 /**
- * Withdraws each included roll's tally contributions during reset, before restoring default states.
+ * Withdraws each included wic-roll's tally contributions during reset, before restoring default states.
  * @param state The WIC lifetime being reset.
  * @param elements The matched subtrees, or undefined for a global reset.
  */
@@ -539,13 +539,13 @@ export function resetRollTallyContributions(state: WicState, elements?: Readonly
 }
 
 /**
- * Restores the included rolls and rerolls while reset has paused reactivity.
+ * Restores the included wic-roll and wic-reroll elements while reset has paused reactivity.
  * @param state The WIC lifetime being reset.
  * @param elements The matched subtrees, or undefined for a global reset.
  */
 export function resetRolls(state: WicState, elements?: ReadonlySet<Element>): void {
 	for (const [element, roll] of state.rolls) {
-		// Resetting only a reroll keeps the applied history and counts owned by its roll.
+		// Resetting only a wic-reroll keeps the applied history and counts owned by its wic-roll.
 		if (elements && !elements.has(element)) {
 			for (const reroll of roll.rerolls.keys()) {
 				if (reroll.roll !== element || !elements.has(reroll.element)) continue;
@@ -554,7 +554,7 @@ export function resetRolls(state: WicState, elements?: ReadonlySet<Element>): vo
 			continue;
 		}
 
-		// Resetting the roll releases removed reroll records, retains live pairings and starts both limits uncapped.
+		// Resetting the wic-roll releases removed wic-reroll records, retains live pairings and starts both limits uncapped.
 		clearRollHistory(roll);
 		resetRollContributionList(roll.contributions);
 		for (const { configuration: reroll, contributions } of roll.rerolls.values()) {
