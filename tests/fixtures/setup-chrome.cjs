@@ -28,15 +28,15 @@ async function ensureChrome() {
 	// Resolve from this file so moving the checkout or invoking directory does not change the cache.
 	const options = {
 		browser: Browser.CHROME, buildId: CHROME_VERSION, platform,
-		cacheDir: resolve(__dirname, 'browsers'),
+		cacheDir: resolve(__dirname, '..', 'browsers'),
 	};
 	const executablePath = computeExecutablePath(options);
 
 	// A complete existing installation, including one moved here, can be reused without network access.
 	if (existsSync(executablePath)) return executablePath;
 
-	// Keep download status on stderr so each check's stdout remains its JSON report.
-	console.error(`[WIC tests] Installing Chrome ${CHROME_VERSION} in ${options.cacheDir}`);
+	// Keep download status on stderr in ordinary runs so each check's stdout remains its JSON report.
+	if (process.env.AGENT !== '1') console.error(`[WIC tests] Installing Chrome ${CHROME_VERSION} in ${options.cacheDir}`);
 	const browser = await install(options);
 	return browser.executablePath;
 }
