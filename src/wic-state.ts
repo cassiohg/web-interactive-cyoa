@@ -4,7 +4,7 @@ import { DEFAULT_DYNAMIC_PARAMETERS, EMPTY_SCOPE, type DynamicParameters, type I
 import type { Clone, Cloner, ClonerConfiguration } from './cloning';
 import { MAX_COUNTER_CONTRIBUTION } from './constants';
 import { diagnostics } from './diagnostics';
-import type { DisplayCopiesState } from './display-copies';
+import { createDisplayCopiesState, type DisplayCopiesState } from './display-copies';
 import { createExpressionContext, type InstanceStateName } from './expression-evaluation';
 import { createExpressionReaders, isValidCounterContribution } from './expression-readers';
 import type { HiddenStyles } from './hidden';
@@ -15,6 +15,8 @@ import type { SavedTemplate } from './template-discovery';
 import type { PreparedElementConfiguration } from './template-expansion';
 import type { ReactivityControls } from './reactivity';
 import type { RerollConfiguration, Roll, RollConfiguration } from './rolls';
+import { createShowAnimationState, type ShowAnimationState } from './show-animations';
+import type { PairedShows } from './shows';
 import type { SummaryState } from './summary';
 import { createTallyStore } from './tallies';
 import { TEMPLATE_NESTING_LIMIT } from './template-nesting';
@@ -53,6 +55,8 @@ export interface WicState {
 	readonly clones: Map<Element, Clone>;
 	readonly increments: Map<Element, Increment>;
 	readonly rolls: Map<Element, Roll>;
+	readonly showTargets: Map<Element, PairedShows>;
+	readonly showAnimations: ShowAnimationState;
 	/** Cloners and increments whose caps must be checked after reactive updates settle. */
 	readonly pendingLimitChecks: Set<ClonerConfiguration | IncrementConfiguration>;
 	limitCheckScheduled: boolean;
@@ -90,6 +94,10 @@ export function initializeWicState(
 	parameters = DEFAULT_DYNAMIC_PARAMETERS,
 ): void {
 	for (const observer of state?.displayCopies.observers.values() ?? []) observer.disconnect();
+	if (state?.showAnimations.cancelPendingFrame) {
+		state.showAnimations.cancelPendingFrame();
+		state.showAnimations.cancelPendingFrame = undefined;
+	}
 	// Register saved definitions so copies can find them even after their declarations are removed.
 	const sources = new Map<string, WicElementConfiguration>();
 	for (const template of templates.values()) {
@@ -114,16 +122,14 @@ export function initializeWicState(
 		templates, keepConfigurations, templateNestingLimit, parameters, sources,
 		preparedElements, preparedScopeIds: new WeakMap(), preparedIndexScopes: new WeakMap(),
 		cloners: new Map(), clones: new Map(), increments: new Map(), rolls: new Map(), hiddenStyles: new WeakMap(),
+		showTargets: new Map(), showAnimations: createShowAnimationState(),
 		pendingLimitChecks: new Set(), limitCheckScheduled: false,
 		summaries: {
 			entries: new Map(), mirrorRoots: new WeakSet(),
 			excluded: new WeakSet(), pending: new Set(),
 		},
 		pickers: { entries: new Map(), shared: new Map(), assignments: new Map(), options: new WeakMap(), open: null },
-		displayCopies: {
-			roots: new WeakSet(), observers: new Map(), records: [], admitted: new Map(), blocked: new Map(),
-			pending: false, scheduled: false, synchronizing: false,
-		},
+		displayCopies: createDisplayCopiesState(),
 		setCounters, setTallies, contributions: new Map(), exclusiveGroups: new Map(),
 		clicksInitialized: false, clicksEnabled: false,
 		expressionContext: createExpressionContext(readCounterTotal, lookupStates, readTallyCount),

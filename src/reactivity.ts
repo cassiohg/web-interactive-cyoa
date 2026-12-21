@@ -10,7 +10,7 @@ import { debugName, diagnostics } from './diagnostics';
 import { requestDisplayUpdate, synchronizeDisplayCopies } from './display-copies';
 import type { ExpressionValue } from './expression-evaluation';
 import {
-	createContributionReaders, createExpressionReader, createExpressionValueReader, getExpressionSource,
+	createContributionReaders, createExpressionReader, createExpressionValueReader,
 	registerExpressionEffect,
 } from './expression-readers';
 import {
@@ -20,6 +20,7 @@ import {
 import { setupInstanceReactivity } from './reactivity-instance';
 import { setPickerFrozen } from './picker';
 import { setupRerollReactivity, setupRollReactivity } from './rolls';
+import { setupShowExpressionReactivity } from './shows';
 import type { PreparedElementConfiguration } from './template-expansion';
 import { getWicState, updateCountedCounterContribution, updateCounterContribution, type WicState } from './wic-state';
 
@@ -148,10 +149,9 @@ export function activateReactivity(): void {
  * Registers one element's reactive behavior after its expressions have been resolved.
  * @param configuration Prepared instance or provided element.
  * @param state Shared counters and saved element indexes.
- * @param removeShowChildren Cleans up prepared children before `wic-show` replaces them.
  */
 export function setupReactivity(
-	configuration: PreparedElementConfiguration, state: WicState, removeShowChildren: (element: Element) => void,
+	configuration: PreparedElementConfiguration, state: WicState,
 ): void {
 	const hasControlExpression = (configuration.kind === 'cloner' || configuration.kind === 'roll') && (
 		configuration.attributes.get('limit')?.resolved?.kind === 'expression' ||
@@ -166,9 +166,12 @@ export function setupReactivity(
 	const tallies = configuration.kind === 'roll' && configuration.settings?.float === false
 		? configuration.attributes.get('tallies')?.resolved : undefined;
 	const hasTallySizes = tallies?.kind === 'tallies' && tallies.items.some(item => item.expression);
+	const showColors = configuration.kind === 'show' ? configuration.attributes.get('colors')?.resolved : undefined;
+	const hasShowReactivity = configuration.kind === 'show' && (!configuration.paired ||
+		(showColors?.kind === 'colors' && showColors.items.length > 0));
 	const reactive = configuration.kind === 'instance' ? configuration.reactive :
 		hasControlExpression || hasPairedLock || hasRerollResult || hasTallySizes || configuration.kind === 'increment' ||
-		configuration.kind === 'picker' || configuration.element.localName === 'wic-show';
+		configuration.kind === 'picker' || hasShowReactivity;
 	if (!reactive) return;
 	const { evaluationEnabled, freezeEnabled } = getReactivityControls(state);
 
@@ -203,8 +206,9 @@ export function setupReactivity(
 			createEffect(() => freezeEnabled() ? Boolean(readFreeze?.()) : undefined, frozen => {
 				if (frozen !== undefined) setPickerFrozen(state, configuration, frozen);
 			}, { name: debugName(configuration, 'Apply picker freeze') });
-		} else {
-			setupShowReactivity(configuration, state, evaluationEnabled, removeShowChildren);
+		} else if (configuration.kind === 'show') {
+			setupShowExpressionReactivity(configuration, state, evaluationEnabled);
+			setupColors(configuration, state, evaluationEnabled);
 		}
 		return dispose;
 	});
@@ -354,26 +358,6 @@ function setupIncrementReactivity(
 		const increment = state.increments.get(element);
 		if (increment) applyIncrementColor(increment, label, active);
 	});
-}
-
-/** Registers text and colors for `wic-show` using the shared expression context. */
-function setupShowReactivity(
-	configuration: WicElementConfiguration, wic: WicState, evaluationEnabled: () => boolean,
-	removeShowChildren: (element: Element) => void,
-): void {
-	const { element } = configuration;
-	registerExpressionEffect(
-		wic, wic.expressionReaders.showText, getExpressionSource(configuration, 'expression'),
-		evaluationEnabled, value => value === undefined ? null : String(value),
-		value => {
-			// Runtime insertions can add prepared elements after expansion cleared the authored children.
-			if (element.firstElementChild) removeShowChildren(element);
-			element.textContent = value ?? '';
-			element.classList.toggle('error', value === null);
-		},
-		debugName(configuration, 'Update wic-show text'),
-	);
-	setupColors(configuration, wic, evaluationEnabled);
 }
 
 /** Applies valid HTML class tokens from the resolved colors list while the element can update them. */

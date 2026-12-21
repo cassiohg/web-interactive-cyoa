@@ -6,10 +6,11 @@ import type { ResetConfiguration } from './reset';
 import type { SummaryConfiguration } from './summary';
 import type { PickerConfiguration } from './picker';
 import type { RerollConfiguration } from './rolls';
+import type { ShowConfiguration } from './shows';
 
 /** Complete configurations for the provided elements whose targets are resolved after traversal. */
 export type WicElementWithTargets = ClonerConfiguration | ClonerRemoverConfiguration | SummaryConfiguration
-	| PickerConfiguration | DecrementConfiguration | RerollConfiguration | ResetConfiguration;
+	| PickerConfiguration | DecrementConfiguration | RerollConfiguration | ResetConfiguration | ShowConfiguration;
 
 /** Checks both attachment and document identity because an element can be adopted by another document. */
 export function isInDocument(element: Element, document: Document): boolean {
@@ -40,6 +41,19 @@ export function resolveForTarget(
 		}
 	} else if (targetName === 'wic-increment') return null;
 	rejectSavedAttribute(element, 'for', attribute, `The ${element.localName} for attribute must name a live ${targetName}.`);
+	return null;
+}
+
+/** Resolves a display's nonblank saved reference to a prepared value source, including a detached source. */
+export function resolveShowTarget(
+	element: Element, attribute: CapturedAttribute, sources: ReadonlyMap<string, WicElementConfiguration>,
+): Element | null {
+	const configuration = sources.get(attribute.resolvedValue);
+	if (configuration && 'kind' in configuration && configuration.element.ownerDocument === element.ownerDocument &&
+		(configuration.kind === 'roll' || configuration.kind === 'reroll' || configuration.kind === 'increment' ||
+			configuration.kind === 'cloner')) return configuration.element;
+	rejectSavedAttribute(element, 'for', attribute,
+		'The wic-show for attribute must name a live wic-roll, wic-reroll, wic-increment or wic-cloner.');
 	return null;
 }
 

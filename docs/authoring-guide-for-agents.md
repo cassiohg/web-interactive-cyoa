@@ -63,7 +63,7 @@ Put the script tag in `<head>` as shown. A plain `<script>` there holds the firs
 | Track a budget, score, or total number of choices | Add `contributions` to choices, display the total with `wic-show`, and use it in `selectable` when it limits choices |
 | Require another choice, reveal a section, or commit a decision | Read a choice's state by ID in `selectable`, `lock`, `hide`, `force-select`, or `freeze` |
 | Add and remove quantities of an item | Pair `wic-increment` and `wic-decrement` |
-| Generate random results and count particular outcomes | Author a `wic-roll` with a result counter or tallies, and pair it with `wic-reroll` when players can skip results |
+| Generate random results and count particular outcomes | Author a `wic-roll` with its range, use `wic-show for="..."` to show the result, and add counters or tallies where game rules use them. Pair it with `wic-reroll` when players can skip results |
 | Add and remove whole entries, each with its own choices | Pair `wic-cloner` and `wic-cloner-remover` |
 | Show the player's selections or let them fill a slot | Use `wic-summary` for a display and `wic-picker` for a slot |
 
@@ -182,7 +182,26 @@ If exclusive choices also spend from a budget, test switching at the cap. WIC ch
 
 Write contributions as `label += expression`. For example, `contributions="gold += -2; weight += 1 + bonus"` spends gold and adds weight while the instance is selected. This includes instances selected by `force-select` while their `selectable` state is false. Each element's final amount for a counter must be finite and have a magnitude at most `Number.MAX_SAFE_INTEGER / 2`. WIC logs an invalid amount and uses zero, including when checking a prospective selection. The sum of several contributions can exceed the individual limit. Amounts can change with the game state while the choice stays selected. Outside the prospective check in `selectable`, expressions see the current totals.
 
-Use `<wic-show expression="gold"></wic-show>` to display the current result of an expression as plain text. For example, `expression="selected('rope') ? 'Packed' : 'Available'"` updates the displayed label when the rope selection changes. Put surrounding labels and markup outside the element, since WIC replaces all its contents. A missing, blank, or invalid expression clears the text and adds `.error`. A valid result, including an empty string, clears that class.
+Use `<wic-show expression="gold"></wic-show>` to display the current result of an expression as plain text. For example, `expression="selected('rope') ? 'Packed' : 'Available'"` updates the displayed label when the rope selection changes. Put surrounding labels and markup outside the element, since WIC replaces all its contents.
+
+Use `<wic-show for="die"></wic-show>` to display a value directly from a provided element. Give the target an ID and use that saved ID in `for`. A roll supplies its last considered result, a reroll its own considered skip count, an increment its current count, and a cloner its retained clone count including detached clones. This roll displays each result and animates even when successive rolls produce the same number.
+
+```html
+<style>
+  .die-result { display: inline-block; animation: pop 300ms ease-out paused forwards; }
+  @keyframes pop { 50% { transform: scale(1.4); } }
+</style>
+<wic-roll id="die" min="1" max="6">Roll</wic-roll>
+<p>Result <wic-show for="die" class="die-result" animate></wic-show></p>
+```
+
+The display is initially empty. If the first two rolls both produce a four, WIC displays and animates `4` twice because they occupy distinct positions in the saved results. Restoring a considered result after a limit change also updates the paired display. The count displays update when their own counts change.
+
+Use a nonblank `for` for a pairing or an expression for a calculated display. With a nonblank `for`, WIC resolves the pairing once during initialization, removes any local `expression` even with `keep-configurations` active and keeps its saved string available to copies. With `for` absent or blank, `expression` is required. A missing, blank, or invalid required expression or failed or removed pairing clears the text and adds `.error`. A valid result, including an empty string, clears that class. The target's own error class does not propagate to the display. An empty considered roll history has no error.
+
+To animate an assignment, add bare `animate` and define CSS animations on the display with `animation-play-state: paused`. WIC starts them from the beginning when it assigns the value, including while a previous animation is playing. The initial value is silent, as is restarting reactive evaluation with the same result. If several assignments occur while a display is hidden or detached, the latest animation starts from the beginning when the display becomes renderable. Corresponding displays in summary mirrors and picker copies, including nested copies, receive the same playback. Without `animate`, playback follows the page's CSS.
+
+When WIC plays the animation it supplies `--wic-previous-text` and `--wic-current-text` as CSS strings, and `--wic-previous-number` and `--wic-current-number` as CSS numbers. The properties remain available after playback until the next assignment. If there is no preceding value, both use the current value. Text properties preserve the JavaScript string representation. Number properties preserve finite numbers, use `2147483647` for `Infinity` and `-2147483648` for `-Infinity`, and use `0` for strings, booleans and `NaN`. For example, when an expression changes from `10` to an error and then `14`, WIC plays the transitions from `10` to an empty string and from that empty string to `14`. A designer can use the numeric values in CSS calculations and the text values with `content`.
 
 Use `colors="low-stock: gold &lt; 2; ready: selected('rope')"` on an instance, a `wic-show`, or a `wic-increment` to apply CSS classes while their conditions hold. Define the look of those classes in CSS. Quote a class name that contains a colon, semicolon, or quotation mark. WIC reserves `selected`, `unselectable`, `locked`, `forceSelected`, `frozen`, and `error`.
 
@@ -338,7 +357,7 @@ Use a roll to generate and save random numbers, contribute the last considered r
 
 Suppose the draws are `2`, `5`, and `4`. `rolled_gold` shows `4`, `roll_count` shows `3`, `hits[2]` reads `1`, `recent[2]` reads `0`, and the roll locks. If other choices lower the limit to two, WIC considers `2` and `5`, the result and count counters show `5` and `2` respectively, and `recent[2]` now reads `1`. Clicking the reroll skips the `2` and brings the saved `4` into consideration, so `rolled_gold` shows `4` again, `roll_count` stays at `2`, `reroll_count` becomes `1`, and both tally lookups read `0`. If the history needs another number, WIC generates it.
 
-Supply both bounds. WIC reads each bound with JavaScript's `Number()`, so a present blank bound is zero. Bounds must be finite, have a magnitude at most `Number.MAX_SAFE_INTEGER / 2`, and satisfy `min < max`. By default, integer bounds give each integer in the inclusive range an equal chance. An integer roll requires one valid unquoted `counter` label, at least one valid tally, or both. Use bare `float` or a fractional bound for a floating-point draw, which requires a valid counter. A missing or invalid required setting adds `.error` and blocks rolling.
+Supply both bounds. WIC reads each bound with JavaScript's `Number()`, so a present blank bound is zero. Bounds must be finite, have a magnitude at most `Number.MAX_SAFE_INTEGER / 2`, and satisfy `min < max`. By default, integer bounds give each integer in the inclusive range an equal chance. Use bare `float` or a fractional bound for a floating-point draw. A missing or invalid bound adds `.error` and blocks rolling. Both integer and floating-point rolls can generate results without a `counter`, tallies or a paired display. An optional nonblank `counter` names one unquoted counter label. WIC logs and discards an invalid label.
 
 WIC skips local validation of `tallies` on floating-point rolls and removes the attribute even with `keep-configurations` active. Another roll can still copy the saved string. For example, `tallies="{die:tallies}"` on an integer roll prepares the list in that roll's scope even if `die` uses `float`.
 
@@ -372,7 +391,7 @@ Add this after the gear choices.
 
 A summary requires a CSS `selector` to find its source instances. A missing or invalid selector gives the summary `.error`. It appends live copies, called mirrors, after its authored content in source document order. It shows a mirror while its original instance is selected. Only the outermost match gets its own mirror if matching instances are nested. A mirror follows the source markup, including WIC-managed additions and removals. WIC ignores clicks inside mirrors.
 
-Mirror roots use the source's ordinary styling without its WIC state classes or source hide state. For styling both originals and mirrors, use classes that match in both locations. WIC prefixes IDs inside a mirror with its summary ID and `__`, such as `packed__rope`, and adjusts references to copied IDs within the same mirror. WIC reports an ID collision and skips the affected copy.
+Mirror roots use the source's ordinary styling without its WIC state classes or source hide state. For styling both originals and mirrors, use classes that match in both locations. Animated displays follow the [display rules](#contribute-display-and-style) in mirrors and picker copies, including equal roll results. WIC prefixes IDs inside a mirror with its summary ID and `__`, such as `packed__rope`, and adjusts references to copied IDs within the same mirror. WIC reports an ID collision and skips the affected copy.
 
 ### Fill slots from existing selections
 

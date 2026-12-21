@@ -41,7 +41,7 @@ interface ReaderOptions {
 
 interface ExpressionReceiver<T> {
 	readonly diagnostic: ExpressionDiagnostic;
-	readonly apply: (value: T) => void;
+	readonly apply: (value: T, previous: T | undefined) => void;
 }
 
 interface ExpressionEffect<T> {
@@ -61,7 +61,7 @@ export function createExpressionReaders() {
 	return {
 		readers: new WeakMap<ExpressionContext, Map<string, ExpressionReader>>(),
 		prospectiveContexts: new Map<string, ProspectiveContext>(),
-		showText: new Map<string, ExpressionEffect<string | null>>(),
+		showText: new Map<string, ExpressionEffect<ExpressionValue | null>>(),
 		hidden: new Map<string, ExpressionEffect<boolean>>(),
 		colors: new Map<string, ExpressionEffect<boolean>>(),
 	};
@@ -292,18 +292,18 @@ export function registerProspectiveContext(state: WicState, amounts: ReadonlyMap
  * @param source The resolved expression and diagnostic source, if an expression was accepted.
  * @param evaluationEnabled The shared evaluation control.
  * @param convert Converts the value or its absence into the value to apply.
- * @param apply Applies that value to this receiver.
+ * @param apply Applies that value to this receiver with the preceding application, if present.
  * @param name The operation's Solid diagnostic name.
  */
 export function registerExpressionEffect<T>(
 	state: WicState, effects: ExpressionEffects<T>, source: ExpressionSource | undefined,
 	evaluationEnabled: () => boolean, convert: (value: ExpressionValue | undefined) => T,
-	apply: (value: T) => void, name: string,
+	apply: (value: T, previous: T | undefined) => void, name: string,
 ): void {
 	const constant = source && getConstantExpressionValue(source.expression);
 	if (!source || constant !== undefined) {
-		createEffect(() => evaluationEnabled() ? convert(constant) : undefined, value => {
-			if (value !== undefined) apply(value);
+		createEffect(() => evaluationEnabled() ? convert(constant) : undefined, (value, previous) => {
+			if (value !== undefined) apply(value, previous);
 		}, { name });
 		return;
 	}
@@ -322,8 +322,8 @@ export function registerExpressionEffect<T>(
 				if ('value' in result) return convert(result.value);
 				for (const receiver of receivers) reportFailure(result, receiver.diagnostic);
 				return convert(undefined);
-			}, value => {
-				if (value !== undefined) for (const receiver of receivers) receiver.apply(value);
+			}, (value, previous) => {
+				if (value !== undefined) for (const receiver of receivers) receiver.apply(value, previous);
 			}, { name: `Apply shared expression (${expressionText})` });
 			return { receivers, dispose };
 		}));

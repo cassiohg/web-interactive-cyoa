@@ -35,16 +35,17 @@ export function mirrorRootClass(source: Element): string | null {
  * @param excluded Real summary elements whose subtrees cannot be copied.
  * @param sourceStyle Inline style of a source element before any WIC display override.
  * @param kind Which provided element receives the copy.
+ * @param pairs Optional collection of each retained original and copied element.
  * @returns A detached mirror ready for visibility and collision checks.
  */
 export function copyMirror<Source extends Element | DocumentFragment>(
 	source: Source, receiverId: string, excluded: WeakSet<Element>, sourceStyle: string | null,
 	kind: 'summary' | 'picker' = 'summary',
+	pairs: [Element, Element][] = [],
 ): Source {
 	const root = source.cloneNode(true) as Source;
 	const sourceElement = source.nodeType === 1 ? source as Element : undefined;
 	const ids = new Map<string, string>();
-	const pairs: [Element, Element][] = [];
 
 	// Element roots carry their own attributes. A fragment contributes its children to the same copy.
 	if (sourceElement) {

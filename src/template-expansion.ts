@@ -338,7 +338,8 @@ export function traverseElements(
 		} else if (element.namespaceURI === HTML_NAMESPACE_URI && PROVIDED_ATTRIBUTES[element.localName]) {
 			if (element.localName === 'wic-summary' || element.localName === 'wic-picker') allocateId(element, sources);
 			configuration = processProvidedConfiguration(element, scope, templates, parameters);
-			if (configuration.kind !== 'provided' && configuration.kind !== 'increment' && configuration.kind !== 'roll') {
+			if (configuration.kind !== 'provided' && configuration.kind !== 'increment' && configuration.kind !== 'roll' &&
+				(configuration.kind !== 'show' || configuration.paired)) {
 				wicElementsWithTargets.set(element, configuration);
 			}
 		} else if (element.namespaceURI === HTML_NAMESPACE_URI && !element.localName.startsWith('wic-')) {
@@ -381,7 +382,7 @@ export function traverseElements(
 
 		// Preparation records this element before visiting its children so later calls cannot process it again.
 		preparedElements.set(element, configuration ?? 'other');
-		const show = configuration?.kind === 'provided' && element.localName === 'wic-show';
+		const show = configuration?.kind === 'show';
 		if (clipboard || show) {
 			// Discard authored children in either retention mode and keep the registered clipboard source.
 			if (clipboard && !keepConfigurations) element.remove();

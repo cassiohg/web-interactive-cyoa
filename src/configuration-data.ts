@@ -113,7 +113,8 @@ export const PROVIDED_ATTRIBUTES = {
 	__proto__: null,
 	'wic-clipboard': [['id', undefined, true]],
 	'wic-show': [
-		['id', undefined, true], ['expression', 'expression', true, { required: true }], ['colors', 'colors', true],
+		['id', undefined, true], ['for', undefined, true], ['expression', 'expression', true, { required: true }],
+		['colors', 'colors', true], ['animate', undefined, false, { bare: true }],
 	],
 	'wic-cloner': [
 		['id', undefined, true], ['location', undefined, true, { required: true }],

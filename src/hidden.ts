@@ -1,3 +1,5 @@
+import { preserveShowPlayback, type ShowAnimationState } from './show-animations';
+
 interface HiddenStyle {
 	readonly original: string | null;
 	readonly applied: string | null;
@@ -51,8 +53,12 @@ function setHiddenDisplay(element: Element, hidden: boolean, hiddenStyles: Hidde
  * @param element HTML element whose visibility is changing.
  * @param hidden Whether WIC should hide the element.
  * @param hiddenStyles Styles saved for hidden elements in this WIC lifetime.
+ * @param showAnimations Playback that can be suspended by the display override.
  */
-export function setHidden(element: Element, hidden: boolean, hiddenStyles: HiddenStyles): void {
+export function setHidden(
+	element: Element, hidden: boolean, hiddenStyles: HiddenStyles, showAnimations?: ShowAnimationState,
+): void {
+	if (hidden && showAnimations && !hiddenStyles.has(element)) preserveShowPlayback(showAnimations, element);
 	setHiddenDisplay(element, hidden, hiddenStyles);
 	element.toggleAttribute('hidden', hidden);
 }

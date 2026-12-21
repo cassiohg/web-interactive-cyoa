@@ -14,6 +14,7 @@ import {
 } from './roll-contributions';
 import { createUniqueRollPool, type RollGenerationSettings, type UniqueRollPool } from './roll-generation';
 import { clearRollHistory, recordRerollClick, recordRollClick, updateConsideredHistory } from './roll-history';
+import { publishPairedShows } from './shows';
 import { appendRollTallies, applyRollTallies, clearTallyTotals, withdrawRollTallies, type RollTally } from './tallies';
 import { getOptionalAttribute, rejectSavedAttribute } from './wic-elements-with-targets';
 import { updateCounterContribution, type RollCounterContribution, type WicState } from './wic-state';
@@ -25,7 +26,6 @@ interface RollSettings extends RollGenerationSettings {
 
 export type RollConfiguration = WicElementConfiguration & ProvidedStates & {
 	readonly kind: 'roll';
-	/** Output validity is finalized after WIC prepares the tally list. */
 	settings: RollSettings | null;
 };
 
@@ -123,21 +123,6 @@ function getRollTallyEntries(configuration: RollConfiguration): readonly Resolve
 }
 
 /**
- * Finalizes the roll's required outputs after WIC has prepared its tally configuration.
- * @param configuration Saved roll configuration whose settings are cleared if its output requirement fails.
- */
-export function validateRollOutputs(configuration: RollConfiguration): void {
-	const { settings, attributes, element } = configuration;
-	if (!settings || settings.counter !== undefined || getRollTallyEntries(configuration)?.length) return;
-	configuration.settings = null;
-	const counter = attributes.get('counter');
-	const reason = settings.float ? 'A floating-point wic-roll requires a valid counter label.' :
-		'An integer wic-roll requires a valid counter label or at least one valid tally.';
-	if (!counter) diagnostics.error({ source: element, attributeName: 'counter', attributeValue: null, reason });
-	else if (!counter.rejected) rejectSavedAttribute(element, 'counter', counter, reason);
-}
-
-/**
  * Registers rolls and attaches rerolls after reference queries and before reactive evaluation begins.
  * @param state Shared roll registry.
  * @param rolls Newly prepared rolls with their saved settings and resolved expressions.
@@ -218,6 +203,21 @@ function applyRerollError(configuration: RerollConfiguration): void {
 	configuration.element.classList.toggle('error', configuration.roll === null || configuration.resultError);
 }
 
+/** Publishes the last considered position independently of the counter and tallies. */
+function publishRollResult(state: WicState, roll: Roll): void {
+	const { configuration, consideredResultPositions, results } = roll;
+	const end = consideredResultPositions.at(-1);
+	publishPairedShows(state, configuration.element, end, end === undefined ? undefined : results[end]!);
+}
+
+/** A history rebuild can also change the individual considered skip counts. */
+function publishRollShows(state: WicState, roll: Roll): void {
+	publishRollResult(state, roll);
+	for (const { configuration: reroll, count } of roll.rerolls.values()) {
+		if (reroll.roll === roll.configuration.element) publishPairedShows(state, reroll.element, count);
+	}
+}
+
 /**
  * A new skip or a limit change can alter any part of the considered history, including previously recorded skips.
  * WIC recomputes the counts before staging their contributions and the corresponding locks.
@@ -227,6 +227,7 @@ function applyRollHistory(state: WicState, roll: Roll): void {
 	applyRollCounterContributions(state, [roll]);
 	applyRollTallies(state, roll);
 	applyRollLocks(roll);
+	publishRollShows(state, roll);
 }
 
 /** Determines whether a live roll can participate in an ordinary click using its settled settings and states. */
@@ -271,6 +272,7 @@ export function handleRollClick(state: WicState, configuration: RollConfiguratio
 		applyRollCounterContributions(state, participants);
 		for (const participant of participants) appendRollTallies(state, participant);
 		for (const participant of participants) applyRollLocks(participant);
+		for (const participant of participants) publishRollResult(state, participant);
 	} finally {
 		state.clicksEnabled = clicksEnabled;
 	}
@@ -485,6 +487,7 @@ export function removeRoll(state: WicState, configuration: RollConfiguration, re
 	disposeRollContributionList(state, roll.contributions);
 
 	// Rerolls outside the removed subtrees lose their pairing permanently, even if WIC later creates another roll.
+	const survivingRerolls: Element[] = [];
 	for (const { configuration: reroll, contributions } of roll.rerolls.values()) {
 		disposeRollContributionList(state, contributions);
 		if (reroll.roll !== configuration.element) continue;
@@ -496,9 +499,11 @@ export function removeRoll(state: WicState, configuration: RollConfiguration, re
 		diagnostics.error({ source: reroll.element, attributeName: 'for', attributeValue: originalValue,
 			offendingPart: resolvedValue, reason: 'The paired wic-roll was removed.' });
 		applyRerollError(reroll);
+		survivingRerolls.push(reroll.element);
 	}
 	clearRollHistory(roll);
 	roll.rerolls.clear();
+	for (const reroll of survivingRerolls) publishPairedShows(state, reroll, 0);
 }
 
 /**
@@ -566,5 +571,6 @@ export function resetRolls(state: WicState, elements?: ReadonlySet<Element>): vo
 		roll.lockedByExpression = false;
 		applyRollFrozen(roll, false);
 		applyRollLocks(roll);
+		publishRollShows(state, roll);
 	}
 }

@@ -7,18 +7,19 @@ import { initializeIncrementsAndDecrements, type DecrementConfiguration, type In
 import { applyConstantInstanceStates, initializeInstanceState } from './reactivity-instance';
 import { activateReactivity, pauseReactivity, setupReactivity } from './reactivity';
 import { preparePickerSources, registerPickers, resolvePickerSources, type PickerConfiguration } from './picker';
-import { initializeRollsAndRerolls, validateRollOutputs, type RerollConfiguration, type RollConfiguration } from './rolls';
+import { initializeRollsAndRerolls, type RerollConfiguration, type RollConfiguration } from './rolls';
+import { initializePairedShows, type ShowConfiguration } from './shows';
 import { registerSummaries, resolveSummarySources, type SummaryConfiguration } from './summary';
 import { getWicState, type WicState } from './wic-state';
 import {
-	findClonerLocation, initializeClonersAndRemovers, removeElements,
+	findClonerLocation, initializeClonersAndRemovers,
 	type ClonerConfiguration, type ClonerRemoverConfiguration,
 } from './cloning';
-import { getOptionalAttribute, querySavedSelector, resolveForTarget } from './wic-elements-with-targets';
+import { getOptionalAttribute, querySavedSelector, resolveForTarget, resolveShowTarget } from './wic-elements-with-targets';
 
 const referenceAttributes = {
 	cloner: 'location', 'cloner-remover': 'for', decrement: 'for', reroll: 'for',
-	summary: 'selector', picker: 'selector', reset: 'selector',
+	summary: 'selector', picker: 'selector', reset: 'selector', show: 'for',
 } as const;
 
 /**
@@ -41,6 +42,7 @@ export function initializeElements(
 	const receivers: WicElementConfiguration[] = [];
 	const increments: IncrementConfiguration[] = [];
 	const rolls: RollConfiguration[] = [];
+	const shows: ShowConfiguration[] = [];
 	const newInstances = state.summaries.entries.size || state.pickers.entries.size ? new Set<Element>() : undefined;
 	for (const { wicElementsConfigurations } of preparations) {
 		for (const configuration of wicElementsConfigurations.values()) {
@@ -51,6 +53,8 @@ export function initializeElements(
 				increments.push(configuration);
 			} else if (configuration.kind === 'roll') {
 				rolls.push(configuration);
+			} else if (configuration.kind === 'show') {
+				shows.push(configuration);
 			}
 			if (configuration.receiver) receivers.push(configuration);
 		}
@@ -58,12 +62,10 @@ export function initializeElements(
 
 	// Build the batch after traversal so copies can refer to elements visited later.
 	resolveConfigurationCopies(state.sources, receivers, state.parameters);
-	for (const roll of rolls) validateRollOutputs(roll);
-	const removeShowChildren = (element: Element) => removeElements(state, element.children);
 	for (const { wicElementsConfigurations } of preparations) {
 		for (const configuration of wicElementsConfigurations.values()) {
 			publishConfigurations(configuration, state.keepConfigurations);
-			setupReactivity(configuration, state, removeShowChildren);
+			setupReactivity(configuration, state);
 		}
 	}
 
@@ -72,9 +74,10 @@ export function initializeElements(
 	initializeClonersAndRemovers(state, cloners, removers);
 	initializeIncrementsAndDecrements(state, increments, decrements);
 	initializeRollsAndRerolls(state, rolls, rerolls);
+	initializePairedShows(state, shows);
 	registerSummaries(state, summaries);
 	registerPickers(state, pickers);
-	if (summaries.size || pickers.size) {
+	if (summaries.size || pickers.size || shows.some(show => show.animate)) {
 		observeDisplayCopies(state, root.nodeType === 9 ? root as Document : root.ownerDocument!);
 	}
 	registerPreparedClone?.(preparation);
@@ -88,6 +91,7 @@ export function initializeElements(
 
 	// Existing and new instances resume together after WIC finishes preparing the new elements.
 	activateReactivity();
+	for (const show of shows) show.initializing = false;
 
 	return preparation;
 }
@@ -108,6 +112,11 @@ function resolveProvidedElementsReferences(
 		for (const configuration of wicElementsWithTargets.values()) {
 			// Cloners and paired controls are initialized even when their references are missing.
 			switch (configuration.kind) {
+				case 'show':
+					configuration.target = resolveShowTarget(
+						configuration.element, configuration.attributes.get('for')!, state.sources,
+					);
+					break;
 				case 'cloner':
 					cloners.push(configuration);
 					configuration.locationTarget = findClonerLocation(state, configuration);

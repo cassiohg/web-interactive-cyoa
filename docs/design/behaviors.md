@@ -568,9 +568,69 @@ An index parameter in the clipboard's `id` reads the counter when WIC visits the
 
 ## wic-show
 
-A `wic-show` replaces its contents with the current value of its required `expression` as plain text. WIC displays every valid result using JavaScript `String(value)` and updates the text whenever the result changes. If the expression is missing, blank, or invalid, including when copying or evaluation fails, WIC logs a configuration error, clears the text, and applies `.error`. A valid result, including an empty string, clears `.error`. The element's `colors` configuration follows the [same rules as an instance's](#colors).
+A `wic-show` displays the result of an `expression` or a value from a provided element named by `for`. The [bare attribute](#bare-attributes) `animate` lets the designer use CSS to animate the display even when consecutive values are equal.
+
+```html
+<style>
+  .die-result { display: inline-block; animation: pop 300ms ease-out paused forwards; }
+  @keyframes pop { 50% { transform: scale(1.4); } }
+</style>
+
+<wic-roll id="die" min="1" max="6">Roll</wic-roll>
+<wic-show for="die" class="die-result" animate></wic-show>
+```
+
+The display starts empty. If the player rolls a four twice, the display shows `4` both times and the animation plays for each roll. The two fours occupy different positions in the roll's saved results.
+
+### Choosing the displayed value
+
+When `for` is absent, empty or whitespace-only, `expression` is required. WIC displays the expression's result and updates the display when that result changes.
+
+When `for` is nonblank, WIC resolves it once at [initialization](#provided-elements) to pair the `wic-show` with one of the following targets by saved ID.
+
+| Target | Value supplied to `wic-show` |
+| --- | --- |
+| [`wic-roll`](#wic-roll) | The roll's last [considered result](#determining-the-considered-results-and-skips) |
+| [`wic-reroll`](#wic-reroll) | The number of considered skips belonging to that reroll |
+| [`wic-increment`](#wic-increment) | The increment's current count |
+| [`wic-cloner`](#wic-cloner) | The number of clones retained by that cloner, including detached clones |
+
+On pairing, WIC displays the target's current value if available. A roll supplies its last considered result when it goes from no considered results to one or more, or when its [end index](#determining-the-considered-results-and-skips) moves to another position. This includes returning to a saved result after a limit changes. Each of the other targets supplies its count whenever that count changes.
+
+With a nonblank `for`, WIC skips local preparation and evaluation of `expression`, even if pairing fails. WIC removes `expression` from the element even with [`keep-configurations`](#keep-configurations) active. Other receivers can still [copy](#copy-sources-and-receiver-scope) its saved string.
+
+For either source, WIC replaces the contents of the `wic-show` with the current value as plain text using JavaScript `String(value)`. The element's `colors` configuration follows the [same rules as an instance's](#colors).
+
+WIC logs a configuration error, assigns the empty string and applies `.error` if the required `expression` is missing, blank or invalid, including when copying or evaluation fails. It does the same if a nonblank `for` fails to identify a supported target or WIC removes the target while the `wic-show` survives. A valid result, including an empty string, clears `.error`.
+
+A target's own `.error` does not propagate to the `wic-show`. WIC displays the target's value whenever it is available. While a paired roll has no considered results, the display is empty without `.error` or animation.
 
 During [template expansion](#template-expansion), WIC discards the authored contents of each `wic-show` without preparing them. This applies at startup and when a cloner creates an instance.
+
+### Animating a value
+
+The designer defines animations on the `wic-show` in the page's CSS and sets `animation-play-state: paused`. Without `animate`, WIC leaves playback to the page.
+
+With `animate` present, WIC plays the paused CSS animations on the existing `wic-show` from the beginning each time it assigns text to the display, even if the text is identical or playback is already in progress.
+
+WIC shows the initial value without animation, including in a new clone. It also skips playback for an `expression` assignment caused solely by [resuming reactive evaluation](#reactivity). For example, when a cloner creates a clone, a new `wic-show` inside the clone starts without animation, while an existing animated `wic-show` paired with the cloner animates the new count.
+
+When WIC triggers playback, it supplies all four CSS custom properties on that `wic-show`. WIC supplies the same values and triggers playback on the corresponding `wic-show` in every [summary mirror](#mirror-synchronization) and [picker copy](#display-and-clicks), including nested copies. The properties remain available after playback finishes until the next assignment.
+
+If a display is detached or hidden by `display: none` when WIC triggers playback, WIC keeps its latest playback assignment pending and plays it from the beginning when the display becomes renderable.
+
+The previous value is the value being replaced. If there is no previous value, as on the first roll, WIC uses the current value for both. The designer can use the numbers in a CSS calculation or display either string with `content`.
+
+For example, suppose an expression returns `10`, fails and then returns `14`. WIC assigns the empty string on failure, then replaces it with `14` on recovery. Both assignments trigger playback.
+
+| CSS custom property | Value | On failure | On recovery |
+| --- | --- | --- | --- |
+| `--wic-previous-text` | Previous displayed text as a CSS string | `"10"` | `""` |
+| `--wic-current-text` | Current displayed text as a CSS string | `""` | `"14"` |
+| `--wic-previous-number` | Previous value as a CSS number | `10` | `0` |
+| `--wic-current-number` | Current value as a CSS number | `0` | `14` |
+
+WIC determines each number property from the corresponding value before conversion to text. It uses finite numbers unchanged, `2147483647` for `Infinity`, `-2147483648` for `-Infinity` and `0` for `NaN`, strings and booleans. These substitutions apply only to the number properties. The displayed text and the text properties preserve the `String(value)` representation.
 
 ## wic-cloner
 
@@ -731,14 +791,13 @@ Suppose `extraRolls` is zero and the player rolls `2`, `5` and `4`. When `extraR
 
 The required `min` and `max` attributes define the range. WIC converts each present value with `Number()` and requires a finite result with a magnitude of at most `Number.MAX_SAFE_INTEGER / 2`. A present blank value converts to zero. `min` must be strictly less than `max`.
 
-The `counter` attribute names one unquoted [counter label](#contributions). The [`tallies` list](#tallies) defaults to empty. A roll with integer bounds generates integers unless the [bare attribute](#bare-attributes) `float` is present.
+If the bounds fail these requirements, WIC logs a configuration error, applies `.error` and prevents generation. For an out-of-range bound, the diagnostic identifies the attribute, its authored value and the allowed range.
 
-- An integer roll requires a valid `counter` or at least one valid tally.
-- A roll with `float` or a fractional bound generates floating-point numbers, requires a valid `counter` and ignores `tallies` and `unique`.
+Both `counter` and [`tallies`](#tallies) are optional. A roll can generate results without either, whether or not a [`wic-show`](#wic-show) targets it. A nonblank `counter` names one unquoted [counter label](#contributions). WIC logs a configuration error and discards an invalid label. The `tallies` list defaults to empty.
+
+A roll with integer bounds generates integers unless the [bare attribute](#bare-attributes) `float` is present. A roll with `float` or a fractional bound generates floating-point numbers and ignores `tallies` and `unique`.
 
 On a floating-point roll, WIC skips local preparation and validation of `tallies` and removes the attribute even with [`keep-configurations`](#keep-configurations) active. Other receivers can still [copy](#copy-sources-and-receiver-scope) its saved string.
-
-If the roll fails these requirements, WIC logs a configuration error, applies `.error` and prevents generation. For an out-of-range bound, the diagnostic identifies the attribute, its authored value and the allowed range.
 
 ### Considered results and skips
 
@@ -871,7 +930,7 @@ If inserting or updating a mirror would create a duplicate ID in the document, W
 ### Mirror synchronization
 
 Changes to source instance’s attributes and content must propagate to every affected mirror, including through nested summaries. The hidden attribute and the WIC state classes `.frozen`, `.forceSelected`, `.locked`, `.unselectable`, and `.selected` are not copied to the mirror’s root element. The mirror root uses the source's inline style without the temporary `display` override for the source's hidden state. Summary propagation starts immediately upon detecting a change, allowing the natural time needed for detection and propagation.
-Synchronization applies regardless of what caused the source DOM change. State changes that produce no DOM changes are not mirrored.
+Synchronization applies regardless of what caused the source DOM change. WIC also propagates [`wic-show` animations](#animating-a-value) when the assigned text is unchanged. Other state changes that produce no DOM changes are not mirrored.
 Each mirror is hidden while its source instance is deselected and unhidden while that instance is selected. This controls visibility of the entire mirrored subtree. Selecting a nested instance does not independently reveal the mirror while its source instance remains deselected.
 When a `<wic-cloner>` adds matching instances, the summary applies the same eligibility and ancestor-filtering rules to them. Any new mirrors are inserted in document order. Additions inside an existing mirrored subtree are reflected through its normal content updates.
 When WIC removes a source instance, it removes the corresponding mirror.
@@ -948,7 +1007,7 @@ WIC updates an open menu as options become available or unavailable, including w
 
 The picker starts empty with its menu closed. Its authored content is the empty slot display. WIC creates a `wic-picker-options` element as a direct child of the picker for the menu. WIC manages the visibility of the menu and slot display even when the designer assigns a CSS display value. Styles apply through the normal document cascade, including selectors and inherited values from the picker.
 
-WIC renders a copy of each available option's HTML in the open menu and displays a copy of the assigned option in a filled slot. These displays follow the [recursive copy rules](#recursive-copies). WIC allocates an [automatic ID](#automatic-id) for a picker that lacks an ID and uses it when applying the [mirror rules for IDs and references](#mirror-ids-and-references) to its copies. WIC excludes the copies from template preparation and provided-element selector queries. The copies represent their original instances. WIC evaluates selection and contributions on those original instances.
+WIC renders a copy of each available option's HTML in the open menu and displays a copy of the assigned option in a filled slot. These displays follow the [recursive copy rules](#recursive-copies) and the [`wic-show` animation rules](#animating-a-value). WIC allocates an [automatic ID](#automatic-id) for a picker that lacks an ID and uses it when applying the [mirror rules for IDs and references](#mirror-ids-and-references) to its copies. WIC excludes the copies from template preparation and provided-element selector queries. The copies represent their original instances. WIC evaluates selection and contributions on those original instances.
 
 While the picker's `freeze` expression is truthy, WIC applies the `.frozen` class to the `wic-picker` element, closes its menu, and ignores clicks on the slot and its options. When the expression is falsy, WIC removes the `.frozen` class.
 

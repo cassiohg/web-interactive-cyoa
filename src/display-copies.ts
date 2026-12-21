@@ -1,6 +1,10 @@
 import { diagnostics } from './diagnostics';
 import { applyPickerUpdate, planPickerCopies, planPickerUpdate, withdrawPickerCopies, type PickerUpdate } from './picker';
 import {
+	captureShowAnimation, clearShowAnimation, playPendingShowAnimations, playShowAnimation, removeShowAnimation,
+	restoreShowAnimation, type ShowAnimationProperties, type ShowAnimationSnapshot,
+} from './show-animations';
+import {
 	applySummaryUpdate, planSummaryCopies, planSummaryUpdate, withdrawSummaryCopies,
 	type SummaryUpdate,
 } from './summary';
@@ -16,15 +20,163 @@ interface ProposedCopy {
 	readonly dependencies: ReadonlySet<Element>;
 }
 
+// A copied show keeps its identity when its surrounding copy is rebuilt. An outer copy can therefore use
+// the inner record as its source even when both levels are rebuilt in the same synchronization pass.
+interface CopiedShow {
+	readonly original: Element;
+	element: Element | null;
+	snapshot?: ShowAnimationSnapshot;
+	continuePlayback: boolean;
+	pendingRestore: boolean;
+}
+
+type ShowSource = Element | CopiedShow;
+
+interface CopyRoot {
+	shows: Map<ShowSource, CopiedShow>;
+	active: boolean;
+}
+
+interface ShowUpdate {
+	readonly element: Element;
+	readonly animation: ShowAnimationProperties | null;
+}
+
 export interface DisplayCopiesState {
 	readonly roots: WeakSet<EventTarget>;
 	readonly observers: Map<Document | DocumentFragment, MutationObserver>;
 	readonly records: MutationRecord[];
+	readonly copyRoots: Map<Element, Map<Element, CopyRoot>>;
+	readonly copiedShows: WeakMap<Element, CopiedShow>;
+	readonly showsByOriginal: Map<Element, Set<CopiedShow>>;
+	readonly pendingRestores: Set<CopiedShow>;
+	readonly dirtyShows: Set<Element>;
+	readonly showUpdates: ShowUpdate[];
 	admitted: Copies;
 	blocked: Map<Element, Set<Element>>;
 	pending: boolean;
 	scheduled: boolean;
 	synchronizing: boolean;
+}
+
+/** Creates the records for copy planning and show animation propagation in one WIC lifetime. */
+export function createDisplayCopiesState(): DisplayCopiesState {
+	return {
+		roots: new WeakSet(), observers: new Map(), records: [], admitted: new Map(), blocked: new Map(),
+		copyRoots: new Map(), copiedShows: new WeakMap(), showsByOriginal: new Map(), pendingRestores: new Set(),
+		dirtyShows: new Set(), showUpdates: [], pending: false, scheduled: false, synchronizing: false,
+	};
+}
+
+/** Records a show assignment independently of DOM observation, including equal-text assignments. */
+export function requestShowUpdate(
+	state: WicState, element: Element, contentChanged: boolean, animation?: ShowAnimationProperties | null,
+): void {
+	const display = state.displayCopies;
+	// Text assignments only need a copy update if the page has a renderer, but playback also uses the pass for originals.
+	const updateCopies = contentChanged && !!(state.summaries.entries.size || state.pickers.entries.size);
+	if (updateCopies) display.dirtyShows.add(element);
+	if (animation !== undefined) display.showUpdates.push({ element, animation });
+	if (updateCopies || animation !== undefined) requestDisplayUpdate(state);
+}
+
+/** Captures copied-show playback before a root is withdrawn, retaining its identities for replacement. */
+export function withdrawDisplayCopy(state: WicState, receiver: Element, source: Element, replacing: boolean): void {
+	const display = state.displayCopies;
+	const roots = display.copyRoots.get(receiver);
+	const root = roots?.get(source);
+	if (!root) return;
+	for (const show of root.shows.values()) {
+		const element = show.element;
+		if (!element) continue;
+		if (replacing && !show.pendingRestore) show.snapshot = captureShowAnimation(state.showAnimations, element);
+		removeShowAnimation(state.showAnimations, element);
+		display.copiedShows.delete(element);
+		const copies = display.showsByOriginal.get(show.original);
+		copies?.delete(show);
+		if (!copies?.size) display.showsByOriginal.delete(show.original);
+		show.element = null;
+		if (!replacing) display.pendingRestores.delete(show);
+	}
+	root.active = false;
+	if (!replacing) {
+		roots!.delete(source);
+		if (!roots!.size) display.copyRoots.delete(receiver);
+	}
+}
+
+/** Registers admitted show pairs after collision checking; playback is restored after all roots are mounted. */
+export function registerDisplayCopy(
+	state: WicState, receiver: Element, source: Element, pairs: readonly [Element, Element][],
+): void {
+	const display = state.displayCopies;
+	const roots = display.copyRoots.get(receiver);
+	const root = roots?.get(source);
+	const shows = new Map<ShowSource, CopiedShow>();
+	for (const [original, element] of pairs) {
+		if (original.localName !== 'wic-show') continue;
+		const copiedSource = display.copiedShows.get(original);
+		const prepared = state.preparedElements.get(original);
+		if (!copiedSource && !(typeof prepared === 'object' && prepared.kind === 'show' && prepared.animate)) continue;
+		const key = copiedSource ?? original;
+		let show = root?.shows.get(key);
+		const existing = !!show;
+		if (!show) {
+			show = { original: copiedSource?.original ?? original, element: null, continuePlayback: false,
+				pendingRestore: false };
+			show.snapshot = copiedSource?.pendingRestore ? copiedSource.snapshot
+				: captureShowAnimation(state.showAnimations, original);
+		}
+		show.continuePlayback = existing;
+		show.pendingRestore = true;
+		show.element = element;
+		display.pendingRestores.add(show);
+		display.copiedShows.set(element, show);
+		let copies = display.showsByOriginal.get(show.original);
+		if (!copies) display.showsByOriginal.set(show.original, copies = new Set());
+		copies.add(show);
+		shows.set(key, show);
+	}
+	// Shows absent from the replacement no longer have a corresponding copy.
+	for (const [key, show] of root?.shows ?? []) if (!shows.has(key)) display.pendingRestores.delete(show);
+	if (shows.size) {
+		const receiverRoots = roots ?? new Map<Element, CopyRoot>();
+		receiverRoots.set(source, { shows, active: true });
+		if (!roots) display.copyRoots.set(receiver, receiverRoots);
+	} else if (roots) {
+		roots.delete(source);
+		if (!roots.size) display.copyRoots.delete(receiver);
+	}
+}
+
+function finishDisplayAnimations(state: WicState): void {
+	const display = state.displayCopies;
+	for (const show of display.pendingRestores) {
+		if (show.element && show.snapshot) {
+			restoreShowAnimation(state.showAnimations, show.element, show.snapshot, show.continuePlayback);
+		}
+		show.snapshot = undefined;
+		show.pendingRestore = false;
+	}
+	display.pendingRestores.clear();
+	for (const { element, animation } of display.showUpdates.splice(0)) {
+		// Colors and other reactive DOM effects have settled. Discover each display's own current CSS after mounting copies.
+		const prepared = state.preparedElements.get(element);
+		if (typeof prepared !== 'object' || prepared.kind !== 'show') continue;
+		if (animation === null) clearShowAnimation(state.showAnimations, element);
+		else playShowAnimation(state.showAnimations, element, animation);
+		for (const show of display.showsByOriginal.get(element) ?? []) {
+			if (!show.element) continue;
+			if (animation === null) clearShowAnimation(state.showAnimations, show.element);
+			else playShowAnimation(state.showAnimations, show.element, animation);
+		}
+	}
+	// Failed admissions have no mounted replacement and must not retain old show records.
+	for (const [receiver, roots] of display.copyRoots) {
+		for (const [source, root] of roots) if (!root.active) roots.delete(source);
+		if (!roots.size) display.copyRoots.delete(receiver);
+	}
+	playPendingShowAnimations(state.showAnimations);
 }
 
 /**
@@ -90,10 +242,13 @@ export function synchronizeDisplayCopies(state: WicState): void {
 		let changes = takeRecords(display);
 		while (display.pending || state.summaries.pending.size || changes.length) {
 			display.pending = false;
-			const visibilityStyles = updateDisplayCopies(state, changes);
+			const dirtyShows = Array.from(display.dirtyShows);
+			display.dirtyShows.clear();
+			const visibilityStyles = updateDisplayCopies(state, changes, dirtyShows);
 			// The update order already reflects generated writes in any copies that include them.
 			changes = takeRecords(display).filter(record => isSourceMutation(record, display.roots, visibilityStyles));
 		}
+		finishDisplayAnimations(state);
 	} finally {
 		display.synchronizing = false;
 	}
@@ -247,7 +402,9 @@ function admitCopies(
 }
 
 /** Plans both renderers against one graph, then mounts each permitted update in dependency order. */
-function updateDisplayCopies(state: WicState, changes: readonly MutationRecord[]): Map<Node, string | null> {
+function updateDisplayCopies(
+	state: WicState, changes: readonly MutationRecord[], dirtyShows: readonly Element[],
+): Map<Node, string | null> {
 	const summaries = planSummaryCopies(state);
 	const plans = new Map([...summaries, ...planPickerCopies(state)]);
 	const nested = new Map<Element, Set<Element>>();
@@ -281,16 +438,16 @@ function updateDisplayCopies(state: WicState, changes: readonly MutationRecord[]
 			return false;
 		};
 		const update = summaries.has(element)
-			? planSummaryUpdate(state, element, sources, changes, excluded, nestedChanged)
-			: planPickerUpdate(state, element, sources, changes, nestedChanged);
+			? planSummaryUpdate(state, element, sources, changes, excluded, nestedChanged, dirtyShows)
+			: planPickerUpdate(state, element, sources, changes, nestedChanged, dirtyShows);
 		if (update.changed) changed.add(element);
 		updates.push(update);
 	}
 
 	// Withdraw replaced IDs together so one receiver's stale copy cannot block another receiver's new copy.
 	for (const update of updates) {
-		if ('summary' in update) withdrawSummaryCopies(update);
-		else withdrawPickerCopies(update);
+		if ('summary' in update) withdrawSummaryCopies(state, update);
+		else withdrawPickerCopies(state, update);
 	}
 	const visibilityStyles = new Map<Node, string | null>();
 	for (const update of updates) {

@@ -7,6 +7,7 @@ import { diagnostics, setStateChangeLogging } from '../src/diagnostics.ts';
 import { synchronizeDisplayCopies } from '../src/display-copies.ts';
 import { initializeElements } from '../src/elements-initialization.ts';
 import type { Roll } from '../src/rolls.ts';
+import * as showAnimations from '../src/show-animations.ts';
 import { discoverTemplates } from '../src/template-discovery.ts';
 import { getWicState, initializeWicState } from '../src/wic-state.ts';
 
@@ -120,17 +121,23 @@ test('rejects the top candidate and maps both endpoints of the widest allowed in
 });
 
 test('scales floating-point draws with a fractional bound or a bare float attribute', () => {
-	candidates.push(candidateCount / 4, candidateCount / 4);
+	candidates.push(candidateCount / 4, candidateCount / 4, candidateCount * 3 / 4);
 	start(`
 		<wic-roll id="fractional" counter="gold" min="-1.5" max="2"></wic-roll>
 		<wic-roll id="override" counter="gold" min="1" max="4" float></wic-roll>
+		<wic-roll id="standalone" min="0.5" max="1.5"></wic-roll>
+		<wic-show id="fractional-result" for="standalone"></wic-show>
 		<wic-show id="display" expression="gold"></wic-show>
 	`);
+	expect(element('fractional-result').textContent).toBe('');
 	click('fractional');
 	expect(element('display').textContent).toBe('-0.625');
 	click('override');
 	expect(element('display').textContent).toBe('1.125');
-	expect(randomValues).toHaveBeenCalledTimes(2);
+	click('standalone');
+	expect(element('fractional-result').textContent).toBe('1.25');
+	expect(element('display').textContent).toBe('1.125');
+	expect(randomValues).toHaveBeenCalledTimes(3);
 	expect(errors).not.toHaveBeenCalled();
 });
 
@@ -271,9 +278,6 @@ test('converts a present blank numeric setting to zero and draws from the interv
 });
 
 test.each([
-	['a missing counter', 'min="1" max="6"'],
-	['a quoted counter', 'counter="\'gold\'" min="1" max="6"'],
-	['multiple counter labels', 'counter="gold silver" min="1" max="6"'],
 	['a missing bound', 'counter="gold" max="6"'],
 	['a nonnumeric bound', 'counter="gold" min="1 + 1" max="6"'],
 	['a nonfinite bound', 'counter="gold" min="1" max="Infinity"'],
@@ -309,32 +313,79 @@ test('reports the authored out-of-range value and allowed magnitude', () => {
 });
 
 test.each([
-	{ name: 'integer tally only', attributes: 'min="1" max="2" tallies="hits"', acts: true, tally: 1, gold: 0 },
-	{ name: 'blank optional counter', attributes: 'min="1" max="2" counter=" " tallies="hits"', acts: true, tally: 1, gold: 0 },
+	{ name: 'integer tally only', attributes: 'min="1" max="2" tallies="hits"', tally: 1, gold: 0 },
+	{ name: 'blank optional counter', attributes: 'min="1" max="2" counter=" " tallies="hits"', tally: 1, gold: 0 },
 	{ name: 'invalid counter and valid tally', attributes: `min="1" max="2" counter="'bad'" tallies="hits"`,
-		acts: true, tally: 1, gold: 0, badCounter: true },
-	{ name: 'integer counter only', attributes: 'min="1" max="2" counter="gold"', acts: true, tally: 0, gold: 1 },
-	{ name: 'missing outputs', attributes: 'min="1" max="2"', acts: false, tally: 0, gold: 0 },
-	{ name: 'no valid tally', attributes: 'min="1" max="2" tallies="bad-name"', acts: false, tally: 0, gold: 0 },
-	{ name: 'float without counter', attributes: 'min="1" max="2" float tallies="hits"', acts: false, tally: 0, gold: 0 },
+		tally: 1, gold: 0, badCounter: true },
+	{ name: 'invalid counter without tally', attributes: `min="1" max="2" counter="'bad'"`,
+		tally: 0, gold: 0, badCounter: true },
+	{ name: 'multiple counter labels', attributes: 'min="1" max="2" counter="gold silver"',
+		tally: 0, gold: 0, badCounter: 'gold silver' },
+	{ name: 'integer counter only', attributes: 'min="1" max="2" counter="gold"', tally: 0, gold: 1 },
+	{ name: 'no outputs', attributes: 'min="1" max="2"', tally: 0, gold: 0 },
+	{ name: 'no valid tally', attributes: 'min="1" max="2" tallies="bad-name"', tally: 0, gold: 0 },
+	{ name: 'float without outputs', attributes: 'min="1" max="2" float', tally: 0, gold: 0 },
+	{ name: 'float with invalid counter', attributes: `min="1" max="2" float counter="'bad'"`,
+		tally: 0, gold: 0, badCounter: true },
+	{ name: 'float without counter', attributes: 'min="1" max="2" float tallies="hits"', tally: 0, gold: 0 },
 	{ name: 'fractional bound without counter', attributes: 'min="1.5" max="2.5" tallies="hits"',
-		acts: false, tally: 0, gold: 0 },
+		tally: 0, gold: 0 },
 	{ name: 'float with counter', attributes: 'min="1" max="2" float counter="gold" tallies="hits"',
-		acts: true, tally: 0, gold: 1 },
+		tally: 0, gold: 1 },
 	{ name: 'fractional bound with counter', attributes: 'min="1.5" max="2.5" counter="gold" tallies="hits"',
-		acts: true, tally: 0, gold: 1.5 },
-])('uses the required roll outputs for $name', ({ attributes, acts, tally, gold, badCounter }) => {
+		tally: 0, gold: 1.5 },
+])('accepts optional roll outputs for $name', ({ attributes, tally, gold, badCounter }) => {
 	candidates.push(0);
 	start(`<wic-roll id="roll" ${attributes}></wic-roll>`);
-	expect(element('roll').classList.contains('error')).toBe(!acts);
+	expect(element('roll').classList.contains('error')).toBe(false);
 	click('roll');
 	const state = getWicState();
-	expect(randomValues).toHaveBeenCalledTimes(acts ? 1 : 0);
+	expect(randomValues).toHaveBeenCalledTimes(1);
 	expect(state.readTallyCount('hits', 1)).toBe(tally);
 	expect(state.readCounterTotal('gold')).toBe(gold);
 	if (badCounter) expect(errors).toHaveBeenCalledWith(expect.objectContaining({
-		source: element('roll'), attributeName: 'counter', attributeValue: "'bad'",
+		source: element('roll'), attributeName: 'counter', attributeValue: badCounter === true ? "'bad'" : badCounter,
 	}));
+});
+
+test('publishes each considered position independently of its counter, including restored equal results', () => {
+	using playback = spyOn(showAnimations, 'playShowAnimation').mockImplementation(() => {});
+	candidates.push(0, 0, 1);
+	start(`
+		<template id="my-choice" selectable></template>
+		<my-choice force-select="true" contributions="gold += 20"></my-choice>
+		<my-choice id="reduce" contributions="adjustment += -1"></my-choice>
+		<wic-roll id="roll" min="1" max="2" counter="gold" limit="2 + adjustment"></wic-roll>
+		<wic-show id="result" for="roll" animate></wic-show><wic-show id="total" expression="gold"></wic-show>
+		<wic-reset id="reset-roll" selector="#roll"></wic-reset>
+	`);
+	const result = element('result');
+	const state = getWicState();
+	const clickAndSynchronize = (id: string) => {
+		click(id);
+		synchronizeDisplayCopies(state);
+	};
+	expect(result.textContent).toBe('');
+	expect(element('total').textContent).toBe('20');
+	for (const [index, id] of ['roll', 'roll', 'reduce', 'reduce'].entries()) {
+		clickAndSynchronize(id);
+		expect(playback).toHaveBeenCalledTimes(index + 1);
+	}
+	expect(playback.mock.calls.map(([, target, properties]) => [target, properties])).toEqual(
+		Array(4).fill([result, expect.objectContaining({ '--wic-current-number': '1' })]),
+	);
+	expect(result.textContent).toBe('1');
+	expect(element('total').textContent).toBe('21');
+	clickAndSynchronize('reset-roll');
+	expect(result.textContent).toBe('');
+	expect(playback).toHaveBeenCalledTimes(4);
+	expect(element('total').textContent).toBe('20');
+	clickAndSynchronize('roll');
+	expect(result.textContent).toBe('2');
+	expect(playback).toHaveBeenCalledTimes(5);
+	expect(playback.mock.calls[4]?.[2]).toEqual(expect.objectContaining({ '--wic-current-number': '2' }));
+	expect(element('total').textContent).toBe('22');
+	expect(errors).not.toHaveBeenCalled();
 });
 
 test.each([false, true])('ignores floating-point tallies locally and saves them for copies (keep: %j)', keep => {
@@ -700,12 +751,20 @@ test('preserves the saved results and skips and updates counters and tallies whi
 			tallies="hits; recent: 2"></wic-roll>
 		<wic-reroll id="b" for="roll" contributions="gold += 20"></wic-reroll>
 		<wic-show id="display" expression="gold"></wic-show>
+		<wic-show id="result" for="roll"></wic-show>
+		<wic-show id="a-count" for="a"></wic-show><wic-show id="b-count" for="b"></wic-show>
 	`);
 	const state = getWicState();
 	const roll = state.rolls.get(element('roll'))!;
+	expect(element('result').textContent).toBe('');
+	expect(element('a-count').textContent).toBe('0');
+	expect(element('b-count').textContent).toBe('0');
 	function expectOutputs(considered: readonly number[], counts: { a: number; b: number }): void {
 		const total = (considered.at(-1) ?? 0) + 2 * considered.length + 10 * counts.a + 20 * counts.b;
 		expect(element('display').textContent).toBe(String(total));
+		expect(element('result').textContent).toBe(considered.length ? String(considered.at(-1)) : '');
+		expect(element('a-count').textContent).toBe(String(counts.a));
+		expect(element('b-count').textContent).toBe(String(counts.b));
 		const recent = considered.slice(-2);
 		for (let value = 1; value <= 6; value++) {
 			expect(state.readTallyCount('hits', value)).toBe(considered.filter(result => result === value).length);
@@ -1190,7 +1249,7 @@ test('rejects a blocked clicked roll and excludes blocked participants from an a
 	start(`
 		<wic-roll id="start" counter="gold" min="1" max="2" link="team"></wic-roll>
 		<wic-roll id="eligible" counter="gold" min="1" max="2" link="team"></wic-roll>
-		<wic-roll id="invalid" min="1" max="2" link="team"></wic-roll>
+		<wic-roll id="invalid" min="1" max="1" link="team"></wic-roll>
 		<wic-roll id="locked" counter="gold" min="1" max="2" lock="true" link="team"></wic-roll>
 		<wic-roll id="frozen" counter="gold" min="1" max="2" freeze="true" link="team"></wic-roll>
 		<wic-roll id="zero" counter="gold" min="1" max="2" limit="0" link="team"></wic-roll>
@@ -1628,7 +1687,7 @@ test('retains a removed reroll\'s scoped copied list when a new control reuses i
 });
 
 test('unpairs surviving rerolls when WIC removes their roll and keeps the pairing error on later result evaluations', () => {
-	candidates.push(1);
+	candidates.push(1, 3);
 	start(`
 		<template id="my-choice" selectable></template>
 		<my-choice id="hold"></my-choice>
@@ -1638,6 +1697,7 @@ test('unpairs surviving rerolls when WIC removes their roll and keeps the pairin
 		</template>
 		<template id="reroll-card">
 			<wic-reroll id="reroll" for="roll" result="selected('invalid') ? '2' : 2" lock="true"></wic-reroll>
+			<wic-reroll id="counted" for="roll"></wic-reroll><wic-show id="skip-count" for="counted"></wic-show>
 		</template>
 		<div id="slot"></div>
 		<wic-cloner id="create-roll" template="roll-card" location="#slot"></wic-cloner>
@@ -1645,12 +1705,15 @@ test('unpairs surviving rerolls when WIC removes their roll and keeps the pairin
 		<wic-cloner-remover id="remove-roll" for="create-roll"></wic-cloner-remover>
 		<wic-show id="display" expression="gold"></wic-show>
 	`);
-	for (const id of ['create-roll', 'create-reroll', 'roll', 'hold']) click(id);
+	for (const id of ['create-roll', 'create-reroll', 'roll', 'counted', 'hold']) click(id);
 	const roll = getWicState().rolls.get(element('roll'))!;
 	const reroll = element('reroll');
 	expect(reroll.matches('.frozen.locked:not(.error)')).toBe(true);
+	expect(element('skip-count').textContent).toBe('1');
 	click('remove-roll');
 	expect(element('display').textContent).toBe('0');
+	expect(element('skip-count').textContent).toBe('0');
+	expect(element('skip-count').classList.contains('error')).toBe(false);
 	expect(roll.results).toEqual([]);
 	expect(roll.rerolls.size).toBe(0);
 	expect(reroll.matches('.error:not(.locked):not(.frozen)')).toBe(true);
@@ -1663,7 +1726,7 @@ test('unpairs surviving rerolls when WIC removes their roll and keeps the pairin
 	click('invalid');
 	expect(reroll.matches('.error:not(.locked):not(.frozen)')).toBe(true);
 	click('reroll');
-	expect(randomValues).toHaveBeenCalledTimes(1);
+	expect(randomValues).toHaveBeenCalledTimes(2);
 	expect(getWicState().rolls.get(element('roll'))?.rerolls.size).toBe(0);
 });
 

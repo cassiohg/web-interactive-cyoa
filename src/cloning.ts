@@ -10,6 +10,7 @@ import {
 	type ProvidedStates,
 } from './reactivity';
 import { removeReroll, removeRoll } from './rolls';
+import { applyRemovedShowTargets, publishPairedShows, removeShowPairings } from './shows';
 import { removeSummaryElements } from './summary';
 import { findSavedTemplate, type SavedTemplate } from './template-discovery';
 import type { PreparationBatch } from './template-expansion';
@@ -434,6 +435,7 @@ function registerClone(state: WicState, cloner: Cloner, root: Element, preparati
 	// Save the batch by root for cleanup, then refresh the cloner and its removers with the new clone recorded.
 	state.clones.set(root, { cloner, configurations });
 	cloner.roots.add(root);
+	publishPairedShows(state, cloner.configuration.element, cloner.roots.size);
 	updateClonerAvailability(state, cloner);
 	updateRemoverLocks(cloner);
 }
@@ -523,6 +525,7 @@ export function removeElements(state: WicState, roots: Iterable<Element>): void 
 			}
 		}
 	}
+	const removedShowTargets = removeShowPairings(state, elements);
 	removePickerElements(state, elements);
 
 	// Remove clone ownership and saved preparation records before updating cloner and remover locks.
@@ -584,5 +587,7 @@ export function removeElements(state: WicState, roots: Iterable<Element>): void 
 		if (locationTarget && elements.has(locationTarget)) cloner.configuration.locationTarget = null;
 		updateClonerAvailability(state, cloner);
 		updateRemoverLocks(cloner);
+		publishPairedShows(state, cloner.configuration.element, cloner.roots.size);
 	}
+	applyRemovedShowTargets(state, removedShowTargets);
 }

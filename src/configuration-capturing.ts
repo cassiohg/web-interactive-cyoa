@@ -16,7 +16,7 @@ import type { IncrementConfiguration } from './increments';
 import { readPickerSettings } from './picker';
 import { readRollSettings, type RollConfiguration } from './rolls';
 import type { SavedTemplate } from './template-discovery';
-import type { WicElementWithTargets } from './wic-elements-with-targets';
+import { getOptionalAttribute, type WicElementWithTargets } from './wic-elements-with-targets';
 
 /** Captures one present attribute in the element's saved attribute map. */
 function captureConfigurationAttribute(
@@ -81,7 +81,8 @@ export function processProvidedConfiguration(
 	for (const [name, kind, dynamic, rules] of PROVIDED_ATTRIBUTES[element.localName]!) {
 		const source = element.getAttributeNode(name);
 		if (!source) {
-			if (rules?.required) {
+			if (rules?.required && !(element.localName === 'wic-show' && name === 'expression' &&
+				getOptionalAttribute(attributes, 'for'))) {
 				diagnostics.error({
 					source: element,
 					attributeName: name,
@@ -124,6 +125,13 @@ function readProvidedElementSettings(
 	element: Element, attributes: CapturedAttributes, templates: ReadonlyMap<string, SavedTemplate>,
 ) {
 	switch (element.localName) {
+		case 'wic-show': {
+			// Even an unresolved pairing supplies the display's only local value source. Copies can still use the saved string.
+			const paired = !!getOptionalAttribute(attributes, 'for');
+			const expression = attributes.get('expression');
+			if (paired && expression) expression.rejected = true;
+			return { kind: 'show' as const, paired, animate: attributes.has('animate'), target: null, initializing: true };
+		}
 		case 'wic-cloner': return readClonerSettings(element, attributes, templates);
 		case 'wic-cloner-remover': return readClonerRemoverSettings(element, attributes);
 		case 'wic-increment': return { kind: 'increment' as const };
