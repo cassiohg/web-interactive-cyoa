@@ -14,7 +14,7 @@
 - Define required and permitted behavior explicitly. Behavior necessarily implied by those definitions is also part of the specification.
 - Keep specifications and implementation plans focused on their purpose. Do not expand them merely to restate inferred behavior or describe implementation mechanics; let the code and concise comments explain those details. Change the governing definitions only when an actual behavioral gap or requested change requires it.
 - Record an open decision when an explicitly required or planned feature leaves a behavioral choice that existing definitions cannot resolve.
-- Check project discussions and proposed changes against the relevant design definitions and their necessary implications.
+- Check project discussions and proposed changes against the relevant design definitions and their necessary implications. When evaluating a new feature or a change to an existing feature, check compatibility with all existing features and check open and unresolved decisions.
 
 ## Documentation style
 
