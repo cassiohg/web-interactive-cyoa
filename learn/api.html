@@ -1040,9 +1040,22 @@
 				<h3>Package the game</h3>
 				<p>Start with the original game HTML, including its templates and WIC attributes. Save it as a file such as <code>game.html</code>.</p>
 				<ol class="distribution-steps">
-					<li>Resize and compress images before embedding them (recommended tool: <a href="https://squoosh.app/">Squoosh</a>). Base64 encoding adds about a third to each asset's size in the HTML file, so reducing image size first keeps the download smaller.</li>
-					<li>Convert required images, fonts, and other assets to <code>data:</code> URLs (recommended tool: <a href="https://base64.guru/converter/encode/file">Base64.Guru File to Base64</a>). Choose <strong>Data URI</strong> in a file-to-Base64 converter and copy the whole URL. Check that the media type matches the file, such as <code>image/jpeg</code> for JPEG or <code>font/woff2</code> for WOFF2. Use these URLs in HTML and CSS, including in <code>srcset</code>, CSS <code>url(...)</code>, and templates.</li>
-					<li>Combine linked and imported CSS in its original order and preserve conditions such as media queries. Minify the CSS (recommended tool: <a href="https://www.toptal.com/developers/cssminifier">Toptal CSS Minifier</a>) and place it in <code>&lt;style&gt;</code> in <code>&lt;head&gt;</code> in place of the links and imports.</li>
+					<li>Resize and compress images before embedding them. Base64 encoding adds about a third to each asset's size in the HTML file, so reducing image size first keeps the download smaller. Recommended tool:
+						<ul>
+							<li><a href="https://squoosh.app/">Squoosh</a></li>
+						</ul>
+					</li>
+					<li>Convert required images, fonts, and other assets to "<code>data:</code>" URLs. Choose <strong>Data URI</strong> as output format when converting and copy the whole URL. Check that the media type matches the file, such as <code>image/jpeg</code> for JPEG or <code>font/woff2</code> for WOFF2. Use these URLs in HTML and CSS, including in <code>srcset</code>, CSS <code>url(...)</code>, and templates. Recommended tools:
+						<ul>
+							<li><a href="https://base64.guru/converter/encode/file">Base64.Guru File to Base64</a></li>
+							<li><a href="https://base64.guru/converter/encode/image">Base64.Guru Image to Base64</a></li>
+						</ul>
+					</li>
+					<li>Combine linked and imported CSS in its original order and preserve conditions such as media queries. Minify the CSS and place it in <code>&lt;style&gt;</code> in <code>&lt;head&gt;</code> in place of the links and imports. Recommended tool:
+						<ul>
+							<li><a href="https://www.toptal.com/developers/cssminifier">Toptal CSS Minifier</a></li>
+						</ul>
+					</li>
 					<li>Paste the contents of the distributed <code>wic.min.js</code> bundle into a plain <code>&lt;script&gt;</code> in <code>&lt;head&gt;</code>, replacing any external WIC script tag. If you build WIC from a checkout, use <code>dist/wic.min.js</code>. Include any other scripts the game needs in the document too.</li>
 				</ol>
 				<p>Replace the sample <code>data:</code> URLs below with the complete URLs for your images and fonts. To keep the download small, embed each repeated image only once where possible. Put a shared <code>&lt;img&gt;</code> in a WIC template so each instance receives it. For a repeated background, define <code>background-image</code> in one CSS class and apply the class wherever the background is used. The CSS is expanded here for readability.</p>
@@ -1067,7 +1080,7 @@
 	&lt;/style&gt;
 &lt;/head&gt;
 &lt;body&gt;
-	&lt;img src="data:image/webp;base64,IMAGE_DATA" alt="Trail map"&gt;
+	&lt;img src="data:image/webp;base64,IMAGE_DATA"&gt;
 	&lt;!-- Place your game content here. --&gt;
 &lt;/body&gt;
 &lt;/html&gt;</code></pre>
