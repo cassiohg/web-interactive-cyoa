@@ -32,8 +32,8 @@ function suppliedChain(tag: string, count: number, prefix: string, terminal = '<
 function expansionMarkup(keep: boolean) {
 	return `
 <wic-debug data-initial-debug keep-configurations="${keep ? ' t ' : 'false'}"></wic-debug>
-<template id="__first_area_choice_template"></template>
-<template id="__second_area_choice_template"></template>
+<template id="first-areachoicetemplate"></template>
+<template id="second-areachoicetemplate"></template>
 <template id="sample-choice" class="default" title="Default" data-default="saved" scope
 	contributions="@points += 2" exclusive="@club" colors="warm: @points > 0" selectable="@ready"
 	lock="@lock" force-select="@force" freeze="@freeze" hide="@hide">
@@ -113,7 +113,7 @@ function controlMarkup(keep: boolean) {
 	<target-choice id="@target"></target-choice>
 	<div id="@ordinary" wic-dynamic="id"></div>
 </section>
-<template id="_controls_Clone-Choice"></template>
+<template id="controlsClone-Choice"></template>
 <template id="target-choice"><b>Expanded target</b></template>`;
 }
 
@@ -209,7 +209,8 @@ function labelItems(kind: string) {
 	].map((label, index) =>
 		item(label!, kind === 'groups' && index === 0 ? null : 'unknown(@bad)'!,
 			label === '\\u{67}old' ? invalidCopy
-				: kind === 'groups' && label === "'quoted'" ? 'Unsupported function "unknown".' : 'Invalid WIC identifier label.'));
+				: kind === 'groups' && index === 0 ? undefined
+				: kind === 'groups' ? 'Unsupported function "unknown".' : 'Invalid WIC identifier label.'));
 	return [
 		item('before'), ...invalid,
 		...(kind === 'groups' ? [
@@ -235,7 +236,7 @@ function acceptedLabelValue(kind: string, scopePrefix = '') {
 	const separator = kind === 'contributions' ? ' += ' : ': ';
 	return labelItems(kind).filter(item => !item.reason).map(({ labelText, expressionText }) => {
 		const value = expressionText === null ? labelText : labelText + separator + expressionText;
-		return scopePrefix ? value.replaceAll('@', scopePrefix) : value;
+		return scopePrefix ? value.replaceAll('@', kind === 'contributions' ? scopePrefix.replace('-', '_') : scopePrefix) : value;
 	}).join('; ');
 }
 
@@ -536,8 +537,8 @@ async function observe(page: Page, name: string) {
 			const keep = name === 'expansion-keep';
 			const first = document.querySelector('section#first-area > sample-choice');
 			const second = document.querySelector('section#second-area > sample-choice');
-			check('resolvedInstanceIds', first!.id, '_first_area_choice');
-			check('resolvedInstanceIds', second!.id, '_second_area_choice');
+			check('resolvedInstanceIds', first!.id, 'first-areachoice');
+			check('resolvedInstanceIds', second!.id, 'second-areachoice');
 			check('defaultsAndEmptyOverrides first@class', attr(first, 'class'), 'authored unselectable');
 			check('defaultsAndEmptyOverrides first@title', attr(first, 'title'), '');
 			check('defaultsAndEmptyOverrides first@contributions', attr(first, 'contributions'), keep ? '' : null);
@@ -545,7 +546,7 @@ async function observe(page: Page, name: string) {
 			check('defaultsAndEmptyOverrides second@class', attr(second, 'class'), 'default unselectable');
 			check('defaultsAndEmptyOverrides second@title', attr(second, 'title'), 'Default');
 			check('defaultsAndEmptyOverrides second@contributions',
-				attr(second, 'contributions'), keep ? '_second_area_points += 2' : null);
+				attr(second, 'contributions'), keep ? 'second_areapoints += 2' : null);
 			check('directLastReplacementWins', first!.querySelector('header b')?.textContent, 'Supplied');
 			check('directLastReplacementWins', first!.querySelector('footer b')?.textContent, 'Supplied');
 			check('distinctDefaultsAndEmptySource', second!.querySelector('header b')?.textContent, 'First default');
@@ -553,22 +554,22 @@ async function observe(page: Page, name: string) {
 			check('distinctDefaultsAndEmptySource', first!.querySelector('aside')?.textContent, '');
 			check('distinctDefaultsAndEmptySource', second!.querySelector('aside')?.textContent, 'Empty default');
 			for (const [instance, outer] of [[first!, 'first_area'], [second!, 'second_area']] as const) {
-				const outerPrefix = `_${outer}_`;
-				const instancePrefix = `__${outer}_choice_`;
-				const innerId = `${instancePrefix}inner`;
+				const outerId = outer.replace('_', '-');
+				const instanceId = outerId + 'choice';
+				const innerId = `${instanceId}inner`;
 				const article = instance!.querySelector('article');
 				const link = article!.querySelector('a');
 				check(`${outer}:nestedScopes`, article!.id, innerId);
 				check(`${outer}:nestedScopes`,
-					attr(link, 'href'), `#_${innerId}_target/${instancePrefix}target/${outerPrefix}target`);
+					attr(link, 'href'), `#${innerId}target/${instanceId}target/${outerId}target`);
 				check(`${outer}:ordinaryOptIn`, attr(link, 'title'), '@literal');
 				check(`${outer}:ordinaryOptIn`, link!.textContent, 'Link @text');
 				check(`${outer}:ordinaryOptIn`, attr(instance, 'data-literal'), '@unchanged');
 				check(`${outer}:instanceSurfaces`, ['selectable', 'lock', 'force-select', 'freeze', 'hide']
-					.every(attribute => retained(instance, attribute, `${outerPrefix}${attribute === 'selectable' ? 'ready'
+					.every(attribute => retained(instance, attribute, `${outer}${attribute === 'selectable' ? 'ready'
 						: attribute === 'force-select' ? 'force' : attribute}`, keep)));
-				check(`${outer}:instanceSurfaces`, attr(instance, 'exclusive'), keep ? `${outerPrefix}club` : null);
-				check(`${outer}:instanceSurfaces`, attr(instance, 'colors'), keep ? `warm: ${outerPrefix}points > 0` : null);
+				check(`${outer}:instanceSurfaces`, attr(instance, 'exclusive'), keep ? `${outerId}club` : null);
+				check(`${outer}:instanceSurfaces`, attr(instance, 'colors'), keep ? `warm: ${outer}points > 0` : null);
 				const counter = instance!.querySelector('wic-show');
 				const cloner = instance!.querySelector('wic-cloner');
 				const remover = instance!.querySelector('wic-cloner-remover');
@@ -578,16 +579,16 @@ async function observe(page: Page, name: string) {
 				check(`${outer}:providedIds`, ([
 					[counter, 'counter'], [cloner, 'cloner'], [remover, 'remover'],
 					[summary, 'summary'], [reset, 'reset'],
-				] as const).every(([element, suffix]) => element!.id === `${instancePrefix}${suffix}`));
+				] as const).every(([element, suffix]) => element!.id === `${instanceId}${suffix}`));
 				check(`${outer}:providedDynamicSurfaces`,
-					attr(counter, 'expression'), keep ? `${instancePrefix}points` : null);
+					attr(counter, 'expression'), keep ? `${outer}choicepoints` : null);
 				check(`${outer}:providedDynamicSurfaces`,
-					attr(counter, 'colors'), keep ? `warm: ${instancePrefix}points > 0` : null);
-				check(`${outer}:providedDynamicSurfaces`, attr(cloner, 'location'), keep ? `#${instancePrefix}target` : null);
-				check(`${outer}:providedDynamicSurfaces`, attr(cloner, 'template'), keep ? `${instancePrefix}template` : null);
-				check(`${outer}:providedDynamicSurfaces`, attr(remover, 'for'), keep ? `${instancePrefix}cloner` : null);
-				check(`${outer}:providedDynamicSurfaces`, attr(summary, 'selector'), keep ? `#${instancePrefix}target` : null);
-				check(`${outer}:clipboardPresentation`, keep ? clipboard?.id === `${instancePrefix}clipboard`
+					attr(counter, 'colors'), keep ? `warm: ${outer}choicepoints > 0` : null);
+				check(`${outer}:providedDynamicSurfaces`, attr(cloner, 'location'), keep ? `#${instanceId}target` : null);
+				check(`${outer}:providedDynamicSurfaces`, attr(cloner, 'template'), keep ? `${instanceId}template` : null);
+				check(`${outer}:providedDynamicSurfaces`, attr(remover, 'for'), keep ? `${instanceId}cloner` : null);
+				check(`${outer}:providedDynamicSurfaces`, attr(summary, 'selector'), keep ? `#${instanceId}target` : null);
+				check(`${outer}:clipboardPresentation`, keep ? clipboard?.id === `${instanceId}clipboard`
 					&& attr(clipboard, 'expression-test') === '@points'
 					&& attr(clipboard, 'contributions-test') === '@points += 1'
 					&& attr(clipboard, 'exclusive-test') === '@club'
@@ -643,16 +644,16 @@ async function observe(page: Page, name: string) {
 			const isLocked = (marker: string) => source(marker)!.classList.contains('locked');
 			const hasError = (marker: string) => source(marker)!.classList.contains('error');
 			const forward = source('forward-cloner');
-			const target = document.getElementById('_controls_target');
-			check('forwardReferencesUseFinalIdsAndSavedDeclaration', forward!.id, '_controls_forward');
+			const target = document.getElementById('controlstarget');
+			check('forwardReferencesUseFinalIdsAndSavedDeclaration', forward!.id, 'controlsforward');
 			check('forwardReferencesUseFinalIdsAndSavedDeclaration', target?.querySelector('b')?.textContent, 'Expanded target');
-			check('forwardReferencesUseFinalIdsAndSavedDeclaration', Boolean(document.getElementById('_controls_Clone-Choice')), keep);
+			check('forwardReferencesUseFinalIdsAndSavedDeclaration', Boolean(document.getElementById('controlsClone-Choice')), keep);
 			check('forwardReferencesUseFinalIdsAndSavedDeclaration', !isLocked('forward-cloner'));
 			check('forwardReferencesUseFinalIdsAndSavedDeclaration', !hasError('forward-cloner'));
 			check('forwardReferencesUseFinalIdsAndSavedDeclaration paired-remover@for',
-				attr(source('paired-remover'), 'for'), keep ? '_controls_forward' : null);
+				attr(source('paired-remover'), 'for'), keep ? 'controlsforward' : null);
 			check('forwardReferencesUseFinalIdsAndSavedDeclaration forward-summary@selector',
-				attr(source('forward-summary'), 'selector'), keep ? '#_controls_target' : null);
+				attr(source('forward-summary'), 'selector'), keep ? '#controlstarget' : null);
 			check('referencesResolveAfterClipboardCleanup', hasError('clipboard-child-cloner'));
 			check('referencesResolveAfterClipboardCleanup', hasError('clipboard-wrapper-cloner'), !keep);
 			check('referencesResolveAfterClipboardCleanup', !isLocked('clipboard-child-cloner'));
@@ -667,17 +668,17 @@ async function observe(page: Page, name: string) {
 			check('referencesResolveBeforeLockAndErrorClassesAreApplied', !isLocked('lock-dependent-cloner'));
 			check('referencesResolveBeforeLockAndErrorClassesAreApplied', !isLocked('error-dependent-cloner'));
 			check('referencesResolveBeforeLockAndErrorClassesAreApplied lock-dependent-cloner@location',
-				attr(source('lock-dependent-cloner'), 'location'), keep ? '#_controls_paired.locked' : null);
+				attr(source('lock-dependent-cloner'), 'location'), keep ? '#controlspaired.locked' : null);
 			check('referencesResolveBeforeLockAndErrorClassesAreApplied error-dependent-cloner@location',
-				attr(source('error-dependent-cloner'), 'location'), keep ? '#_controls_malformed.error' : null);
+				attr(source('error-dependent-cloner'), 'location'), keep ? '#controlsmalformed.error' : null);
 			check('acceptedSettingsFollowRetention', Object.entries({
-				location: '#controls > #_controls_target', template: '_controls_Clone-Choice', limit: '16 + _controls_capacity',
+				location: '#controls > #controlstarget', template: 'controlsClone-Choice', limit: '16 + controlscapacity',
 				mode: 'sibling', order: 'before',
 			}).every(([attribute, value]) => retained(forward, attribute, value, keep)));
 			check('acceptedSettingsFollowRetention paired-remover@order',
 				attr(source('paired-remover'), 'order'), keep ? 'first' : null);
 			check('acceptedSettingsFollowRetention scoped-reset@selector',
-				attr(source('scoped-reset'), 'selector'), keep ? '#_controls_target' : null);
+				attr(source('scoped-reset'), 'selector'), keep ? '#controlstarget' : null);
 			check('acceptedSettingsFollowRetention empty-reset@selector',
 				attr(source('empty-reset'), 'selector'), keep ? '' : null);
 			check('wellFormedSelectorsWithoutEligibleMatchesAreRetained', hasError('unmatched-cloner'));
@@ -685,11 +686,11 @@ async function observe(page: Page, name: string) {
 			check('wellFormedSelectorsWithoutEligibleMatchesAreRetained', !hasError('unmatched-summary'));
 			check('wellFormedSelectorsWithoutEligibleMatchesAreRetained', !hasError('ordinary-match-summary'));
 			check('wellFormedSelectorsWithoutEligibleMatchesAreRetained unmatched-cloner@location',
-				attr(source('unmatched-cloner'), 'location'), keep ? '#_controls_no-match' : null);
+				attr(source('unmatched-cloner'), 'location'), keep ? '#controlsno-match' : null);
 			check('wellFormedSelectorsWithoutEligibleMatchesAreRetained unmatched-summary@selector',
-				attr(source('unmatched-summary'), 'selector'), keep ? '#_controls_no-match' : null);
+				attr(source('unmatched-summary'), 'selector'), keep ? '#controlsno-match' : null);
 			check('wellFormedSelectorsWithoutEligibleMatchesAreRetained ordinary-match-summary@selector',
-				attr(source('ordinary-match-summary'), 'selector'), keep ? '#_controls_ordinary' : null);
+				attr(source('ordinary-match-summary'), 'selector'), keep ? '#controlsordinary' : null);
 			check('missingLocationAndTemplateMarkClonersAsErrors', hasError('missing-location'));
 			check('missingLocationAndTemplateMarkClonersAsErrors', !isLocked('missing-location'));
 			check('missingLocationAndTemplateMarkClonersAsErrors', !source('missing-location')!.hasAttribute('location'));
@@ -705,7 +706,7 @@ async function observe(page: Page, name: string) {
 			check('rejectedClonerSettingsAreRemoved', hasError('rejected-cloner'));
 			check('rejectedClonerSettingsAreRemoved', !isLocked('rejected-cloner'));
 			check('rejectedClonerSettingsAreRemoved rejected-cloner@location',
-				attr(source('rejected-cloner'), 'location'), keep ? '#_controls_target' : null);
+				attr(source('rejected-cloner'), 'location'), keep ? '#controlstarget' : null);
 			check('rejectedClonerSettingsAreRemoved', ['template', 'mode', 'order'].every(attribute => !source('rejected-cloner')!.hasAttribute(attribute)));
 			check('invalidLimitResultRetainsAcceptedExpression rejected-cloner@limit',
 				attr(source('rejected-cloner'), 'limit'), keep ? "'2'" : null);
@@ -728,10 +729,10 @@ async function observe(page: Page, name: string) {
 				check(`${variant}:clipboardKeepsSavedStrings`, keep ? ['contributions-test', 'exclusive-test', 'colors-test']
 					.every(attribute => attr(clipboard, attribute) === saved) : !clipboard);
 				check(`${variant}:emptyColorsOverrideDefault`, !instance!.classList.contains('warm'));
-				check(`${variant}:preparationContinues`, instance!.id, `_empty_area_${variant}`);
+				check(`${variant}:preparationContinues`, instance!.id, `empty-area${variant}`);
 				check(`${variant}:preparationContinues`, instance!.querySelector('b')?.textContent, 'Expanded empty configuration');
 				check(`${variant}:preparationContinues`,
-					attr(instance!.querySelector('[data-empty-link]'), 'href'), '#_empty_area_target');
+					attr(instance!.querySelector('[data-empty-link]'), 'href'), '#empty-areatarget');
 				check(`${variant}:preparationContinues`, instance!.querySelector('[data-empty-link]')!.hasAttribute('wic-dynamic'), keep);
 			}
 			const inherited = document.querySelector('[data-source="inherited-color-instance"]');
@@ -758,12 +759,12 @@ async function observe(page: Page, name: string) {
 				attr(instance, 'selectable'), keep ? 'null + this' : null);
 			check('nullAndThisScalarExpressionsAccepted counter@expression',
 				attr(counter, 'expression'), keep ? 'null + this' : null);
-			check('descendantsAndLaterOwnersPreparedAfterLabelErrors', instance!.id, '_label_area_choice');
+			check('descendantsAndLaterOwnersPreparedAfterLabelErrors', instance!.id, 'label-areachoice');
 			check('descendantsAndLaterOwnersPreparedAfterLabelErrors link@href',
-				attr(link, 'href'), '#_label_area_target');
+				attr(link, 'href'), '#label-areatarget');
 			check('descendantsAndLaterOwnersPreparedAfterLabelErrors', link!.hasAttribute('wic-dynamic'), keep);
 			check('descendantsAndLaterOwnersPreparedAfterLabelErrors',
-				attr(document.querySelector('[data-label-later]'), 'expression'), keep ? 'null + this + _label_area_points' : null);
+				attr(document.querySelector('[data-label-later]'), 'expression'), keep ? 'null + this + label_areapoints' : null);
 			check('savedDebugPolicyStillApplies', document.getElementById('label-area')!.hasAttribute('scope'), keep);
 			check('savedDebugPolicyStillApplies', document.querySelectorAll('wic-debug').length, Number(keep));
 		} else if (name === 'list-copies-cleanup' || name === 'list-copies-keep') {
@@ -790,12 +791,12 @@ async function observe(page: Page, name: string) {
 				? copyClipboardValues.every(([attribute, value]) => attr(clipboard, attribute!) === value) : !clipboard);
 			check('malformedAddressesInCopiedListPreserveValidItem',
 				retained(document.getElementById('misc-copies'), 'contributions', 'after += 1', keep));
-			check('descendantsAndLaterOwnersPreparedAfterCopyErrors', instance!.id, '_copy_area_choice');
+			check('descendantsAndLaterOwnersPreparedAfterCopyErrors', instance!.id, 'copy-areachoice');
 			check('descendantsAndLaterOwnersPreparedAfterCopyErrors link@href',
-				attr(link, 'href'), '#_copy_area_target');
+				attr(link, 'href'), '#copy-areatarget');
 			check('descendantsAndLaterOwnersPreparedAfterCopyErrors', link!.hasAttribute('wic-dynamic'), keep);
 			check('descendantsAndLaterOwnersPreparedAfterCopyErrors',
-				attr(document.querySelector('[data-copy-later]'), 'expression'), keep ? '_copy_area_points' : null);
+				attr(document.querySelector('[data-copy-later]'), 'expression'), keep ? 'copy_areapoints' : null);
 			check('savedDebugPolicyStillApplies', document.getElementById('copy-area')!.hasAttribute('scope'), keep);
 			check('savedDebugPolicyStillApplies', document.querySelectorAll('wic-debug').length, Number(keep));
 		} else if (name === 'parsing-cleanup' || name === 'parsing-keep') {
@@ -804,7 +805,7 @@ async function observe(page: Page, name: string) {
 			const counter = instance!.querySelector('[data-source="counter"]');
 			const clipboard = document.querySelector('[data-source="clipboard"]');
 			const link = instance!.querySelector('[data-parsing-link]');
-			check('onlyAcceptedConfigurationsRemain', instance!.id, '_parse_area_choice');
+			check('onlyAcceptedConfigurationsRemain', instance!.id, 'parse-areachoice');
 			check('onlyAcceptedConfigurationsRemain', !instance!.hasAttribute('lock'));
 			check('onlyAcceptedConfigurationsRemain', !instance!.hasAttribute('freeze'));
 			check('onlyAcceptedConfigurationsRemain instance@contributions',
@@ -812,9 +813,9 @@ async function observe(page: Page, name: string) {
 			check('onlyAcceptedConfigurationsRemain instance@exclusive',
 				attr(instance, 'exclusive'), keep ? 'club; later: true; imported' : null);
 			check('onlyAcceptedConfigurationsRemain instance@colors',
-				attr(instance, 'colors'), keep ? 'warm: _parse_area_points > 0; cool: false' : null);
+				attr(instance, 'colors'), keep ? 'warm: parse_areapoints > 0; cool: false' : null);
 			check('descendantsPreparedAfterOwnerErrors', !counter!.hasAttribute('expression'));
-			check('descendantsPreparedAfterOwnerErrors link@href', attr(link, 'href'), '#_parse_area_target');
+			check('descendantsPreparedAfterOwnerErrors link@href', attr(link, 'href'), '#parse-areatarget');
 			check('descendantsPreparedAfterOwnerErrors', link!.hasAttribute('wic-dynamic'), keep);
 			check('clipboardKeepsSavedStrings', keep ? attr(clipboard, 'expression-bad') === 'unknown(@bad)'
 				&& attr(clipboard, 'contributions-bad') === 'clipboard_points += unknown(@bad)'
@@ -826,11 +827,11 @@ async function observe(page: Page, name: string) {
 			check('validConfigurationsAndLaterOwnersRemain instance@selectable',
 				attr(instance, 'selectable'), keep ? 'true' : null);
 			check('validConfigurationsAndLaterOwnersRemain',
-				attr(document.querySelector('[data-parsing-later]'), 'expression'), keep ? '_parse_area_points + ceil(2.5)' : null);
+				attr(document.querySelector('[data-parsing-later]'), 'expression'), keep ? 'parse_areapoints + ceil(2.5)' : null);
 			check('savedDebugPolicyStillApplies', document.getElementById('parse-area')!.hasAttribute('scope'), keep);
 			check('savedDebugPolicyStillApplies', document.querySelectorAll('wic-debug').length, Number(keep));
 		} else if (name === 'forwarded-arguments') {
-			const label = document.getElementById('_trip_label0');
+			const label = document.getElementById('triplabel0');
 			check('promotedScopedId', label?.matches('#trip > inner-label'));
 			check('promotedScopedId', !document.querySelector('priced-label'));
 			check('nestedValue', label?.querySelector('wic-show')?.textContent, '3');
@@ -842,13 +843,13 @@ async function observe(page: Page, name: string) {
 			const child = parent!.querySelector('forward-child');
 			const supplied = child!.querySelector('main > p\\?');
 			const link = supplied?.querySelector('a');
-			check('forwardedScopeIds', parent!.id, '_outer_area_parent');
-			check('forwardedScopeIds', child!.id, '__outer_area_parent_child');
+			check('forwardedScopeIds', parent!.id, 'outer-areaparent');
+			check('forwardedScopeIds', child!.id, 'outer-areaparentchild');
 			check('suppliedPlaceholderRetained supplied@for', attr(supplied, 'for'), 'body');
 			check('suppliedPlaceholderRetained', link?.textContent, 'Supplied @text');
 			check('suppliedPlaceholderRetained', child!.querySelectorAll('p\\?').length, 1);
-			check('forwardedDynamicContent', link?.id, '___outer_area_parent_child_target');
-			check('forwardedDynamicContent link@href', attr(link, 'href'), '#__outer_area_parent_target');
+			check('forwardedDynamicContent', link?.id, 'outer-areaparentchildtarget');
+			check('forwardedDynamicContent link@href', attr(link, 'href'), '#outer-areaparenttarget');
 			check('forwardingWrappersConsumed', !parent!.querySelector('r\\!'));
 			check('forwardingWrappersConsumed', !parent!.querySelector('b'));
 			check('forwardingWrappersConsumed', !parent!.hasAttribute('scope'));
@@ -960,11 +961,12 @@ async function observe(page: Page, name: string) {
 			check('missingDepthUsesEmptyPrefix', instance!.id, '__choice');
 			check('missingDepthUsesEmptyPrefix', !instance!.hasAttribute('contributions'));
 			check('valuedScopeStillAllocatesId', /^section_\d+$/.test(valued!.id));
-			check('unrelatedValidMarkupPrepared', document.getElementById('_valid_area_valid')?.querySelector('b')?.textContent, 'Expanded despite errors');
 			check('unrelatedValidMarkupPrepared',
-				attr(document.querySelector('[data-valid]'), 'href'), '#_valid_area_valid');
+				document.getElementById('valid-areavalid')?.querySelector('b')?.textContent, 'Expanded despite errors');
+			check('unrelatedValidMarkupPrepared',
+				attr(document.querySelector('[data-valid]'), 'href'), '#valid-areavalid');
 			check('unrelatedValidMarkupPrepared', attr(document.querySelector('[data-valid]'), 'title'), '@literal');
-			check('emptyAuthoredScopeIdIsValid', attr(document.querySelector('[data-empty]'), 'href'), '#__valid');
+			check('emptyAuthoredScopeIdIsValid', attr(document.querySelector('[data-empty]'), 'href'), '#valid');
 			check('emptyAuthoredScopeIdIsValid', document.querySelector('[data-empty]')!.parentElement!.hasAttribute('id'));
 			check('emptyAuthoredScopeIdIsValid', document.querySelector('[data-empty]')!.parentElement!.id, '');
 		}
@@ -980,7 +982,7 @@ async function observe(page: Page, name: string) {
 		] : [],
 		labelValues: name.startsWith('labels-') ? labelOwners.flatMap(([owner, attributes]) =>
 			attributes!.map(([attribute, kind]) => ({ owner, attribute,
-				value: owner === 'label-clipboard' ? labelAttributeValue(kind) : acceptedLabelValue(kind, '_label_area_'),
+				value: owner === 'label-clipboard' ? labelAttributeValue(kind) : acceptedLabelValue(kind, 'label-area'),
 			}))).concat(labelOwners[0]![1]!.map(([attribute, kind]) => ({
 				owner: 'label-template', attribute, value: labelAttributeValue(kind),
 			}))) : [],
@@ -1016,7 +1018,7 @@ function expectedDiagnostics(name: string) {
 		return [
 			controlError('missing-location', 'location', null, 'The wic-cloner element requires the location attribute.'),
 			controlError('rejected-cloner', 'template', '@clone-choice',
-				'The wic-cloner template attribute must name a saved template.', '_controls_clone-choice'),
+				'The wic-cloner template attribute must name a saved template.', 'controlsclone-choice'),
 			controlError('rejected-cloner', 'mode', '@mode', 'The wic-cloner mode attribute must be "child" or "sibling".'),
 			controlError('rejected-cloner', 'order', '@order', 'The wic-cloner order attribute must be "after" or "before".'),
 			controlError('missing-template', 'template', null, 'The wic-cloner element requires the template attribute.'),
@@ -1024,14 +1026,14 @@ function expectedDiagnostics(name: string) {
 			controlError('unconfigured-remover', 'for', null, 'The wic-cloner-remover element requires the for attribute.'),
 			controlError('unconfigured-summary', 'selector', null, 'The wic-summary element requires the selector attribute.'),
 			controlError('malformed-cloner', 'location', '#@target[',
-				'The wic-cloner location attribute must be a valid CSS selector.', '#_controls_target['),
+				'The wic-cloner location attribute must be a valid CSS selector.', '#controlstarget['),
 			controlError('wrong-target-remover', 'for', '@target',
-				'The wic-cloner-remover for attribute must name a live wic-cloner.', '_controls_target'),
+				'The wic-cloner-remover for attribute must name a live wic-cloner.', 'controlstarget'),
 			controlError('missing-target-remover', 'for', '@no-match',
-				'The wic-cloner-remover for attribute must name a live wic-cloner.', '_controls_no-match'),
+				'The wic-cloner-remover for attribute must name a live wic-cloner.', 'controlsno-match'),
 			controlError('malformed-summary', 'selector', '[', 'The wic-summary selector attribute must be a valid CSS selector.'),
 			controlError('malformed-reset', 'selector', '#@target[',
-				'The wic-reset selector attribute must be a valid CSS selector.', '#_controls_target['),
+				'The wic-reset selector attribute must be a valid CSS selector.', '#controlstarget['),
 			{
 				type: 'error', selector: '[data-source="rejected-cloner"]', payload: {
 					attributeName: 'limit', attributeValue: "'2'", offendingPart: "'2'",
@@ -1081,8 +1083,8 @@ function expectedDiagnostics(name: string) {
 				// Copying rejects the unquoted brace sequence in the label before label validation runs.
 				if (reason === invalidCopy) return copyError(owner, attributeName, labelAttributeValue(kind), '{67}');
 				const separator = kind === 'contributions' ? ' += ' : reason === unknown ? ': ' : ' : ';
-				const item = (expressionText === null ? labelText : labelText + separator + expressionText)
-					.replaceAll('@', '_label_area_');
+				const label = labelText.replaceAll('@', kind === 'contributions' ? 'label_area' : 'label-area');
+				const item = expressionText === null ? label : label + separator + expressionText.replaceAll('@', 'label_area');
 				return syntaxError(owner, attributeName, labelAttributeValue(kind), item, reason,
 					reason === unknown ? unknownDetails : undefined);
 			})));
@@ -1098,7 +1100,7 @@ function expectedDiagnostics(name: string) {
 					["{'other':'bad name'}", 'Invalid HTML attribute name in copy address.'],
 					['{1:contributions}', 'Copy target is missing. (1.contributions)'],
 					["{'other':false ? a : b}", invalidCopy],
-					['{@rules:@attribute}', 'Copy target attribute is missing. (_copy_area_rules._copy_area_attribute)'],
+					['{@rules:@attribute}', 'Copy target attribute is missing. (copy-arearules.copy-areaattribute)'],
 				]) expected.push(copyError(owner!, attribute!, listCopyValue(attribute!), address!, reason));
 			}
 		}
@@ -1116,23 +1118,23 @@ function expectedDiagnostics(name: string) {
 		const memberDetails = {
 			node: {
 				type: 'MemberExpression', computed: false,
-				object: { type: 'Identifier', name: '_parse_area_points' },
+				object: { type: 'Identifier', name: 'parse_areapoints' },
 				property: { type: 'Identifier', name: 'value' },
 			},
 		};
 		const contributions = 'before += 1; bad_points += unknown(@bad); after += round(2.5); {other}';
 		return [
-			syntaxError('parsing-instance', 'lock', 'unknown(@bad)', 'unknown(_parse_area_bad)', unknown, unknownDetails),
+			syntaxError('parsing-instance', 'lock', 'unknown(@bad)', 'unknown(parse_areabad)', unknown, unknownDetails),
 			syntaxError('parsing-instance', 'freeze', '1 +', '1 +',
 				'Unable to parse expression: Expected expression after + at character 3'),
 			syntaxError('parsing-instance', 'contributions', contributions,
-				'bad_points += unknown(_parse_area_bad)', unknown, unknownDetails),
+				'bad_points += unknown(parse_areabad)', unknown, unknownDetails),
 			copyError('parsing-instance', 'contributions', contributions, '{other}'),
 			syntaxError('parsing-instance', 'exclusive', 'club; gated: [1]; later: true; {other:exclusive-groups}',
 				'gated: [1]', array, { node: { type: 'ArrayExpression', elements: [{ type: 'Literal', value: 1, raw: '1' }] } }),
 			syntaxError('parsing-instance', 'colors', 'warm: @points > 0; broken: @points.value; cool: false',
-				'broken: _parse_area_points.value', member, memberDetails),
-			syntaxError('counter', 'expression', '@points.value', '_parse_area_points.value', member, memberDetails),
+				'broken: parse_areapoints.value', member, memberDetails),
+			syntaxError('counter', 'expression', '@points.value', 'parse_areapoints.value', member, memberDetails),
 		];
 	}
 	if (name !== 'scope-diagnostics') return [];
@@ -1238,7 +1240,7 @@ for (const fixture of fixtures) {
 			// The fixture uses a normal deferred classic script and exposes completion through the last prepared DOM attribute.
 			await page.goto(`${origin}/${fixture.name}.html`, { waitUntil: 'load' });
 			await page.waitForFunction(() =>
-				document.querySelector('[data-completion]')?.getAttribute('data-ready') === '_completion_scope_done');
+				document.querySelector('[data-completion]')?.getAttribute('data-ready') === 'completion-scopedone');
 			if (!scriptResponse) throw new Error('The fixture did not receive the distributed script response.');
 			expect(scriptResponse.status()).toBe(200);
 			compare('served bundle', hash(await scriptResponse.body()), expectedHash);

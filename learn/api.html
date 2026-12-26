@@ -218,7 +218,7 @@
 						<tr><th scope="row"><code>freeze</code></th><td>A truthy expression holds selection, lock, forced selection, and colors. It also blocks selection clicks.</td></tr>
 						<tr><th scope="row"><code>hide</code></th><td>A truthy expression hides the instance and removes it from the layout.</td></tr>
 						<tr><th scope="row"><code>contributions</code></th><td>A list of amounts to add to counters in the form <code>counter1 += expression1; counter2 += expression2</code>. WIC adds them while the instance is selected and updates them as their expressions change. Give a contributing instance its own or an inherited <code>selectable</code> attribute to make it eligible for clicks.</td></tr>
-						<tr><th scope="row"><code>exclusive</code></th><td>A list of mutual exclusion group names with optional paired expression in the form <code>group1; group 2: expression; group 3</code>. Selecting an instance attempts to deselect others in its active groups. Active groups are groups which expressions are truthy. A name with no paired expression means group is always true.</td></tr>
+						<tr><th scope="row"><code>exclusive</code></th><td>A list of mutual exclusion group names with optional paired expression in the form <code>group1; group 2: expression; group 3</code>. Group names allow spaces, hyphens and reserved class names. Quote names containing colons, semicolons or quotes, or to preserve surrounding whitespace or an empty name. Selecting an instance attempts to deselect others in its active groups. Active groups are groups which expressions are truthy. A name with no paired expression means group is always true.</td></tr>
 						<tr><th scope="row"><code>colors</code></th><td>A list of css class with paired expression in the form <code>class1 : expression1; class2: expression2</code>. WIC applies each class while its expression is truthy.</td></tr>
 					</tbody>
 				</table>
@@ -298,7 +298,7 @@
 					</figure>
 				</div>
 				<p>Each instance supplies <code>x</code> once. WIC uses it for both the contribution and the amount displayed by <code>&lt;wic-show&gt;</code> inside the button.</p>
-				<p>For expressions and lists, WIC substitutes arguments in the entire attribute after <a href="#copy">copying</a>, including in copied text. It then validates the result. For other attributes, such as IDs and values in nested <code>with</code> assignments, WIC substitutes arguments during expansion after filling placeholders. It parses assignments first and substitutes only in values, so a forwarded list stays together.</p>
+				<p>For expressions and lists, WIC substitutes arguments in the entire attribute after <a href="#copy">copying</a>, including in copied text. It then resolves scope and index runs and validates the result. For other attributes, such as IDs and values in nested <code>with</code> assignments, WIC substitutes arguments during expansion after filling placeholders. It parses assignments first and substitutes only in values, so a forwarded list stays together.</p>
 
 				<h3>Inheritance</h3>
 				<p>Set <code>inherit</code> to the ID of a base template to reuse its HTML and attribute defaults. For each argument name and each replacement, the instance wins, followed by the nearest specialization and then each base in turn. Empty values and replacements count. Undeclared inputs pass through. The last direct replacement for a name wins within each source. A template's argument defaults stay local unless explicitly forwarded in <code>with</code>.</p>
@@ -432,7 +432,7 @@
 				<p>WIC recognizes copies only outside quoted strings. For example, <code>expression="'{rules:cost}'"</code> displays the literal text <code>{rules:cost}</code>.</p>
 
 				<h3>Expressions and lists</h3>
-				<p>WIC validates the complete result according to the receiving attribute after resolving copies and substituting applicable template arguments. A present empty source attribute supplies an empty string.</p>
+				<p>WIC validates the complete result according to the receiving attribute after resolving copies, substituting applicable template arguments and resolving remaining dynamic parameters. A present empty source attribute supplies an empty string.</p>
 				<p>In an <strong>expression</strong>, if <code>rules.cost</code> contains <code>"gold + bonus"</code>, then <code>"2 * {rules:cost}"</code> becomes <code>"2 * gold + bonus"</code>. Write <code>"2 * ({rules:cost})"</code> to multiply the sum.</p>
 				<p>In a <strong>list</strong>, a copy can supply part of an entry or several entries. If <code>kit.amounts</code> contains <code>"2; wood += 1"</code>, then <code>contributions="gold += {kit:amounts}"</code> becomes <code>"gold += 2; wood += 1"</code>. The last valid entry for each label wins.</p>
 
@@ -440,7 +440,7 @@
 				<p>Instances, templates and elements provided by WIC, including <a href="#wic-clipboard"><code>wic-clipboard</code></a>, supply configuration strings. For a template or instance, WIC uses the attribute that wins under the usual template defaults and instance overrides.</p>
 
 				<h3>Chaining and scope</h3>
-				<p>A copied string can contain more copies. WIC uses the original receiver's <a href="#scope-parameters">scope</a> IDs and <a href="#index-parameters">index</a> values for the receiver's own text, both names in every copy address, and every copied string. It decodes escapes in quoted names before substituting dynamic parameters. Template arguments apply to the assembled text after copying has finished.</p>
+				<p>A copied string can contain more copies. WIC uses the original receiver's <a href="#scope-parameters">scope</a> IDs and <a href="#index-parameters">index</a> values for the receiver's own text, both names in every copy address, and every copied string. It decodes escapes in quoted names before substituting dynamic parameters. WIC substitutes template arguments in the assembled text, then matches scope and index runs together. Failed copies interrupt both kinds of match.</p>
 
 				<h3>Copy failures</h3>
 				<p>An invalid address, a missing target or attribute, or a cycle causes a copy failure. A cycle repeats the same resolved element ID and attribute name in one active chain. WIC logs the source, copy chain, reason, and resolved target when available. It marks the failed copy's position and continues processing. During validation WIC discards an expression or list item containing a failure. Other valid items still apply.</p>
@@ -448,16 +448,18 @@
 
 			<section id="scope-parameters" hidden>
 				<h2>Scope parameters <code>@</code></h2>
-				<p>Use <code>@</code> in a supported attribute value to insert a prefix from the nearest ancestor with <code>scope</code>. Use <code>@@</code> for the second-nearest scope. When the requested scope is missing, WIC logs an error and substitutes <code>__</code>.</p>
+				<p>Use <code>@</code> in a supported attribute value to insert the ID from the nearest ancestor with <code>scope</code>. Use <code>@@</code> for the second-nearest scope. When the requested scope is missing, WIC logs an error and substitutes <code>__</code>.</p>
+				<p>Write your own separators. In scope <code>team-red</code>, <code>selected('@') &amp;&amp; @_gold</code> reads instance <code>team-red</code> and counter <code>team_red_gold</code>. WIC normalizes the ID in unquoted expressions, contribution and tally labels and a roll's counter. Each code point invalid after the first identifier character becomes an underscore. A leading digit, boolean literal or WIC function name adds a leading underscore. Other positions use the exact ID, including copy addresses, group and class names.</p>
+				<p>WIC resolves both address fields before lookup. After copying and template arguments, adjacent markers form runs even across successful copies. Earlier output can introduce quotes and list separators that affect later markers.</p>
 				<div class="example">
 					<div class="preview">
 						<h3>Live example</h3>
 						<p>Toggle either button to update their counter. Both use the same template and contribution.</p>
 						<div class="demo">
 							<template id="example-scope-parameters">
-								<template id="scope-choice" selectable contributions="@value += 1">
+								<template id="scope-choice" selectable contributions="@_value += 1">
 									<button type="button">Select me</button>
-									<p><p? for="what">A value</p?>: <wic-show expression="@value"></wic-show></p>
+									<p><p? for="what">A value</p?>: <wic-show expression="@_value"></wic-show></p>
 								</template>
 								<div id="first-section" scope>
 									<scope-choice><r! for="what">First value</r!></scope-choice>
@@ -477,7 +479,7 @@
 				<table class="attributes">
 					<thead><tr><th scope="col">Attribute</th><th scope="col">Description</th></tr></thead>
 					<tbody>
-						<tr><th scope="row"><code>scope</code></th><td>Bare. Supplies the element's ID as prefix to descendants. WIC turns hyphens in the element's ID into underscores and adds an underscore on each side, so <code>fist-section</code> supplies <code>_first_section_</code>. WIC assigns an ID when absent.</td></tr>
+						<tr><th scope="row"><code>scope</code></th><td>Bare. WIC generates a missing ID by replacing tag name hyphens with underscores and appending a shared sequence number, as in <code>scope_choice_2</code>. An explicit empty ID supplies empty text.</td></tr>
 						<tr><th scope="row"><code>wic-dynamic</code></th><td>On ordinary HTML elements, lists the attributes, separated by semicolons, where substitution can happen. For example, <code>wic-dynamic="id"</code> lets an ordinary element use <code>id="@total"</code>.</td></tr>
 					</tbody>
 				</table>
@@ -1005,7 +1007,7 @@
 				<div class="example">
 					<div class="preview">
 						<h3>Live example</h3>
-						<p>Pack and unpack a bag. Both controls resolve <code>§pack¤</code> to <code>_camp_pack0</code> using the custom strings.</p>
+						<p>Increment and decrement the value. Both controls resolve <code>§increment¤</code> to "<code>my-exampleincrement0</code>" using the custom strings.</p>
 						<div class="demo">
 							<template id="example-settings">
 								<wic-settings @="§" $="¤"></wic-settings>

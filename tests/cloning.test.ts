@@ -1000,7 +1000,7 @@ describe('cloner clicks', () => {
 		`);
 		click('create');
 		const root = element('slot').firstElementChild!;
-		const rulesId = `_${root.id.replaceAll('-', '_')}_rules`;
+		const rulesId = `${root.id}rules`;
 		expect(root.querySelector('.local')?.textContent).toBe('2');
 		expect(root.querySelector('wic-clipboard')).toBeNull();
 		expect(element('total').textContent).toBe('11');

@@ -40,8 +40,8 @@ export function readListLabel(
 		} catch {
 			return { reason: `Invalid quoted ${kind === 'groups' ? 'group' : 'color'} label.` };
 		}
-	} else if (kind === 'colors') {
-		if (/['":;]/.test(text)) return { reason: 'Invalid quoted color label.' };
+	} else if (!counterOrTally) {
+		if (/['":;]/.test(text)) return { reason: `Invalid quoted ${kind === 'groups' ? 'group' : 'color'} label.` };
 		label = text;
 	} else if (IDENTIFIER_NAME.test(text) && text !== 'true' && text !== 'false') {
 		label = text;

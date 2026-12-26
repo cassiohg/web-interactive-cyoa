@@ -51,11 +51,11 @@ describe('captureInstanceConfiguration', () => {
 		captureInstanceConfiguration(instance, scope, attributes);
 
 		expect([...attributes]).toEqual([
-			['id', capture(undefined, '@choice', '_trip_a_choice')],
+			['id', capture(undefined, '@choice', 'trip-achoice')],
 			['selectable', capture('expression', '')],
 			['contributions', capture('contributions', ' @gold += 1 ')],
 		]);
-		expect(instance.id).toBe('_trip_a_choice');
+		expect(instance.id).toBe('trip-achoice');
 		expect(instance.getAttribute('contributions')).toBe(' @gold += 1 ');
 		expect(instance.getAttribute('title')).toBe('@title');
 		expect(instance.innerHTML).toBe(content);
@@ -86,6 +86,16 @@ describe('captureInstanceConfiguration', () => {
 });
 
 describe('processProvidedConfiguration', () => {
+	test('normalizes the roll counter during capture and retains the authored tally list for later use', () => {
+		const scope = extendScope(children, EMPTY_SCOPE, '123');
+		const roll = elementFrom('<wic-roll id="gold@" counter="gold@" min="1" max="6" tallies="@"></wic-roll>');
+		const { attributes } = processProvided(roll, scope);
+		expect(roll.id).toBe('gold123');
+		expect(attributes.get('counter')?.resolvedValue).toBe('gold_123');
+		expect(attributes.get('tallies')?.resolvedValue).toBe('@');
+	});
+
+
 	test('reports a missing required attribute and returns an empty attribute map', () => {
 		const counter = elementFrom('<wic-show title="@title"></wic-show>');
 		expect(processProvided(counter).attributes.size).toBe(0);
@@ -112,7 +122,7 @@ describe('processProvidedConfiguration', () => {
 		const scope = extendScope(children, EMPTY_SCOPE, 'trip-a');
 		const configuration = processProvided(clipboard, scope);
 
-		expect(clipboard.id).toBe('_trip_a_rules');
+		expect(clipboard.id).toBe('trip-arules');
 		expect(clipboard.getAttribute('expression-total')).toBe(' @gold + @@silver ');
 		expect(clipboard.getAttribute('expression')).toBe('@ordinary');
 		clipboard.removeAttribute('expression-total');
@@ -120,7 +130,7 @@ describe('processProvidedConfiguration', () => {
 
 		expect(configuration.element).toBe(clipboard);
 		expect([...configuration.attributes]).toEqual([
-			['id', capture(undefined, '@rules', '_trip_a_rules')],
+			['id', capture(undefined, '@rules', 'trip-arules')],
 			['expression-total', capture(undefined, ' @gold + @@silver ')],
 			['contributions-gear', capture(undefined, '')],
 			['expression-', capture(undefined, '0')],
@@ -133,7 +143,7 @@ describe('processProvidedConfiguration', () => {
 	test('resolves dynamic control settings after the ID and saves fixed settings literally', () => {
 		const cloner = elementFrom(
 			'<wic-cloner location="#@@here" template="@Gear" mode="@fixed" id="@cloner"></wic-cloner>'
-			+ '<template id="_trip_a_Gear"></template>',
+			+ '<template id="trip-aGear"></template>',
 		);
 		const templates = discoverTemplates(document, false);
 		const scope = extendScope(children, EMPTY_SCOPE, 'trip-a');
@@ -143,7 +153,7 @@ describe('processProvidedConfiguration', () => {
 		const configuration = processProvided(cloner, scope, templates);
 		const { attributes } = configuration;
 
-		expect(idsAtDiagnostic).toEqual(['_trip_a_cloner', '_trip_a_cloner']);
+		expect(idsAtDiagnostic).toEqual(['trip-acloner', 'trip-acloner']);
 		expect(errorSpy).toHaveBeenCalledWith(expect.objectContaining({
 			source: cloner, attributeName: 'location', attributeValue: '#@@here',
 		}));
@@ -151,12 +161,12 @@ describe('processProvidedConfiguration', () => {
 			source: cloner, attributeName: 'mode', attributeValue: '@fixed', offendingPart: '@fixed',
 		}));
 		expect([...attributes]).toEqual([
-			['id', capture(undefined, '@cloner', '_trip_a_cloner')],
+			['id', capture(undefined, '@cloner', 'trip-acloner')],
 			['location', capture(undefined, '#@@here', '#__here')],
-			['template', capture(undefined, '@Gear', '_trip_a_Gear')],
+			['template', capture(undefined, '@Gear', 'trip-aGear')],
 			['mode', { ...capture(undefined, '@fixed'), rejected: true }],
 		]);
-		expect(configuration.kind === 'cloner' && configuration.template).toBe(templates.get('_trip_a_gear')!);
+		expect(configuration.kind === 'cloner' && configuration.template).toBe(templates.get('trip-agear')!);
 		expect(document.querySelector('template')).toBeNull();
 		expect(cloner.getAttribute('location')).toBe('#__here');
 		expect(cloner.getAttribute('mode')).toBe('@fixed');
@@ -197,8 +207,8 @@ describe('processOrdinaryAttributes', () => {
 
 		expect(processOrdinaryAttributes(link, scope)).toBe(true);
 
-		expect(link.getAttribute('href')).toBe('#_kept_@scope_notes');
-		expect(link.id).toBe('_kept_@scope_link');
+		expect(link.getAttribute('href')).toBe('#kept-@scopenotes');
+		expect(link.id).toBe('kept-@scopelink');
 		expect(link.getAttribute('title')).toBe('@untouched');
 		expect(link.getAttribute('data-empty')).toBe('');
 		expect(link.hasAttribute('missing')).toBe(false);

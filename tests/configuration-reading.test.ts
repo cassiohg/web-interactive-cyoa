@@ -64,10 +64,10 @@ describe('receiver configuration validation', () => {
 
 	test('decodes quoted labels, checks reserved names and preserves bare group conditions', () => {
 		const groups = read('hand: false; "hand"; tool: true; bad-name', 'groups', 'exclusive');
-		expect(serializeConfiguration(groups.resolved!)).toBe('"hand"; tool: true');
+		expect(serializeConfiguration(groups.resolved!)).toBe('"hand"; tool: true; bad-name');
 		const colors = read('selected: false; "blue;sky": true; error: 1', 'colors', 'colors');
 		expect(serializeConfiguration(colors.resolved!)).toBe('"blue;sky": true');
-		expect(errors.map(error => error.offendingPart)).toEqual(['bad-name', 'selected : false', 'error : 1']);
+		expect(errors.map(error => error.offendingPart)).toEqual(['selected : false', 'error : 1']);
 	});
 
 	test('keeps the last valid tally entry and isolates invalid labels, expressions and empty sizes', () => {

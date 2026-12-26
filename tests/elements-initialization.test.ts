@@ -54,7 +54,7 @@ describe('initializeElements', () => {
 		const source = wicElementsConfigurations.get(clipboard)!.attributes;
 		expect(wicElementsWithTargets.size).toBe(0);
 		expect(instance.attributes.get('hide')).toMatchObject({
-			originalValue: '{rules:expression-cost}', resolvedValue: '_trip_cost + 2',
+			originalValue: '{rules:expression-cost}', resolvedValue: 'tripcost + 2',
 		});
 		expect(instance.attributes.get('lock')?.resolved).toBeNull();
 		expect(instance.attributes.get('selectable')?.resolved).toBeNull();
@@ -63,10 +63,10 @@ describe('initializeElements', () => {
 			originalValue: '@cost + 2', resolvedValue: '@cost + 2',
 		});
 		expect(source.get('expression-bad')?.originalValue).toBe('[1]');
-		expect(wicElementsConfigurations.get(counter)?.attributes.get('expression')?.resolvedValue).toBe('_trip_cost');
+		expect(wicElementsConfigurations.get(counter)?.attributes.get('expression')?.resolvedValue).toBe('tripcost');
 
 		// Publication distinguishes accepted receivers, reusable definitions, and rejected scalars.
-		expect(choice.getAttribute('hide')).toBe(keepConfigurations ? '_trip_cost + 2' : null);
+		expect(choice.getAttribute('hide')).toBe(keepConfigurations ? 'tripcost + 2' : null);
 		expect(choice.getAttribute('lock')).toBeNull();
 		expect(choice.getAttribute('selectable')).toBe(keepConfigurations ? '' : null);
 		expect(choice.getAttribute('contributions')).toBe(keepConfigurations ? '' : null);
@@ -74,7 +74,7 @@ describe('initializeElements', () => {
 		expect(choice.id).toBe('choice');
 		expect(clipboard.getAttribute('expression-cost')).toBe(keepConfigurations ? '@cost + 2' : null);
 		expect(clipboard.getAttribute('expression-bad')).toBe(keepConfigurations ? '[1]' : null);
-		expect(counter.getAttribute('expression')).toBe(keepConfigurations ? '_trip_cost' : null);
+		expect(counter.getAttribute('expression')).toBe(keepConfigurations ? 'tripcost' : null);
 		expect(errorSpy.mock.calls.map(([diagnostic]) => diagnostic.attributeName).sort()).toEqual([
 			'contributions', 'lock',
 		]);
@@ -151,7 +151,7 @@ describe('initializeElements', () => {
 		expect(inherited.hasAttribute('hidden')).toBe(true);
 		expect(inheritedCopy.textContent).toBe('true');
 		expect(wicElementsConfigurations.get(inheritedCopy)?.attributes.get('expression')?.resolvedValue)
-			.toBe('_trip_cost === 0');
+			.toBe('tripcost === 0');
 		const masked = document.getElementById('masked')!;
 		expect(masked.querySelector('strong')?.textContent).toBe('Choice');
 		expect(masked.hasAttribute('hide')).toBe(false);
@@ -198,8 +198,8 @@ describe('initializeElements', () => {
 				</reader-choice>
 			</section>
 			<wic-clipboard id="bridge" rule="{offer:selectable}"></wic-clipboard>
-			<wic-clipboard id="_red_rules0" check="@cost$ > price" rewards="reward += 2; @wood$ += 1"></wic-clipboard>
-			<wic-clipboard id="_blue_rules1" check="@cost$ >= price" rewards="reward += 2; @wood$ += 3"></wic-clipboard>
+			<wic-clipboard id="redrules0" check="@cost$ > price" rewards="reward += 2; @wood$ += 1"></wic-clipboard>
+			<wic-clipboard id="bluerules1" check="@cost$ >= price" rewards="reward += 2; @wood$ += 3"></wic-clipboard>
 		`;
 		const templates = discoverTemplates(document, keep);
 		expect(errorSpy).not.toHaveBeenCalled();
@@ -209,22 +209,22 @@ describe('initializeElements', () => {
 		const { sources } = getWicState();
 		const offer = sources.get('offer')!.attributes;
 		expect(offer.get('selectable')).toMatchObject({
-			originalValue: '{@rules$:check}', resolvedValue: '_red_cost0 > _red_floor0',
+			originalValue: '{@rules$:check}', resolvedValue: 'redcost0 > redfloor0',
 		});
 		expect(offer.get('hide')).toMatchObject({ originalValue: 'soldOut', resolvedValue: 'false' });
 		expect(offer.get('colors')?.resolvedValue).toBe('red-tag: true');
-		expect(offer.get('contributions')?.resolvedValue).toBe('_red_gold0 += 2; _red_wood0 += 1');
+		expect(offer.get('contributions')?.resolvedValue).toBe('redgold0 += 2; redwood0 += 1');
 		expect(sources.get('label-choice')?.attributes.get('contributions')?.originalValue).toBe('{@rules$:rewards}');
 
 		for (const [id, price, reward, tag] of [
-			['buyer', '_blue_target1', '_blue_silver1', 'blue-tag'], ['peer', '4', '_blue_gold1', 'peer-tag'],
+			['buyer', 'bluetarget1', 'bluesilver1', 'blue-tag'], ['peer', '4', 'bluegold1', 'peer-tag'],
 		] as const) {
 			const { element, attributes } = sources.get(id)!;
-			const resolved = `_blue_cost1 >= ${price}`;
+			const resolved = `bluecost1 >= ${price}`;
 			expect(attributes.get('selectable')).toMatchObject({
 				originalValue: '{bridge:rule}', resolvedValue: resolved,
 			});
-			expect(attributes.get('contributions')?.resolvedValue).toBe(`${reward} += 2; _blue_wood1 += 3`);
+			expect(attributes.get('contributions')?.resolvedValue).toBe(`${reward} += 2; bluewood1 += 3`);
 			expect(attributes.get('colors')?.resolvedValue).toBe(`${tag}: true`);
 			expect(element.getAttribute('selectable')).toBe(keep ? resolved : null);
 			expect(element.classList.contains(tag)).toBe(true);
@@ -252,7 +252,7 @@ describe('initializeElements', () => {
 		initializeElements(document);
 		const reward = document.querySelector('reward')!;
 		expect(reward.getAttribute('title')).toBe('original');
-		expect(reward.getAttribute('contributions')).toBe('_trip_gold0 += 2; _trip_wood0 += 3');
+		expect(reward.getAttribute('contributions')).toBe('tripgold0 += 2; tripwood0 += 3');
 		expect(reward.querySelector('wic-show')?.textContent).toBe('5');
 		expect(errorSpy).not.toHaveBeenCalled();
 	});
@@ -335,18 +335,18 @@ describe('initializeElements', () => {
 		`);
 		initializeWicState(discoverTemplates(document, true), true);
 		const { wicElementsConfigurations } = initializeElements(document);
-		const choice = document.querySelector<HTMLElement>('#_trip_card0')!;
-		const display = document.querySelector('#_trip_card0-text')!;
+		const choice = document.querySelector<HTMLElement>('#tripcard0')!;
+		const display = document.querySelector('#tripcard0-text')!;
 
 		expect(getWicState().sources.has('discarded')).toBe(false);
 		expect(choice.parentElement?.id).toBe('trip');
 		expect(display.parentElement).toBe(choice);
 		expect(choice.classList.contains('tag')).toBe(true);
-		expect(choice.getAttribute('colors')).toBe('tag: _trip_amount0 === 5 && child === 0');
-		expect(choice.getAttribute('selectable')).toBe('_trip_bonus0 === 4');
+		expect(choice.getAttribute('colors')).toBe('tag: tripamount0 === 5 && child === 0');
+		expect(choice.getAttribute('selectable')).toBe('tripbonus0 === 4');
 		expect(display.textContent).toBe('24');
 		expect(wicElementsConfigurations.get(display)?.attributes.get('expression')).toMatchObject({
-			originalValue: '{parts:value}', resolvedValue: '_trip_amount0 * _trip_bonus0 + _trip_bonus0',
+			originalValue: '{parts:value}', resolvedValue: 'tripamount0 * tripbonus0 + tripbonus0',
 		});
 		expect(errorSpy).not.toHaveBeenCalled();
 	});
@@ -543,8 +543,8 @@ describe('initializeElements', () => {
 		const instance = initializeElements(document).wicElementsConfigurations.get(choice)!;
 
 		expect(observations.sort()).toEqual([
-			['hide', '_trip_choice', '_trip_link'],
-			['selectable', '_trip_choice', '_trip_link'],
+			['hide', 'tripchoice', 'triplink'],
+			['selectable', 'tripchoice', 'triplink'],
 		]);
 		expect(errorSpy).toHaveBeenCalledWith(expect.objectContaining({
 			source: choice, attributeName: 'selectable', attributeValue: '[1]',
@@ -579,12 +579,12 @@ describe('initializeElements', () => {
 		const { wicElementsConfigurations } = initializeElements(document);
 		const choices = Array.from(document.querySelectorAll('my-choice'));
 		expect(choices.map(choice => choice.id)).toEqual([
-			'copy-only', 'reader1', 'reader2', '_team$_choice0', '_team$_choice1', '_team$_choice2',
+			'copy-only', 'reader1', 'reader2', 'team$choice0', 'team$choice1', 'team$choice2',
 		]);
 		const resolved = choices.slice(0, 3)
 			.map(choice => wicElementsConfigurations.get(choice)?.attributes.get('selectable')?.resolvedValue);
 		expect(resolved)
-			.toEqual(["selected('_team$_choice0')", "selected('_team$_choice1')", "selected('_team$_choice2')"]);
+			.toEqual(["selected('team$choice0')", "selected('team$choice1')", "selected('team$choice2')"]);
 		expect(errorSpy).not.toHaveBeenCalled();
 	});
 
@@ -781,7 +781,7 @@ describe('initializeElements', () => {
 		const picker = document.querySelector('wic-picker')!;
 		const emptyOrRemoved = keepConfigurations ? '' : null;
 
-		expect(group.id).toBe('_trip_group0');
+		expect(group.id).toBe('tripgroup0');
 		expect(group.getAttribute('$')).toBe(emptyOrRemoved);
 		expect(section.getAttribute('scope')).toBe(emptyOrRemoved);
 		expect(section.getAttribute('index')).toBe(emptyOrRemoved);
@@ -849,9 +849,9 @@ describe('initializeElements', () => {
 		const peer = get('peer');
 		const faulty = get('faulty');
 		const { rolls } = getWicState();
-		const labels = new Set(['_trip_shared', 'copied label', 'Attack', 'own label', "'{missing:quoted}'"]);
+		const labels = new Set(['tripshared', 'copied label', 'Attack', 'own label', "'{missing:quoted}'"]);
 		expect(rolls.get(lead)?.linkLabels).toEqual(labels);
-		expect(rolls.get(peer)?.linkLabels).toEqual(new Set(['_trip_shared']));
+		expect(rolls.get(peer)?.linkLabels).toEqual(new Set(['tripshared']));
 		expect(rolls.get(get('lower'))?.linkLabels).toEqual(new Set(['attack']));
 		expect(rolls.get(faulty)?.linkLabels).toEqual(new Set(['first', 'last']));
 		const savedLink = wicElementsConfigurations.get(lead)?.attributes.get('link');
@@ -926,7 +926,7 @@ describe('initializeElements', () => {
 			.toBe(card.querySelector('[data-place="expanded"]')!);
 		expect(removerControl?.kind === 'cloner-remover' && removerControl.cloner).toBe(cloner);
 		const summarySources = summaryControl?.kind === 'summary' ? summaryControl.sources : [];
-		expect(summarySources.map(source => source.id)).toEqual(['_trip_card']);
+		expect(summarySources.map(source => source.id)).toEqual(['tripcard']);
 		expect(getWicState().preparedElements.get(summary)).toBe(summaryControl);
 		expect(card.classList.contains('selected')).toBe(true);
 		expect(document.querySelector('wic-show')?.textContent).toBe('2');
@@ -935,10 +935,10 @@ describe('initializeElements', () => {
 		expect(cloner.classList.contains('frozen')).toBe(true);
 		expect(remover.matches('.locked.frozen')).toBe(true);
 		expect(cloner.getAttribute('limit')).toBe(keepConfigurations
-			? "selected('_trip_card') ? _trip_capacity : 0" : null);
-		expect(cloner.getAttribute('freeze')).toBe(keepConfigurations ? '_trip_capacity >= 0' : null);
+			? "selected('tripcard') ? tripcapacity : 0" : null);
+		expect(cloner.getAttribute('freeze')).toBe(keepConfigurations ? 'tripcapacity >= 0' : null);
 		expect(cloner.getAttribute('template')).toBe(keepConfigurations ? 'Choice-Card' : null);
-		expect(remover.getAttribute('for')).toBe(keepConfigurations ? '_trip_cloner' : null);
+		expect(remover.getAttribute('for')).toBe(keepConfigurations ? 'tripcloner' : null);
 		expect(errorSpy).not.toHaveBeenCalled();
 	});
 
@@ -960,7 +960,7 @@ describe('initializeElements', () => {
 			</section>`;
 		initializeWicState(discoverTemplates(document, keep), keep);
 		const { wicElementsWithTargets, wicElementsConfigurations } = initializeElements(document);
-		const get = (id: string) => document.querySelector(`#_kit_${id}`)!;
+		const get = (id: string) => document.querySelector(`#kit${id}`)!;
 		const roll = getWicState().rolls.get(get('roll'))!;
 		expect([roll.limit, roll.rerollLimit]).toEqual([3, 1]);
 		expect(roll.rerolls.size).toBe(4);
@@ -977,11 +977,11 @@ describe('initializeElements', () => {
 			expect(wicElementsWithTargets.get(get(id))).toMatchObject({ kind: 'reroll', roll: null });
 			expect(errorSpy).toHaveBeenCalledWith(expect.objectContaining({ source: get(id), attributeName: 'for' }));
 		}
-		expect(get('reroll').getAttribute('for')).toBe(keep ? '_kit_roll' : null);
-		expect(get('reroll').getAttribute('result')).toBe(keep ? '2 + _kit_bonus' : null);
-		expect(get('reroll').getAttribute('lock')).toBe(keep ? '_kit_blocked' : null);
+		expect(get('reroll').getAttribute('for')).toBe(keep ? 'kitroll' : null);
+		expect(get('reroll').getAttribute('result')).toBe(keep ? '2 + kitbonus' : null);
+		expect(get('reroll').getAttribute('lock')).toBe(keep ? 'kitblocked' : null);
 		expect(get('empty-result').getAttribute('result')).toBe(keep ? '' : null);
-		expect(get('roll').getAttribute('reroll-limit')).toBe(keep ? '1 + _kit_bonus' : null);
+		expect(get('roll').getAttribute('reroll-limit')).toBe(keep ? '1 + kitbonus' : null);
 		for (const configuration of wicElementsConfigurations.values()) configuration.disposeReactivity?.();
 	});
 

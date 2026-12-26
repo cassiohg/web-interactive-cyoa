@@ -71,13 +71,13 @@ describe('expandInstance', () => {
 		`;
 		const saved = discoverTemplates(document).get('my-choice')!;
 		const [automatic, unnamed, emptyId, named, selectableWithEmptyId] = Array.from(document.querySelectorAll('my-choice'));
-		expandInstance(automatic!, saved, new Set([`my-choice_${next}`]));
+		expandInstance(automatic!, saved, new Set([`my_choice_${next}`]));
 		expandInstance(unnamed!, saved);
 		expandInstance(emptyId!, saved);
 		expandInstance(named!, saved);
 		expandInstance(selectableWithEmptyId!, saved);
 
-		expect(automatic!.id).toBe(`my-choice_${next + 1}`);
+		expect(automatic!.id).toBe(`my_choice_${next + 1}`);
 		expect(unnamed!.hasAttribute('id')).toBe(false);
 		expect(emptyId!.getAttribute('id')).toBe('');
 		expect(named!.id).toBe('label');
@@ -113,7 +113,7 @@ describe('expandInstance', () => {
 
 		expect(record.reactive).toBe(scenario.reactive);
 		if (scenario.reactive) {
-			expect(instance.id).toMatch(/^my-choice_\d+$/);
+			expect(instance.id).toMatch(/^my_choice_\d+$/);
 		} else expect(instance.hasAttribute('id')).toBe(false);
 
 		// Removing or adding attributes leaves saved selectable presence and reactivity unchanged.
@@ -785,7 +785,7 @@ describe('traverseElements', () => {
 		const { wicElementsConfigurations } = traverseElements(section, state);
 
 		const label = section.querySelector('label-choice')!;
-		const second = section.querySelector('wic-show[id="_trip_second2"]')!;
+		const second = section.querySelector('wic-show[id="tripsecond2"]')!;
 		expect(label.querySelector('b')?.textContent).toBe('Rope');
 		expect(section.childNodes.length).toBe(7);
 		expect(section.childNodes[0]).toBe(before!);
@@ -796,7 +796,7 @@ describe('traverseElements', () => {
 		expect(section.childNodes[5]?.textContent).toBe('end');
 		expect(section.childNodes[6]).toBe(after!);
 		expect(Array.from(wicElementsConfigurations.keys(), element => element.id)).toEqual([
-			'_trip_before0', '_trip_label1', '_trip_second2', '_trip_after3',
+			'tripbefore0', 'triplabel1', 'tripsecond2', 'tripafter3',
 		]);
 		expect(wrapper.parentNode).toBeNull();
 		expect(wrapper.id).toBe('wrapper$');
@@ -835,7 +835,7 @@ describe('traverseElements', () => {
 		expect(wrapper.hasAttribute('lock')).toBe(false);
 		expect(state.sources.has('wrapper')).toBe(false);
 		const label = document.querySelector('inner-label')!;
-		expect(label.id).toBe('_trip_label0');
+		expect(label.id).toBe('triplabel0');
 		expect(state.sources.get(label.id)?.element).toBe(label);
 		expect(label.getAttribute('title')).toBe('Cost 2 + 1');
 		const selectable = wicElementsConfigurations.get(label)?.attributes.get('selectable');
@@ -892,9 +892,9 @@ describe('traverseElements', () => {
 		const { wicElementsConfigurations } = traverseElements(section, createState());
 
 		expect(Array.from(wicElementsConfigurations.keys())).toEqual([counter!]);
-		expect(ordinary!.id).toBe('_trip_ordinary');
+		expect(ordinary!.id).toBe('tripordinary');
 		expect(ordinary!.hasAttribute('wic-dynamic')).toBe(false);
-		expect(counter!.id).toBe('_trip_counter');
+		expect(counter!.id).toBe('tripcounter');
 		expect(counter!.getAttribute('title')).toBe('@title');
 		expect(counter!.getAttribute('wic-dynamic')).toBe('title');
 		expect([debug!.id, unknown!.id, foreign.id]).toEqual(['@debug', '@unknown', '@foreign']);
@@ -941,7 +941,7 @@ describe('traverseElements', () => {
 		const next = nextIdNumber(document);
 		document.body.innerHTML = `
 			<template id="section_${next}"></template>
-			<template id="my-choice_${next + 2}"></template>
+			<template id="my_choice_${next + 2}"></template>
 			<template id="my-choice"></template>
 			<section scope><my-choice selectable></my-choice></section>
 		`;
@@ -950,7 +950,7 @@ describe('traverseElements', () => {
 		traverseElements(document, state);
 
 		expect(document.querySelector('section')?.id).toBe(`section_${next + 1}`);
-		expect(document.querySelector('my-choice')?.id).toBe(`my-choice_${next + 3}`);
+		expect(document.querySelector('my-choice')?.id).toBe(`my_choice_${next + 3}`);
 		expect(document.querySelector('template')).toBeNull();
 	});
 
@@ -964,7 +964,7 @@ describe('traverseElements', () => {
 
 			traverseElements(document, createState());
 
-			expect(instance.id).toMatch(/^my-choice_\d+$/);
+			expect(instance.id).toMatch(/^my_choice_\d+$/);
 			expect(instance.getAttribute(attribute)).toBe('{missing}');
 			expect(errors).toEqual([]);
 		},
@@ -981,9 +981,9 @@ describe('traverseElements', () => {
 		traverseElements(document, createState());
 
 		const panel = document.querySelector('my-panel')!;
-		expect(panel.id).toBe(`my-panel_${next}`);
+		expect(panel.id).toBe(`my_panel_${next}`);
 		expect(panel.hasAttribute('scope')).toBe(false);
-		expect(panel.querySelector('my-label')?.id).toBe(`_my_panel_${next}_label`);
+		expect(panel.querySelector('my-label')?.id).toBe(`my_panel_${next}label`);
 		expect(panel.querySelector('my-label > b')?.textContent).toBe('Expanded');
 		expect(errors).toEqual([]);
 	});
@@ -1009,10 +1009,10 @@ describe('traverseElements', () => {
 		const counter = week.querySelector('wic-show')!;
 		const link = week.querySelector('a')!;
 
-		expect(week.id).toBe('_year_a_week');
+		expect(week.id).toBe('year-aweek');
 		expect(state.preparedScopeIds.get(week)).toBe(week.id);
-		expect(counter.id).toBe('__year_a_week_display');
-		expect(link.getAttribute('href')).toBe('#__year_a_week_tokens-_year_a_goal');
+		expect(counter.id).toBe('year-aweekdisplay');
+		expect(link.getAttribute('href')).toBe('#year-aweektokens-year-agoal');
 		expect([section, week].every(element => !element.hasAttribute('scope'))).toBe(true);
 		expect(link.hasAttribute('wic-dynamic')).toBe(false);
 		expect(wicElementsConfigurations.get(week)?.attributes.get('contributions')?.resolvedValue).toBe('@tokens += 1');
@@ -1082,9 +1082,9 @@ describe('traverseElements', () => {
 
 		const { wicElementsConfigurations } = traverseElements(inner, state);
 
-		expect(later.id).toBe('_saved_week_later-_second_year_year');
+		expect(later.id).toBe('saved-weeklater-second-yearyear');
 		expect(Array.from(wicElementsConfigurations.keys())).toEqual([later]);
-		expect(original.id).toBe('_saved_week_original');
+		expect(original.id).toBe('saved-weekoriginal');
 		expect(original.firstElementChild).toBe(paragraph);
 		expect(errors).toEqual([]);
 	});
@@ -1097,7 +1097,7 @@ describe('traverseElements', () => {
 		traverseElements(document, state);
 		const link = document.querySelector('a')!;
 
-		expect(link.getAttribute('href')).toBe('#__tokens-__missing');
+		expect(link.getAttribute('href')).toBe('#tokens-__missing');
 		expect(errors).toHaveLength(1);
 		expect(errors[0]?.source).toBe(link);
 		expect(errors[0]?.offendingPart).toBe('@@');

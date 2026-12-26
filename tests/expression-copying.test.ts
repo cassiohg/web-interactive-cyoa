@@ -62,26 +62,26 @@ describe('resolveConfigurationCopies', () => {
 		const red = extendScope(scopes, EMPTY_SCOPE, 'red');
 		const blue = extendScope(scopes, EMPTY_SCOPE, 'blue');
 		const saved = '{@gate:EXPRESSION-@RULE} + @wood';
-		const source = owner('_red_choice', { hide: saved }, red);
-		const receiver = owner('_blue_choice', { hide: '{_red_choice:HIDE} * 3' }, blue);
-		clipboard('_blue_gate', { 'expression-_blue_rule': '@gold + 1' });
+		const source = owner('redchoice', { hide: saved }, red);
+		const receiver = owner('bluechoice', { hide: '{redchoice:HIDE} * 3' }, blue);
+		clipboard('bluegate', { 'expression-bluerule': '@gold + 1' });
 		resolveConfigurationCopies(sources, first ? [receiver, source] : [source, receiver]);
 
 		expect(source.attributes.get('hide')).toMatchObject({ originalValue: saved, resolved: null, rejected: true });
 		expect(receiver.attributes.get('hide')?.resolved).toMatchObject({
-			kind: 'expression', expressionText: '_blue_gold + 1 + _blue_wood * 3',
+			kind: 'expression', expressionText: 'bluegold + 1 + bluewood * 3',
 			expression: { type: 'BinaryExpression', operator: '+', right: { type: 'BinaryExpression', operator: '*' } },
 		});
 		expect(errors).toEqual([expect.objectContaining({
 			source: source.element, attributeName: 'hide', attributeValue: saved,
-			reason: 'Copy target is missing. (_red_gate.expression-_red_rule)',
-			details: expect.objectContaining({ id: '_red_gate', attribute: 'expression-_red_rule' }),
+			reason: 'Copy target is missing. (redgate.expression-redrule)',
+			details: expect.objectContaining({ id: 'redgate', attribute: 'expression-redrule' }),
 		})]);
 	});
 
 	test('decodes quoted address fields, trims exterior spacing and leaves quoted copy text alone', () => {
 		const scope = extendScope(scopes, EMPTY_SCOPE, 'red');
-		clipboard(String.raw`_red_r'\u0075les`, { [String.raw`price-(\x2c;)`]: ' 3 ' });
+		clipboard(String.raw`redr'\u0075les`, { [String.raw`price-(\x2c;)`]: ' 3 ' });
 		const quoted = String.raw`selected("text\"{other:hide}") || copycat || '{a:"b"}'`;
 		const receiver = owner('receiver', {
 			hide: String.raw`2 * { '@r\'\u0075les' : "price-(\x2c;)" } * 4`,
@@ -122,17 +122,67 @@ describe('resolveConfigurationCopies', () => {
 	test('binds custom parameters in both fields and copied text without interpreting inserted address delimiters', () => {
 		const scope = { ...extendScope(scopes, EMPTY_SCOPE, 'red:2{part};'), indexValues: [7] };
 		const parameters = createDynamicParameters({ scope: '§', index: '¶' });
-		clipboard('_red:2{part};_rules7', { 'value-_red:2{part};_7': '3 + ¶' });
+		clipboard('red:2{part};rules7', { 'value-red:2{part};7': '3 + ¶' });
 		const receiver = owner('receiver', {
 			hide: '{§rules¶:VALUE-§¶}',
 			lock: `{'§rules¶':"value-§¶"} + ¶`,
-			selectable: "'§' === '_red:2{part};_'",
+			selectable: "'§' === 'red:2{part};'",
 		}, scope);
 		resolveConfigurationCopies(sources, [receiver], parameters);
 		expect(errors.map(({ reason, offendingPart }) => ({ reason, offendingPart }))).toEqual([]);
 		expect(text(receiver, 'hide')).toBe('3 + 7');
 		expect(text(receiver, 'lock')).toBe('3 + 7 + 7');
-		expect(text(receiver, 'selectable')).toBe("'_red:2{part};_' === '_red:2{part};_'");
+		expect(text(receiver, 'selectable')).toBe("'red:2{part};' === 'red:2{part};'");
+	});
+
+	test('joins runs across nested copies and arguments before choosing the receiving position', () => {
+		const outer = extendScope(scopes, EMPTY_SCOPE, 'team-red');
+		const inner = { ...extendScope(scopes, outer, 'hand-a'), indexValues: [8, 1] };
+		clipboard('hand-a', { 'part-hand-a': '@', nested: '{@:part-@}' });
+		const receiver = owner('receiver', {
+			hide: "@{hand-a:nested} + $ARG + selected('@')",
+			exclusive: 'left-@: @; selected; team red; true',
+		}, inner);
+		receiver.attributes.get('hide')!.templateArguments = [{
+			matcher: prepareTemplateArguments(['ARG']), values: new Map([['ARG', '$']]),
+		}];
+		resolveConfigurationCopies(sources, [receiver]);
+		expect(text(receiver, 'hide')).toBe("team_red + 8 + selected('hand-a')");
+		expect(text(receiver, 'exclusive')).toBe('left-hand-a: hand_a; selected; team red; true');
+		expect(errors).toEqual([]);
+	});
+
+	test('uses preceding output as syntax and matches arguments before scope runs', () => {
+		const outer = extendScope(scopes, EMPTY_SCOPE, 'team-red');
+		const inner = extendScope(scopes, outer, 'hand:');
+		const receiver = owner('receiver', {
+			exclusive: '@@@@; @; @@',
+			colors: "@ @@; '@@': selected('@@') && @@",
+		}, inner);
+		receiver.attributes.get('exclusive')!.templateArguments = [{
+			matcher: prepareTemplateArguments(['@@@@']), values: new Map([['@@@@', 'team red']]),
+		}];
+		resolveConfigurationCopies(sources, [receiver]);
+		expect(text(receiver, 'colors')).toBe("hand: team_red; 'team-red': selected('team-red') && team_red");
+		expect(text(receiver, 'exclusive')).toBe('team red; team-red');
+		expect(errors.map(error => error.offendingPart)).toEqual(['hand:']);
+	});
+
+	test('reads quotes from a scope ID without scanning its parameter characters', () => {
+		const outer = extendScope(scopes, EMPTY_SCOPE, 'team-red');
+		const inner = extendScope(scopes, outer, "'@$");
+		const receiver = owner('receiver', { colors: "@ @@': @@" }, inner);
+		resolveConfigurationCopies(sources, [receiver]);
+		expect(text(receiver, 'colors')).toBe("'@$ team-red': team_red");
+		expect(errors).toEqual([]);
+	});
+
+	test('keeps failed copies between adjacent runs even when the item is discarded', () => {
+		const inner = extendScope(scopes, EMPTY_SCOPE, 'team-red');
+		const receiver = owner('receiver', { colors: '@{missing:item}@; bright: @' }, inner);
+		resolveConfigurationCopies(sources, [receiver]);
+		expect(text(receiver, 'colors')).toBe('bright: team_red');
+		expect(errors.map(error => error.offendingPart)).toEqual(['{missing:item}']);
 	});
 
 	test('matches arguments across copy boundaries independently for receivers sharing the same scope', () => {

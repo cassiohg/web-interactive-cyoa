@@ -47,13 +47,13 @@ describe('allocateId', () => {
 	test('shares one sequence across tag names and checks collisions in each owner document', () => {
 		const section = document.createElement('section');
 		const otherDocument = document.implementation.createHTMLDocument();
-		otherDocument.body.innerHTML = `<div id="my-choice_${next + 1}"></div>`;
-		document.body.innerHTML = `<div id="my-choice_${next + 2}"></div>`;
+		otherDocument.body.innerHTML = `<div id="my_choice_${next + 1}"></div>`;
+		document.body.innerHTML = `<div id="my_choice_${next + 2}"></div>`;
 		const choice = otherDocument.createElement('my-choice');
 		const aside = document.createElement('aside');
 
 		expect(allocateId(section)).toBe(`section_${next}`);
-		expect(allocateId(choice)).toBe(`my-choice_${next + 2}`);
+		expect(allocateId(choice)).toBe(`my_choice_${next + 2}`);
 		expect(allocateId(aside)).toBe(`aside_${next + 3}`);
 	});
 

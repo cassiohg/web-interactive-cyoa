@@ -131,7 +131,7 @@ async function checkMirrors(page: Page) {
 			['initialVisibility second?.hidden', !second?.hidden, true],
 			['initialVisibility', !Boolean(second?.classList.contains('forceSelected')), true],
 			["initialVisibility", !Boolean(second?.classList.contains('selected')), true],
-			['automaticSummaryId', Boolean(/^wic-summary_\d+$/.test(automatic!.id)), true],
+			['automaticSummaryId', Boolean(/^wic_summary_\d+$/.test(automatic!.id)), true],
 			['automaticSummaryId', automatic!.firstElementChild?.id, `${automatic!.id}__second-source`],
 			['invalidSummariesPreserveAuthoredContent', Boolean(['missing-selector', 'invalid-selector'].every(id =>
 				byId(id)!.children.length === 1 && byId(id)!.firstElementChild!.localName === 'p')), true],

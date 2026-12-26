@@ -464,9 +464,9 @@ test.each([false, true])('ignores floating-point tallies locally and saves them 
 		click(id);
 	}
 	expect(state.readCounterTotal('gold')).toBe(2.5);
-	expect(element('integer').getAttribute('tallies')).toBe(keep ? '_area_hits: 1' : null);
+	expect(element('integer').getAttribute('tallies')).toBe(keep ? 'areahits: 1' : null);
 	click('integer');
-	expect(state.readTallyCount('_area_hits', 1)).toBe(1);
+	expect(state.readTallyCount('areahits', 1)).toBe(1);
 	expect(errors).not.toHaveBeenCalled();
 });
 
@@ -481,10 +481,10 @@ test.each([false, true])('resolves scoped tally copies and isolates invalid list
 	`, keep);
 	const roll = element('roll');
 	expect(roll.matches('.error')).toBe(false);
-	expect(roll.getAttribute('tallies')).toBe(keep ? '_area_all; _area_recent: 2; _area_post: 1; _area_after' : null);
+	expect(roll.getAttribute('tallies')).toBe(keep ? 'areaall; arearecent: 2; areapost: 1; areaafter' : null);
 	for (const id of ['roll', 'roll', 'roll']) click(id);
 	const state = getWicState();
-	const counts = (label: string) => [1, 2, 3].map(value => state.readTallyCount(`_area_${label}`, value));
+	const counts = (label: string) => [1, 2, 3].map(value => state.readTallyCount(`area${label}`, value));
 	expect(counts('all')).toEqual([1, 1, 1]);
 	expect(counts('recent')).toEqual([0, 1, 1]);
 	expect(counts('post')).toEqual([0, 0, 1]);
@@ -1689,8 +1689,8 @@ test('retains a removed wic-reroll\'s scoped copied list when a new control reus
 			<section id="scope" scope><wic-reroll id="reroll" for="roll" contributions="{rules:reward}"></wic-reroll></section>
 		</template>
 		<wic-clipboard id="rules" reward="gold += @bonus == 2 ? 'bad' : @bonus + 5"></wic-clipboard>
-		<my-choice id="bonus" contributions="_scope_bonus += 1"></my-choice>
-		<my-choice id="extra" contributions="_scope_bonus += 1"></my-choice>
+		<my-choice id="bonus" contributions="scopebonus += 1"></my-choice>
+		<my-choice id="extra" contributions="scopebonus += 1"></my-choice>
 		<my-choice id="disable"></my-choice>
 		<wic-roll id="roll" counter="gold" min="1" max="6" limit="2"
 			reroll-limit="selected('disable') ? 0 : 2"></wic-roll>

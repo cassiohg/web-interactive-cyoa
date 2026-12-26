@@ -10,7 +10,7 @@ test('extendScope interns each authored ID within its parent and cache', () => {
 	const parent = extendScope(children, EMPTY_SCOPE, 'outer');
 	const child = extendScope(children, parent, 'week-2');
 
-	expect(child).toEqual({ parent, prefix: '_week_2_', depth: 2 });
+	expect(child).toEqual({ parent, id: 'week-2', normalized: 'week_2', depth: 2 });
 	expect(child.parent).toBe(parent);
 	expect(extendScope(children, parent, 'week-2')).toBe(child);
 	expect(extendScope(children, parent, 'week_2')).not.toBe(child);
@@ -48,15 +48,26 @@ describe('substituteParameterValue', () => {
 		const inner = extendScope(children, middle, 'kept-@scope');
 
 		expect(substituteParameterValue(' #@notes-for-day?outer=@@notes;\n"@@@choice" ', inner, element, 'expression'))
-			.toBe(' #_kept_@scope_notes-for-day?outer=_trip__a_notes;\n"_year_2026_choice" ');
+			.toBe(' #kept-@scopenotes-for-day?outer=trip--anotes;\n"year-2026choice" ');
 		expect(errorSpy).not.toHaveBeenCalled();
+	});
+
+	test.each([
+		['123', '_123'], ['selected', '_selected'], ['true', '_true'], ['false', '_false'],
+		['a-🔥%é', 'a___é'], ['٢', '_٢'], ['a\u200cb$', 'a\u200cb$'], ['constructor', 'constructor'],
+	])('normalizes %s independently of adjacent characters', (id, expected) => {
+		const scope = extendScope(children, EMPTY_SCOPE, id);
+		expect(scope.normalized).toBe(expected);
+		expect(substituteParameterValue('gold@', scope, element, 'id')).toBe('gold' + id);
+		expect(substituteParameterValue('gold@', scope, element, 'hide', 'gold@', undefined, 'expression'))
+			.toBe('gold' + expected);
 	});
 
 	test('counts an empty scope ID as an ancestor', () => {
 		const outer = extendScope(children, EMPTY_SCOPE, 'trip-a');
 		const inner = extendScope(children, outer, '');
 
-		expect(substituteParameterValue('@gold + @@silver', inner, element, 'expression')).toBe('__gold + _trip_a_silver');
+		expect(substituteParameterValue('@gold + @@silver', inner, element, 'expression')).toBe('gold + trip-asilver');
 		expect(errorSpy).not.toHaveBeenCalled();
 	});
 
@@ -66,7 +77,7 @@ describe('substituteParameterValue', () => {
 		const originalValue = `shine: ${expression}; dim: false`;
 
 		expect(substituteParameterValue(expression, scope, element, 'colors', originalValue))
-			.toBe('_trip_a_gold + __silver + __copper');
+			.toBe('trip-agold + __silver + __copper');
 		expect(errorSpy.mock.calls).toEqual(['@@', '@@@'].map(run => [{
 			source: element,
 			attributeName: 'colors',
@@ -88,7 +99,7 @@ describe('substituteParameterValue', () => {
 
 	test('binds independent scope depths in one pass, leaving inserted text literal', () => {
 		const scope = { ...extendScope(children, EMPTY_SCOPE, 'team$'), indexValues: [2, 0] };
-		expect(substituteParameterValue('@choice$-$$-$$$', scope, element, 'id')).toBe('_team$_choice0-2-0');
+		expect(substituteParameterValue('@choice$-$$-$$$', scope, element, 'id')).toBe('team$choice0-2-0');
 		expect(errorSpy.mock.calls).toEqual([[{
 			source: element, attributeName: 'id', attributeValue: '@choice$-$$-$$$', offendingPart: '$$$',
 			reason: expect.stringContaining('ancestor index scopes'),
@@ -100,7 +111,7 @@ describe('substituteParameterValue', () => {
 		const parameters = createDynamicParameters({ scope: '§¤', index: '¤§' });
 		const scope = { ...extendScope(children, EMPTY_SCOPE, 'red'), indexValues: [7, 2] };
 		const value = '§¤§/¤§¤§';
-		expect(substituteParameterValue(value, scope, element, 'id', value, parameters)).toBe('_red_§/7');
+		expect(substituteParameterValue(value, scope, element, 'id', value, parameters)).toBe('red§/7');
 		expect(errorSpy).not.toHaveBeenCalled();
 	});
 });

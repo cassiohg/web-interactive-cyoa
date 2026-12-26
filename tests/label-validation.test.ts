@@ -40,7 +40,7 @@ describe('readListLabel', () => {
 		}
 	});
 
-	test.each(['contributions', 'groups', 'tallies'] as const)('rejects invalid identifiers for %s', kind => {
+	test.each(['contributions', 'tallies'] as const)('rejects invalid identifiers for %s', kind => {
 		for (const name of [
 			'bad-name', '0name', 'with space', 'true', 'false', '😀', '\u0301name',
 			String.raw`\u0067old`, String.raw`\u{10400}name`, String.raw`a\u0030`,
@@ -133,8 +133,6 @@ describe('parseListLabel', () => {
 
 	test.each([
 		{ kind: 'contributions', name: 'contributions', expression: '1', part: 'bad-label += 1' },
-		{ kind: 'groups', name: 'exclusive', expression: '1', part: 'bad-label : 1' },
-		{ kind: 'groups', name: 'exclusive', expression: null, part: 'bad-label' },
 		{ kind: 'tallies', name: 'tallies', expression: '1', part: 'bad-label : 1' },
 		{ kind: 'tallies', name: 'tallies', expression: null, part: 'bad-label' },
 	] as const)('reports the rejected part $part in its original attribute', ({ kind, name, expression, part }) => {

@@ -169,7 +169,7 @@ WIC applies `.selected` to a selected instance. On an unfrozen instance, WIC app
 </route-choice>
 ```
 
-Selecting the river after the trail is selected swaps the two selections in one change. A frozen or force-selected peer can stay selected. Use semicolons for multiple groups, as in `exclusive="route; departure"`. A group can have a condition such as `exclusive="route: !selected('take-both')"`. A condition controls whether that instance participates in the group at the time of a new selection. It takes effect on both sides of the selection, and changing it alone leaves existing selections as they are. Use identifier names or quote names with spaces.
+Selecting the river after the trail is selected swaps the two selections in one change. A frozen or force-selected peer can stay selected. Use semicolons for multiple groups, as in `exclusive="route; departure"`. A group can have a condition such as `exclusive="route: !selected('take-both')"`. A condition controls whether that instance participates in the group at the time of a new selection. It takes effect on both sides of the selection, and changing it alone leaves existing selections as they are. Names can include spaces, hyphens and reserved class names. Quote names containing colons, semicolons or quotes, or to preserve surrounding whitespace or an empty name.
 
 If exclusive choices also spend from a budget, test switching at the cap. WIC checks the prospective total before deselecting a peer, so that check still includes the peer's contribution.
 
@@ -247,20 +247,20 @@ Instances, saved templates, and elements provided by WIC can supply saved config
 
 In the [weighted gear example](#supply-values-with-template-arguments), both `{weighted-gear:contributions}` and `{weighted-rope:contributions}` supply `weight += item-weight`. The rope's own contribution uses its argument value `2`. A receiving template can declare `item-weight` and use either copy as its `contributions` default. An instance of that template supplying `with="item-weight: 3"` contributes `3` to `weight` when selected.
 
-Saved strings can contain incomplete configurations, dynamic parameters, or more copies. WIC uses the original receiver's scope IDs and index values for the receiver's own text, both names in every copy address, and every copied string. It decodes escapes in quoted names before substituting dynamic parameters. Once all copies have resolved, WIC substitutes the arguments that apply to the receiving attribute and validates its result. Each source remains available as saved even if WIC discards its own local configuration.
+Saved strings can contain incomplete configurations, dynamic parameters, or more copies. WIC uses the original receiver's scope IDs and index values for the receiver's own text, both names in every copy address, and every copied string. It decodes escapes in quoted names before substituting dynamic parameters. After copying, WIC applies the receiving attribute's arguments, resolves the remaining parameters, then validates the result. Each source remains available as saved even if WIC discards its own local configuration.
 
 An invalid copy address, a missing target or attribute, or a cycle causes a copy failure. WIC reports the source, copy chain, reason, and resolved target when available. It marks the failed position and continues resolving other copies. WIC discards an expression containing a failed copy or, in a list, only the items containing failures. For example, add `bonus="weight += {missing:cost}; items += 1"` to `bag-rules`. An instance with `contributions="{bag-rules:bonus}"` still contributes `1` to `items` when `missing` is absent.
 
 ## Reuse sections with dynamic parameters
 
-Use bare `scope` on an element to give its descendants a local prefix. In supported attributes, `@` uses the nearest enclosing scope's ID, with hyphens changed to underscores and an underscore added at either end. Here the gear choice uses `_camp_west_tent` as its ID and contributes to `_camp_west_weight`. Repeat the section with `id="camp-east"` to get a separate counter and budget.
+Use bare `scope` to supply the nearest ancestor's ID through `@`. Write your own separators. The choice below gets ID `camp-west-tent` and counter `camp_west_weight`. WIC uses the exact ID in references, copy addresses, quoted strings, group names and class names. In unquoted expressions, contribution and tally labels and a roll's counter, it replaces each invalid identifier continuation code point with an underscore and prepends an underscore for a leading digit, boolean literal or WIC function name. In scope `123`, `gold@` gives ID `gold123` and counter `gold_123`. An explicit empty ID supplies empty text. An absent ID generates a name such as `gear_choice_1`.
 
 ```html
 <section id="camp-west" scope>
-  <gear-choice id="@tent" selectable="@weight <= 3" contributions="@weight += 2">
+  <gear-choice id="@-tent" selectable="@_weight <= 3" contributions="@_weight += 2">
     <r! for="name">Tent (2)</r!>
   </gear-choice>
-  <p>Camp weight <wic-show expression="@weight"></wic-show></p>
+  <p>Camp weight <wic-show expression="@_weight"></wic-show></p>
 </section>
 ```
 
@@ -279,13 +279,13 @@ Use `index="1"` to start numbering descendants at `1`, or leave `index` bare to 
 </div>
 ```
 
-The first input and its label use `note1`. WIC advances the index after preparing the first wrapper's children, so the second input and its label use `note2`. Each new index scope starts its own sequence. Use `@@` or `$$` to reach the second-nearest scope of that kind, and add another marker for each further level. An element's own attribute values use its ancestors' scopes. WIC logs a missing-scope error and substitutes `__` for a missing scope prefix or `0` for a missing index.
+The first input and its label use `note1`. WIC advances the index after preparing the first wrapper's children, so the second input and its label use `note2`. Each new index scope starts its own sequence. Use `@@` or `$$` to reach the second-nearest scope of that kind, and add another marker for each further level. An element's own attribute values use its ancestors' scopes. WIC logs a missing-scope error and substitutes `__` for a missing scope ID or `0` for a missing index.
 
 Use only decimal digits for an initial index from `0` through `4503599627370495`. WIC trims surrounding whitespace and substitutes the index without leading zeros. A blank value starts at `0`, and an invalid value logs an error and starts at `0`. Template defaults and arguments can supply the value. To start from the current value of an enclosing index on ordinary HTML, use `<div index="$" wic-dynamic="index">`. The two scopes then advance independently.
 
-WIC substitutes parameters in instance and provided-element IDs, expressions, lists, and references such as `selector`, `location`, `template`, and `for`. Give reusable sections distinct scope IDs. For repeated template content, a bare `scope` on the template lets each instance use its own ID as the basis for its descendants' prefix. WIC assigns an ID when you leave it out.
+WIC substitutes parameters in instance and provided-element IDs, expressions, lists, and references such as `selector`, `location`, `template`, and `for`. Give reusable sections distinct scope IDs. For repeated template content, a bare `scope` on the template lets each instance use its own ID for its descendants' scope parameters. WIC assigns an ID when you leave it out.
 
-For IDs and references such as `selector`, WIC substitutes arguments during expansion, then resolves dynamic parameters when it visits each element. In expressions and lists, WIC resolves dynamic parameters while processing the text and its copies, then resolves dynamic parameters in each argument value as it inserts that value. For example, an argument value containing `@weight` can supply the scoped counter label in a contribution.
+WIC substitutes arguments in IDs and references during expansion and resolves parameters at traversal. In expressions and lists, WIC resolves copy addresses first, assembles the text, applies arguments and then resolves scope and index runs together. Two adjacent markers can therefore reach the next outer scope even if a copy supplies one of them. Quotes and separators in earlier output affect later occurrences.
 
 To change the markers for the whole page, use the first `wic-settings` in the document at startup. For example, `<wic-settings $="§"></wic-settings>` makes `§` both the index marker and the bare attribute for advancement. Use symbols outside expression, copy, and selector syntax. The braces `{` and `}` are reserved for copy addresses. Blank or invalid settings use their defaults. If one effective marker is equal to or begins with the other, WIC restores both defaults.
 
@@ -319,7 +319,7 @@ Use a cloner for a row or card that contains its own HTML and choices. Its `temp
 
 ```html
 <template id="cargo-crate" scope>
-  <gear-choice id="@contents" selectable contributions="cargo += 1">
+  <gear-choice id="@-contents" selectable contributions="cargo += 1">
     <r! for="name">Pack this crate</r!>
   </gear-choice>
 </template>

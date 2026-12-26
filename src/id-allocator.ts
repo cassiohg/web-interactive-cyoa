@@ -18,7 +18,7 @@ export function allocateId(element: Element, reservedIds?: ReservedIds): string 
 	const document = element.ownerDocument;
 	let id: string;
 	do {
-		id = `${element.localName}_${nextNumber}`;
+		id = `${element.localName.replaceAll('-', '_')}_${nextNumber}`;
 		nextNumber += 1;
 	} while (document.getElementById(id) !== null || reservedIds?.has(id));
 

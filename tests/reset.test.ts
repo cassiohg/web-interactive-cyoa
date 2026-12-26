@@ -62,7 +62,7 @@ test.each([false, true])('uses the saved selector against current matches (reten
 	start(`
 		<template id="my-choice" selectable></template>
 		<section id="kit" scope>
-			<my-choice id="first" class="_kit_item" contributions="gold += 3"></my-choice>
+			<my-choice id="first" class="kititem" contributions="gold += 3"></my-choice>
 			<my-choice id="second" contributions="gold += 5"></my-choice>
 			<wic-reset id="clear" selector=".@item.selected"><span id="target">Clear</span></wic-reset>
 			<wic-reset id="invalid" selector="#@item["></wic-reset>
@@ -71,11 +71,11 @@ test.each([false, true])('uses the saved selector against current matches (reten
 		<wic-reset id="blank" selector="  "></wic-reset>
 		<wic-show id="total" expression="gold"></wic-show>
 	`, keep);
-	expect(element('clear').getAttribute('selector')).toBe(keep ? '._kit_item.selected' : null);
+	expect(element('clear').getAttribute('selector')).toBe(keep ? '.kititem.selected' : null);
 	expect(element('invalid').hasAttribute('selector')).toBe(false);
 	expect(errors.mock.calls).toEqual([[expect.objectContaining({
 		source: element('invalid'), attributeName: 'selector', attributeValue: '#@item[',
-		details: { resolvedValue: '#_kit_item[' },
+		details: { resolvedValue: '#kititem[' },
 	})]]);
 	element('clear').setAttribute('selector', 'body');
 	element('invalid').removeAttribute('selector');
@@ -88,7 +88,7 @@ test.each([false, true])('uses the saved selector against current matches (reten
 	click('first');
 	click('target');
 	expect(element('total').textContent).toBe('5');
-	element('second').classList.add('_kit_item');
+	element('second').classList.add('kititem');
 	click('clear');
 	expect(element('total').textContent).toBe('0');
 	expect(errors).toHaveBeenCalledTimes(1);
@@ -588,7 +588,7 @@ test('continues the automatic ID sequence across resets', () => {
 	const staticChoice = document.querySelector('my-choice[data-static]')!;
 	const staticContent = staticChoice.firstElementChild;
 	expect(staticContent?.textContent).toBe('Expanded');
-	expect(document.querySelector('my-choice:not([data-static])')?.id).toBe(`my-choice_${next}`);
+	expect(document.querySelector('my-choice:not([data-static])')?.id).toBe(`my_choice_${next}`);
 
 	reset();
 
@@ -596,7 +596,7 @@ test('continues the automatic ID sequence across resets', () => {
 	expect(staticChoice.hasAttribute('id')).toBe(false);
 	expect(staticChoice.firstElementChild).toBe(staticContent);
 	add('<my-choice scope></my-choice>');
-	expect(document.querySelector('section > my-choice')?.id).toBe(`my-choice_${next + 1}`);
+	expect(document.querySelector('section > my-choice')?.id).toBe(`my_choice_${next + 1}`);
 });
 
 test('preserves runtime DOM edits and existing content without expanding templates again', () => {

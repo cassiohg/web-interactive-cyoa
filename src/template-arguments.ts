@@ -74,16 +74,11 @@ export function prepareTemplateArguments(strings: Iterable<string>): RegExp {
  * @param value Attribute text after placeholder replacement.
  * @param matcher The declaring template's prepared strings.
  * @param values Incoming values keyed by exact argument name, if any were supplied.
- * @param substitute Optional dynamic substitution for each incoming value in an expression or list.
  * @returns The value with each original match replaced once, including empty values for missing arguments.
  */
 export function substituteTemplateArguments(
 	value: string, matcher: RegExp, values?: ReadonlyMap<string, string>,
-	substitute?: (value: string) => string,
 ): string {
 	// The callback inserts even replacement patterns such as $& literally and never scans the inserted text.
-	return value.replace(matcher, name => {
-		const incoming = values?.get(name) ?? '';
-		return substitute && incoming ? substitute(incoming) : incoming;
-	});
+	return value.replace(matcher, name => values?.get(name) ?? '');
 }

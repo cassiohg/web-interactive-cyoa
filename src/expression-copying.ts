@@ -81,7 +81,7 @@ function readCopyAddress(text: string, id: string, attribute: string, bind: (val
 	return copy;
 }
 
-/** Substitute every part of this string once. Never rescan characters inserted by another copy or argument. */
+/** Only address fields need dynamic substitution before the receiver assembles its text. */
 function readParts(node: ResolutionNode, parameters: DynamicParameters): void {
 	const { originalValue } = node.attribute;
 	const bind = (value: string) => substituteParameterValue(
@@ -92,7 +92,7 @@ function readParts(node: ResolutionNode, parameters: DynamicParameters): void {
 		for (const match of originalValue.matchAll(TOKENS)) {
 			const { id, attribute, malformed } = match.groups!;
 			if (match.index < start || (id === undefined && !malformed)) continue;
-			if (match.index > start) node.parts.push(bind(originalValue.slice(start, match.index)));
+			if (match.index > start) node.parts.push(originalValue.slice(start, match.index));
 			start = match.index + match[0].length;
 			if (malformed) {
 				start = invalidAddressEnd(originalValue, start);
@@ -102,7 +102,7 @@ function readParts(node: ResolutionNode, parameters: DynamicParameters): void {
 			}
 		}
 	}
-	if (start < originalValue.length) node.parts.push(bind(originalValue.slice(start)));
+	if (start < originalValue.length) node.parts.push(originalValue.slice(start));
 }
 
 /** Returns dependency-first DFS order without putting copy-chain depth on the JavaScript call stack. */
@@ -219,19 +219,20 @@ function prepareReceiver(
 	source: WicElementConfiguration, name: string, attribute: CapturedAttribute,
 	parameters: DynamicParameters, node?: ResolutionNode,
 ): void {
-	const bind = (text: string) =>
-		substituteParameterValue(text, source.scope, source.element, name, attribute.originalValue, parameters);
-	let value = node ? node.text ?? expandWithFailures(node) : bind(attribute.originalValue);
+	const value = node ? node.text ?? expandWithFailures(node) : attribute.originalValue;
 	const passes = attribute.templateArguments;
-	if (passes) {
-		const apply = (text: string) => {
-			for (const { matcher, values } of passes) text = substituteTemplateArguments(text, matcher, values, bind);
-			return text;
-		};
-		value = typeof value === 'string' ? apply(value) : value.map(apply);
-		delete attribute.templateArguments;
+	if (passes) delete attribute.templateArguments;
+	const position = typeof value === 'string' ? undefined : { quote: '', escaped: false, expression: false };
+
+	// A successful copy or argument can join two runs. Each failed copy keeps the adjacent matches separate.
+	function apply(text: string): string {
+		if (passes) {
+			for (const { matcher, values } of passes) text = substituteTemplateArguments(text, matcher, values);
+		}
+		return substituteParameterValue(text, source.scope, source.element, name, attribute.originalValue,
+			parameters, attribute.kind, position);
 	}
-	readConfiguration(source.element, name, attribute, value);
+	readConfiguration(source.element, name, attribute, typeof value === 'string' ? apply(value) : value.map(apply));
 }
 
 /**

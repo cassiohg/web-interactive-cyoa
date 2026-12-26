@@ -178,7 +178,7 @@ test('updates an open roster when players and selector-only pickers are cloned o
 	count('#a.selected', 1);
 	expect(text('roster-count')).toBe('1');
 	const automatic = element('[data-automatic-picker]');
-	expect(automatic.id).toMatch(/^wic-picker_\d+$/);
+	expect(automatic.id).toMatch(/^wic_picker_\d+$/);
 	await click('[data-automatic-picker]');
 	count('[data-automatic-picker] > wic-picker-options > player', 1);
 	expect(element('[data-automatic-picker] > wic-picker-options > player').id).toBe(`${automatic.id}__a`);

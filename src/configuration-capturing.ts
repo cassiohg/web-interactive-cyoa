@@ -31,7 +31,8 @@ function captureConfigurationAttribute(
 	// Preserve the original before substitution so diagnostics and capture never need a temporary lookup or DOM reread.
 	const originalValue = source.value;
 	const resolvedValue = !kind && dynamic
-		? substituteParameterValue(originalValue, scope, element, source.name, originalValue, parameters)
+		? substituteParameterValue(originalValue, scope, element, source.name, originalValue,
+			parameters, element.localName === 'wic-roll' && source.name === 'counter' ? 'counter' : undefined)
 		: originalValue;
 	if (resolvedValue !== originalValue) source.value = resolvedValue;
 	const inherited = attributes.get(source.name);

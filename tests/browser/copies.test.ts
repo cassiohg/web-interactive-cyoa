@@ -22,14 +22,14 @@ function fixture(keep: boolean, receiverFirst: boolean) {
 </section>`;
 	const blue = `
 <section id="blue" scope>
-	<my-choice id="@choice" hide="{_red_choice:HIDE}">
+	<my-choice id="@choice" hide="{redchoice:HIDE}">
 		<r! for="body">
 			<section scope id="@panel" wic-dynamic="id"><a href="#@gate" wic-dynamic="href">Link</a></section>
 		</r!>
 	</my-choice>
 	<my-choice id="@gate" hide="@gold &lt; 1"></my-choice>
 	<my-choice id="@credit" force-select="true" contributions="@base += 3"></my-choice>
-	<wic-show id="@total" expression="2 * {_red_price:expression}"></wic-show>
+	<wic-show id="@total" expression="2 * {redprice:expression}"></wic-show>
 </section>`;
 	const rope = `
 <template id="base-choice" arguments="price" selectable="gold >= price" hide="soldOut"></template>
@@ -114,8 +114,8 @@ function fixture(keep: boolean, receiverFirst: boolean) {
 <body>
 <wic-debug keep-configurations="${keep}"></wic-debug>
 <template id="my-choice"><p? for="body"></p?></template>
-<template id="my-choice_1" hide="7"></template>
-<my-choice data-generated hide="{my-choice_1:hide}"></my-choice>
+<template id="my_choice_1" hide="7"></template>
+<my-choice data-generated hide="{my_choice_1:hide}"></my-choice>
 <template id="kit-choice" lock="1 +"
 	contributions="supplies += 5; bad += 1 +; supplies += {rules:REWARDS}; @gold += 3">
 	<b data-kit>Kit</b>
@@ -135,7 +135,7 @@ ${receiverFirst ? linkReceivers + linkRules : linkRules + linkReceivers}
 	<kit-choice id="kit" force-select="true" hide="{unused-choice:hide}"></kit-choice>
 </section>
 <wic-show id="kit-total"
-	expression="supplies {rules:join} silver {rules:join} _kit_room_gold {rules:empty}"></wic-show>
+	expression="supplies {rules:join} silver {rules:join} kit_roomgold {rules:empty}"></wic-show>
 <wic-show id="kit-cost" expression="{kit:lock} 2"></wic-show>
 <my-choice id="outside" contributions="{cycle-a:contributions}; tail += 4"></my-choice>
 <my-choice id="cycle-a" contributions="alpha += 1; {cycle-b:contributions}"></my-choice>
@@ -164,7 +164,7 @@ for (const keep of [true, false]) {
 					page.goto(`${origin}/${name}.html`, { waitUntil: 'load', timeout: 10000 }),
 				]);
 				await page.waitForFunction(() =>
-					document.querySelector('[data-completion]')?.getAttribute('data-ready') === '_completion_scope_done',
+					document.querySelector('[data-completion]')?.getAttribute('data-ready') === 'completion-scopedone',
 					undefined, { timeout: 10000 });
 				const servedBundleHash = hash(await response.body());
 				const observed = await page.evaluate(() => {
@@ -175,12 +175,12 @@ for (const keep of [true, false]) {
 					return {
 						generatedId: document.querySelector('[data-generated]')?.id,
 						generatedHide: document.querySelector('[data-generated]')?.getAttribute('hide') ?? null,
-						redHide: attribute('_red_choice', 'hide'), blueHide: attribute('_blue_choice', 'hide'),
-						blueTotalExpression: attribute('_blue_total', 'expression'),
-						redPrice: document.getElementById('_red_price')?.textContent,
-						blueTotal: document.getElementById('_blue_total')?.textContent,
-						panelHref: document.querySelector('#_blue_panel a')?.getAttribute('href'),
-						directive: attribute('_blue_panel', 'wic-dynamic'),
+						redHide: attribute('redchoice', 'hide'), blueHide: attribute('bluechoice', 'hide'),
+						blueTotalExpression: attribute('bluetotal', 'expression'),
+						redPrice: document.getElementById('redprice')?.textContent,
+						blueTotal: document.getElementById('bluetotal')?.textContent,
+						panelHref: document.querySelector('#bluepanel a')?.getAttribute('href'),
+						directive: attribute('bluepanel', 'wic-dynamic'),
 						kitHide: attribute('kit', 'hide'), kitLock: attribute('kit', 'lock'),
 						kitContributions: contributions('kit'), kitTemplateLock: attribute('kit-choice', 'lock'),
 						kitTemplateContributions: attribute('kit-choice', 'contributions'),
@@ -211,8 +211,8 @@ for (const keep of [true, false]) {
 						literalAddressExpression: attribute('literal-address', 'expression'),
 						legacyCopy: text('legacy-copy'), legacyCopyExpression: attribute('legacy-copy', 'expression'),
 						legacyCopyError: Boolean(document.querySelector('#legacy-copy.error')),
-						tallyList: tallies('_dice_room_die'), tallyTotal: text('_dice_room_tally_total'),
-						linkList: attribute('_link_red_source', 'link'), linkCopyCounts: text('link-copy-counts'),
+						tallyList: tallies('dice-roomdie'), tallyTotal: text('dice-roomtally_total'),
+						linkList: attribute('link-redsource', 'link'), linkCopyCounts: text('link-copy-counts'),
 						shop: Array.from(document.querySelectorAll('#shop > shop-choice'), option => ({
 							id: option.id, selectable: option.getAttribute('selectable'),
 							unselectable: option.classList.contains('unselectable'),
@@ -225,12 +225,12 @@ for (const keep of [true, false]) {
 				});
 				// Cross the substituted price and activate the copied hide expression in both retention modes.
 				await page.locator('#gain-gold button').click({ timeout: 10000 });
-				await page.waitForFunction(() => document.querySelector('#_shop_second > wic-show:last-child')?.textContent === 'true',
+				await page.waitForFunction(() => document.querySelector('#shopsecond > wic-show:last-child')?.textContent === 'true',
 					undefined, { timeout: 10000 });
 				const afterGain = await page.evaluate(() => ({
 					ropeUnselectable: Boolean(document.querySelector('#rope.unselectable')),
 					templateHideApplied: Boolean(document.querySelector('#copy-template-hide[hidden]')),
-					shopSecondShows: Array.from(document.querySelectorAll('#_shop_second > wic-show'), show => show.textContent),
+					shopSecondShows: Array.from(document.querySelectorAll('#shopsecond > wic-show'), show => show.textContent),
 				}));
 				const tallyCopy = await page.evaluate(async () => {
 					const candidates = [1, 1, 3];
@@ -246,11 +246,11 @@ for (const keep of [true, false]) {
 					try {
 						const snapshots = [];
 						for (const selector of [
-							'#_dice_room_die button', '#_dice_room_die button', '#_dice_room_die button', '#_dice_room_size_more button',
+							'#dice-roomdie button', '#dice-roomdie button', '#dice-roomdie button', '#dice-roomsize_more button',
 						]) {
 							document.querySelector<HTMLElement>(selector)!.click();
 							await new Promise(resolve => setTimeout(resolve, 0));
-							snapshots.push([document.getElementById('_dice_room_tally_total')!.textContent, draws]);
+							snapshots.push([document.getElementById('dice-roomtally_total')!.textContent, draws]);
 						}
 						return snapshots;
 					} finally {
@@ -268,12 +268,12 @@ for (const keep of [true, false]) {
 					};
 					try {
 						const snapshots = [];
-						for (const id of ['_link_red_source', '_link_red_source', '_link_blue_source', 'link-split',
+						for (const id of ['link-redsource', 'link-redsource', 'link-bluesource', 'link-split',
 							'link-case', 'link-token']) {
 							if (snapshots.length === 1) {
-								document.getElementById('_link_red_source')!.setAttribute('link', 'Common');
-								document.getElementById('_link_red_peer')!.setAttribute('link', 'changed');
-								document.getElementById('_link_blue_source')!.removeAttribute('link');
+								document.getElementById('link-redsource')!.setAttribute('link', 'Common');
+								document.getElementById('link-redpeer')!.setAttribute('link', 'changed');
+								document.getElementById('link-bluesource')!.removeAttribute('link');
 							}
 							document.querySelector<HTMLElement>(`#${id} button`)!.click();
 							await new Promise(resolve => setTimeout(resolve, 0));
@@ -294,15 +294,15 @@ for (const keep of [true, false]) {
 				}
 
 				const expected = {
-					generatedId: 'my-choice_2', generatedHide: keep ? '7' : null,
-					redHide: null, blueHide: keep ? '_blue_gold < 1 && _blue_wood < 1' : null,
-					blueTotalExpression: keep ? '2 * _blue_base + 2' : null, redPrice: '2', blueTotal: '8',
-					panelHref: '#__blue_panel_gate', directive: keep ? 'id' : null,
-					kitHide: keep ? '_kit_room_gold + 1' : null, kitLock: null,
-					kitContributions: keep ? ['_kit_room_gold += 3', 'silver += 3', 'supplies += 2'] : null,
+					generatedId: 'my_choice_2', generatedHide: keep ? '7' : null,
+					redHide: null, blueHide: keep ? 'bluegold < 1 && bluewood < 1' : null,
+					blueTotalExpression: keep ? '2 * bluebase + 2' : null, redPrice: '2', blueTotal: '8',
+					panelHref: '#bluepanelgate', directive: keep ? 'id' : null,
+					kitHide: keep ? 'kit_roomgold + 1' : null, kitLock: null,
+					kitContributions: keep ? ['kit_roomgold += 3', 'silver += 3', 'supplies += 2'] : null,
 					kitTemplateLock: keep ? '1 +' : null,
 					kitTemplateContributions: keep ? 'supplies += 5; bad += 1 +; supplies += {rules:REWARDS}; @gold += 3' : null,
-					kitTotal: '2:3:3', kitTotalExpression: keep ? "supplies + ':' + silver + ':' + _kit_room_gold" : null,
+					kitTotal: '2:3:3', kitTotalExpression: keep ? "supplies + ':' + silver + ':' + kit_roomgold" : null,
 					kitCost: '3', kitCostExpression: keep ? '1 + 2' : null,
 					clipboardRewards: keep ? '2; supplies += {missing:cost}; silver += 3; @gold += 2' : null,
 					clipboardChildCount: keep ? 0 : null,
@@ -324,17 +324,17 @@ for (const keep of [true, false]) {
 					literalAddressExpression: keep ? "'{missing:cost}'" : null,
 					legacyCopy: '', legacyCopyExpression: null, legacyCopyError: true,
 					tallyList: keep ? [
-						'_dice_room_hits', '_dice_room_recent: _dice_room_size', '_dice_room_dup: 2',
-						'_dice_room_tail: 1', '_dice_room_ok: 1',
+						'dice_roomhits', 'dice_roomrecent: dice_roomsize', 'dice_roomdup: 2',
+						'dice_roomtail: 1', 'dice_roomok: 1',
 					].sort() : null, tallyTotal: '0:0:0:0:0',
-					linkList: keep ? "_link_red_team; common; 'semi;colon'; 'token'; value + 1" : null,
+					linkList: keep ? "link-redteam; common; 'semi;colon'; 'token'; value + 1" : null,
 					linkCopyCounts: '0:0:0:0:0:0:0:0',
 					shop: [
-						['_shop_first', '_shop_low0', '', true, 'true'],
-						['_shop_second', '_shop_high0', '', false, 'false'],
-						['_shop_third', '_shop_low1', ' + 1', false, 'true'],
+						['shopfirst', 'shoplow0', '', true, 'true'],
+						['shopsecond', 'shophigh0', '', false, 'false'],
+						['shopthird', 'shoplow1', ' + 1', false, 'true'],
 					].map(([id, price, surcharge, selectable, show]) => ({
-						id, selectable: keep ? `_shop_gold >= ${price} + _shop_fee${surcharge}` : null,
+						id, selectable: keep ? `shopgold >= ${price} + shopfee${surcharge}` : null,
 						unselectable: !selectable,
 						shows: [[keep ? `gold >= ${price}` : null, show], [keep ? `gold >= ${price}` : null, show]],
 					})),
@@ -350,8 +350,8 @@ for (const keep of [true, false]) {
 						compare(label, matched[0]?.reason, reason);
 					}
 				};
-				const tallyDiagnostic = (item: Diagnostic) => item.id === '_dice_room_die' && item.attributeName === 'tallies'
-					&& (item.offendingPart?.includes('_dice_room_dup:') || item.offendingPart === '{missing:tallies}');
+				const tallyDiagnostic = (item: Diagnostic) => item.id === 'dice-roomdie' && item.attributeName === 'tallies'
+					&& (item.offendingPart?.includes('dice_roomdup:') || item.offendingPart === '{missing:tallies}');
 				compare('preparedDom', observed, expected);
 				compare('argumentCopyReactivity', afterGain, {
 					ropeUnselectable: false, templateHideApplied: true, shopSecondShows: ['true', 'true'],
@@ -359,9 +359,9 @@ for (const keep of [true, false]) {
 				expect(response.status(), 'served bundle').toBeGreaterThanOrEqual(200);
 				expect(response.status(), 'served bundle').toBeLessThan(300);
 				compare('servedBundleHash', servedBundleHash, expectedHash);
-				requireDiagnostic('_red_choice', 'hide', 'Copy target is missing. (_red_gate.hide)');
-				const forbidden = diagnostics.find(item => item.id === '_blue_choice');
-				if (forbidden) throw new Error('_blue_choice' + ': ' + (forbidden.reason ?? forbidden.type).slice(0, 240));
+				requireDiagnostic('redchoice', 'hide', 'Copy target is missing. (redgate.hide)');
+				const forbidden = diagnostics.find(item => item.id === 'bluechoice');
+				if (forbidden) throw new Error('bluechoice' + ': ' + (forbidden.reason ?? forbidden.type).slice(0, 240));
 				const nested = diagnostics.find(item => item.type === 'error' && item.id === 'rules'
 					&& item.attributeName === 'rewards' && item.offendingPart === '{missing:cost}'
 					&& item.details?.id === 'missing' && item.details?.attribute === 'cost' && Array.isArray(item.details.chain)
@@ -382,13 +382,13 @@ for (const keep of [true, false]) {
 					['1:1:1:1:0:1:0:0', 5], ['2:2:2:2:0:2:0:0', 10], ['3:2:3:3:0:3:0:0', 14],
 					['3:2:3:3:1:3:0:0', 15], ['3:2:3:3:1:3:1:0', 16], ['3:2:3:3:1:3:1:1', 17],
 				]);
-				const invalidPart = diagnostics.find(item => tallyDiagnostic(item) && item.offendingPart?.includes('_dice_room_dup:'));
-				expect(invalidPart, 'missing invalid tally diagnostic for ' + '_dice_room_dup:').toBeDefined();
+				const invalidPart = diagnostics.find(item => tallyDiagnostic(item) && item.offendingPart?.includes('dice_roomdup:'));
+				expect(invalidPart, 'missing invalid tally diagnostic for ' + 'dice_roomdup:').toBeDefined();
 				const missingCopy = diagnostics.find(item => tallyDiagnostic(item) && item.offendingPart === '{missing:tallies}');
 				expect(missingCopy, 'missing tally copy diagnostic for ' + '{missing:tallies}').toBeDefined();
 				expect(errors[0]).toBeUndefined();
 				const unexpected = diagnostics.find(item => !(item.prefix === '[WIC] Configuration error:'
-					&& (['_red_choice', 'cycle-a', 'cycle-b', 'kit', 'rules', 'legacy-copy'].includes(item.id ?? '')
+					&& (['redchoice', 'cycle-a', 'cycle-b', 'kit', 'rules', 'legacy-copy'].includes(item.id ?? '')
 						|| tallyDiagnostic(item))));
 				if (unexpected) throw new Error(Bun.inspect(unexpected, { depth: 1 }).slice(0, 260));
 			} finally {

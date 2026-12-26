@@ -176,15 +176,15 @@
 		<template id="justify-space-between">|__|__|</template>
 		<template id="justify-space-evenly">_|_|_|_</template>
 		<template id="justify-buttons">
-			<justify-space-evenly  id="evenly$"  selectable contributions="@justify += 1" exclusive="@justify" force-select="@justify = (forceSelected('evenly$') ? 1 : 0)"></justify-space-evenly>
-			<justify-space-between id="between$" selectable contributions="@justify += 1" exclusive="@justify"></justify-space-between>
-			<justify-center        id="center$"  selectable contributions="@justify += 1" exclusive="@justify"></justify-center>
+			<justify-space-evenly  id="evenly$"  selectable contributions="@_justify += 1" exclusive="@_justify" force-select="@_justify = (forceSelected('evenly$') ? 1 : 0)"></justify-space-evenly>
+			<justify-space-between id="between$" selectable contributions="@_justify += 1" exclusive="@_justify"></justify-space-between>
+			<justify-center        id="center$"  selectable contributions="@_justify += 1" exclusive="@_justify"></justify-center>
 		</template>
 		<template id="header-cell" scope $>
 			<p? for="content">
 				<justify-buttons></justify-buttons>
-				<wic-cloner id="@headerRow" template="player-selection" location="#players$" limit="5" lock="playersInField >= 11">+</wic-cloner>
-				<wic-cloner-remover for="@headerRow">-</wic-cloner-remover>
+				<wic-cloner id="@-headerRow" template="player-selection" location="#players$" limit="5" lock="playersInField >= 11">+</wic-cloner>
+				<wic-cloner-remover for="@-headerRow">-</wic-cloner-remover>
 			</p?>
 		</template>
 		<template id="players-row" $ colors="center: selected('center$'); between: selected('between$'); evenly: selected('evenly$')">
