@@ -3,8 +3,12 @@ import { join, relative, resolve } from 'node:path';
 
 const testsDirectory = resolve(import.meta.dir, '..');
 const root = resolve(testsDirectory, '..');
-const tests = readdirSync(testsDirectory).filter(name => name.endsWith('.test.ts') || /^check-.*\.cjs$/.test(name))
-	.sort().map(name => join('tests', name));
+const browserDirectory = join(testsDirectory, 'browser');
+const sourceFiles = readdirSync(testsDirectory).filter(name => name.endsWith('.test.ts'))
+	.map(name => join('tests', name));
+const browserFiles = readdirSync(browserDirectory).filter(name => name.endsWith('.test.ts'))
+	.map(name => join('tests', 'browser', name));
+const tests = [...sourceFiles, ...browserFiles].sort();
 const requested = process.argv.slice(2).map(file => relative(root, resolve(root, file)));
 const unknown = requested.filter(file => !tests.includes(file));
 if (unknown.length) {
@@ -13,8 +17,16 @@ if (unknown.length) {
 }
 
 const selected = requested.length ? tests.filter(file => requested.includes(file)) : tests;
-const sourceTests = selected.filter(file => file.endsWith('.test.ts'));
-const browserTests = selected.filter(file => file.endsWith('.cjs'));
+const sourceTests = selected.filter(file => sourceFiles.includes(file));
+const browserTests = selected.filter(file => browserFiles.includes(file));
+
+// Browser launch errors can contain the full Chrome invocation, environment and repeated call logs.
+// Preserve the actionable message and test locations while bounding third-party output.
+function conciseBrowserFailure(bytes: Uint8Array): string {
+	const lines = new TextDecoder().decode(bytes).split('\n');
+	return lines.filter(line => !/^\s*[-–] <launching>/.test(Bun.stripANSI(line)))
+		.map(line => line.length <= 450 ? line : line.slice(0, 450) + '…').join('\n');
+}
 
 /** Runs a Bun command, forwarding its output on failure or when its summary was requested. */
 function run(label: string, args: string[], showSummary = false): boolean {
@@ -23,8 +35,10 @@ function run(label: string, args: string[], showSummary = false): boolean {
 	});
 	if (!result.success) console.error(`FAIL ${label} (exit ${result.signalCode ?? result.exitCode})`);
 	if (showSummary || !result.success) {
-		process.stdout.write(result.stdout);
-		process.stderr.write(result.stderr);
+		const compact = label === 'browser tests' && !result.success;
+		for (const stream of ['stdout', 'stderr'] as const) {
+			process[stream].write(compact ? conciseBrowserFailure(result[stream]) : result[stream]);
+		}
 	}
 	return result.success;
 }
@@ -37,23 +51,10 @@ if (!run('typecheck', ['run', 'typecheck'])) {
 const sourcePassed = !sourceTests.length || run('source tests', ['test', '--check', ...sourceTests], true);
 
 // Build only when a selected browser check loads the distributed script. The Vite check loads source directly.
-const viteTest = join('tests', 'check-vitedev.cjs');
+const viteTest = join('tests', 'browser', 'vitedev.test.ts');
 const needsBuild = browserTests.some(file => file !== viteTest);
 const buildPassed = !needsBuild || run('build', ['run', 'build']);
-let browserPassed = 0;
-let browserFailed = 0;
-let browserSkipped = 0;
-for (const file of browserTests) {
-	if (!buildPassed && file !== viteTest) {
-		browserSkipped++;
-		continue;
-	}
-	if (run(file, ['run', file])) browserPassed++;
-	else browserFailed++;
-}
-
-if (browserTests.length) {
-	console.log(`Browser checks: ${browserPassed} passed, ${browserFailed} failed, ${browserSkipped} skipped`);
-}
-if (sourcePassed && buildPassed && browserFailed === 0) console.log('All selected checks passed.');
+const runnable = browserTests.filter(file => buildPassed || file === viteTest);
+const browserPassed = !runnable.length || run('browser tests', ['test', '--check', ...runnable], true);
+if (sourcePassed && buildPassed && browserPassed) console.log('All selected checks passed.');
 else process.exitCode = 1;

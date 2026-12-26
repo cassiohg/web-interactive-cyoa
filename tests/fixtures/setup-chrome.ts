@@ -1,14 +1,14 @@
-const { existsSync } = require('node:fs');
-const { resolve } = require('node:path');
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
 
-const CHROME_VERSION = '132.0.6834.159';
+export const CHROME_VERSION = '132.0.6834.159';
 
 /**
  * Locates the pinned test browser, downloading it into this checkout when absent.
  * WIC_CHROME_PATH bypasses provisioning; each check still verifies the launched version.
  * @returns {Promise<string>} The configured or project-local Chrome executable path.
  */
-async function ensureChrome() {
+export async function ensureChrome() {
 	// Preserve an explicitly supplied installation without downloading another browser.
 	if (process.env.WIC_CHROME_PATH) return process.env.WIC_CHROME_PATH;
 
@@ -21,7 +21,7 @@ async function ensureChrome() {
 		BrowserPlatform.WIN32, BrowserPlatform.WIN64,
 	];
 	const unsupportedLinux = process.platform === 'linux' && process.arch !== 'x64';
-	if (unsupportedLinux || !supportedPlatforms.includes(platform)) {
+	if (unsupportedLinux || !platform || !supportedPlatforms.includes(platform)) {
 		throw new Error(`Chrome ${CHROME_VERSION} is not available for ${process.platform}/${process.arch}.`);
 	}
 
@@ -35,10 +35,6 @@ async function ensureChrome() {
 	// A complete existing installation, including one moved here, can be reused without network access.
 	if (existsSync(executablePath)) return executablePath;
 
-	// Keep download status on stderr in ordinary runs so each check's stdout remains its JSON report.
-	if (process.env.AGENT !== '1') console.error(`[WIC tests] Installing Chrome ${CHROME_VERSION} in ${options.cacheDir}`);
 	const browser = await install(options);
 	return browser.executablePath;
 }
-
-module.exports = { CHROME_VERSION, ensureChrome };

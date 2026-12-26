@@ -7,7 +7,7 @@
 		"dev": "vite",
 		"build": "tsc && vite build",
 		"typecheck": "tsc",
-		"test": "bun run typecheck && bun test ./tests",
+		"test": "bun run typecheck && bun test ./tests/*.test.ts",
 		"test:quiet": "bun tests/fixtures/run-quiet.ts"
 	},
 	"engines": {

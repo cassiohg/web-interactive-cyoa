@@ -1,15 +1,13 @@
-const { createHash } = require('node:crypto');
-const { createServer } = require('node:http');
-const { mkdtempSync, readFileSync, writeFileSync } = require('node:fs');
-const { tmpdir } = require('node:os');
-const { join } = require('node:path');
-const { chromium } = require('playwright');
-const { CHROME_VERSION, ensureChrome } = require('./fixtures/setup-chrome.cjs');
-const { printBrowserReport } = require('./fixtures/browser-report.cjs');
-
-const outputDirectory = mkdtempSync(join(tmpdir(), 'wic-check-shows-'));
-const bundlePath = join(__dirname, '..', 'dist', 'wic.min.js');
-const hash = bytes => createHash('sha256').update(bytes).digest('hex');
+import type { Page } from 'playwright';
+import { expect, test } from 'bun:test';
+import { browserFixture, monitor, hash, compare } from '../fixtures/browser';
+declare global {
+	interface Window {
+		nextCandidate?: number;
+		detachedShow: HTMLElement;
+		testMixedAnimations: CSSAnimation[];
+	}
+}
 const fixture = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>WIC show check</title>
 <link rel="icon" href="data:,"><script defer src="/wic.min.js"></script>
@@ -107,35 +105,17 @@ const fixture = `<!doctype html>
 <wic-cloner id="summary-cloner" template="summary-clone" location="#summary-location">Create summary</wic-cloner>
 </body></html>`;
 
-writeFileSync(join(outputDirectory, 'fixture.html'), fixture);
-const routes = new Map([['/fixture.html', { type: 'text/html; charset=utf-8', body: fixture }]]);
-const report = {
-	outputDirectory, bundlePath, behaviorChecks: {}, failures: [], diagnostics: [], pageErrors: [],
-	failedRequests: [], externalRequests: [], errors: [],
-};
-const server = createServer((request, response) => {
-	const route = routes.get(request.url);
-	response.writeHead(route ? 200 : 404, { 'Content-Type': route?.type ?? 'text/plain', 'Cache-Control': 'no-store' });
-	response.end(route?.body ?? 'Not found');
-});
-const launchArgs = [
-	'--headless=new', '--remote-debugging-pipe', '--no-startup-window',
-	`--user-data-dir=${join(outputDirectory, 'profile')}`,
-	'--enable-automation', '--no-first-run', '--no-default-browser-check',
-	'--disable-background-networking', '--disable-component-update', '--disable-default-apps',
-	'--disable-extensions', '--disable-sync', '--disable-dev-shm-usage',
-];
+const suite = browserFixture();
+const { routes, expectedHash } = suite;
+routes.set('/fixture.html', { type: 'text/html; charset=utf-8', body: fixture });
 
-function check(name, passed, actual) {
-	report.behaviorChecks[name] = Boolean(passed);
-	if (!passed) report.failures.push({ name, actual });
+async function settle(page: Page) {
+	await page.evaluate(() => new Promise<void>(resolve => {
+		requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+	}));
 }
 
-async function settle(page) {
-	await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-}
-
-async function click(page, id) {
+async function click(page: Page, id: string) {
 	await page.evaluate(id => {
 		const element = document.getElementById(id);
 		if (!element) throw new Error(`Missing click target #${id}`);
@@ -144,12 +124,12 @@ async function click(page, id) {
 	await settle(page);
 }
 
-async function inspect(page, ids) {
-	return page.evaluate(ids => ids.map(id => {
+async function inspect(page: Page, ids: string[]) {
+	return page.evaluate(ids => ids.map((id: string) => {
 		const element = document.getElementById(id);
-		if (!element) return { id, missing: true };
+		if (!element) throw new Error(`Missing display #${id}`);
 		const style = getComputedStyle(element);
-		const animation = element.getAnimations().find(item => item instanceof CSSAnimation && item.effect?.target === element);
+		const animation = element.getAnimations().find(item => item instanceof CSSAnimation && (item.effect as KeyframeEffect)?.target === element);
 		return {
 			id, text: element.textContent, error: element.classList.contains('error'),
 			style: element.getAttribute('style'), children: element.children.length,
@@ -160,17 +140,28 @@ async function inspect(page, ids) {
 	}), ids);
 }
 
-function values(previousText, currentText, previousNumber, currentNumber) {
+function values(previousText: string, currentText: string, previousNumber: number | string, currentNumber: number | string) {
 	return [JSON.stringify(previousText), JSON.stringify(currentText), String(previousNumber), String(currentNumber)];
 }
 
-function allShowsMatch(shows, text, cssValues, animationState = 'running') {
-	return shows.every(show => !show.missing && show.text === text && !show.error &&
-		show.style === null && show.children === 0 && JSON.stringify(show.values) === JSON.stringify(cssValues) &&
-		show.animation?.state === animationState);
+/** Verify the independently rendered text, CSS properties and playback state of each visible copy. */
+function expectShows(
+	label: string, shows: Awaited<ReturnType<typeof inspect>>, text: string, cssValues: string[], state: AnimationPlayState = 'running',
+) {
+	for (const show of shows) {
+		const target = `${label} #${show.id}`;
+
+		compare(target + '.text', show.text, text);
+		expect(show.error, target + '.error').toBe(false);
+		expect(show.style, target + '.inline style').toBeNull();
+		expect(show.children, target + '.children').toBe(0);
+		compare(target + '.CSS values', show.values, cssValues);
+		expect(show.animation?.state, target + '.playback').toBe(state);
+	}
 }
 
-async function runChecks(page) {
+// The actions share roll history and animation times, so they must run on one uninterrupted page.
+async function runChecks(page: Page) {
 	const rollShows = [
 		'visible-show', 'summary__visible-show', 'inner-summary__visible-show',
 		'outer__inner-summary__visible-show', 'slot__visible-show', 'inner-picker__visible-show',
@@ -183,9 +174,16 @@ async function runChecks(page) {
 
 	await page.waitForFunction(() => document.getElementById('outer__inner-summary__visible-show'));
 	const startup = await inspect(page, ['visible-show', 'summary__visible-show', 'clone-count', 'expression', 'unchanged']);
-	check('initialDisplaysAreSilent', startup.every(show => !show.missing && !show.error &&
-		show.animation?.state === 'paused' && show.animation.time === 0 && show.values.every(value => value === '')) &&
-		startup.map(show => show.text).join('|') === '||0|10|7', startup);
+	for (const show of startup) {
+
+		expect(show.error, 'show.error' + ' #' + show.id).toBe(false);
+		compare('show.animation?.state' + ' #' + show.id, show.animation?.state, 'paused');
+		expect(show.animation?.time, show.id).toBe(0);
+		for (const value of show.values) {
+			compare('initialDisplaysAreSilent', value, '');
+		}
+	}
+	compare('initial display text', startup.map(show => show.text), ['', '', '0', '10', '7']);
 
 	await click(page, 'slot');
 	await click(page, 'slot__source');
@@ -193,8 +191,12 @@ async function runChecks(page) {
 	await page.waitForFunction(() => document.getElementById('outer__inner-picker__visible-show'));
 	await click(page, 'other-gate');
 	const unchanged = await inspect(page, ['unchanged']);
-	check('unchangedExpressionDoesNotAnimate', unchanged[0]?.text === '7' && unchanged[0]?.animation?.state === 'paused' &&
-		unchanged[0]?.animation?.time === 0 && unchanged[0]?.values.every(value => value === ''), unchanged);
+	compare('unchanged[0]?.text', unchanged[0]?.text, '7');
+	compare('unchanged[0]?.animation?.state', unchanged[0]?.animation?.state, 'paused');
+	compare('unchanged[0]?.animation?.time', unchanged[0]?.animation?.time, 0);
+	for (const value of unchanged[0]!.values) {
+		compare('unchangedExpressionDoesNotAnimate', value, '');
+	}
 
 	// Set an unrelated animation well into playback. Rebuilding copies must continue it at that position.
 	await page.evaluate(ids => ids.forEach(id => {
@@ -205,14 +207,19 @@ async function runChecks(page) {
 	}), unrelatedShows);
 	await click(page, 'die');
 	const first = await inspect(page, rollShows);
-	check('firstRollAnimatesOriginalAndAllVisibleCopies', allShowsMatch(first, '4', values('4', '4', 4, 4)) &&
-		first.every(show => show.animation.time < 4000), first);
+	expectShows('firstRollAnimatesOriginalAndAllVisibleCopies', first, '4', values('4', '4', 4, 4));
+	for (const show of first) {
+		expect(Number(show.animation?.time), show.id).toBeLessThan(4000);
+	}
 	const unrelated = await inspect(page, unrelatedShows);
-	check('unrelatedPlaybackContinuesAcrossCopyRebuild', allShowsMatch(unrelated, '1', values('0', '1', 0, 1)) &&
-		unrelated.every(show => show.animation.time >= 7500), unrelated);
+	expectShows('unrelatedPlaybackContinuesAcrossCopyRebuild', unrelated, '1', values('0', '1', 0, 1));
+	for (const show of unrelated) {
+		expect(Number(show.animation?.time), show.id).toBeGreaterThanOrEqual(7500);
+	}
 	const hidden = await inspect(page, ['summary__hidden-show']);
-	check('hiddenMirrorRetainsLatestValues', hidden[0]?.text === '4' && hidden[0]?.animation === null &&
-		JSON.stringify(hidden[0]?.values) === JSON.stringify(values('4', '4', 4, 4)), hidden);
+	compare('hidden[0]?.text', hidden[0]?.text, '4');
+	compare('hidden[0]?.animation', hidden[0]?.animation, null);
+	compare('hidden[0]?.values', hidden[0]?.values, values('4', '4', 4, 4));
 
 	await page.evaluate(ids => ids.forEach(id => {
 		const element = document.getElementById(id);
@@ -222,131 +229,156 @@ async function runChecks(page) {
 	}), rollShows);
 	await click(page, 'die');
 	const repeated = await inspect(page, rollShows);
-	check('equalRollRestartsWhileInProgress', allShowsMatch(repeated, '4', values('4', '4', 4, 4)) &&
-		repeated.every(show => show.animation.time < 4000), repeated);
+	expectShows('equalRollRestartsWhileInProgress', repeated, '4', values('4', '4', 4, 4));
+	for (const show of repeated) {
+		expect(Number(show.animation?.time), show.id).toBeLessThan(4000);
+	}
 
 	const finished = await page.evaluate(ids => ids.map(id => {
 		const element = document.getElementById(id);
 		const animation = element?.getAnimations().find(item => item instanceof CSSAnimation);
 		if (!animation) return { id, missing: true };
 		animation.finish();
-		return { id, state: animation.playState, listed: element.getAnimations().includes(animation) };
+		return { id, state: animation.playState, listed: element!.getAnimations().includes(animation) };
 	}), rollShows);
-	check('noFillAnimationsFinishAndLeaveAnimationList',
-		finished.every(item => item.state === 'finished' && !item.listed), finished);
+	for (const item of finished) {
+		expect(item.state, 'item').toBe('finished');
+		expect(item.listed, 'item.listed').toBe(false);
+	}
 	await click(page, 'die');
 	const replay = await inspect(page, rollShows);
-	check('equalRollRestartsAfterNoFillCompletion', allShowsMatch(replay, '4', values('4', '4', 4, 4)) &&
-		replay.every(show => show.animation.time < 4000), replay);
+	expectShows('equalRollRestartsAfterNoFillCompletion', replay, '4', values('4', '4', 4, 4));
+	for (const show of replay) {
+		expect(Number(show.animation?.time), show.id).toBeLessThan(4000);
+	}
 
 	// The second four is already saved. Moving back to it must stop playback even though the text stays the same.
 	await click(page, 'reduce-roll');
 	const equalSaved = await inspect(page, rollShows);
-	check('savedEqualRollStopsPlayback', allShowsMatch(equalSaved, '4', values('4', '4', 4, 4), 'paused') &&
-		equalSaved.every(show => show.animation.time === 0), equalSaved);
+	expectShows('savedEqualRollStopsPlayback', equalSaved, '4', values('4', '4', 4, 4), 'paused');
+	for (const show of equalSaved) {
+		expect(show.animation?.time, show.id).toBe(0);
+	}
 	await click(page, 'reduce-roll');
 
 	await click(page, 'hidden-source');
 	const revealed = await inspect(page, ['summary__hidden-show']);
-	check('hiddenMirrorRevealsLatestValueSilently', allShowsMatch(revealed, '4', values('4', '4', 4, 4), 'paused') &&
-		revealed[0].animation.time === 0, revealed);
+	expectShows('hiddenMirrorRevealsLatestValueSilently', revealed, '4', values('4', '4', 4, 4), 'paused');
+	compare('revealed[0].animation.time', revealed[0]!.animation!.time, 0);
 
 	// The re-roll makes the wic-roll generate a five, so returning to a saved four also rebuilds the copies.
 	await page.evaluate(() => { window.nextCandidate = 1; });
 	await click(page, 'reroll');
 	const generated = await inspect(page, rollShows);
-	check('generatedRerollAnimatesFromSavedValue', allShowsMatch(generated, '5', values('4', '5', 4, 5)), generated);
+	expectShows('generatedRerollAnimatesFromSavedValue', generated, '5', values('4', '5', 4, 5));
 	const reroll = await inspect(page, ['reroll-count']);
-	check('rerollSuppliesItsCount', allShowsMatch(reroll, '1', values('0', '1', 0, 1)), reroll);
+	expectShows('rerollSuppliesItsCount', reroll, '1', values('0', '1', 0, 1));
 	await click(page, 'increment');
 	const increment = await inspect(page, ['increment-count']);
-	check('incrementSuppliesItsCount', allShowsMatch(increment, '1', values('0', '1', 0, 1)), increment);
+	expectShows('incrementSuppliesItsCount', increment, '1', values('0', '1', 0, 1));
 	await click(page, 'color-increment');
 	const colors = await inspect(page, ['color-show', 'color-summary__color-show']);
-	check('assignmentPlaysCssAddedByReactiveColors', allShowsMatch(colors, '1', values('0', '1', 0, 1)), colors);
+	expectShows('assignmentPlaysCssAddedByReactiveColors', colors, '1', values('0', '1', 0, 1));
 
 	// Hide one running animation and one completed count together. Chrome recreates both at their paused start.
 	await page.evaluate(() => {
-		const playing = document.getElementById('summary__hidden-show').getAnimations()
+		const playing = document.getElementById('summary__hidden-show')!.getAnimations()
 			.find(animation => animation instanceof CSSAnimation);
 		if (playing?.playState !== 'running') throw new Error('Expected playback before hiding the mirror.');
 		playing.currentTime = 8000;
 		const show = document.getElementById('summary__hidden-count');
-		show.getAnimations().find(animation => animation instanceof CSSAnimation).finish();
+		show!.getAnimations().find(animation => animation instanceof CSSAnimation)!.finish();
 	});
 	await click(page, 'hidden-source');
 	await click(page, 'hidden-source');
 	const interrupted = await inspect(page, ['summary__hidden-show']);
-	check('revealingMirrorDoesNotResumeInterruptedPlayback',
-		interrupted[0]?.animation?.state === 'paused' && interrupted[0].animation.time === 0, interrupted);
+	compare('interrupted[0]?.animation?.state', interrupted[0]?.animation?.state, 'paused');
+	compare('interrupted[0].animation.time', interrupted[0]!.animation!.time, 0);
 	const shownAgain = await page.evaluate(() => {
 		const show = document.getElementById('summary__hidden-count');
-		const style = getComputedStyle(show);
-		const animation = show.getAnimations().find(item => item instanceof CSSAnimation);
-		return { text: show.textContent, renderedNumber: style.getPropertyValue('--displayed-number').trim(),
+		const style = getComputedStyle(show!);
+		const animation = show!.getAnimations().find(item => item instanceof CSSAnimation);
+		return { text: show!.textContent, renderedNumber: style.getPropertyValue('--displayed-number').trim(),
 			previous: style.getPropertyValue('--wic-previous-number').trim(),
 			current: style.getPropertyValue('--wic-current-number').trim(), state: animation?.playState };
 	});
-	check('revealingCompletedMirrorKeepsItsValueAndProperties', shownAgain.text === '1' &&
-		shownAgain.renderedNumber === '1' && shownAgain.previous === '0' && shownAgain.current === '1' &&
-		shownAgain.state !== 'running', shownAgain);
+	compare('shownAgain.text', shownAgain.text, '1');
+	compare('shownAgain.renderedNumber', shownAgain.renderedNumber, '1');
+	compare('shownAgain.previous', shownAgain.previous, '0');
+	compare('shownAgain.current', shownAgain.current, '1');
+	expect(shownAgain.state, 'shownAgain.state').not.toBe('running');
 
 	await click(page, 'hidden-increment');
 	await click(page, 'hidden-increment');
 	const cssHidden = await inspect(page, ['css-show']);
-	await page.evaluate(() => { document.getElementById('runtime-visibility').sheet.cssRules[0].style.display = 'block'; });
+	await page.evaluate(() => {
+		(document.querySelector<HTMLStyleElement>('#runtime-visibility')!.sheet!.cssRules[0] as CSSStyleRule).style.display = 'block';
+	});
 	await settle(page);
 	const cssRevealed = await inspect(page, ['css-show']);
-	check('cssomRevealShowsLatestValueSilently', cssHidden[0]?.text === '2' && cssHidden[0]?.animation === null &&
-		JSON.stringify(cssHidden[0]?.values) === JSON.stringify(values('1', '2', 1, 2)) &&
-		allShowsMatch(cssRevealed, '2', values('1', '2', 1, 2), 'paused') && cssRevealed[0].animation.time === 0,
-		{ cssHidden, cssRevealed });
+	compare('cssHidden[0]?.text', cssHidden[0]?.text, '2');
+	compare('cssHidden[0]?.animation', cssHidden[0]?.animation, null);
+	compare('cssHidden[0]?.values', cssHidden[0]?.values, values('1', '2', 1, 2));
+	expectShows('cssomRevealShowsLatestValueSilently', cssRevealed, '2', values('1', '2', 1, 2), 'paused');
+	compare('cssRevealed[0].animation.time', cssRevealed[0]!.animation!.time, 0);
 	await click(page, 'hidden-increment');
 	const next = await inspect(page, ['css-show']);
-	check('firstVisibleAssignmentUsesLastHiddenValue', allShowsMatch(next, '3', values('2', '3', 2, 3)), next);
+	expectShows('firstVisibleAssignmentUsesLastHiddenValue', next, '3', values('2', '3', 2, 3));
 
 	// A detached display keeps its assigned text and values, with no deferred playback on reinsertion.
 	await page.evaluate(() => {
-		window.detachedShow = document.getElementById('css-show');
+		window.detachedShow = document.getElementById('css-show')!;
 		window.detachedShow.remove();
 	});
 	await click(page, 'hidden-increment');
-	await page.evaluate(() => document.getElementById('css-hidden').append(window.detachedShow));
+	await page.evaluate(() => document.getElementById('css-hidden')!.append(window.detachedShow));
 	await settle(page);
 	const reattached = await inspect(page, ['css-show']);
-	check('reattachedDisplayDoesNotResumeOrReplay', allShowsMatch(reattached, '4', values('3', '4', 3, 4), 'paused') &&
-		reattached[0].animation.time === 0, reattached);
+	expectShows('reattachedDisplayDoesNotResumeOrReplay', reattached, '4', values('3', '4', 3, 4), 'paused');
+	compare('reattached[0].animation.time', reattached[0]!.animation!.time, 0);
 
 	await click(page, 'reduce-roll');
 	const saved = await inspect(page, [...rollShows, 'summary__hidden-show']);
-	check('savedRollUpdatesPropertiesWithoutPlaybackOnRebuiltCopies',
-		allShowsMatch(saved, '4', values('5', '4', 5, 4), 'paused') && saved.every(show => show.animation.time === 0), saved);
+	expectShows('savedRollUpdatesPropertiesWithoutPlaybackOnRebuiltCopies', saved, '4', values('5', '4', 5, 4), 'paused');
+	for (const show of saved) {
+		expect(show.animation?.time, show.id).toBe(0);
+	}
 	const counters = await page.evaluate(() => ['saved-number', 'summary__saved-number'].map(id => {
-		const style = getComputedStyle(document.getElementById(id));
+		const style = getComputedStyle(document.getElementById(id)!);
 		return { id, previous: style.getPropertyValue('--wic-previous-number').trim(), counter: style.counterReset };
 	}));
-	check('pausedCountersShowSavedNumber', counters.every(item =>
-		item.previous === '5' && item.counter === 'rendered-value 4'), counters);
+	for (const item of counters) {
+		compare('item.previous', item.previous, '5');
+		compare('item.counter', item.counter, 'rendered-value 4');
+	}
 
 	await click(page, 'hide-roll');
 	const cleared = await inspect(page, [...rollShows, 'summary__hidden-show']);
-	check('noConsideredRollClearsValuesAndPlayback', cleared.every(show => !show.missing && show.text === '' && !show.error &&
-		show.values.every(value => value === '') && show.animation?.state !== 'running'), cleared);
+	for (const show of cleared) {
+
+		compare('show.text' + ' #' + show.id, show.text, '');
+		expect(show.error, 'show.error' + ' #' + show.id).toBe(false);
+		for (const value of show.values) {
+			compare('noConsideredRollClearsValuesAndPlayback', value, '');
+		}
+		expect(show.animation?.state, 'show.animation?.state' + ' #' + show.id).not.toBe('running');
+	}
 	await click(page, 'hide-roll');
 	const restored = await inspect(page, rollShows);
-	check('restoredRollAfterEmptyHistoryIsSilent', allShowsMatch(restored, '4', values('4', '4', 4, 4), 'paused'), restored);
+	expectShows('restoredRollAfterEmptyHistoryIsSilent', restored, '4', values('4', '4', 4, 4), 'paused');
 
 	await click(page, 'failure');
 	const failure = await inspect(page, ['expression']);
-	check('expressionFailureAnimatesEmptyString', failure[0]?.text === '' && failure[0]?.error &&
-		failure[0]?.animation?.state === 'running' &&
-		JSON.stringify(failure[0]?.values) === JSON.stringify(values('10', '', 10, 0)), failure);
+	compare('failure[0]?.text', failure[0]?.text, '');
+	expect(failure[0]?.error, 'failure[0]?.error').toBe(true);
+	compare('failure[0]?.animation?.state', failure[0]?.animation?.state, 'running');
+	compare('failure[0]?.values', failure[0]?.values, values('10', '', 10, 0));
 	await click(page, 'recovery');
 	const recovery = await inspect(page, ['expression']);
-	check('expressionRecoveryUsesEmptyPreviousValue', allShowsMatch(recovery, '14', values('', '14', 0, 14)), recovery);
+	expectShows('expressionRecoveryUsesEmptyPreviousValue', recovery, '14', values('', '14', 0, 14));
 	await click(page, 'typed-switch');
 	const typed = await inspect(page, ['typed']);
-	check('equalTextStillTracksChangedValueType', allShowsMatch(typed, '10', values('10', '10', 10, 0)), typed);
+	expectShows('equalTextStillTracksChangedValueType', typed, '10', values('10', '10', 10, 0));
 
 	await click(page, 'cloner');
 	const clone = await page.evaluate(() => {
@@ -357,93 +389,113 @@ async function runChecks(page) {
 			children: element?.children.length, style: element?.getAttribute('style') };
 	});
 	const cloneCount = await inspect(page, ['clone-count', 'resume-unchanged']);
-	check('newCloneStartsSilentAndExistingCountAnimates', clone.text === '7' && clone.state === 'paused' && clone.time === 0 &&
-		clone.property === '' && clone.children === 0 && clone.style === null &&
-		allShowsMatch([cloneCount[0]], '1', values('0', '1', 0, 1)) && cloneCount[1]?.animation?.state === 'paused' &&
-		cloneCount[1]?.animation?.time === 0 && cloneCount[1]?.values.every(value => value === ''),
-		{ clone, cloneCount });
+	compare('clone.text', clone.text, '7');
+	expect(clone.state, 'clone').toBe('paused');
+	compare('clone.time', clone.time, 0);
+	compare('clone.property', clone.property, '');
+	compare('clone.children', clone.children, 0);
+	compare('clone.style', clone.style, null);
+	expectShows('newCloneStartsSilentAndExistingCountAnimates', [cloneCount[0]!], '1', values('0', '1', 0, 1));
+	compare('cloneCount[1]?.animation?.state', cloneCount[1]?.animation?.state, 'paused');
+	compare('cloneCount[1]?.animation?.time', cloneCount[1]?.animation?.time, 0);
+	for (const value of cloneCount[1]!.values!) {
+		compare('newCloneStartsSilentAndExistingCountAnimates', value, '');
+	}
 
 	await click(page, 'float-die');
 	const floating = await inspect(page, ['float-show']);
-	check('floatRollWorksWithoutCounterOrTallies', allShowsMatch(floating, '0', values('0', '0', 0, 0)), floating);
+	expectShows('floatRollWorksWithoutCounterOrTallies', floating, '0', values('0', '0', 0, 0));
 	await click(page, 'integer-alone');
 	await click(page, 'float-alone');
 	const alone = await page.evaluate(() => ['integer-alone', 'float-alone'].map(id => ({
-		id, locked: document.getElementById(id).classList.contains('locked'),
-		error: document.getElementById(id).classList.contains('error'),
+		id, locked: document.getElementById(id)!.classList.contains('locked'),
+		error: document.getElementById(id)!.classList.contains('error'),
 	})));
-	check('integerAndFloatRollsWorkWithoutOutputs', alone.every(item => item.locked && !item.error), alone);
+	for (const item of alone) {
+		expect(item.locked, 'item.locked').toBe(true);
+		expect(item.error, 'item.error').toBe(false);
+	}
 
 	await click(page, 'fresh-picker');
 	await page.waitForFunction(() => document.getElementById('fresh-picker__fresh-count'));
 	const fresh = await page.evaluate(() => {
 		const element = document.getElementById('fresh-picker__fresh-count');
-		const animation = element.getAnimations().find(item => item instanceof CSSAnimation);
-		return { text: element.textContent,
-			renderedNumber: getComputedStyle(element).getPropertyValue('--displayed-number').trim(),
-			counter: getComputedStyle(element).counterReset,
-			pseudo: getComputedStyle(element, '::after').content, state: animation?.playState, time: animation?.currentTime };
+		const animation = element!.getAnimations().find(item => item instanceof CSSAnimation);
+		return { text: element!.textContent,
+			renderedNumber: getComputedStyle(element!).getPropertyValue('--displayed-number').trim(),
+			counter: getComputedStyle(element!).counterReset,
+			pseudo: getComputedStyle(element!, '::after').content, state: animation?.playState, time: animation?.currentTime };
 	});
-	check('newCopyShowsCurrentAnimatedNumberSilently', fresh.text === '1' && fresh.renderedNumber === '1' &&
-		fresh.counter === 'rendered-value 1' && fresh.pseudo === 'counter(rendered-value)' && fresh.state !== 'running', fresh);
+	compare('fresh.text', fresh.text, '1');
+	compare('fresh.renderedNumber', fresh.renderedNumber, '1');
+	compare('fresh.counter', fresh.counter, 'rendered-value 1');
+	compare('fresh.pseudo', fresh.pseudo, 'counter(rendered-value)');
+	expect(fresh.state, 'fresh.state').not.toBe('running');
 	await click(page, 'summary-cloner');
 	await page.waitForFunction(() => document.getElementById('late-summary__fresh-count'));
 	const freshMirror = await page.evaluate(() => {
 		const element = document.getElementById('late-summary__fresh-count');
-		const animation = element.getAnimations().find(item => item instanceof CSSAnimation);
-		return { text: element.textContent,
-			renderedNumber: getComputedStyle(element).getPropertyValue('--displayed-number').trim(),
-			counter: getComputedStyle(element).counterReset,
-			pseudo: getComputedStyle(element, '::after').content, state: animation?.playState, time: animation?.currentTime };
+		const animation = element!.getAnimations().find(item => item instanceof CSSAnimation);
+		return { text: element!.textContent,
+			renderedNumber: getComputedStyle(element!).getPropertyValue('--displayed-number').trim(),
+			counter: getComputedStyle(element!).counterReset,
+			pseudo: getComputedStyle(element!, '::after').content, state: animation?.playState, time: animation?.currentTime };
 	});
-	check('newMirrorShowsCurrentAnimatedNumberSilently', freshMirror.text === '1' && freshMirror.renderedNumber === '1' &&
-		freshMirror.counter === 'rendered-value 1' && freshMirror.pseudo === 'counter(rendered-value)' &&
-		freshMirror.state !== 'running', freshMirror);
+	compare('freshMirror.text', freshMirror.text, '1');
+	compare('freshMirror.renderedNumber', freshMirror.renderedNumber, '1');
+	compare('freshMirror.counter', freshMirror.counter, 'rendered-value 1');
+	compare('freshMirror.pseudo', freshMirror.pseudo, 'counter(rendered-value)');
+	expect(freshMirror.state, 'freshMirror.state').not.toBe('running');
 
 	await click(page, 'private-picker');
 	await page.waitForFunction(() => document.getElementById('private-picker__private-show'));
 	const privateBefore = await inspect(page, ['private-picker__private-show']);
 	await click(page, 'private-trigger');
 	const privateAfter = await inspect(page, ['private-picker__private-show']);
-	check('detachedPickerOriginalUpdatesVisibleCopy', privateBefore[0]?.text === '' && !privateBefore[0]?.error &&
-		allShowsMatch(privateAfter, '4', values('4', '4', 4, 4)), { privateBefore, privateAfter });
+	compare('privateBefore[0]?.text', privateBefore[0]?.text, '');
+	expect(privateBefore[0]?.error, 'privateBefore[0]?.error').toBe(false);
+	expectShows('detachedPickerOriginalUpdatesVisibleCopy', privateAfter, '4', values('4', '4', 4, 4));
 
 	// Two same-name animations exchange their authored paused/running states between assignments.
 	const mixedInitial = await page.evaluate(() => {
 		const element = document.getElementById('mixed-show');
-		window.testMixedAnimations = element.getAnimations().filter(item => item instanceof CSSAnimation);
+		window.testMixedAnimations = element!.getAnimations().filter(item => item instanceof CSSAnimation);
 		const [paused, running] = window.testMixedAnimations;
 		if (!paused || !running) return { missing: true };
 		running.currentTime = 8000;
 		return { names: [paused.animationName, running.animationName], states: [paused.playState, running.playState] };
 	});
 	await click(page, 'mixed-increment');
-	const mixedFirst = await page.evaluate(() => window.testMixedAnimations.map(animation => ({
+	const mixedFirst = await page.evaluate(() => window.testMixedAnimations.map((animation: CSSAnimation) => ({
 		state: animation.playState, time: animation.currentTime,
 	})));
 	const mixedBefore = await page.evaluate(() => {
 		const element = document.getElementById('mixed-show');
-		element.classList.add('swapped');
-		const authored = getComputedStyle(element).animationPlayState;
-		window.testMixedAnimations.forEach(animation => { animation.currentTime = 8000; });
-		return { authored, animations: window.testMixedAnimations.map(animation => ({
+		element!.classList.add('swapped');
+		const authored = getComputedStyle(element!).animationPlayState;
+		window.testMixedAnimations.forEach((animation: CSSAnimation) => { animation.currentTime = 8000; });
+		return { authored, animations: window.testMixedAnimations.map((animation: CSSAnimation) => ({
 			state: animation.playState, time: animation.currentTime,
 		})) };
 	});
 	await click(page, 'mixed-increment');
 	const mixedAfter = await page.evaluate(() => ({
-		text: document.getElementById('mixed-show').textContent,
-		authored: getComputedStyle(document.getElementById('mixed-show')).animationPlayState,
-		animations: window.testMixedAnimations.map(animation => ({ state: animation.playState, time: animation.currentTime })),
+		text: document.getElementById('mixed-show')!.textContent,
+		authored: getComputedStyle(document.getElementById('mixed-show')!).animationPlayState,
+		animations: window.testMixedAnimations.map((animation: CSSAnimation) => ({ state: animation.playState, time: animation.currentTime })),
 	}));
-	check('authoredPauseStateSwapSelectsOnlyTheNewlyPausedAnimation',
-		JSON.stringify(mixedInitial.names) === JSON.stringify(['pulse', 'pulse']) &&
-		JSON.stringify(mixedInitial.states) === JSON.stringify(['paused', 'running']) &&
-		mixedFirst[0]?.state === 'running' && mixedFirst[0]?.time < 4000 && mixedFirst[1]?.time >= 7500 &&
-		mixedBefore.authored === 'running, paused' && mixedAfter.authored === 'running, paused' &&
-		mixedAfter.text === '2' && mixedAfter.animations[0]?.state === 'running' && mixedAfter.animations[0]?.time >= 7500 &&
-		mixedAfter.animations[1]?.state === 'running' && mixedAfter.animations[1]?.time < 4000,
-		{ mixedInitial, mixedFirst, mixedBefore, mixedAfter });
+	compare('mixedInitial.names', mixedInitial.names, ['pulse', 'pulse']);
+	compare('mixedInitial.states', mixedInitial.states, ['paused', 'running']);
+	compare('mixedFirst[0]?.state', mixedFirst[0]?.state, 'running');
+	expect(Number(mixedFirst[0]?.time), 'mixedFirst[0]?.time').toBeLessThan(4000);
+	expect(Number(mixedFirst[1]?.time), 'mixedFirst[1]?.time').toBeGreaterThanOrEqual(7500);
+	compare('mixedBefore.authored', mixedBefore.authored, 'running, paused');
+	compare('mixedAfter.authored', mixedAfter.authored, 'running, paused');
+	compare('mixedAfter.text', mixedAfter.text, '2');
+	compare('mixedAfter.animations[0]?.state', mixedAfter.animations[0]?.state, 'running');
+	expect(Number(mixedAfter.animations[0]?.time), 'Number(mixedAfter.animations[0]?.time)').toBeGreaterThanOrEqual(7500);
+	compare('mixedAfter.animations[1]?.state', mixedAfter.animations[1]?.state, 'running');
+	expect(Number(mixedAfter.animations[1]?.time), 'Number(mixedAfter.animations[1]?.time)').toBeLessThan(4000);
 
 	// The number and text properties must be valid CSS values in Chrome, including escaped strings and non-finite numbers.
 	const escaped = '"a\\a \\"\\\\b"';
@@ -454,36 +506,21 @@ async function runChecks(page) {
 		{ text: 'NaN', properties: values('-Infinity', 'NaN', -2147483648, 0) },
 		{ text: '-1.25', properties: values('NaN', '-1.25', 0, -1.25) },
 	];
-	const specialObservations = [];
+
 	for (const { text, properties } of specialCases) {
 		await click(page, 'special-increment');
 		const shows = await inspect(page, ['special-values']);
-		specialObservations.push({ expected: { text, properties }, shows, passed: allShowsMatch(shows, text, properties) });
+		expectShows('CSS conversion ' + text, shows, text, properties);
 	}
-	check('cssTextEscapingAndNumericConversions', specialObservations.every(item => item.passed), specialObservations);
 }
 
-(async () => {
-	let browser;
-	let context;
+test('show assignments, animated copies and playback transitions', async () => {
+	const { browser, origin } = suite;
+	const context = await browser.newContext({ serviceWorkers: 'block' });
 	try {
-		const bundle = readFileSync(bundlePath);
-		report.bundleHash = hash(bundle);
-		routes.set('/wic.min.js', { type: 'application/javascript; charset=utf-8', body: bundle });
-		report.browserExecutable = await ensureChrome();
-		await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
-		const origin = `http://127.0.0.1:${server.address().port}`;
-		browser = await chromium.launch({
-			executablePath: report.browserExecutable, ignoreDefaultArgs: true, args: launchArgs, timeout: 20000,
-		});
-		report.browserVersion = browser.version();
-		const cdp = await browser.newBrowserCDPSession();
-		report.commandLine = (await cdp.send('Browser.getBrowserCommandLine')).arguments;
-		await cdp.detach();
-		context = await browser.newContext({ serviceWorkers: 'block' });
 		// Each draw uses the lower bound unless the check supplies a different candidate for that draw.
 		await context.addInitScript(() => {
-			Object.defineProperty(crypto, 'getRandomValues', { value: array => {
+			Object.defineProperty(crypto, 'getRandomValues', { value: (array: Uint32Array) => {
 				array.fill(0);
 				array[1] = window.nextCandidate ?? 0;
 				window.nextCandidate = 0;
@@ -491,48 +528,26 @@ async function runChecks(page) {
 			} });
 		});
 		const page = await context.newPage();
-		page.setDefaultTimeout(10000);
-		page.on('pageerror', error => report.pageErrors.push(error.message));
+		const errors = await monitor(page, origin);
+		const diagnostics: { type: string; text: string }[] = [];
 		page.on('console', message => {
 			if (message.type() === 'error' || message.type() === 'warning') {
-				report.diagnostics.push({ type: message.type(), text: message.text() });
+				diagnostics.push({ type: message.type(), text: message.text() });
 			}
-		});
-		page.on('requestfailed', request => report.failedRequests.push(request.url()));
-		await page.route('**/*', route => {
-			if (new URL(route.request().url()).origin === origin) return route.continue();
-			report.externalRequests.push(route.request().url());
-			return route.abort();
 		});
 		const [response] = await Promise.all([
 			page.waitForResponse(`${origin}/wic.min.js`), page.goto(`${origin}/fixture.html`, { waitUntil: 'load' }),
 		]);
-		report.servedBundleHash = hash(await response.body());
+		expect(hash(await response.body()), 'served bundle').toBe(expectedHash);
 		await runChecks(page);
-		check('onlyExpectedExpressionDiagnostic', report.diagnostics.length > 0 && report.diagnostics.every(message =>
-			message.type === 'error' && message.text.includes('wic-show#expression') &&
-			message.text.includes('selected could not find a target with ID "missing"')), report.diagnostics);
-	} catch (error) { report.errors.push(error.stack); }
-	finally {
-		const closeServer = () => server.listening && new Promise((resolve, reject) =>
-			server.close(error => error ? reject(error) : resolve()));
-		for (const close of [() => context?.close(), () => browser?.close(), closeServer]) {
-			try { await close(); } catch (error) { report.errors.push(error.stack); }
+		expect(diagnostics.length, 'diagnostics.length').toBeGreaterThan(0);
+		for (const message of diagnostics) {
+			expect(message.type, 'expression diagnostic').toBe('error');
+			expect(message.text.slice(0, 500)).toContain('wic-show#expression');
+			expect(message.text.slice(0, 500)).toContain('selected could not find a target with ID "missing"');
 		}
-		try { report.finalBundleHash = hash(readFileSync(bundlePath)); } catch (error) { report.errors.push(error.stack); }
-		report.checks = {
-			correctBrowser: report.browserVersion === CHROME_VERSION,
-			noExperimentalFlags: Boolean(report.commandLine) && !report.commandLine.some(argument =>
-				/^--(enable-features|enable-blink-features|js-flags|enable-experimental)/.test(argument)),
-			behavior: Object.keys(report.behaviorChecks).length === 35 && Object.values(report.behaviorChecks).every(Boolean),
-			exactUnchangedBundle: Boolean(report.bundleHash) && report.bundleHash === report.servedBundleHash &&
-				report.bundleHash === report.finalBundleHash,
-			noRuntimeOrHarnessErrors: report.errors.length === 0 && report.pageErrors.length === 0,
-			noFailedOrExternalRequests: report.failedRequests.length === 0 && report.externalRequests.length === 0,
-		};
-		report.passed = Object.values(report.checks).every(Boolean);
-		if (!report.passed) process.exitCode = 1;
-		writeFileSync(join(outputDirectory, 'report.json'), JSON.stringify(report, null, 2) + '\n');
-		printBrowserReport(report);
+		expect(errors[0]).toBeUndefined();
+	} finally {
+		await context.close();
 	}
-})();
+}, 90000);
