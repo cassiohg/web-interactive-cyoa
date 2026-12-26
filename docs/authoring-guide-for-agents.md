@@ -380,7 +380,7 @@ Add bare `animate` to a `wic-roll` to show temporary numbers on its paired displ
 <p>Damage <wic-show expression="damage"></wic-show></p>
 ```
 
-The attack changes immediately and every 30 ms through 270 ms. Each temporary number differs from the preceding one and uses the roll's bounds and numeric mode. Temporary numbers leave history, generation restrictions and state-change logs alone. At 300 ms the attack and damage show the actual result. Only that assignment can play CSS via `wic-show` with its own `animate`, using the preceding actual value. CSS playback can continue after WIC accepts clicks again.
+The attack changes immediately and every 60 ms through 540 ms. Each temporary number differs from the preceding one and uses the roll's bounds and numeric mode. Temporary numbers leave history, generation restrictions and state-change logs alone. At 600 ms the attack and damage show the actual result. Only that assignment can play CSS via `wic-show` with its own `animate`, using the preceding actual value. CSS playback can continue after WIC accepts clicks again.
 
 An ordinary roll, re-roll or change to either limit animates once when it generates the last considered result, even if that number repeats. Saved results return immediately. At least one original paired display must be connected with no `display: none` on itself or an ancestor. Each eligible linked roll animates independently within one shared interval. WIC ignores clicks across the game and pauses expression and freeze evaluation. All participants' counts, contributions, tallies and locks take effect together at the end.
 

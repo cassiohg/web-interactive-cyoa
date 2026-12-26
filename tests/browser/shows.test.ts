@@ -586,7 +586,7 @@ test('animated linked results, copies, repeated results, freeze and CSS replay',
 		await press('attack');
 		let previous = '';
 		for (let step = 0; step < 10; step++) {
-			if (step) await page.clock.runFor(30);
+			if (step) await page.clock.runFor(60);
 			const values = await read();
 			const current = values[2]!;
 			expect(current).toMatch(/^[45]$/);
@@ -597,7 +597,7 @@ test('animated linked results, copies, repeated results, freeze and CSS replay',
 		}
 		expect((await inspect(page, ['result']))[0]!.animation?.state).toBe('paused');
 		expect(await page.locator('#attack').getAttribute('class') ?? '').not.toContain('locked');
-		await page.clock.runFor(29);
+		await page.clock.runFor(59);
 		expect((await read())[5]).toBe('0');
 		await page.clock.runFor(1);
 		expect(await read()).toEqual(['7', '1', '4', '4', '4', '6', '0', '0']);
@@ -605,7 +605,7 @@ test('animated linked results, copies, repeated results, freeze and CSS replay',
 		expect(await page.locator('#choice').getAttribute('class')).toContain('frozen');
 		await press('again');
 		expect((await read())[6]).toBe('0');
-		await page.clock.runFor(300);
+		await page.clock.runFor(600);
 		expect((await read())[6]).toBe('1');
 		expect(await page.locator('#result').evaluate(el => el.getAnimations().some(a =>
 			a instanceof CSSAnimation && a.playState === 'running'))).toBe(true);
@@ -642,7 +642,7 @@ test('limit changes animate only newly generated end positions', async () => {
 		const counts = async () => (await page.locator('wic-show').allTextContents()).slice(1);
 		for (let i = 0; i < 3; i++) {
 			await press('die');
-			await page.clock.runFor(300);
+			await page.clock.runFor(600);
 		}
 		await press('reduce');
 		await press('skip');
@@ -653,7 +653,7 @@ test('limit changes animate only newly generated end positions', async () => {
 		await press('reduce');
 		expect(await counts()).toEqual(['0', '3']);
 		await press('restrict');
-		await page.clock.runFor(299);
+		await page.clock.runFor(599);
 		expect(await counts()).toEqual(['0', '3']);
 		await page.clock.runFor(1);
 		expect(await counts()).toEqual(['2', '3']);
@@ -662,7 +662,7 @@ test('limit changes animate only newly generated end positions', async () => {
 		await press('skip');
 		expect(await counts()).toEqual(['3', '1']);
 		await press('reduce');
-		await page.clock.runFor(299);
+		await page.clock.runFor(599);
 		expect(await counts()).toEqual(['3', '1']);
 		await page.clock.runFor(1);
 		expect(await counts()).toEqual(['3', '3']);

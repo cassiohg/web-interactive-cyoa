@@ -924,7 +924,7 @@ When generating floating-point numbers, WIC divides the candidate by `2 ** 53` a
 
 ### Animating a roll
 
-With `animate` on a `wic-roll`, WIC shows temporary numbers for 300 ms on the [`wic-show` elements paired with it](#choosing-the-displayed-value). The paired elements need no `animate` attribute of their own.
+With `animate` on a `wic-roll`, WIC shows temporary numbers for 600 ms on the [`wic-show` elements paired with it](#choosing-the-displayed-value). The paired elements need no `animate` attribute of their own.
 
 ```html
 <wic-roll id="attack" min="1" max="6" counter="damage" animate>Roll</wic-roll>
@@ -932,15 +932,15 @@ With `animate` on a `wic-roll`, WIC shows temporary numbers for 300 ms on the [`
 <wic-show expression="damage"></wic-show>
 ```
 
-Suppose the first roll was `3` and the next roll generates `5`. The paired `wic-show` cycles through temporary numbers while the `wic-show` reading `damage` continues to show `3`. At 300 ms the paired `wic-show` displays `5`. WIC then applies the new contribution, so the second `wic-show` also displays `5`.
+Suppose the first roll was `3` and the next roll generates `5`. The paired `wic-show` cycles through temporary numbers while the `wic-show` reading `damage` continues to show `3`. At 600 ms the paired `wic-show` displays `5`. WIC then applies the new contribution, so the second `wic-show` also displays `5`.
 
 WIC plays one roll animation when an ordinary roll, a [re-roll](#choosing-a-result-to-skip) or a [change to either limit](#minimum-number-of-saved-results) generates the last considered result. This applies even if WIC generates several numbers in the update or the new result equals the preceding result. Returning to a saved result is immediate.
 
 WIC starts the animation only if at least one original paired `wic-show` is connected and neither it nor an ancestor has `display: none`. A visible [summary mirror](#mirror-synchronization) or [picker copy](#display-and-clicks) alone cannot cause a delay. If no roll in the update animates, WIC applies the update immediately.
 
 1. WIC disables click handling and pauses reactive expression and freeze evaluation throughout the game. WIC generates and saves the actual results under the [usual rules](#generating-a-result). The roll's changes to counts, counter contributions, tallies and locks wait until the animation ends.
-2. WIC displays the first temporary number immediately and another every 30 ms through 270 ms. At each step, every `wic-show` paired with that `wic-roll` and all its copies display the same number.
-3. At 300 ms WIC replaces the temporary number with the last considered result, the same number the `wic-roll` contributes to its `counter` when configured. WIC resumes [reactivity](#reactivity) and applies the roll's changes together. The update follows the same rules for selection and freeze as it would without the animation. WIC accepts clicks again after the update settles.
+2. WIC displays the first temporary number immediately and another every 60 ms through 540 ms. At each step, every `wic-show` paired with that `wic-roll` and all its copies display the same number.
+3. At 600 ms WIC replaces the temporary number with the last considered result, the same number the `wic-roll` contributes to its `counter` when configured. WIC resumes [reactivity](#reactivity) and applies the roll's changes together. The update follows the same rules for selection and freeze as it would without the animation. WIC accepts clicks again after the update settles.
 
 WIC chooses temporary numbers at random within the inclusive bounds `min` and `max`, using integers or floating-point numbers according to the `wic-roll`'s generation mode. Consecutive temporary numbers must differ even when `different` is absent. WIC need not use `crypto.getRandomValues()` to choose temporary numbers. WIC ignores the `unique` pool entirely when choosing them, so they can include numbers already drawn and never consume a place in the pool.
 
@@ -954,7 +954,7 @@ Each item in the optional `link` [list](#list-attributes) supplies one link labe
 
 WIC settles pending reactive updates before accepting a click. A `wic-roll` can act only when its required settings are valid and it is unfrozen and unlocked. If the clicked `wic-roll` can act, the participants are that element and every other `wic-roll` that can act and shares at least one link label with it. WIC determines the participants before generation, generates one result per participant in an unspecified sequence and applies all changes in one game-state update.
 
-WIC checks each participant's own `animate` attribute and paired displays to determine whether it [animates](#animating-a-roll). All qualifying participants animate simultaneously, each with its own sequence of temporary numbers. If any participant animates, WIC applies all participants' results together at the end of the same 300 ms interval.
+WIC checks each participant's own `animate` attribute and paired displays to determine whether it [animates](#animating-a-roll). All qualifying participants animate simultaneously, each with its own sequence of temporary numbers. If any participant animates, WIC applies all participants' results together at the end of the same 600 ms interval.
 
 ### `wic-roll` and `wic-reroll` contributions
 

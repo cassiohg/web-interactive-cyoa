@@ -769,7 +769,7 @@
 				<div class="example">
 					<div class="preview">
 						<h3>Animate a roll</h3>
-						<p>Watch the attack change every 30 ms. Damage updates after 300 ms when the attack settles.</p>
+						<p>Watch the attack change every 60 ms. Damage updates after 600 ms when the attack settles.</p>
 						<div class="demo">
 							<template id="example-roll-animation">
 								<wic-roll id="attack" min="1" max="6" counter="damage" animate>
@@ -786,7 +786,7 @@
 					</figure>
 				</div>
 				<p>Ordinary rolls, re-rolls and changes to either limit animate when WIC generates the last considered result, even when it repeats. A saved result returns immediately. At least one original paired <code>wic-show</code> must be connected and have no <code>display: none</code> on itself or its ancestors. Copies alone cannot start the animation.</p>
-				<p>Each eligible linked roll shows its own temporary numbers on all paired displays and copies. All participants share one 300 ms interval. WIC ignores clicks throughout the game and pauses expressions and freeze evaluation. Counts, locks, tallies and counters update together at the end.</p>
+				<p>Each eligible linked roll shows its own temporary numbers on all paired displays and copies. All participants share one 600 ms interval. WIC ignores clicks throughout the game and pauses expressions and freeze evaluation. Counts, locks, tallies and counters update together at the end.</p>
 				<div class="example">
 					<div class="preview">
 						<h3>Live example</h3>
@@ -821,7 +821,7 @@
 						<tr><th scope="row"><code>reroll-limit</code></th><td>An optional reactive expression that caps the number of considered re-rolls across all <code>wic-reroll</code> elements paired with this <code>wic-roll</code>. It follows the same cap validation and fallback as <code>limit</code>. When <code>reroll-limit</code> decreases below the amount of re-rolls, only the first re-rolls are considered but the others are kept saved so they can be reconsidered if this limit increases again.</td></tr>
 						<tr><th scope="row"><code>counter</code></th><td>Optional. An unquoted counter label that receives the last considered result. WIC discards an invalid label and logs the error. Any <code>wic-roll</code> may generate without a counter, tallies or a paired <code>wic-show</code>.</td></tr>
 						<tr><th scope="row"><code>min</code>, <code>max</code></th><td>Required finite numeric bounds. The minimum must be strictly less than the maximum and a blank value becomes zero.</td></tr>
-						<tr><th scope="row"><code>animate</code></th><td>Bare. Shows temporary numbers in the roll's range and numeric mode for 300 ms. Consecutive temporary numbers differ. They leave history and the unique pool intact.</td></tr>
+						<tr><th scope="row"><code>animate</code></th><td>Bare. Shows temporary numbers in the roll's range and numeric mode for 600 ms. Consecutive temporary numbers differ. They leave history and the unique pool intact.</td></tr>
 						<tr><th scope="row"><code>float</code></th><td>Bare. Uses floating-point draws even with integer bounds. By default, two integer bounds give integer draws that include both endpoints. A <code>wic-roll</code> that generates floating-point numbers ignores <code>unique</code> and <code>tallies</code>, removing <code>tallies</code> even with <code>keep-configurations</code> active. Other elements can still copy the saved string.</td></tr>
 						<tr><th scope="row"><code>unique</code></th><td>Bare. Draws each integer from the configured range once per pool. Every generated number is consumed, even when re-rolled. The next generation after pool exhaustion starts a fresh pool. Ignored in floating-point mode.</td></tr>
 						<tr><th scope="row"><code>different</code></th><td>Bare. Excludes the immediately preceding generated number from the next generation, including the first draw of a fresh unique pool and floating-point draws.</td></tr>

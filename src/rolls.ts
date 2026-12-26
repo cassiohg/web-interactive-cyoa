@@ -287,7 +287,7 @@ function animateRolls(state: WicState, rolls: readonly Roll[], apply: () => void
 			if (++step === 10) return finishRollAnimation(state);
 			for (const [roll, previous] of numbers) numbers.set(roll, displayTemporaryNumber(state, roll, previous));
 			synchronizeDisplayCopies(state);
-		}, 30);
+		}, 60);
 		state.rollAnimation = { timer, numbers, finish: [] };
 	}
 
