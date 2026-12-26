@@ -70,30 +70,31 @@ WIC prepares expressions and lists in this order during each initialization, inc
 
 ## Placeholder replacement
 
-WIC resolves a `placeholder` in cloned template content using the contents of a supplied `replacement` with the same `for` value. An instance supplies replacements through its direct `replacement` children.
+A template uses a placeholder (`<p?>`) to mark where content goes. An instance supplies that content in a replacement (`<r!>`) that is a direct child of the instance. WIC replaces each `<p?>` in the cloned template with a deep copy of the contents of the `<r!>` with the same `for` value.
 
-A `replacement` or `placeholder` without `for` attribute is ignored. If several direct `replacement` share a `for`, the last one in DOM order wins. A template may have several same-for placeholders, each receives a deep clone of the source's content. When no replacement matches, WIC removes the placeholder wrapper and promotes its own children as default content. Thus same-for placeholders may offer different defaults while using the same supplied replacement when present.
+WIC ignores `<p?>` and `<r!>` elements without a `for` attribute. If several direct `<r!>` children share a `for` value, the last one in DOM order wins. When no replacement matches, WIC removes the placeholder wrapper and promotes its own children as default content. Placeholders with the same `for` value can therefore have different defaults while sharing a single replacement.
 
-Placeholder replacement happens before nested instances are expanded. A parent can therefore forward content by placing one of its placeholders inside a replacement intended for a nested instance:
+Placeholder replacement happens before nested instances are expanded. A parent can therefore forward content by placing one of its placeholders inside a replacement intended for a nested instance.
+
 ```html
 <template id="my-day">
 	<my-choice>
-		<replacement for="title">
-			<placeholder for="first-title">Rope</placeholder>
-		</replacement>
+		<r! for="title">
+			<p? for="first-title">Rope</p?>
+		</r!>
 	</my-choice>
 </template>
 
 <template id="my-choice">
-	<h2><placeholder for="title">Untitled choice</placeholder></h2>
+	<h2><p? for="title">Untitled choice</p?></h2>
 </template>
 
 <my-day>
-	<replacement for="first-title">Tent</replacement>
+	<r! for="first-title">Tent</r!>
 </my-day>
 ```
 
-`my-day` first resolves `first-title` while preserving the surrounding `replacement for="title"`. The nested `my-choice` then reads that surviving direct replacement and resolves its own `title` placeholder. Alternating placeholder and replacement layers forward content through nested template scopes without an extra scope attribute.
+`my-day` first replaces `<p? for="first-title">` with `Tent`, preserving the surrounding `<r! for="title">`. The nested `my-choice` then uses that replacement to fill `<p? for="title">`, so the heading reads `Tent`. Alternating placeholder and replacement layers forward content through nested template scopes without an extra scope attribute.
 
 Every placeholder already in a cloned template scope belongs to that template, including one inside a replacement for a nested instance. The nested expansion then establishes the nested scope from the surviving replacement elements.
 
@@ -103,13 +104,13 @@ A template declares the strings to substitute in its `arguments` attribute. An i
 
 ```html
 <template id="my-choice" arguments="color;price" class="color" colors="shine: color > 0">
-	<placeholder for="name"></placeholder>
+	<p? for="name"></p?>
 	<wic-show expression="price/(1+color)"></wic-show>
 </template>
 
 <my-choice id="first">
 	<arguments color="red" price="10"></arguments>
-	<replacement for="name">Option A</replacement>
+	<r! for="name">Option A</r!>
 </my-choice>
 ```
 
@@ -135,15 +136,15 @@ A template can specialize another template by naming its exact saved ID in the `
 
 ```html
 <template id="base-choice">
-	<placeholder for="name"></placeholder> <placeholder for="value"></placeholder>
+	<p? for="name"></p?> <p? for="value"></p?>
 </template>
 <template id="named-choice" inherit="base-choice">
-	<replacement for="name"><placeholder for="salutation">Mr.</placeholder> <placeholder for="name"></placeholder></replacement>
+	<r! for="name"><p? for="salutation">Mr.</p?> <p? for="name"></p?></r!>
 </template>
 
 <named-choice>
-	<replacement for="name">Bob</replacement>
-	<replacement for="value">10</replacement>
+	<r! for="name">Bob</r!>
+	<r! for="value">10</r!>
 </named-choice>
 ```
 
@@ -157,7 +158,7 @@ The instance supplies the initial replacements and arguments. Starting with the 
 
 1. Resolve placeholders in a copy of the template's saved content using all incoming replacements.
 2. Apply this template's [argument declarations](#template-arguments) to the defaults it supplies and the resulting content. Keep the incoming values for expressions and lists before forwarding any overrides to the base.
-3. If the template names a base, collect the surviving direct `replacement` and `arguments` children, including those promoted from placeholder defaults. The last replacement for each `for` and the last value for each argument name override the corresponding incoming content or value, even when empty. Forward the result to the base along with all other incoming replacements and arguments.
+3. If the template names a base, collect the surviving direct `<r!>` and `<arguments>` children, including those promoted from placeholder defaults. The last replacement for each `for` and the last value for each argument name override the corresponding incoming content or value, even when empty. Forward the result to the base along with all other incoming replacements and arguments.
 
 Using an argument never consumes it. Even arguments undeclared by the current template pass through to the base unless overridden. For example, a specialization declaring `arguments="name"` can contain `<arguments title="Mr. name"></arguments>`. Given `name="John"`, it forwards both `name="John"` and `title="Mr. John"` to the base, which can declare `arguments="title"` and use `aria-label="title"`.
 
@@ -168,10 +169,10 @@ The final template supplies the resolved content of the original instance's expa
 By default, WIC places the expanded content inside the instance element. If the instance's template declares or inherits the [bare `unwrap` attribute](#bare-attributes), WIC replaces the instance element with its expanded child nodes in their original order at the same position.
 
 ```html
-<template id="base-label" unwrap><strong><placeholder for="text">Unnamed</placeholder></strong></template>
+<template id="base-label" unwrap><strong><p? for="text">Unnamed</p?></strong></template>
 <template id="named-label" inherit="base-label"></template>
 
-<p><named-label id="rope"><replacement for="text">Rope</replacement></named-label></p>
+<p><named-label id="rope"><r! for="text">Rope</r!></named-label></p>
 ```
 
 The `named-label` instance supplies `Rope` for `text`. Its template inherits `unwrap`, so the result is `<p><strong>Rope</strong></p>`.
@@ -968,21 +969,21 @@ Each picker requires a nonempty `selector`, a nonempty `template`, or both. A no
 - `selector` on its own is a CSS selector for existing WIC instances. WIC resolves it using the [document selector rules for provided elements](#provided-elements). The picker offers selected matches in document order. Picking an option or clearing the slot by clicking changes only the slot assignment. The source instance continues to determine selection and [counter contributions](#contributions). Removing the picker follows the [removal rules](#removal-and-reset).
 - `template` requires the saved ID of a template whose instances [retain their element](#unwrapping-instances). WIC expands an instance of that template in a detached document fragment and prepares the resulting options, including options produced by nested template expansion. An accompanying `selector` matches instances within that expansion. Omitting `selector` includes every option in the expansion. The picker offers options in their expanded order. By default, it offers unselected instances that can be selected. Picking one selects the instance through the normal [selection rules](#instance-states) and fills the slot. A picker with `repeatable` can fill its slot using an option's existing selection as described below. The [click rules](#display-and-clicks) determine when clearing the slot attempts to deselect the instance.
 
-To supply replacements or [arguments](#template-arguments) for a template-backed source, define a named template containing an instance of the options template with its `replacement` or `arguments` children. Point each picker at that named template. WIC applies the ordinary [template expansion](#template-expansion) rules to the nested instance, so the designer supplies these values once for the shared options.
+To supply replacements or [arguments](#template-arguments) for a template-backed source, define a named template containing an instance of the options template with its `<r!>` or `<arguments>` children. Point each picker at that named template. WIC applies the ordinary [template expansion](#template-expansion) rules to the nested instance, so the designer supplies these values once for the shared options.
 
 For example, if `player-a` and `player-b` are templates for individual players, these pickers share the two player instances expanded from `home-starters`.
 
 ```html
 <template id="starter-options">
 	<player-a selectable></player-a>
-	<placeholder for="extra-players"></placeholder>
+	<p? for="extra-players"></p?>
 </template>
 
 <template id="home-starters">
 	<starter-options>
-		<replacement for="extra-players">
+		<r! for="extra-players">
 			<player-b selectable></player-b>
-		</replacement>
+		</r!>
 	</starter-options>
 </template>
 
