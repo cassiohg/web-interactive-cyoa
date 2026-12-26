@@ -635,11 +635,11 @@ A `wic-show` displays the result of an `expression` or a value from a provided e
   @keyframes pop { 50% { transform: scale(1.4); } }
 </style>
 
-<wic-roll id="die" min="1" max="6">Roll</wic-roll>
+<wic-roll id="die" min="1" max="6" animate>Roll</wic-roll>
 <wic-show for="die" class="die-result" animate></wic-show>
 ```
 
-The `wic-show` starts empty. If the player rolls a four twice, WIC assigns `4` both times and plays the animation for each roll. The two fours occupy different positions in the `wic-roll`'s saved results.
+The `wic-show` starts empty. On each accepted click, WIC starts the [roll animation](#animating-a-roll) and the `pop` CSS animation together. The `pop` animation finishes after 300 ms while the numbers continue changing. At 600 ms WIC displays the result. If the player rolls a four twice, WIC plays `pop` once for each roll because the two fours occupy different positions in the `wic-roll`'s saved results.
 
 ### Choosing the displayed value
 
@@ -668,36 +668,29 @@ During [template expansion](#template-expansion), WIC discards the authored cont
 
 ### Animating a value
 
-The designer defines animations on the `wic-show` in the page's CSS and sets `animation-play-state: paused`. Without `animate` on the `wic-show`, WIC leaves CSS playback to the page.
+The designer defines animations on the `wic-show` in the page's CSS and sets `animation-play-state: paused` for each animation WIC should play. Without `animate` on the `wic-show`, WIC leaves CSS playback to the page.
 
-When WIC assigns text to a renderable `wic-show` with `animate`, it plays the paused CSS animations on the existing `wic-show` from the beginning, even if the text is identical or playback is already in progress.
+With `animate`, WIC identifies the CSS animations declared paused on the `wic-show` itself and starts them from the beginning, even if playback is already in progress. The page retains control of animations declared running, including those with the same name as a paused animation. WIC supplies no CSS custom properties for the previous or current value.
 
-When a paired `wic-roll` supplies its last considered result, WIC plays the animations only if the element [generated that result](#generating-a-result) in the same update. When a previously saved result becomes the last considered result, WIC stops any playback it started on the `wic-show` and shows the saved result immediately without animation.
+For an `expression` or a paired count, WIC starts playback when it assigns the value, even if the text is identical. For example, if an expression returns `10`, fails and then returns `14`, WIC assigns the empty string on failure, then replaces it with `14` on recovery. Both assignments trigger playback.
 
-The temporary numbers in a [roll animation](#animating-a-roll) do not trigger CSS playback. WIC applies the CSS animation rules once to the final result, using the value from before the roll animation as the previous value. WIC resumes reactivity without waiting for CSS playback to finish.
+If WIC removes the target of a surviving `wic-show`, the empty string WIC assigns for the pairing error also triggers playback.
 
-WIC applies these rules independently to the original `wic-show` and the corresponding `wic-show` in every [summary mirror](#mirror-synchronization) and [picker copy](#display-and-clicks), including nested copies. A `wic-show` that is detached or hidden by `display: none` on itself or an ancestor at the time of assignment receives the new value without animation. WIC must not resume an interrupted animation from its previous playback position.
+When a paired `wic-roll` [generates](#generating-a-result) the last considered result, WIC starts CSS playback once, even when consecutive results are equal.
 
-For example, suppose the value of a `wic-show` in a hidden mirror changes from `1` to `2` and then to `3`. When WIC reveals the mirror, the `wic-show` shows `3` without animation. If the value then changes to `4`, the animation uses `3` as the previous value and `4` as the current value.
+- When WIC [animates the roll](#animating-a-roll), it starts CSS playback as it displays the first temporary number, using the CSS and [`colors`](#colors) classes in effect at that moment. Later temporary numbers and the final result leave playback unchanged. The CSS animation can finish before or after the roll animation. WIC resumes reactivity without waiting for CSS playback to finish.
+- When WIC supplies a newly generated result without a roll animation, it starts CSS playback when it assigns the result.
+- When a previously saved result becomes the last considered result, WIC stops any playback it started on the `wic-show` and shows the saved result immediately without animation.
+
+For example, suppose `colors="jackpot: gold = 6"` adds the class that supplies a paused CSS animation. If the result of an animated roll brings `gold` from `3` to `6`, WIC applies `.jackpot` when reactivity resumes. The animation was absent when the roll started, so WIC does not play it for that roll.
+
+WIC applies these rules independently to the original `wic-show` and the corresponding `wic-show` in every [summary mirror](#mirror-synchronization) and [picker copy](#display-and-clicks), including nested copies. A `wic-show` that is detached or hidden by `display: none` on itself or an ancestor when playback would start receives the value silently. Revealing or reattaching it does not start or resume playback.
+
+For example, suppose a hidden mirror's `wic-show` changes from `1` to `2` and then to `3`. Revealing the mirror shows `3` without animation. A subsequent assignment of `4` while the mirror is visible triggers playback.
+
+When WIC replaces a mirror or picker copy, it preserves the position and state of each animation it started if both the outgoing and replacement `wic-show` are renderable and the update does not start or stop playback. This includes replacements caused by later temporary numbers and the final result of an animated roll. A new copy does not inherit playback from its source.
 
 WIC shows the initial value without animation, including in a new clone. It also skips playback for an `expression` assignment caused solely by [resuming reactive evaluation](#reactivity). For example, when a cloner creates a clone, a new `wic-show` inside the clone starts without animation, while an existing animated `wic-show` paired with the cloner animates the new count.
-
-WIC supplies the same values for all four CSS custom properties on each `wic-show` where the assignment triggers playback. With `animate` present, WIC also updates all four properties when a `wic-roll`'s previously saved result becomes the last considered result. The properties remain available until the next assignment, including after playback finishes.
-
-The previous value is the value being replaced. If there is no previous value, as on the first roll, WIC uses the current value for both. The designer can use the numbers in a CSS calculation or display either string with `content`.
-
-For example, if a saved `3` replaces `6` while the animation for `6` is playing, WIC stops playback and sets the previous number to `6` and the current number to `3`. The next assignment uses `3` as its previous value.
-
-If an expression returns `10`, fails and then returns `14`, WIC assigns the empty string on failure, then replaces it with `14` on recovery. Both assignments trigger playback.
-
-| CSS custom property | Value | On failure | On recovery |
-| --- | --- | --- | --- |
-| `--wic-previous-text` | Previous displayed text as a CSS string | `"10"` | `""` |
-| `--wic-current-text` | Current displayed text as a CSS string | `""` | `"14"` |
-| `--wic-previous-number` | Previous value as a CSS number | `10` | `0` |
-| `--wic-current-number` | Current value as a CSS number | `0` | `14` |
-
-WIC determines each number property from the corresponding value before conversion to text. It uses finite numbers unchanged, `2147483647` for `Infinity`, `-2147483648` for `-Infinity` and `0` for `NaN`, strings and booleans. These substitutions apply only to the number properties. The displayed text and the text properties preserve the `String(value)` representation.
 
 ## wic-cloner
 
@@ -939,12 +932,12 @@ WIC plays one roll animation when an ordinary roll, a [re-roll](#choosing-a-resu
 WIC starts the animation only if at least one original paired `wic-show` is connected and neither it nor an ancestor has `display: none`. A visible [summary mirror](#mirror-synchronization) or [picker copy](#display-and-clicks) alone cannot cause a delay. If no roll in the update animates, WIC applies the update immediately.
 
 1. WIC disables click handling and pauses reactive expression and freeze evaluation throughout the game. WIC generates and saves the actual results under the [usual rules](#generating-a-result). The roll's changes to counts, counter contributions, tallies and locks wait until the animation ends.
-2. WIC displays the first temporary number immediately and another every 60 ms through 540 ms. At each step, every `wic-show` paired with that `wic-roll` and all its copies display the same number.
+2. WIC displays the first temporary number immediately and starts [CSS playback](#animating-a-value) on eligible paired `wic-show` elements and their copies at the same time. WIC displays another temporary number every 60 ms through 540 ms. At each step, every `wic-show` paired with that `wic-roll` and all its copies display the same number.
 3. At 600 ms WIC replaces the temporary number with the last considered result, the same number the `wic-roll` contributes to its `counter` when configured. WIC resumes [reactivity](#reactivity) and applies the roll's changes together. The update follows the same rules for selection and freeze as it would without the animation. WIC accepts clicks again after the update settles.
 
 WIC chooses temporary numbers at random within the inclusive bounds `min` and `max`, using integers or floating-point numbers according to the `wic-roll`'s generation mode. Consecutive temporary numbers must differ even when `different` is absent. WIC need not use `crypto.getRandomValues()` to choose temporary numbers. WIC ignores the `unique` pool entirely when choosing them, so they can include numbers already drawn and never consume a place in the pool.
 
-Temporary numbers are for display only. They leave the saved results, skips and the preceding result used by `different` unchanged. WIC excludes them from [state-change logging](#state-change). Only the final result can trigger [`wic-show` CSS playback](#animating-a-value).
+Temporary numbers are for display only. They leave the saved results, skips and the preceding result used by `different` unchanged. WIC excludes them from [state-change logging](#state-change).
 
 ### Ordinary and linked rolls
 

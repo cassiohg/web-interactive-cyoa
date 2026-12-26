@@ -373,26 +373,21 @@ test('publishes each considered position independently of its counter, including
 	clickAndSynchronize('roll');
 	clickAndSynchronize('roll');
 	expect(playback).toHaveBeenCalledTimes(2);
-	expect(playback.mock.calls.map(([, target, properties]) => [target, properties])).toEqual(
-		Array(2).fill([result, expect.objectContaining({ '--wic-current-number': '1' })]),
-	);
+	expect(playback.mock.calls.map(([, target]) => target)).toEqual([result, result]);
 	for (const positions of [[0], [0, 1]]) {
 		clickAndSynchronize('reduce');
 		expect(roll.consideredResultPositions).toEqual(positions);
 		expect(playback).toHaveBeenCalledTimes(2);
-		expect(state.showAnimations.get(result)?.properties).toEqual(showAnimations.showAnimationProperties(1, 1));
 	}
 	expect(result.textContent).toBe('1');
 	expect(element('total').textContent).toBe('21');
 	clickAndSynchronize('reset-roll');
 	expect(result.textContent).toBe('');
 	expect(playback).toHaveBeenCalledTimes(2);
-	expect(state.showAnimations.get(result)?.properties).toBeUndefined();
 	expect(element('total').textContent).toBe('20');
 	clickAndSynchronize('roll');
 	expect(result.textContent).toBe('2');
 	expect(playback).toHaveBeenCalledTimes(3);
-	expect(playback.mock.calls[2]?.[2]).toEqual(expect.objectContaining({ '--wic-current-number': '2' }));
 	expect(element('total').textContent).toBe('22');
 	expect(errors).not.toHaveBeenCalled();
 });
@@ -411,35 +406,33 @@ test('shows saved re-roll results silently and plays only the last result genera
 	const state = getWicState();
 	const roll = state.rolls.get(element('roll'))!;
 	const result = element('result');
-	function expectResult(previous: number, current: number, plays: number): void {
+	function expectResult(current: number, plays: number): void {
 		expect(result.textContent).toBe(String(current));
 		expect(element('total').textContent).toBe(String(current));
-		const properties = showAnimations.showAnimationProperties(previous, current);
-		expect(state.showAnimations.get(result)?.properties).toEqual(properties);
 		expect(playback).toHaveBeenCalledTimes(plays);
 	}
 
 	for (let index = 0; index < 3; index++) clickAndSynchronize('roll');
 	expect(roll.results).toEqual([2, 5, 4]);
-	expectResult(5, 4, 3);
+	expectResult(4, 3);
 	clickAndSynchronize('reduce');
 	expect(roll.consideredResultPositions).toEqual([0]);
-	expectResult(4, 2, 3);
+	expectResult(2, 3);
 	clickAndSynchronize('reroll');
 	expect(roll.consideredResultPositions).toEqual([1]);
 	expect(element('skips').textContent).toBe('1');
-	expectResult(2, 5, 3);
+	expectResult(5, 3);
 	clickAndSynchronize('reroll');
 	expect(roll.consideredResultPositions).toEqual([2]);
 	expect(element('skips').textContent).toBe('2');
-	expectResult(5, 4, 3);
+	expectResult(4, 3);
 	expect(randomValues).toHaveBeenCalledTimes(3);
 
 	// WIC generates two results together. Only the final four reaches the wic-show, even though it already shows four.
 	clickAndSynchronize('reduce');
 	expect(roll.results).toEqual([2, 5, 4, 3, 4]);
 	expect(roll.consideredResultPositions).toEqual([2, 3, 4]);
-	expectResult(4, 4, 4);
+	expectResult(4, 4);
 	expect(randomValues).toHaveBeenCalledTimes(5);
 	expect(errors).not.toHaveBeenCalled();
 });

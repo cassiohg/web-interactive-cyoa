@@ -17,19 +17,6 @@ const fixture = `<!doctype html>
   wic-show.mixed-state.swapped { animation-play-state: running, paused; }
   wic-show.color-active { display: inline-block; animation: pulse 12s linear paused; }
   @keyframes pulse { from { opacity: 1 } to { opacity: .4 } }
-  @property --displayed-number { syntax: '<integer>'; inherits: false; initial-value: 0; }
-  wic-show.fresh-display {
-    animation: count-value 12s linear paused forwards;
-    counter-reset: rendered-value var(--displayed-number);
-    font-size: 0;
-  }
-  wic-show.fresh-display::after { content: counter(rendered-value); font-size: 16px; }
-  /* A newly paused animation on reveal stays in its delay and shows the underlying current number. */
-  hidden-card .fresh-display { --displayed-number: var(--wic-current-number, 0); animation-delay: 1ms; }
-  @keyframes count-value {
-    from { --displayed-number: var(--wic-previous-number, 0); }
-    to { --displayed-number: var(--wic-current-number, 0); }
-  }
 </style></head><body>
 <style id="runtime-visibility">#css-hidden { display: none }</style>
 <template id="toggle-choice"><button type="button">Toggle</button></template>
@@ -39,15 +26,15 @@ const fixture = `<!doctype html>
 </template>
 <template id="hidden-card">
   <wic-show id="hidden-show" for="die" class="pulse" animate></wic-show>
-  <wic-show id="saved-number" for="die" class="fresh-display" animate></wic-show>
-  <wic-show id="hidden-count" for="increment" class="fresh-display" animate></wic-show>
+  <wic-show id="saved-number" for="die" class="pulse" animate></wic-show>
+  <wic-show id="hidden-count" for="increment" class="pulse" animate></wic-show>
 </template>
 <template id="host-card">
   <wic-summary id="inner-summary" selector="#source"></wic-summary>
   <wic-picker id="inner-picker" selector="#source" repeatable>Empty</wic-picker>
 </template>
 <template id="clone-card"><wic-show class="pulse clone-show" expression="7" animate></wic-show></template>
-<template id="fresh-card"><wic-show id="fresh-count" for="increment" class="fresh-display" animate></wic-show></template>
+<template id="fresh-card"><wic-show id="fresh-count" for="increment" class="pulse" animate></wic-show></template>
 <template id="color-card">
   <wic-show id="color-show" expression="colorScore" colors="color-active: colorScore > 0" animate></wic-show>
 </template>
@@ -73,10 +60,6 @@ const fixture = `<!doctype html>
 <wic-summary id="color-summary" selector="#color-source"></wic-summary>
 <wic-increment id="mixed-increment">Add mixed</wic-increment>
 <wic-show id="mixed-show" for="mixed-increment" class="mixed-state" animate></wic-show>
-<wic-increment id="special-increment" contributions="special += 1">Add special</wic-increment>
-<wic-show id="special-values" class="pulse" animate
-  expression='special == 0 ? 5 : special == 1 ? "a\n\\"\\\\b" :
-    special == 2 ? 1 / 0 : special == 3 ? -1 / 0 : special == 4 ? 0 / 0 : -1.25'></wic-show>
 <wic-increment id="hidden-increment">Add hidden</wic-increment>
 <section id="css-hidden"><wic-show id="css-show" for="hidden-increment" class="pulse" animate></wic-show></section>
 <wic-roll id="float-die" min="0" max="1" float>Float</wic-roll>
@@ -134,19 +117,13 @@ async function inspect(page: Page, ids: string[]) {
 			id, text: element.textContent, error: element.classList.contains('error'),
 			style: element.getAttribute('style'), children: element.children.length,
 			display: style.display, animation: animation ? { state: animation.playState, time: animation.currentTime } : null,
-			values: ['--wic-previous-text', '--wic-current-text', '--wic-previous-number', '--wic-current-number']
-				.map(name => style.getPropertyValue(name).trim()),
 		};
 	}), ids);
 }
 
-function values(previousText: string, currentText: string, previousNumber: number | string, currentNumber: number | string) {
-	return [JSON.stringify(previousText), JSON.stringify(currentText), String(previousNumber), String(currentNumber)];
-}
-
-/** Verify the independently rendered text, CSS properties and playback state of each visible copy. */
+/** Verify the independently rendered text, playback state of each visible copy. */
 function expectShows(
-	label: string, shows: Awaited<ReturnType<typeof inspect>>, text: string, cssValues: string[], state: AnimationPlayState = 'running',
+	label: string, shows: Awaited<ReturnType<typeof inspect>>, text: string, state: AnimationPlayState = 'running',
 ) {
 	for (const show of shows) {
 		const target = `${label} #${show.id}`;
@@ -155,7 +132,6 @@ function expectShows(
 		expect(show.error, target + '.error').toBe(false);
 		expect(show.style, target + '.inline style').toBeNull();
 		expect(show.children, target + '.children').toBe(0);
-		compare(target + '.CSS values', show.values, cssValues);
 		expect(show.animation?.state, target + '.playback').toBe(state);
 	}
 }
@@ -179,9 +155,6 @@ async function runChecks(page: Page) {
 		expect(show.error, 'show.error' + ' #' + show.id).toBe(false);
 		compare('show.animation?.state' + ' #' + show.id, show.animation?.state, 'paused');
 		expect(show.animation?.time, show.id).toBe(0);
-		for (const value of show.values) {
-			compare('initialDisplaysAreSilent', value, '');
-		}
 	}
 	compare('initial display text', startup.map(show => show.text), ['', '', '0', '10', '7']);
 
@@ -194,9 +167,6 @@ async function runChecks(page: Page) {
 	compare('unchanged[0]?.text', unchanged[0]?.text, '7');
 	compare('unchanged[0]?.animation?.state', unchanged[0]?.animation?.state, 'paused');
 	compare('unchanged[0]?.animation?.time', unchanged[0]?.animation?.time, 0);
-	for (const value of unchanged[0]!.values) {
-		compare('unchangedExpressionDoesNotAnimate', value, '');
-	}
 
 	// Set an unrelated animation well into playback. Rebuilding copies must continue it at that position.
 	await page.evaluate(ids => ids.forEach(id => {
@@ -207,19 +177,18 @@ async function runChecks(page: Page) {
 	}), unrelatedShows);
 	await click(page, 'die');
 	const first = await inspect(page, rollShows);
-	expectShows('firstRollAnimatesOriginalAndAllVisibleCopies', first, '4', values('4', '4', 4, 4));
+	expectShows('firstRollAnimatesOriginalAndAllVisibleCopies', first, '4');
 	for (const show of first) {
 		expect(Number(show.animation?.time), show.id).toBeLessThan(4000);
 	}
 	const unrelated = await inspect(page, unrelatedShows);
-	expectShows('unrelatedPlaybackContinuesAcrossCopyRebuild', unrelated, '1', values('0', '1', 0, 1));
+	expectShows('unrelatedPlaybackContinuesAcrossCopyRebuild', unrelated, '1');
 	for (const show of unrelated) {
 		expect(Number(show.animation?.time), show.id).toBeGreaterThanOrEqual(7500);
 	}
 	const hidden = await inspect(page, ['summary__hidden-show']);
 	compare('hidden[0]?.text', hidden[0]?.text, '4');
 	compare('hidden[0]?.animation', hidden[0]?.animation, null);
-	compare('hidden[0]?.values', hidden[0]?.values, values('4', '4', 4, 4));
 
 	await page.evaluate(ids => ids.forEach(id => {
 		const element = document.getElementById(id);
@@ -229,7 +198,7 @@ async function runChecks(page: Page) {
 	}), rollShows);
 	await click(page, 'die');
 	const repeated = await inspect(page, rollShows);
-	expectShows('equalRollRestartsWhileInProgress', repeated, '4', values('4', '4', 4, 4));
+	expectShows('equalRollRestartsWhileInProgress', repeated, '4');
 	for (const show of repeated) {
 		expect(Number(show.animation?.time), show.id).toBeLessThan(4000);
 	}
@@ -247,7 +216,7 @@ async function runChecks(page: Page) {
 	}
 	await click(page, 'die');
 	const replay = await inspect(page, rollShows);
-	expectShows('equalRollRestartsAfterNoFillCompletion', replay, '4', values('4', '4', 4, 4));
+	expectShows('equalRollRestartsAfterNoFillCompletion', replay, '4');
 	for (const show of replay) {
 		expect(Number(show.animation?.time), show.id).toBeLessThan(4000);
 	}
@@ -255,7 +224,7 @@ async function runChecks(page: Page) {
 	// The second four is already saved. Moving back to it must stop playback even though the text stays the same.
 	await click(page, 'reduce-roll');
 	const equalSaved = await inspect(page, rollShows);
-	expectShows('savedEqualRollStopsPlayback', equalSaved, '4', values('4', '4', 4, 4), 'paused');
+	expectShows('savedEqualRollStopsPlayback', equalSaved, '4', 'paused');
 	for (const show of equalSaved) {
 		expect(show.animation?.time, show.id).toBe(0);
 	}
@@ -263,22 +232,22 @@ async function runChecks(page: Page) {
 
 	await click(page, 'hidden-source');
 	const revealed = await inspect(page, ['summary__hidden-show']);
-	expectShows('hiddenMirrorRevealsLatestValueSilently', revealed, '4', values('4', '4', 4, 4), 'paused');
+	expectShows('hiddenMirrorRevealsLatestValueSilently', revealed, '4', 'paused');
 	compare('revealed[0].animation.time', revealed[0]!.animation!.time, 0);
 
 	// The re-roll makes the wic-roll generate a five, so returning to a saved four also rebuilds the copies.
 	await page.evaluate(() => { window.nextCandidate = 1; });
 	await click(page, 'reroll');
 	const generated = await inspect(page, rollShows);
-	expectShows('generatedRerollAnimatesFromSavedValue', generated, '5', values('4', '5', 4, 5));
+	expectShows('generatedRerollAnimatesFromSavedValue', generated, '5');
 	const reroll = await inspect(page, ['reroll-count']);
-	expectShows('rerollSuppliesItsCount', reroll, '1', values('0', '1', 0, 1));
+	expectShows('rerollSuppliesItsCount', reroll, '1');
 	await click(page, 'increment');
 	const increment = await inspect(page, ['increment-count']);
-	expectShows('incrementSuppliesItsCount', increment, '1', values('0', '1', 0, 1));
+	expectShows('incrementSuppliesItsCount', increment, '1');
 	await click(page, 'color-increment');
 	const colors = await inspect(page, ['color-show', 'color-summary__color-show']);
-	expectShows('assignmentPlaysCssAddedByReactiveColors', colors, '1', values('0', '1', 0, 1));
+	expectShows('assignmentPlaysCssAddedByReactiveColors', colors, '1');
 
 	// Hide one running animation and one completed count together. Chrome recreates both at their paused start.
 	await page.evaluate(() => {
@@ -294,19 +263,7 @@ async function runChecks(page: Page) {
 	const interrupted = await inspect(page, ['summary__hidden-show']);
 	compare('interrupted[0]?.animation?.state', interrupted[0]?.animation?.state, 'paused');
 	compare('interrupted[0].animation.time', interrupted[0]!.animation!.time, 0);
-	const shownAgain = await page.evaluate(() => {
-		const show = document.getElementById('summary__hidden-count');
-		const style = getComputedStyle(show!);
-		const animation = show!.getAnimations().find(item => item instanceof CSSAnimation);
-		return { text: show!.textContent, renderedNumber: style.getPropertyValue('--displayed-number').trim(),
-			previous: style.getPropertyValue('--wic-previous-number').trim(),
-			current: style.getPropertyValue('--wic-current-number').trim(), state: animation?.playState };
-	});
-	compare('shownAgain.text', shownAgain.text, '1');
-	compare('shownAgain.renderedNumber', shownAgain.renderedNumber, '1');
-	compare('shownAgain.previous', shownAgain.previous, '0');
-	compare('shownAgain.current', shownAgain.current, '1');
-	expect(shownAgain.state, 'shownAgain.state').not.toBe('running');
+	expectShows('revealed count', await inspect(page, ['summary__hidden-count']), '1', 'paused');
 
 	await click(page, 'hidden-increment');
 	await click(page, 'hidden-increment');
@@ -318,14 +275,13 @@ async function runChecks(page: Page) {
 	const cssRevealed = await inspect(page, ['css-show']);
 	compare('cssHidden[0]?.text', cssHidden[0]?.text, '2');
 	compare('cssHidden[0]?.animation', cssHidden[0]?.animation, null);
-	compare('cssHidden[0]?.values', cssHidden[0]?.values, values('1', '2', 1, 2));
-	expectShows('cssomRevealShowsLatestValueSilently', cssRevealed, '2', values('1', '2', 1, 2), 'paused');
+	expectShows('cssomRevealShowsLatestValueSilently', cssRevealed, '2', 'paused');
 	compare('cssRevealed[0].animation.time', cssRevealed[0]!.animation!.time, 0);
 	await click(page, 'hidden-increment');
 	const next = await inspect(page, ['css-show']);
-	expectShows('firstVisibleAssignmentUsesLastHiddenValue', next, '3', values('2', '3', 2, 3));
+	expectShows('firstVisibleAssignmentUsesLastHiddenValue', next, '3');
 
-	// A detached display keeps its assigned text and values, with no deferred playback on reinsertion.
+	// A detached display keeps its assigned text, with no deferred playback on reinsertion.
 	await page.evaluate(() => {
 		window.detachedShow = document.getElementById('css-show')!;
 		window.detachedShow.remove();
@@ -334,77 +290,59 @@ async function runChecks(page: Page) {
 	await page.evaluate(() => document.getElementById('css-hidden')!.append(window.detachedShow));
 	await settle(page);
 	const reattached = await inspect(page, ['css-show']);
-	expectShows('reattachedDisplayDoesNotResumeOrReplay', reattached, '4', values('3', '4', 3, 4), 'paused');
+	expectShows('reattachedDisplayDoesNotResumeOrReplay', reattached, '4', 'paused');
 	compare('reattached[0].animation.time', reattached[0]!.animation!.time, 0);
 
 	await click(page, 'reduce-roll');
 	const saved = await inspect(page, [...rollShows, 'summary__hidden-show']);
-	expectShows('savedRollUpdatesPropertiesWithoutPlaybackOnRebuiltCopies', saved, '4', values('5', '4', 5, 4), 'paused');
+	expectShows('savedRollStopsPlaybackOnRebuiltCopies', saved, '4', 'paused');
 	for (const show of saved) {
 		expect(show.animation?.time, show.id).toBe(0);
-	}
-	const counters = await page.evaluate(() => ['saved-number', 'summary__saved-number'].map(id => {
-		const style = getComputedStyle(document.getElementById(id)!);
-		return { id, previous: style.getPropertyValue('--wic-previous-number').trim(), counter: style.counterReset };
-	}));
-	for (const item of counters) {
-		compare('item.previous', item.previous, '5');
-		compare('item.counter', item.counter, 'rendered-value 4');
 	}
 
 	await click(page, 'hide-roll');
 	const cleared = await inspect(page, [...rollShows, 'summary__hidden-show']);
 	for (const show of cleared) {
-
 		compare('show.text' + ' #' + show.id, show.text, '');
 		expect(show.error, 'show.error' + ' #' + show.id).toBe(false);
-		for (const value of show.values) {
-			compare('noConsideredRollClearsValuesAndPlayback', value, '');
-		}
 		expect(show.animation?.state, 'show.animation?.state' + ' #' + show.id).not.toBe('running');
 	}
 	await click(page, 'hide-roll');
 	const restored = await inspect(page, rollShows);
-	expectShows('restoredRollAfterEmptyHistoryIsSilent', restored, '4', values('4', '4', 4, 4), 'paused');
+	expectShows('restoredRollAfterEmptyHistoryIsSilent', restored, '4', 'paused');
 
 	await click(page, 'failure');
 	const failure = await inspect(page, ['expression']);
 	compare('failure[0]?.text', failure[0]?.text, '');
 	expect(failure[0]?.error, 'failure[0]?.error').toBe(true);
 	compare('failure[0]?.animation?.state', failure[0]?.animation?.state, 'running');
-	compare('failure[0]?.values', failure[0]?.values, values('10', '', 10, 0));
 	await click(page, 'recovery');
 	const recovery = await inspect(page, ['expression']);
-	expectShows('expressionRecoveryUsesEmptyPreviousValue', recovery, '14', values('', '14', 0, 14));
+	expectShows('expressionRecoveryStartsPlayback', recovery, '14');
 	await click(page, 'typed-switch');
 	const typed = await inspect(page, ['typed']);
-	expectShows('equalTextStillTracksChangedValueType', typed, '10', values('10', '10', 10, 0));
+	expectShows('equalTextStillTracksChangedValueType', typed, '10');
 
 	await click(page, 'cloner');
 	const clone = await page.evaluate(() => {
 		const element = document.querySelector('#clone-location .clone-show');
 		const animation = element?.getAnimations().find(item => item instanceof CSSAnimation);
 		return { text: element?.textContent, state: animation?.playState, time: animation?.currentTime,
-			property: element && getComputedStyle(element).getPropertyValue('--wic-current-text').trim(),
 			children: element?.children.length, style: element?.getAttribute('style') };
 	});
 	const cloneCount = await inspect(page, ['clone-count', 'resume-unchanged']);
 	compare('clone.text', clone.text, '7');
 	expect(clone.state, 'clone').toBe('paused');
 	compare('clone.time', clone.time, 0);
-	compare('clone.property', clone.property, '');
 	compare('clone.children', clone.children, 0);
 	compare('clone.style', clone.style, null);
-	expectShows('newCloneStartsSilentAndExistingCountAnimates', [cloneCount[0]!], '1', values('0', '1', 0, 1));
+	expectShows('newCloneStartsSilentAndExistingCountAnimates', [cloneCount[0]!], '1');
 	compare('cloneCount[1]?.animation?.state', cloneCount[1]?.animation?.state, 'paused');
 	compare('cloneCount[1]?.animation?.time', cloneCount[1]?.animation?.time, 0);
-	for (const value of cloneCount[1]!.values!) {
-		compare('newCloneStartsSilentAndExistingCountAnimates', value, '');
-	}
 
 	await click(page, 'float-die');
 	const floating = await inspect(page, ['float-show']);
-	expectShows('floatRollWorksWithoutCounterOrTallies', floating, '0', values('0', '0', 0, 0));
+	expectShows('floatRollWorksWithoutCounterOrTallies', floating, '0');
 	await click(page, 'integer-alone');
 	await click(page, 'float-alone');
 	const alone = await page.evaluate(() => ['integer-alone', 'float-alone'].map(id => ({
@@ -418,34 +356,10 @@ async function runChecks(page: Page) {
 
 	await click(page, 'fresh-picker');
 	await page.waitForFunction(() => document.getElementById('fresh-picker__fresh-count'));
-	const fresh = await page.evaluate(() => {
-		const element = document.getElementById('fresh-picker__fresh-count');
-		const animation = element!.getAnimations().find(item => item instanceof CSSAnimation);
-		return { text: element!.textContent,
-			renderedNumber: getComputedStyle(element!).getPropertyValue('--displayed-number').trim(),
-			counter: getComputedStyle(element!).counterReset,
-			pseudo: getComputedStyle(element!, '::after').content, state: animation?.playState, time: animation?.currentTime };
-	});
-	compare('fresh.text', fresh.text, '1');
-	compare('fresh.renderedNumber', fresh.renderedNumber, '1');
-	compare('fresh.counter', fresh.counter, 'rendered-value 1');
-	compare('fresh.pseudo', fresh.pseudo, 'counter(rendered-value)');
-	expect(fresh.state, 'fresh.state').not.toBe('running');
+	expectShows('new picker copy', await inspect(page, ['fresh-picker__fresh-count']), '1', 'paused');
 	await click(page, 'summary-cloner');
 	await page.waitForFunction(() => document.getElementById('late-summary__fresh-count'));
-	const freshMirror = await page.evaluate(() => {
-		const element = document.getElementById('late-summary__fresh-count');
-		const animation = element!.getAnimations().find(item => item instanceof CSSAnimation);
-		return { text: element!.textContent,
-			renderedNumber: getComputedStyle(element!).getPropertyValue('--displayed-number').trim(),
-			counter: getComputedStyle(element!).counterReset,
-			pseudo: getComputedStyle(element!, '::after').content, state: animation?.playState, time: animation?.currentTime };
-	});
-	compare('freshMirror.text', freshMirror.text, '1');
-	compare('freshMirror.renderedNumber', freshMirror.renderedNumber, '1');
-	compare('freshMirror.counter', freshMirror.counter, 'rendered-value 1');
-	compare('freshMirror.pseudo', freshMirror.pseudo, 'counter(rendered-value)');
-	expect(freshMirror.state, 'freshMirror.state').not.toBe('running');
+	expectShows('new mirror', await inspect(page, ['late-summary__fresh-count']), '1', 'paused');
 
 	await click(page, 'private-picker');
 	await page.waitForFunction(() => document.getElementById('private-picker__private-show'));
@@ -454,7 +368,7 @@ async function runChecks(page: Page) {
 	const privateAfter = await inspect(page, ['private-picker__private-show']);
 	compare('privateBefore[0]?.text', privateBefore[0]?.text, '');
 	expect(privateBefore[0]?.error, 'privateBefore[0]?.error').toBe(false);
-	expectShows('detachedPickerOriginalUpdatesVisibleCopy', privateAfter, '4', values('4', '4', 4, 4));
+	expectShows('detachedPickerOriginalUpdatesVisibleCopy', privateAfter, '4');
 
 	// Two same-name animations exchange their authored paused/running states between assignments.
 	const mixedInitial = await page.evaluate(() => {
@@ -497,21 +411,6 @@ async function runChecks(page: Page) {
 	compare('mixedAfter.animations[1]?.state', mixedAfter.animations[1]?.state, 'running');
 	expect(Number(mixedAfter.animations[1]?.time), 'Number(mixedAfter.animations[1]?.time)').toBeLessThan(4000);
 
-	// The number and text properties must be valid CSS values in Chrome, including escaped strings and non-finite numbers.
-	const escaped = '"a\\a \\"\\\\b"';
-	const specialCases = [
-		{ text: 'a\n"\\b', properties: ['"5"', escaped, '5', '0'] },
-		{ text: 'Infinity', properties: [escaped, '"Infinity"', '0', '2147483647'] },
-		{ text: '-Infinity', properties: values('Infinity', '-Infinity', 2147483647, -2147483648) },
-		{ text: 'NaN', properties: values('-Infinity', 'NaN', -2147483648, 0) },
-		{ text: '-1.25', properties: values('NaN', '-1.25', 0, -1.25) },
-	];
-
-	for (const { text, properties } of specialCases) {
-		await click(page, 'special-increment');
-		const shows = await inspect(page, ['special-values']);
-		expectShows('CSS conversion ' + text, shows, text, properties);
-	}
 }
 
 test('show assignments, animated copies and playback transitions', async () => {
@@ -567,7 +466,7 @@ test('animated linked results, copies, repeated results, freeze and CSS replay',
 			<wic-roll id="other" min="1" max="2" link="team" counter="otherValue">Other</wic-roll>
 			<wic-roll id="third" animate min="7" max="8" link="team">Third</wic-roll>
 			<wic-show id="thirdValue" for="third" hidden></wic-show>
-			<wic-show id="otherResult" for="other"></wic-show>
+			<wic-show id="otherResult" class="pulse" for="other" animate></wic-show>
 			<wic-show id="result" class="pulse" for="attack" animate></wic-show>
 			<my-card id="card" force-select="true"></my-card>
 			<wic-summary id="mirror" selector="#card"></wic-summary>
@@ -584,6 +483,9 @@ test('animated linked results, copies, repeated results, freeze and CSS replay',
 		const press = (id: string) => page.evaluate(id => document.getElementById(id)!.click(), id);
 		const read = () => page.locator('wic-show').allTextContents();
 		await press('attack');
+		const first = await inspect(page, ['result', 'otherResult']);
+		expect(first.map(show => show.animation?.state)).toEqual(['running', 'paused']);
+		await page.evaluate(() => { document.getElementById('result')!.getAnimations()[0]!.currentTime = 1200; });
 		let previous = '';
 		for (let step = 0; step < 10; step++) {
 			if (step) await page.clock.runFor(60);
@@ -595,21 +497,24 @@ test('animated linked results, copies, repeated results, freeze and CSS replay',
 			expect(values).toEqual(['', '', current, current, current, '0', '0', '0']);
 			await press('add');
 		}
-		expect((await inspect(page, ['result']))[0]!.animation?.state).toBe('paused');
+		expect((await inspect(page, ['result']))[0]!.animation?.state).toBe('running');
 		expect(await page.locator('#attack').getAttribute('class') ?? '').not.toContain('locked');
 		await page.clock.runFor(59);
 		expect((await read())[5]).toBe('0');
 		await page.clock.runFor(1);
+		const settled = await inspect(page, ['result', 'otherResult']);
+		expect(Number(settled[0]!.animation?.time)).toBeGreaterThanOrEqual(1200);
+		expect(settled[1]!.animation?.state).toBe('running');
 		expect(await read()).toEqual(['7', '1', '4', '4', '4', '6', '0', '0']);
 		expect(await page.locator('#attack').getAttribute('class') ?? '').toContain('locked');
 		expect(await page.locator('#choice').getAttribute('class')).toContain('frozen');
 		await press('again');
+		expect(Number((await inspect(page, ['result']))[0]!.animation?.time)).toBeLessThan(1000);
 		expect((await read())[6]).toBe('0');
 		await page.clock.runFor(600);
 		expect((await read())[6]).toBe('1');
 		expect(await page.locator('#result').evaluate(el => el.getAnimations().some(a =>
 			a instanceof CSSAnimation && a.playState === 'running'))).toBe(true);
-		expect((await inspect(page, ['result']))[0]!.values).toEqual(values('4', '4', 4, 4));
 		await press('add');
 		expect((await read())[7]).toBe('1');
 	} finally {
@@ -666,6 +571,81 @@ test('limit changes animate only newly generated end positions', async () => {
 		expect(await counts()).toEqual(['3', '1']);
 		await page.clock.runFor(1);
 		expect(await counts()).toEqual(['3', '3']);
+	} finally {
+		await page.close();
+	}
+});
+
+test('first-frame playback survives temporary and final copy replacements with independent visibility', async () => {
+	const { browser, origin } = suite;
+	const page = await browser.newPage();
+	try {
+		routes.set('/roll-playback.html', { type: 'text/html', body: `<!doctype html>
+			<script defer src="/wic.min.js"></script>
+			<style>
+				@keyframes spark { to { opacity: .5 } }
+				@keyframes glow { to { color: red } }
+				.effects { animation: spark 150ms paused forwards, glow 20s paused }
+				.win { animation: glow 20s paused }
+			</style>
+			<template id="my-target" selectable>
+				<wic-show id="value" for="attack" class="effects" animate></wic-show>
+			</template>
+			<template id="my-host">
+				<wic-summary id="inner" selector="#source"></wic-summary>
+				<wic-picker id="slot" selector="#source">Empty</wic-picker>
+			</template>
+			<template id="my-switch" selectable>Reduce</template>
+			<my-switch id="reduce"></my-switch>
+			<wic-roll id="attack" animate min="1" max="2" counter="damage" limit="selected('reduce') ? 1 : 2">Attack</wic-roll>
+			<my-target id="source" force-select="true"></my-target>
+			<my-host id="host" force-select="true"></my-host>
+			<wic-summary id="outer" selector="#host"></wic-summary>
+			<wic-summary id="hidden" selector="#source" style="display:none"></wic-summary>
+			<wic-show id="color" for="attack" colors="win: damage > 0" animate></wic-show>
+			<wic-show id="plain" for="attack" class="effects"></wic-show>` });
+		await page.clock.install({ time: new Date(0) });
+		await page.addInitScript(() => {
+			Math.random = () => 0;
+			Object.defineProperty(crypto, 'getRandomValues', { value: (array: Uint32Array) => array.fill(0) });
+		});
+		await page.goto(origin + '/roll-playback.html');
+		await page.clock.pauseAt(new Date(10000));
+		await page.evaluate(() => document.getElementById('slot')!.click());
+		await page.clock.runFor(16);
+		const ids = ['value', 'inner__value', 'slot__value', 'outer__inner__value', 'outer__slot__value'];
+		const press = () => page.evaluate(() => document.getElementById('attack')!.click());
+		await press();
+		expectShows('first step', await inspect(page, ids), '1');
+		await page.evaluate(ids => {
+			// Chrome's animation timeline runs independently of the controlled JavaScript timer.
+			for (const id of ids) {
+				const [short, long] = document.getElementById(id)!.getAnimations();
+				short!.finish();
+				long!.currentTime = 7000;
+			}
+			document.getElementById('hidden')!.style.display = 'block';
+		}, ids);
+		for (const elapsed of [60, 480, 60]) {
+			await page.clock.runFor(elapsed);
+			const states = await page.evaluate(ids => ids.map(id => document.getElementById(id)!.getAnimations()
+				.map(animation => ({ state: animation.playState, time: Number(animation.currentTime) }))), ids);
+			for (const [short, long] of states) {
+				expect(short?.state).toBe('finished');
+				expect(long?.state).toBe('running');
+				expect(long!.time).toBeGreaterThanOrEqual(7000);
+			}
+			const quiet = await inspect(page, ['hidden__value', 'plain']);
+			expect(quiet.map(show => show.animation?.state)).toEqual(['paused', 'paused']);
+		}
+		expectShows('late color', await inspect(page, ['color']), '1', 'paused');
+		// The next roll starts with the same text. The class already exists and the mirror is now visible.
+		await press();
+		expectShows('second start', await inspect(page, [...ids, 'hidden__value', 'color']), '1');
+		await page.clock.runFor(600);
+		await page.evaluate(() => document.getElementById('reduce')!.click());
+		await page.clock.runFor(1);
+		expectShows('saved result', await inspect(page, ids), '1', 'paused');
 	} finally {
 		await page.close();
 	}

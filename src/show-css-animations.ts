@@ -177,6 +177,7 @@ export function restoreCssPlayback(element: Element, entry: ShowCssAnimations, s
 		try {
 			if (previous.currentTime !== null) animation.currentTime = previous.currentTime;
 			if (previous.playState === 'running') animation.play();
+			else if (previous.playState === 'finished') animation.finish();
 			else animation.pause();
 			entry.controlled.add(animation);
 		} catch {

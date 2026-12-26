@@ -118,6 +118,7 @@ test.each([false, true])('selects the source, preserves copies and keeps colors 
 });
 
 test('binds once by saved ID across later clone creation, edits and target removal', () => {
+	using playback = spyOn(showAnimations, 'playShowAnimation').mockImplementation(() => {});
 	start(`
 		<template id="clone-choice"><wic-increment id="target"></wic-increment></template>
 		<wic-show id="early" for="target" expression="999"></wic-show>
@@ -129,13 +130,15 @@ test('binds once by saved ID across later clone creation, edits and target remov
 	click('create');
 	click('target');
 	expect(element('early').textContent).toBe('');
-	prepare('<wic-show id="bound" for="target"></wic-show>');
+	prepare('<wic-show id="bound" for="target" animate></wic-show>');
 	const bound = element('bound');
 	expect(bound.textContent).toBe('1');
 	element('target').id = 'edited';
 	click('edited');
 	expect(bound.textContent).toBe('2');
+	playback.mockClear();
 	click('remove');
+	expect(playback.mock.calls.map(([, target]) => target)).toEqual([bound]);
 	expect(bound.textContent).toBe('');
 	expect(bound.matches('.error')).toBe(true);
 	expect(errors).toHaveBeenCalledWith(expect.objectContaining({ source: bound, attributeName: 'for' }));
@@ -236,19 +239,13 @@ test('animates both expression error transitions using the assigned empty string
 	click('fail');
 	expect(result.textContent).toBe('');
 	expect(result.matches('.error')).toBe(true);
-	expect(playback.mock.calls.at(-1)?.[2]).toEqual({
-		'--wic-previous-text': '"10"', '--wic-current-text': '""',
-		'--wic-previous-number': '10', '--wic-current-number': '0',
-	});
+	expect(playback.mock.calls.at(-1)?.[1]).toBe(result);
 	click('advance');
 	click('fail');
 	expect(result.textContent).toBe('14');
 	expect(result.matches('.error')).toBe(false);
 	expect(playback).toHaveBeenCalledTimes(2);
-	expect(playback.mock.calls.at(-1)?.[2]).toEqual({
-		'--wic-previous-text': '""', '--wic-current-text': '"14"',
-		'--wic-previous-number': '0', '--wic-current-number': '14',
-	});
+	expect(playback.mock.calls.at(-1)?.[1]).toBe(result);
 });
 
 test('shares expression results and animates changed values, not unchanged restart results', () => {
@@ -285,33 +282,5 @@ test('shares expression results and animates changed values, not unchanged resta
 	synchronizeDisplayCopies(state);
 	expect(element('number').textContent).toBe('3');
 	expect(playback.mock.calls.map(([, target]) => target.id)).toEqual(['number']);
-	expect(errors).not.toHaveBeenCalled();
-});
-
-test('supplies CSS strings and numbers from typed expression values', () => {
-	using playback = spyOn(showAnimations, 'playShowAnimation').mockImplementation(() => {});
-	start(`
-		<wic-increment id="next" contributions="stage += 1"></wic-increment>
-		<wic-show id="result" animate expression="stage == 0 ? -2.5 : stage == 1 ? 1 / 0 : stage == 2 ? -1 / 0 :
-			stage == 3 ? 0 / 0 : stage == 4 ? '5' : true"></wic-show>
-	`);
-	expect(element('result').textContent).toBe('-2.5');
-	const cases = [
-		{ text: 'Infinity', previous: '"-2.5"', current: '"Infinity"', previousNumber: '-2.5', currentNumber: '2147483647' },
-		{ text: '-Infinity', previous: '"Infinity"', current: '"-Infinity"', previousNumber: '2147483647',
-			currentNumber: '-2147483648' },
-		{ text: 'NaN', previous: '"-Infinity"', current: '"NaN"', previousNumber: '-2147483648', currentNumber: '0' },
-		{ text: '5', previous: '"NaN"', current: '"5"', previousNumber: '0', currentNumber: '0' },
-		{ text: 'true', previous: '"5"', current: '"true"', previousNumber: '0', currentNumber: '0' },
-	];
-	for (const [index, expected] of cases.entries()) {
-		click('next');
-		expect(element('result').textContent).toBe(expected.text);
-		expect(playback).toHaveBeenCalledTimes(index + 1);
-		expect(playback.mock.calls.at(-1)?.[2]).toEqual({
-			'--wic-previous-text': expected.previous, '--wic-current-text': expected.current,
-			'--wic-previous-number': expected.previousNumber, '--wic-current-number': expected.currentNumber,
-		});
-	}
 	expect(errors).not.toHaveBeenCalled();
 });

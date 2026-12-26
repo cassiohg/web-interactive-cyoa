@@ -1,14 +1,12 @@
 class FakeEffect {
 	readonly target: FakeElement;
 	readonly pseudoElement: string | null;
-	frames: Keyframe[] = [];
 
 	constructor(target: FakeElement, pseudoElement: string | null = null) {
 		this.target = target;
 		this.pseudoElement = pseudoElement;
 	}
 
-	setKeyframes(frames: Keyframe[]): void { this.frames = frames; }
 }
 
 class FakeAnimation {
@@ -44,7 +42,6 @@ export class FakeElement {
 	parentElement: FakeElement | null = null;
 	isConnected = true;
 	display = 'block';
-	carrier?: FakeAnimation;
 
 	getRootNode(): object { return {}; }
 	computedStyleMap() {
@@ -53,12 +50,6 @@ export class FakeElement {
 	getAnimations(): FakeAnimation[] {
 		// A completed animation without fill is no longer returned by the browser.
 		return this.animations.filter(animation => animation.playState !== 'finished' && animation.playState !== 'idle');
-	}
-	animate(frames: Keyframe[]): FakeAnimation {
-		this.carrier = new FakeAnimation(this);
-		this.carrier.effect.setKeyframes(frames);
-		this.animations.push(this.carrier);
-		return this.carrier;
 	}
 	addCssAnimation(name?: string, pseudoElement?: string): FakeCssAnimation {
 		const animation = new FakeCssAnimation(this, name, pseudoElement);

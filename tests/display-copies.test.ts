@@ -95,9 +95,7 @@ test('delivers an animation-only assignment after settling without replanning co
 
 	const targets = [result, ...copies];
 	expect(playback).toHaveBeenCalledTimes(targets.length);
-	expect(playback.mock.calls.map(([, target, properties]) => ({ target, properties }))).toEqual(
-		expect.arrayContaining(targets.map(target => ({ target, properties: showAnimations.showAnimationProperties(1, '1') }))),
-	);
+	expect(playback.mock.calls.map(([, target]) => target)).toEqual(expect.arrayContaining(targets));
 	expect(showCopies('result')).toEqual(copies);
 	expect(summaryPlans).not.toHaveBeenCalled();
 	expect(pickerPlans).not.toHaveBeenCalled();
@@ -120,6 +118,7 @@ test('rebuilds copies with fresh playback and restores only unrelated playback',
 	const previousUnrelated = showCopies('unrelated');
 	using playback = spyOn(showAnimations, 'playShowAnimation');
 	using restoration = spyOn(showAnimations, 'restoreShowAnimation');
+	using capture = spyOn(showAnimations, 'captureShowAnimation').mockReturnValue([]);
 
 	contribute('value', 2);
 	settleReactivity(state);
@@ -131,9 +130,8 @@ test('rebuilds copies with fresh playback and restores only unrelated playback',
 
 	const targets = [element('changed'), ...changed];
 	expect(playback).toHaveBeenCalledTimes(targets.length);
-	expect(playback.mock.calls.map(([, target, properties]) => ({ target, properties }))).toEqual(
-		expect.arrayContaining(targets.map(target => ({ target, properties: showAnimations.showAnimationProperties(1, 2) }))),
-	);
+	expect(playback.mock.calls.map(([, target]) => target)).toEqual(expect.arrayContaining(targets));
+	expect(capture).toHaveBeenCalled();
 	expect(restoration).toHaveBeenCalledTimes(unrelated.length);
 	expect(restoration.mock.calls.map(([, target]) => target)).toEqual(expect.arrayContaining(unrelated));
 	expect(errors).not.toHaveBeenCalled();
@@ -148,6 +146,7 @@ test('releases a rejected mirror and its missing display in an enclosing mirror'
 	const original = element('result');
 	const previous = showCopies('result');
 	using restoration = spyOn(showAnimations, 'restoreShowAnimation');
+	using capture = spyOn(showAnimations, 'captureShowAnimation').mockReturnValue([]);
 
 	// Only the inner mirror collides. Its enclosing mirror still mounts, now without the nested display.
 	const collision = document.createElement('div');
@@ -167,14 +166,15 @@ test('releases a rejected mirror and its missing display in an enclosing mirror'
 		expect(state.displayCopies.copiedShows.has(copy)).toBe(false);
 		expect(state.showAnimations.has(copy)).toBe(false);
 	}
+	expect(capture).toHaveBeenCalled();
 	expect(restoration).toHaveBeenCalledTimes(1);
 	expect(restoration.mock.calls[0]?.[1]).toBe(element('summary__result'));
 
-	// Both returning copies start at the current value, without the withdrawn displays' previous values.
+	// A returning copy starts silently.
 	collision.remove();
 	displayCopies.synchronizeDisplayCopies(state);
 	for (const copy of [element('inner__result'), element('outer__inner__result')]) {
-		expect(state.showAnimations.get(copy)?.properties).toEqual(showAnimations.showAnimationProperties(1, 1));
+		expect(state.showAnimations.has(copy)).toBe(false);
 	}
 });
 
@@ -201,7 +201,7 @@ test('updates a filled picker and its mirror after its source leaves all observe
 
 	for (const copy of [element('slot__result'), element('outer__slot__result')]) {
 		expect(copy.textContent).toBe('1');
-		expect(state.showAnimations.get(copy)?.properties).toEqual(showAnimations.showAnimationProperties(0, 1));
+		expect(state.showAnimations.has(copy)).toBe(true);
 	}
 	expect(errors).not.toHaveBeenCalled();
 });

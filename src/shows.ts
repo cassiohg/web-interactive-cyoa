@@ -6,12 +6,10 @@ import { requestShowUpdate } from './display-copies';
 import type { ExpressionValue } from './expression-evaluation';
 import { getExpressionSource, registerExpressionEffect } from './expression-readers';
 import type { RerollConfiguration } from './rolls';
-import {
-	removeShowAnimation, showAnimationProperties, type ShowAnimationProperties,
-} from './show-animations';
+import { removeShowAnimation } from './show-animations';
 import type { WicState } from './wic-state';
 
-/** A prepared wic-show retains its pairing and the value last assigned before conversion to text. */
+/** A prepared wic-show retains its pairing or its last expression result. */
 export type ShowConfiguration = WicElementConfiguration & {
 	readonly kind: 'show';
 	/** A nonblank for selects pairing even when its saved reference cannot be resolved. */
@@ -19,17 +17,18 @@ export type ShowConfiguration = WicElementConfiguration & {
 	readonly animate: boolean;
 	target: Element | null;
 	initializing: boolean;
-	/** Undefined means the wic-show has no value. An error assigns the string ''. */
+	/** Expression receivers compare results across pauses, including a failure that assigns empty text. */
 	value?: ExpressionValue;
 	error?: boolean;
 };
+
+type Playback = 'start' | 'stop' | 'keep';
 
 interface PairedValue {
 	/** A wic-roll's end index or the count supplied by one of the other targets. */
 	readonly key: number | undefined;
 	readonly value: number | undefined;
-	/** A saved wic-roll result changes the value and CSS properties without starting playback. */
-	readonly play: boolean;
+	readonly playback: Playback;
 }
 
 /** A target shares delivery of its applied value while at least one prepared wic-show follows it. */
@@ -56,7 +55,7 @@ export function setupShowExpressionReactivity(
 				(configuration.value === value || Object.is(configuration.value, value));
 			if (unchanged && previous !== undefined) return;
 			// When evaluation resumes, WIC restores the contents of the wic-show silently if the result is unchanged.
-			assignShow(state, configuration, value, error, !unchanged);
+			assignShow(state, configuration, value, error, unchanged ? 'keep' : 'start');
 		}, debugName(configuration, 'Update wic-show text'),
 	);
 }
@@ -86,7 +85,7 @@ function readPairedValue(state: WicState, target: Element): PairedValue {
 	const roll = state.rolls.get(target);
 	if (roll) {
 		const key = roll.consideredResultPositions.at(-1);
-		return { key, value: key === undefined ? undefined : roll.results[key]!, play: false };
+		return { key, value: key === undefined ? undefined : roll.results[key]!, playback: 'keep' };
 	}
 	const increment = state.increments.get(target);
 	const cloner = state.cloners.get(target);
@@ -99,7 +98,7 @@ function readPairedValue(state: WicState, target: Element): PairedValue {
 		const owner = reroll.roll ? state.rolls.get(reroll.roll) : undefined;
 		count = owner?.rerolls.get(reroll)?.count ?? 0;
 	}
-	return { key: count, value: count, play: false };
+	return { key: count, value: count, playback: 'keep' };
 }
 
 /** Owns one shared delivery effect by the target's pairing lifetime. */
@@ -122,7 +121,7 @@ function registerPairedShows(state: WicState, target: Element, configuration: Sh
 		const publication = { current, set };
 		state.showTargets.set(target, { receivers, dispose, publication });
 		createEffect(read, reading => {
-			if (publication.current === reading) deliverPairedValue(state, receivers, target, reading.value, reading.play);
+			if (publication.current === reading) deliverPairedValue(state, receivers, target, reading.value, reading.playback);
 		}, { name: 'Apply paired wic-show value' });
 	}));
 }
@@ -133,29 +132,32 @@ function registerPairedShows(state: WicState, target: Element, configuration: Sh
  * @param target Prepared value source.
  * @param key Current end index for a wic-roll, or the current count. Undefined means no considered result.
  * @param value Number displayed for this key. Counts supply their own key as the value.
- * @param play Whether this assignment can start playback. A wic-roll allows it only for a newly generated result.
+ * @param playback Counts start playback. A roll can also stop or preserve existing playback.
  */
 export function publishPairedShows(
-	state: WicState, target: Element, key: number | undefined, value: number | undefined = key, play = true,
+	state: WicState, target: Element, key: number | undefined, value: number | undefined = key,
+	playback: Playback = 'start',
 ): void {
 	const publication = state.showTargets.get(target)?.publication;
 	if (!publication || publication.current.key === key) return;
-	publication.current = { key, value, play };
+	publication.current = { key, value, playback };
 	publication.set(publication.current);
 }
 
 /** Applies a settled value to each receiver still following this target. */
 function deliverPairedValue(
-	state: WicState, receivers: ReadonlySet<ShowConfiguration>, target: Element, value: number | undefined, play = true,
+	state: WicState, receivers: ReadonlySet<ShowConfiguration>, target: Element, value: number | undefined,
+	playback: Playback = 'start',
 ): void {
 	for (const configuration of receivers) {
-		if (configuration.target === target) assignShow(state, configuration, value, false, play);
+		if (configuration.target === target) assignShow(state, configuration, value, false, playback);
 	}
 }
 
 /** Applies a value, an absent wic-roll result, or an error through the same text and playback handling. */
 function assignShow(
-	state: WicState, configuration: ShowConfiguration, value: ExpressionValue | undefined, error: boolean, play = true,
+	state: WicState, configuration: ShowConfiguration, value: ExpressionValue | undefined, error: boolean,
+	playback: Playback = 'start',
 ): void {
 	const { element, target } = configuration;
 	// Later insertions can introduce prepared children. Their cleanup can also remove this wic-show or its paired target.
@@ -164,9 +166,10 @@ function assignShow(
 	if (state.preparedElements.get(element) !== configuration || configuration.target !== target) return;
 
 	// Equal assignments still reach playback. Avoid replacing identical plain text solely to create a DOM mutation.
-	const previous = configuration.value;
-	configuration.value = value;
-	configuration.error = error;
+	if (!configuration.paired) {
+		configuration.value = value;
+		configuration.error = error;
+	}
 	const text = value === undefined ? '' : String(value);
 	const textChanged = element.childNodes.length !== (text ? 1 : 0) ||
 		(!!text && (element.firstChild?.nodeType !== 3 || element.firstChild.nodeValue !== text));
@@ -174,17 +177,8 @@ function assignShow(
 	if (textChanged) element.textContent = text;
 	if (errorChanged) element.classList.toggle('error', error);
 
-	// Preserve the actual previous value for CSS numbers. Absence is distinct from an assigned empty string.
-	let animation: ShowAnimationProperties | null | undefined;
-	if (configuration.animate) {
-		if (value === undefined) {
-			animation = null;
-		} else if (!configuration.initializing && (play || configuration.paired)) {
-			// A saved wic-roll result replaces the CSS values. An unchanged expression on resumption keeps them.
-			animation = showAnimationProperties(previous ?? value, value);
-		}
-	}
-	requestShowUpdate(state, element, hadElements || textChanged || errorChanged, animation, play);
+	requestShowUpdate(state, element, hadElements || textChanged || errorChanged,
+		configuration.animate && !configuration.initializing ? playback : 'keep');
 }
 
 type RemovedPairing = readonly [ShowConfiguration, Element];

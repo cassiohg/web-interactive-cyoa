@@ -81,7 +81,7 @@ Run every browser suite with `bun run test:quiet tests/browser/*.test.ts`. Each 
 | `bun run test:quiet tests/browser/cloning.test.ts` | Verify clone creation, removal order, reset and placement checks using the built script. |
 | `bun run test:quiet tests/browser/summary.test.ts` | Verify mirror rendering, DOM synchronization, cycle exclusions, and clone and reset integration using the built script. |
 | `bun run test:quiet tests/browser/copies.test.ts` | Verify receiver-scoped copies, reusable definitions, list precedence, cycles and ordinary replacement markup through built-script startup. |
-| `bun run test:quiet tests/browser/shows.test.ts` | Verify paired values, CSS properties, playback for newly generated results from a `wic-roll`, silent returns to saved results, nested copies, hidden and detached assignments, interrupted playback, expression updates and initialization using the built script. |
+| `bun run test:quiet tests/browser/shows.test.ts` | Verify paired values, simultaneous roll and CSS playback, replacement timing and playback for newly generated results from a `wic-roll`, silent returns to saved results, nested copies, hidden and detached assignments, interrupted playback, expression updates and initialization using the built script. |
 | `bun run test:quiet tests/browser/vitedev.test.ts` | Verify Vite serves the embedded page at `/` and loads `/src/index.ts` and its dependencies. Chrome checks that the inline CSS applies and WIC places a span containing `Expanded` inside the empty `my-choice` instance. |
 
 Development loading can work while production bundling is broken. A correct final page can also hide initialization at the wrong time. These checks keep those questions separate.

@@ -623,7 +623,7 @@
 						<tr><th scope="row"><code>for</code></th><td>Optional. Names a <code>wic-roll</code>, <code>wic-reroll</code>, <code>wic-increment</code> or <code>wic-cloner</code> by saved ID. The pairing is resolved once during initialization. An absent or blank value uses <code>expression</code>.</td></tr>
 						<tr><th scope="row"><code>expression</code></th><td>Required when <code>for</code> is absent or blank. WIC replaces the element's contents as the expression's result changes. A nonblank <code>for</code> skips preparation and evaluation of this expression and removes the attribute even with <code>keep-configurations</code> active. Other receivers can still copy its saved string.</td></tr>
 						<tr><th scope="row"><code>colors</code></th><td>CSS class and expression pairs, using the same list syntax as instances.</td></tr>
-						<tr><th scope="row"><code>animate</code></th><td>Bare. Plays the paused CSS animations on the <code>wic-show</code> from the beginning for each eligible text assignment.</td></tr>
+						<tr><th scope="row"><code>animate</code></th><td>Bare. Restarts paused CSS animations on this display for each eligible assignment or the first step of an animated roll.</td></tr>
 					</tbody>
 				</table>
 				<h3>Paired values</h3>
@@ -639,21 +639,10 @@
 				<p>A missing, blank or invalid required expression or a failed or lost pairing assigns the empty string and applies <code>.error</code>. A valid value, including an empty string, clears the class. The target's own error class does not propagate to the <code>wic-show</code>, and its <code>colors</code> evaluate independently.</p>
 
 				<h3>Animating assignments</h3>
-				<p>Define CSS animations on the <code>wic-show</code> with <code>animation-play-state: paused</code>. With <code>animate</code>, WIC starts them from the beginning when a renderable <code>wic-show</code> updates its text content, even during playback. Initial values and unchanged expression results don't trigger an animation.</p>
-				<p>On each text content change, WIC updates the four following CSS custom properties and keep them available until the next update. If there is no previous value, WIC uses the current value for both.</p>
-				<table class="attributes">
-					<thead><tr><th scope="col">CSS custom property</th><th scope="col">Value</th></tr></thead>
-					<tbody>
-						<tr><th scope="row"><code>--wic-previous-text</code></th><td>Previous displayed text as a CSS string.</td></tr>
-						<tr><th scope="row"><code>--wic-current-text</code></th><td>Current displayed text as a CSS string.</td></tr>
-						<tr><th scope="row"><code>--wic-previous-number</code></th><td>Previous value as a CSS number.</td></tr>
-						<tr><th scope="row"><code>--wic-current-number</code></th><td>Current value as a CSS number.</td></tr>
-					</tbody>
-				</table>
-				<p>Text uses JavaScript's <code>String(value)</code> representation. Number properties preserve finite numbers and use <code>2147483647</code> for <code>Infinity</code>, <code>-2147483648</code> for <code>-Infinity</code>, and zero for <code>NaN</code>, strings and booleans. An expression failure is an assignment of the empty string. For example, <code>10</code>, an error, then <code>14</code> animates from <code>10</code> to empty text and then from empty text to <code>14</code>.</p>
-				<p>WIC checks each <code>wic-show</code> independently, including nested <code>wic-summary</code> mirrors and <code>wic-picker</code> copies. Each <code>wic-show</code> that animates receives the same four values. If a hidden <code>wic-show</code> changes from <code>1</code> to <code>2</code> and then to <code>3</code>, it shows <code>3</code> when revealed. The next change to <code>4</code> animates from <code>3</code> to <code>4</code>.</p>
-				<p>Temporary numbers from <a href="#wic-roll"><code>wic-roll animate</code></a> bypass CSS playback. The final assignment uses the preceding actual result as the previous value. When <code>for</code> names a <code>wic-roll</code>, the last considered result animates only if WIC generates it in the same update. A re-roll or limit change can bring back a saved result. WIC then stops playback and shows that result immediately without animation.</p>
-				<p>If CSS draws a counter in place of the text, the paused first frame can appear when a saved result returns or a hidden <code>wic-show</code> becomes visible. For a count starting at zero, use <code>var(--wic-current-number, 0)</code> as the underlying value with <code>animation-delay: 1ms</code> and <code>animation-fill-mode: forwards</code>. The paused delay shows the current number even when the first keyframe uses the previous number.</p>
+				<p>Define CSS animations on the <code>wic-show</code> itself with <code>animation-play-state: paused</code>. Add bare <code>animate</code> to let WIC restart those animations from the beginning. The page controls animations declared running, even when they share a name with a paused animation.</p>
+				<p>Expressions and paired counts trigger playback on assignment, even if the text is identical. An expression failure or removal of the paired target assigns empty text and triggers playback. Initial values and unchanged expressions when evaluation resumes stay silent.</p>
+				<p>A newly generated result starts playback once. With a <a href="#wic-roll">roll animation</a>, playback starts on the first temporary number using the CSS and <code>colors</code> classes in effect then. Later numbers and the final result leave playback alone. A class added when the result takes effect can supply an animation for the next roll. Without a roll animation, WIC plays the CSS when it assigns the generated result. Returning to a saved result stops playback started by WIC and shows the result immediately.</p>
+				<p>WIC checks the original and each summary mirror or picker copy independently. Detached displays and displays hidden by <code>display: none</code> on themselves or an ancestor update silently. Revealing them leaves playback idle. A replacement continues its own playback if both displays can render. A new copy starts silently.</p>
 			</section>
 
 			<section id="wic-cloner" hidden>
@@ -769,7 +758,7 @@
 				<div class="example">
 					<div class="preview">
 						<h3>Animate a roll</h3>
-						<p>Watch the attack change every 60 ms. Damage updates after 600 ms when the attack settles.</p>
+						<p>Watch the attack change every 60 ms. The paired display needs only <code>for</code>. Damage updates after 600 ms when the attack settles.</p>
 						<div class="demo">
 							<template id="example-roll-animation">
 								<wic-roll id="attack" min="1" max="6" counter="damage" animate>
@@ -786,7 +775,7 @@
 					</figure>
 				</div>
 				<p>Ordinary rolls, re-rolls and changes to either limit animate when WIC generates the last considered result, even when it repeats. A saved result returns immediately. At least one original paired <code>wic-show</code> must be connected and have no <code>display: none</code> on itself or its ancestors. Copies alone cannot start the animation.</p>
-				<p>Each eligible linked roll shows its own temporary numbers on all paired displays and copies. All participants share one 600 ms interval. WIC ignores clicks throughout the game and pauses expressions and freeze evaluation. Counts, locks, tallies and counters update together at the end.</p>
+				<p>Each eligible linked roll shows its own temporary numbers on all paired displays and copies. All participants share one 600 ms interval. A paired <a href="#wic-show"><code>wic-show animate</code></a> starts paused CSS animations with the first temporary number. CSS can finish before or after the roll. WIC ignores clicks throughout the game and pauses expressions and freeze evaluation. Counts, locks, tallies and counters update together at the end.</p>
 				<div class="example">
 					<div class="preview">
 						<h3>Live example</h3>

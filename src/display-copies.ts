@@ -2,7 +2,7 @@ import { diagnostics } from './diagnostics';
 import { applyPickerUpdate, planPickerCopies, planPickerUpdate, withdrawPickerCopies, type PickerUpdate } from './picker';
 import {
 	captureShowAnimation, playShowAnimation, removeShowAnimation, restoreShowAnimation, stopShowAnimation,
-	type ShowAnimationProperties, type ShowAnimationSnapshot,
+	type ShowAnimationSnapshot,
 } from './show-animations';
 import {
 	applySummaryUpdate, planSummaryCopies, planSummaryUpdate, withdrawSummaryCopies,
@@ -35,8 +35,7 @@ export interface DisplayCopy {
 
 interface ShowUpdate {
 	readonly element: Element;
-	readonly animation: ShowAnimationProperties | null;
-	readonly play: boolean;
+	readonly playback: 'start' | 'stop';
 }
 
 export interface DisplayCopiesState {
@@ -70,12 +69,10 @@ export function createDisplayCopiesState(): DisplayCopiesState {
  * @param state The WIC lifetime owning the wic-show and its copies.
  * @param element The prepared original wic-show.
  * @param contentChanged Whether WIC changed the element's children, text or error class.
- * @param animation The assigned CSS values, null to clear them, or undefined to leave them unchanged.
- * @param play Whether WIC should play the assignment on each renderable wic-show.
+ * @param playback Whether to restart, stop or preserve CSS playback independently of the text change.
  */
 export function requestShowUpdate(
-	state: WicState, element: Element, contentChanged: boolean,
-	animation: ShowAnimationProperties | null | undefined, play: boolean,
+	state: WicState, element: Element, contentChanged: boolean, playback: 'start' | 'stop' | 'keep',
 ): void {
 	const display = state.displayCopies;
 	// A picker can still display an assigned source detached outside the observed roots.
@@ -83,7 +80,7 @@ export function requestShowUpdate(
 		display.dirtyShows.add(element);
 		display.pending = true;
 	}
-	if (animation !== undefined) display.showUpdates.push({ element, animation, play });
+	if (playback !== 'keep') display.showUpdates.push({ element, playback });
 	scheduleDisplayUpdate(state);
 }
 
@@ -132,12 +129,7 @@ export function registerDisplayCopy(
 		const key = inner ?? source;
 		let show = previous?.shows?.get(key);
 		if (show) show.element = element;
-		else {
-			show = { original, element };
-			// A new copy starts at the current value without inheriting the source's playback time.
-			const snapshot = captureShowAnimation(state.showAnimations, original, true);
-			if (snapshot) display.restores.set(show, snapshot);
-		}
+		else show = { original, element };
 		// Enclosing copies look up the copied element. Assignments reach all copies through the original.
 		(copy.shows ??= new Map()).set(key, show);
 		display.copiedShows.set(element, show);
@@ -148,14 +140,14 @@ export function registerDisplayCopy(
 }
 
 /** The original and all its copies receive the same assignment, including a return to a saved wic-roll result. */
-function applyShowUpdate(state: WicState, element: Element, { animation, play }: ShowUpdate): void {
-	if (animation && play) playShowAnimation(state.showAnimations, element, animation);
-	else stopShowAnimation(state.showAnimations, element, animation);
+function applyShowUpdate(state: WicState, element: Element, { playback }: ShowUpdate): void {
+	if (playback === 'start') playShowAnimation(state.showAnimations, element);
+	else stopShowAnimation(state.showAnimations, element);
 }
 
 function finishDisplayAnimations(state: WicState): void {
 	const { showUpdates, showsByOriginal, restores, copiedShows } = state.displayCopies;
-	// Colors and copy mounting have settled. A fresh assignment always supersedes the old copy's playback.
+	// Colors and copy mounting have settled. An explicit start or stop supersedes the old copy's playback.
 	for (const update of showUpdates) {
 		const { element } = update;
 		const prepared = state.preparedElements.get(element);

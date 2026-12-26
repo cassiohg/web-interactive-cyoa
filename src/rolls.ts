@@ -14,7 +14,7 @@ import {
 } from './roll-contributions';
 import { createUniqueRollPool, type RollGenerationSettings, type UniqueRollPool } from './roll-generation';
 import { clearRollHistory, recordRerollClick, recordRollClick, updateConsideredHistory } from './roll-history';
-import { synchronizeDisplayCopies } from './display-copies';
+import { requestShowUpdate, synchronizeDisplayCopies } from './display-copies';
 import { isRenderable } from './show-css-animations';
 import { publishPairedShows } from './shows';
 import { appendRollTallies, applyRollTallies, clearTallyTotals, withdrawRollTallies, type RollTally } from './tallies';
@@ -210,7 +210,10 @@ function publishRollResult(state: WicState, roll: Roll, savedCount = 0): void {
 	const { configuration, consideredResultPositions, results } = roll;
 	const end = consideredResultPositions.at(-1);
 	const generated = end !== undefined && end >= savedCount;
-	publishPairedShows(state, configuration.element, end, end === undefined ? undefined : results[end]!, generated);
+	// Animated participants already started playback with their first temporary number.
+	const animated = state.rollAnimation?.numbers.has(roll);
+	const playback = animated ? 'keep' : generated ? 'start' : 'stop';
+	publishPairedShows(state, configuration.element, end, end === undefined ? undefined : results[end]!, playback);
 }
 
 /** A history rebuild can also change the individual considered skip counts. */
@@ -231,7 +234,7 @@ function canAnimateRoll(state: WicState, roll: Roll): boolean {
 	return false;
 }
 
-/** Temporary text bypasses paired assignments so CSS retains the preceding actual value. */
+/** Temporary text leaves the paired result untouched and starts CSS only on the first step. */
 function displayTemporaryNumber(state: WicState, roll: Roll, previous?: number): number {
 	const { min, max, float } = roll.configuration.settings!;
 	const fraction = Math.random();
@@ -245,8 +248,12 @@ function displayTemporaryNumber(state: WicState, roll: Roll, previous?: number):
 		if (previous !== undefined && value >= previous) value++;
 	}
 	const target = roll.configuration.element;
+	const text = String(value);
 	for (const show of state.showTargets.get(target)?.receivers ?? []) {
-		if (show.target === target) show.element.textContent = String(value);
+		if (show.target !== target) continue;
+		const changed = show.element.textContent !== text;
+		if (changed) show.element.textContent = text;
+		requestShowUpdate(state, show.element, changed, previous === undefined && show.animate ? 'start' : 'keep');
 	}
 	return value;
 }
@@ -255,14 +262,16 @@ function displayTemporaryNumber(state: WicState, roll: Roll, previous?: number):
 function finishRollAnimation(state: WicState): void {
 	const { timer, finish } = state.rollAnimation!;
 	clearInterval(timer);
-	state.rollAnimation = undefined;
 	const { clicksEnabled } = state;
 	state.clicksEnabled = false;
 	try {
 		const controls = state.reactivity!;
 		controls.enableEvaluation(true);
 		controls.enableFreeze(true);
+		// Result publication checks which participants started CSS on the first step. Release the interval
+		// before settling so a downstream limit change can start a separate roll animation.
 		for (const publish of finish) publish();
+		state.rollAnimation = undefined;
 		settleReactivity(state);
 		synchronizeDisplayCopies(state);
 	} finally {
