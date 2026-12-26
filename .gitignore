@@ -15,6 +15,10 @@ lerna-debug.log*
 /tests/browsers/
 *.local
 
+.agents/
+.codex/
+.claude/
+
 .vscode/*
 !.vscode/extensions.json
 .idea
