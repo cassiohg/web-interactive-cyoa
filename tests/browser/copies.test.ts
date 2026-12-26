@@ -33,19 +33,18 @@ function fixture(keep: boolean, receiverFirst: boolean) {
 </section>`;
 	const rope = `
 <template id="base-choice" arguments="price" selectable="gold >= price" hide="soldOut"></template>
-<template id="half-price" inherit="base-choice" arguments="price" data-original-price="price">
-	<arguments price="price / 2"></arguments>
-</template>
-<half-price id="rope"><arguments price="10"></arguments></half-price>`;
+<template id="half-price" inherit="base-choice" arguments="FULL_PRICE" data-original-price="FULL_PRICE"
+	with="price: FULL_PRICE / 2"></template>
+<half-price id="rope" with="FULL_PRICE: 10"></half-price>`;
 	const ropeCopies = `
 <my-choice id="copy-template-hide" hide="{half-price:hide}"></my-choice>
 <wic-show id="copy-template-selectable" expression="{half-price:selectable}"></wic-show>
 <wic-show id="copy-rope-selectable" expression="{rope:selectable}"></wic-show>`;
 	const shopChoices = `
 <section id="shop" scope index>
-	<shop-choice id="@first"><arguments price="@low$"></arguments></shop-choice>
-	<shop-choice id="@second" $><arguments price="@high$"></arguments></shop-choice>
-	<shop-choice id="@third"><arguments price="@low$"></arguments></shop-choice>
+	<shop-choice id="@first" with="price: @low$"></shop-choice>
+	<shop-choice id="@second" $ with="price: @high$"></shop-choice>
+	<shop-choice id="@third" with="price: @low$"></shop-choice>
 	<my-choice force-select="true" contributions="@gold += 4; @fee += 1; @low0 += 3; @high0 += 5; @low1 += 3"></my-choice>
 </section>`;
 	const shopRules = `
@@ -64,7 +63,7 @@ function fixture(keep: boolean, receiverFirst: boolean) {
 <my-choice id="address-choice" force-select="true"
 	contributions="copy += { ' Chapter:2;{loot}\' ' : REWARD }; bonus += 1"></my-choice>
 <wic-show id="address-total"
-	expression='copy + bonus + {points-rules:"DATA:{value};"} + {" Chapter\u003a2;{loot}\u0027 ":"data:{value};"}'></wic-show>
+	expression='copy + bonus + {points-rules:"DATA:{value};"} + {" Chapter:2;{loot}&#39; ":"data:{value};"}'></wic-show>
 <wic-show id="lowercase-address" expression="{ ' chapter:2;{loot}\' ' : reward }"></wic-show>
 <wic-show id="literal-address" expression="'{missing:cost}'"></wic-show>
 <wic-show id="legacy-copy" expression="copy('rules', 'empty')"></wic-show>`;
@@ -195,8 +194,7 @@ for (const keep of [true, false]) {
 						baseSelectable: attribute('base-choice', 'selectable'),
 						halfOriginalPrice: attribute('half-price', 'data-original-price'),
 						ropeOriginalPrice: attribute('rope', 'data-original-price'), ropeSelectable: attribute('rope', 'selectable'),
-						ropeArguments: attribute('rope', 'arguments'),
-						ropeArgumentChild: Boolean(document.querySelector('#rope > arguments')),
+						ropeWith: attribute('rope', 'with'),
 						ropeUnselectable: Boolean(document.querySelector('#rope.unselectable')),
 						templateHideCopy: attribute('copy-template-hide', 'hide'),
 						templateHideApplied: Boolean(document.querySelector('#copy-template-hide[hidden]')),
@@ -311,9 +309,9 @@ for (const keep of [true, false]) {
 					clipboardChildPresent: false,
 					kitExpanded: true, templates: keep ? 7 : 0,
 					baseSelectable: keep ? 'gold >= price' : null,
-					halfOriginalPrice: keep ? 'price' : null,
+					halfOriginalPrice: keep ? 'FULL_PRICE' : null,
 					ropeOriginalPrice: '10', ropeSelectable: keep ? 'gold >= 10 / 2' : null,
-					ropeArguments: null, ropeArgumentChild: false, ropeUnselectable: true,
+					ropeWith: keep ? 'FULL_PRICE: 10' : null, ropeUnselectable: true,
 					templateHideCopy: keep ? 'soldOut' : null, templateHideApplied: false,
 					templateSelectableCopy: keep ? 'gold >= price' : null, templateSelectableText: 'true',
 					ropeSelectableCopy: keep ? 'gold >= price' : null, ropeSelectableText: 'true',

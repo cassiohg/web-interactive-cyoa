@@ -79,13 +79,15 @@ CSS type selectors for these elements must escape the punctuation: `p\?` and `r\
 
 Templates can contain instances of other templates. To pass content from a parent to a nested instance, place the parent's placeholder inside a direct replacement on the nested instance. The parent fills its placeholder first, then the nested instance uses the resulting replacement. WIC allows up to 100 template invocations along one nesting path.
 
-The `id`, `inherit`, `unwrap`, and `arguments` attributes configure the template declaration. Other template attributes can supply defaults. An attribute on an instance replaces the entire matching attribute from the template, including `class` or an entire contribution list. An empty optional attribute overrides the template value too. For example, bare `selectable` on a `gear-choice` drops the inherited budget test and uses the selectable default. Bare `contributions` clears an inherited list.
+Use bare `keep-content` on an instance or any template in its chain to preserve the instance's children in order. For example, `<gear-choice keep-content><em>Rope</em></gear-choice>` keeps the original emphasis element. WIC skips all template markup and placeholder replacement for this invocation. Arguments still apply to template defaults and forwarding. The retained children keep their enclosing template's substitutions and expand normally without receiving the instance's own substitutions. With `unwrap`, WIC promotes these original children. An empty instance stays empty.
+
+The `id`, `inherit`, `unwrap`, `keep-content`, `arguments`, and `with` attributes configure the template declaration. Other template attributes can supply defaults. An attribute on an instance replaces the entire matching attribute from the template, including `class` or an entire contribution list. An empty optional attribute overrides the template value too. For example, bare `selectable` on a `gear-choice` drops the inherited budget test and uses the selectable default. Bare `contributions` clears an inherited list.
 
 Use WIC cloners for new instances during play. Inserting an instance tag into the page yourself after startup leaves that tag as ordinary HTML.
 
 ### Supply values with template arguments
 
-Use template arguments to supply one value to several attributes in an expansion. Declare the strings to substitute on the template, then supply values as attributes of direct `<arguments>` children of the instance.
+Declare literal names and optional defaults in a template's `arguments`, as in `arguments="item-weight: 1; color"`. Supply `name: value` pairs in the instance's `with` attribute. Match capitalization exactly.
 
 ```html
 <template id="weighted-gear" arguments="item-weight" selectable contributions="weight += item-weight" hide="soldOut">
@@ -94,38 +96,39 @@ Use template arguments to supply one value to several attributes in an expansion
   </button>
 </template>
 
-<weighted-gear id="weighted-rope">
-  <arguments item-weight="2"></arguments>
+<weighted-gear id="weighted-rope" with="item-weight: 2">
   <r! for="name">Rope</r!>
 </weighted-gear>
 ```
 
 WIC fills the `name` placeholder with `Rope` and substitutes `2` into the contribution, button title, and `wic-show` expression. The button displays `Rope (2)` and adds `2` to `weight` when selected. Each instance supplies its own values.
 
-Separate declarations with semicolons. WIC trims each entry, ignores empty entries and exact duplicates, and keeps distinct capitalizations. It finds literal, case-sensitive matches in each attribute value from left to right and uses the longest match at each position. WIC inserts each value as literal text and continues scanning the original value. Argument names on direct children are looked up case-insensitively. The last supplied value for a name wins, including an empty value. A missing argument supplies an empty string, and an undeclared argument is allowed.
+Separate entries with semicolons. The first unquoted colon divides the fields. Quote a field with matching single or double quotes to preserve surrounding whitespace or include separators. WIC trims outside whitespace and ignores empty entries. A missing or empty name, a malformed quoted field, or a missing colon in `with` produces a configuration error and discards that entry. The last valid entry per exact name wins. An explicit empty value such as `with="item-weight:"` blocks the default. A missing value uses the declaring template's literal default or the empty string. WIC permits undeclared inputs.
 
-The template's arguments apply to the defaults it supplies and to the attribute values in its cloned content, including markup supplied by replacements. When you author an attribute directly on an instance, the enclosing template's arguments can apply to it if the instance is in that template's content. Arguments on a nested instance's `<arguments>` children can also receive values from the enclosing template before the nested instance expands.
+In WIC strings, only `\'`, `\"` and `\\` decode to a single quote, double quote and backslash. Other sequences retain the backslash, so `'\n'` contains two characters. This applies to arguments, expressions, group and color names, and copy fields.
+
+WIC finds literal, case-sensitive matches from left to right, choosing the longest match at each position. It inserts each value literally and continues scanning the original text.
+
+The template's arguments apply to the defaults it supplies and to the attribute values in its cloned content, including markup supplied by replacements. When you author an attribute directly on an instance, the enclosing template's arguments can apply to it if the instance is in that template's content. WIC parses `with` before substitution. Only assignment values can receive enclosing arguments, so a forwarded list stays a single value.
 
 Choose values that are safe for each destination attribute. Substitution preserves attribute names and keeps attributes whose values become empty. WIC never parses inserted text as HTML. Use placeholders and replacements to supply text and markup.
 
-For expressions and lists, WIC resolves [copies](#reuse-rules-with-a-clipboard) first, then substitutes the applicable arguments throughout the result, including in copied text, and validates the final attribute. This allows `contributions="items"` with `arguments="items"` and `<arguments items="gold += 2; wood += 1"></arguments>` to supply an entire list. Put copy addresses in the attribute or in a saved source string so WIC can resolve them before inserting the argument values. For other attributes, including IDs and values forwarded through `<arguments>` children, WIC substitutes arguments during expansion after filling placeholders.
+For expressions and lists, WIC resolves [copies](#reuse-rules-with-a-clipboard) first, then substitutes the applicable arguments throughout the result, including in copied text, and validates the final attribute. This allows `contributions="items"` with `arguments="items"` and `with="items: 'gold += 2; wood += 1'"` to supply an entire list. Put copy addresses in the attribute or in a saved source string so WIC can resolve them before inserting the argument values. For other attributes, including IDs and values forwarded through `with`, WIC substitutes arguments during expansion after filling placeholders.
 
 ### Specialize and unwrap a template
 
-Use `inherit` to name the exact ID of a base template. At each step, the template fills its own placeholders and substitutes its declared arguments using the incoming values. Its surviving direct replacements and argument values then override the incoming ones for the base, including empty overrides. All other incoming replacements and arguments pass through, including arguments already used or undeclared by the specialization. The base declaration can appear later in the document.
+Use `inherit` to name the exact ID of a base template. For each argument name and replacement, the instance wins, then the nearest specialization, then each successive base. Empty inputs count. Even undeclared and already used inputs pass through. A specialization fills missing arguments with `with` and missing replacements with its last surviving direct replacement for each name. Its argument defaults stay local unless forwarded explicitly. Use distinct input and output names for transformations so the supplied input leaves room for the transformed result. The base declaration can appear later in the document.
 
 ```html
 <template id="gear-label" arguments="label-class" unwrap>
   <strong class="label-class"><p? for="text">Gear</p?></strong>
 </template>
-<template id="travel-label" inherit="gear-label" arguments="kind-class">
+<template id="travel-label" inherit="gear-label" arguments="kind-class" with="label-class: kind-class">
   <r! for="text"><p? for="kind">Travel</p?> gear</r!>
-  <arguments label-class="kind-class"></arguments>
 </template>
 
-<travel-label>
+<travel-label with="kind-class: climbing">
   <r! for="kind">Climbing</r!>
-  <arguments kind-class="climbing"></arguments>
 </travel-label>
 ```
 
@@ -234,7 +237,7 @@ An inert `wic-clipboard` stores strings for other elements to copy. Give it an `
 
 `{id:attribute}` inserts the saved text at the copy's position without adding parentheses or separators. The canteen's list becomes `weight += 1; items += 1; weight += 2`. Its last valid weight entry wins, so selecting the canteen adds `1` to `items` and `2` to `weight`.
 
-A copy address contains a literal element ID without a leading `#` and an attribute name, separated by exactly one unquoted colon. WIC matches the ID exactly and ignores ASCII case when comparing attribute names. WIC ignores whitespace around either name. Either name can be unquoted or enclosed in single or double quotes. Quote a name containing a colon, brace, semicolon, or quotation mark, as in `{'chapter:2':reward}`. Quoted names preserve interior whitespace and use JavaScript string-literal escapes, so `{'chapter\u003A2':reward}` uses the same ID.
+A copy address contains a literal element ID without a leading `#` and an attribute name, separated by exactly one unquoted colon. WIC matches the ID exactly and ignores ASCII case when comparing attribute names. WIC ignores whitespace around either name. Either name can be unquoted or enclosed in single or double quotes. Quote a name containing a colon, brace, semicolon, or quotation mark, as in `{'chapter:2':reward}`. Quoted names preserve interior whitespace and use WIC's [quoted string rules](#supply-values-with-template-arguments). The ID in `{'chapter\u003A2':reward}` includes the literal backslash and differs from `chapter:2`.
 
 WIC recognizes copies only outside quoted strings. For example, `<wic-show expression="'{bag-rules:fits}'"></wic-show>` displays the literal text `{bag-rules:fits}`.
 
@@ -242,7 +245,7 @@ The element using a copy is its **receiver**. A copy can supply a whole configur
 
 Instances, saved templates, and elements provided by WIC can supply saved configuration strings by ID. For example, `{count-display:expression}` copies the saved expression of a named `wic-show`. For a template or instance, the copy reads the attribute that wins under the usual template defaults and instance overrides. A saved template remains a source even if it unwraps its instances.
 
-In the [weighted gear example](#supply-values-with-template-arguments), both `{weighted-gear:contributions}` and `{weighted-rope:contributions}` supply `weight += item-weight`. The rope's own contribution uses its argument value `2`. A receiving template can declare `item-weight` and use either copy as its `contributions` default. An instance of that template supplying `item-weight="3"` contributes `3` to `weight` when selected.
+In the [weighted gear example](#supply-values-with-template-arguments), both `{weighted-gear:contributions}` and `{weighted-rope:contributions}` supply `weight += item-weight`. The rope's own contribution uses its argument value `2`. A receiving template can declare `item-weight` and use either copy as its `contributions` default. An instance of that template supplying `with="item-weight: 3"` contributes `3` to `weight` when selected.
 
 Saved strings can contain incomplete configurations, dynamic parameters, or more copies. WIC uses the original receiver's scope IDs and index values for the receiver's own text, both names in every copy address, and every copied string. It decodes escapes in quoted names before substituting dynamic parameters. Once all copies have resolved, WIC substitutes the arguments that apply to the receiving attribute and validates its result. Each source remains available as saved even if WIC discards its own local configuration.
 
@@ -336,7 +339,7 @@ Use a cloner for a row or card that contains its own HTML and choices. Its `temp
 
 Each successful cloner click creates one instance of the named template. Use the exact template ID and a CSS `location` selector. The cloner uses the first eligible match and keeps it while it's in the document. An unfrozen click retries the selector if the destination is missing. The default `mode="child"` and `order="after"` append the clone as the last child. With child mode, use `order="before"` for the first child. With `mode="sibling"`, `order` places the clone immediately before or after the location. A truthy `lock` expression or a reached limit locks the cloner and blocks new clones.
 
-A cloner creates its root instance without template arguments. To supply values, point the cloner at a template that contains a nested instance with its own [direct `<arguments>` children](#supply-values-with-template-arguments).
+A cloner creates its root instance using local argument defaults. To supply values, point the cloner at a template that contains a nested instance with its own [`with` attribute](#supply-values-with-template-arguments).
 
 The remover's `for` is the cloner's ID. Each paired remover locks when its own reactive `lock` expression is truthy or its cloner has no retained clones. The expression defaults to false. WIC evaluates a saved `count` expression once per accepted click. A nonnegative integer removes that many clones, or all retained clones if fewer remain. The string `'all'` clears them. A missing, blank, or discarded `count` defaults to one. Use `order="first"` to remove the oldest clones or the default `last` to remove the newest, using creation order.
 
@@ -437,7 +440,7 @@ A picker with `template` set to an exact template ID offers choices from an expa
 
 Template-backed pickers normally offer unselected choices that can be selected. Give those choices `selectable` on the instance or its template. In this example, the options inherit it from `route-choice`. Picking the trail selects its source instance and adds `2` to `speed`. Clearing the slot normally attempts to deselect that instance. The instance's selection rules still apply.
 
-A picker supplies no template arguments to the instances it creates from `template` or `menu-empty`. To supply values, use a template that contains a nested instance with its own [direct `<arguments>` children](#supply-values-with-template-arguments).
+A picker supplies no explicit arguments to the instances it creates from `template` or `menu-empty`. To supply values, use a template that contains a nested instance with its own [`with` attribute](#supply-values-with-template-arguments).
 
 - Pickers using the same template ID share the same choices by default. Add bare `independent` for a separate expansion with its own choices and contributions.
 - Bare `repeatable` lets a picker offer choices held by other slots using the same instances. A source contributes once even when several slots hold it. When clearing a shared, template-backed `repeatable` slot, WIC keeps the choice selected while another slot holds it.

@@ -3,7 +3,7 @@ import { diagnostics } from './diagnostics';
 import { HTML_NAMESPACE_URI } from './constants';
 import { INSTANCE_ATTRIBUTES, type CapturedAttributes } from './configuration-data';
 import { DEFAULT_DYNAMIC_PARAMETERS } from './configuration-scopes';
-import { prepareTemplateArguments } from './template-arguments';
+import { prepareTemplateArguments, readTemplateArguments } from './template-arguments';
 
 /** One initial template definition retained independently of its authored declaration. */
 export interface SavedTemplate {
@@ -15,6 +15,10 @@ export interface SavedTemplate {
 	readonly baseTemplate?: SavedTemplate;
 	/** Bare setting supplied by this declaration or a template it inherits. */
 	readonly unwrap?: true;
+	readonly keepContent?: true;
+	/** Only explicitly supplied values pass to the base. */
+	readonly assignments?: ReadonlyMap<string, string>;
+	readonly argumentDefaults?: ReadonlyMap<string, string>;
 	/** Only this declaration's strings apply to its own defaults and content. */
 	readonly argumentMatcher?: RegExp;
 	/** This declaration's ID and local defaults, including unprocessed expression and list strings. */
@@ -52,7 +56,10 @@ function inheritTemplateConfigurations(template: SavedTemplate, baseTemplate: Sa
 		if (!template.configurations.has(name)) template.configurations.set(name, { ...attribute });
 	}
 	// Expansion needs each declaration's local defaults when its incoming argument values are available.
-	return { ...template, baseTemplate, unwrap: template.unwrap ?? baseTemplate.unwrap };
+	return {
+		...template, baseTemplate, unwrap: template.unwrap ?? baseTemplate.unwrap,
+		keepContent: template.keepContent ?? baseTemplate.keepContent,
+	};
 }
 
 /** Resolves each inheritance chain once, then discards every definition with an invalid chain. */
@@ -150,7 +157,17 @@ export function discoverTemplates(
 		// Save the declaration's expansion settings separately from the attributes that can supply instance defaults.
 		const inherit = declaration.getAttribute('inherit');
 		const unwrap = declaration.getAttributeNode('unwrap');
-		const argumentMatcher = prepareTemplateArguments(declaration.getAttribute('arguments'));
+		const keepContent = declaration.getAttributeNode('keep-content');
+		if (keepContent) discardBareAttributeValue(keepContent);
+		const argumentDefaults = readTemplateArguments(declaration, 'arguments');
+		const specializes = inherit?.trim();
+		const assignments = specializes ? readTemplateArguments(declaration, 'with') : undefined;
+		if (!specializes && declaration.hasAttribute('with')) {
+			diagnostics.error({
+				source: declaration, attributeName: 'with', attributeValue: declaration.getAttribute('with'),
+				reason: 'A template needs an inheritance reference to supply arguments through with.',
+			});
+		}
 		if (unwrap) discardBareAttributeValue(unwrap);
 
 		// Save defaults for expansion. Bare index attribute nodes preserve names that the string-based DOM setter can reject.
@@ -158,7 +175,8 @@ export function discoverTemplates(
 		let indexAttributes: Map<string, Attr> | undefined;
 		for (const attribute of declaration.attributes) {
 			const { name } = attribute;
-			if (name === 'inherit' || name === 'unwrap' || name === 'arguments') continue;
+			if (name === 'inherit' || name === 'unwrap' || name === 'keep-content' ||
+				name === 'arguments' || name === 'with') continue;
 			const depth = indexAttributeDepth(name, index);
 			if (depth || name === 'scope') discardBareAttributeValue(attribute);
 			if (depth) (indexAttributes ??= new Map()).set(name, attribute.cloneNode() as Attr);
@@ -178,14 +196,17 @@ export function discoverTemplates(
 			id,
 			element: declaration,
 			unwrap: unwrap ? true : undefined,
-			argumentMatcher,
+			keepContent: keepContent ? true : undefined,
+			argumentDefaults,
+			argumentMatcher: argumentDefaults && prepareTemplateArguments(argumentDefaults.keys()),
+			assignments,
 			attributes,
 			indexAttributes,
 			configurations,
 			cloneContent: () => content.cloneNode(true) as DocumentFragment,
 		};
 		templates.set(tagName, template);
-		if (inherit?.trim()) inherits.set(template, inherit);
+		if (specializes) inherits.set(template, inherit!);
 		if (!keepConfigurations) declaration.remove();
 	});
 

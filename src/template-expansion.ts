@@ -6,7 +6,7 @@ import {
 import {
 	captureInstanceConfiguration, processOrdinaryAttributes, processProvidedConfiguration,
 } from './configuration-capturing';
-import { substituteTemplateArguments, type TemplateArguments } from './template-arguments';
+import { readTemplateArguments, substituteTemplateArguments, type TemplateArguments } from './template-arguments';
 import { createTemplateNestingGuard } from './template-nesting';
 import type { SavedTemplate } from './template-discovery';
 import {
@@ -63,24 +63,15 @@ export interface PreparationBatch {
 	*/
 }
 
-/** One invocation passes its supplied content and values along the inheritance chain. */
-interface TemplateInputs {
-	replacements?: Map<string, Element>;
-	arguments?: Map<string, string>;
-}
-
-/** Later direct children override earlier inputs in document order, including with empty content or values. */
-function collectTemplateInputs(parent: ParentNode, inputs: TemplateInputs): void {
-	for (const child of parent.children) {
-		if (child.localName === 'r!') {
-			const name = child.getAttribute('for');
-			if (name !== null) (inputs.replacements ??= new Map()).set(name, child);
-		} else if (child.localName === 'arguments') {
-			for (const { name, value } of child.attributes) {
-				(inputs.arguments ??= new Map()).set(name.toLowerCase(), value);
-			}
-		}
+/** Adds the last direct replacement for each name that nearer sources left open. */
+function collectReplacements(parent: ParentNode, incoming = new Map<string, Element>()): Map<string, Element> {
+	// Walking backwards selects the last direct replacement while preserving every nearer source's priority.
+	for (let child = parent.lastElementChild; child; child = child.previousElementSibling) {
+		if (child.localName !== 'r!') continue;
+		const name = child.getAttribute('for');
+		if (name !== null && !incoming.has(name)) incoming.set(name, child);
 	}
+	return incoming;
 }
 
 /** Tracks only attributes that still need substitutions after the current traversal. */
@@ -164,7 +155,8 @@ function applyContentArguments(content: DocumentFragment, args: TemplateArgument
 			? PROVIDED_ATTRIBUTES[child.localName] ?? (expansion?.templates.has(child.localName) ? INSTANCE_ATTRIBUTES : undefined)
 			: undefined;
 		for (const attribute of child.attributes) {
-			if (definitions?.some(([name, kind]) => kind && attribute.name === name)) {
+			if ((definitions === INSTANCE_ATTRIBUTES && attribute.name === 'with') ||
+				definitions?.some(([name, kind]) => kind && attribute.name === name)) {
 				if (expansion) {
 					const pending = expansion.pending ??= new WeakMap();
 					const earlier = pending.get(attribute);
@@ -181,24 +173,51 @@ function applyContentArguments(content: DocumentFragment, args: TemplateArgument
 /** Resolves one inheritance chain. Only retained instances supply an attribute map for applying defaults. */
 function resolveTemplateContent(
 	element: Element, template: SavedTemplate, attributes?: CapturedAttributes, expansion?: Expansion,
-): DocumentFragment {
-	const inputs: TemplateInputs = {};
-	collectTemplateInputs(element, inputs);
+): DocumentFragment | undefined {
+	const keep = element.getAttributeNode('keep-content');
+	if (keep) discardBareAttributeValue(keep);
+	const keepContent = keep || template.keepContent;
+	const replacements = keepContent ? undefined : collectReplacements(element);
+	const incoming = readTemplateArguments(element, 'with') ?? new Map<string, string>();
+
+	// Enclosing templates substitute only assignment values, so inserted separators cannot create entries.
+	const assignments = element.getAttributeNode('with');
+	const passes = assignments && expansion?.pending?.get(assignments);
+	if (passes) {
+		for (const { matcher, values } of passes) {
+			for (const [name, value] of incoming) incoming.set(name, substituteTemplateArguments(value, matcher, values));
+		}
+	}
+
 	let current = template;
 	for (;;) {
-		// Resolve placeholders first so supplied markup participates in this declaration's substitution pass.
-		const content = current.cloneContent();
-		replacePlaceholders(content, inputs.replacements, expansion);
-		const args = current.argumentMatcher ? { matcher: current.argumentMatcher, values: inputs.arguments } : undefined;
-		if (attributes) applyTemplateDefaults(element, attributes, current, args);
-		if (args) applyContentArguments(content, args, expansion);
+		const content = replacements && current.cloneContent();
+		if (content) replacePlaceholders(content, replacements, expansion);
 
-		// Preserve this declaration's incoming values before the specialization forwards overrides to its base.
-		const baseTemplate = current.baseTemplate;
-		if (!baseTemplate) return content;
-		if (args?.values) inputs.arguments = new Map(args.values);
-		collectTemplateInputs(content, inputs);
-		current = baseTemplate;
+		// Each deferred pass needs its own values. Local defaults never enter the forwarded inputs.
+		let args: TemplateArguments | undefined;
+		if (current.argumentMatcher) {
+			const values = new Map(current.argumentDefaults);
+			for (const name of values.keys()) {
+				const supplied = incoming.get(name);
+				if (supplied !== undefined) values.set(name, supplied);
+			}
+			args = { matcher: current.argumentMatcher, values };
+		}
+		if (attributes) applyTemplateDefaults(element, attributes, current, args);
+		if (content && args) applyContentArguments(content, args, expansion);
+		if (!current.baseTemplate) return content;
+
+		// Discovery has already selected the last valid assignment for each name in this declaration.
+		if (current.assignments) {
+			for (const [name, value] of current.assignments) {
+				if (!incoming.has(name)) {
+					incoming.set(name, args ? substituteTemplateArguments(value, args.matcher, args.values) : value);
+				}
+			}
+		}
+		if (content) collectReplacements(content, replacements);
+		current = current.baseTemplate;
 	}
 }
 
@@ -206,7 +225,7 @@ function resolveTemplateContent(
  * Applies the defaults and resolved content to a template instance that retains its element.
  * Nested expansion belongs to the caller, which enforces the nesting limit throughout the nested operation.
  *
- * @param element Instance whose direct children supply replacements and arguments.
+ * @param element Instance whose with attribute supplies arguments and whose direct children can supply replacements.
  * @param template Saved definition already matched to this instance by its caller.
  * @param reservedIds Saved source IDs to avoid when generating an ID.
  * @param expansion Current traversal and pending arguments for cloned attributes.
@@ -232,7 +251,7 @@ export function expandInstance(
 	};
 
 	// Replace only this instance's content, preserving nested replacement wrappers for their later callers.
-	element.replaceChildren(content);
+	if (content) element.replaceChildren(content);
 	return record;
 }
 
@@ -305,8 +324,9 @@ export function traverseElements(
 			if (template.unwrap) {
 				// Promote the resolved content and visit its elements before continuing to the next sibling.
 				const content = resolveTemplateContent(element, template, undefined, expansion);
-				const children = Array.from(content.children);
-				element.replaceWith(content);
+				const children = Array.from((content ?? element).children);
+				if (content) element.replaceWith(content);
+				else element.replaceWith(...Array.from(element.childNodes));
 				for (const child of children) visit(child, scope);
 			} else {
 				const instance = expandInstance(element, template, sources, expansion);
@@ -373,6 +393,10 @@ export function traverseElements(
 
 		// Directive cleanup follows scope capture so descendants and later subtree calls retain the prepared identity.
 		if (!keepConfigurations) {
+			if (instance) {
+				element.removeAttribute('with');
+				element.removeAttribute('keep-content');
+			}
 			if (scopeAttribute) element.removeAttribute('scope');
 			if (indexScope) element.removeAttribute('index');
 			if (indexAttributeDepths) {

@@ -25,6 +25,21 @@ describe('discoverTemplates', () => {
 		await window.happyDOM.close();
 	});
 
+	test('rejects with without an inheritance reference and excludes expansion settings from defaults', () => {
+		document.body.innerHTML = `
+			<template id="base-item" with="X: ignored" arguments="X: default" keep-content></template>
+			<template id="my-item" inherit="base-item" with="X: passed"></template>
+		`;
+		const templates = discoverTemplates(document);
+		const item = templates.get('my-item')!;
+		expect(errors.map(error => [error.source, error.attributeName])).toEqual([[item.baseTemplate!.element, 'with']]);
+		expect(item.baseTemplate!.assignments).toBeUndefined();
+		expect(item.assignments?.get('X')).toBe('passed');
+		expect(item.keepContent).toBe(true);
+		expect([...item.attributes.keys()]).toEqual(['id']);
+		expect([...item.baseTemplate!.attributes.keys()]).toEqual(['id']);
+	});
+
 	test('returns an empty lookup when no declarations exist', () => {
 		// Ordinary page content supplies no reusable definitions.
 		document.body.innerHTML = '<section><my-choice>Authored content</my-choice></section>';

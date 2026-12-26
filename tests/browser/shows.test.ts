@@ -75,7 +75,7 @@ const fixture = `<!doctype html>
 <wic-show id="mixed-show" for="mixed-increment" class="mixed-state" animate></wic-show>
 <wic-increment id="special-increment" contributions="special += 1">Add special</wic-increment>
 <wic-show id="special-values" class="pulse" animate
-  expression='special == 0 ? 5 : special == 1 ? "a\\n\\"\\\\b" :
+  expression='special == 0 ? 5 : special == 1 ? "a\n\\"\\\\b" :
     special == 2 ? 1 / 0 : special == 3 ? -1 / 0 : special == 4 ? 0 / 0 : -1.25'></wic-show>
 <wic-increment id="hidden-increment">Add hidden</wic-increment>
 <section id="css-hidden"><wic-show id="css-show" for="hidden-increment" class="pulse" animate></wic-show></section>

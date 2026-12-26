@@ -61,7 +61,7 @@ function invalidAddressEnd(text: string, start: number): number {
 	return separator ?? text.length;
 }
 
-/** Decode quoted names before substituting their parameters, including escaped parts of a run. */
+/** Decode quoted names before substituting their parameters, without rescanning inserted delimiters. */
 function readCopyAddress(text: string, id: string, attribute: string, bind: (value: string) => string): Copy {
 	id = id.trim();
 	attribute = attribute.trim();

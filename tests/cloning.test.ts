@@ -130,6 +130,20 @@ describe('cloner clicks', () => {
 		return section;
 	}
 
+	test('creates empty keep-content clones with forwarded argument defaults', () => {
+		start(`
+			<template id="base-offer" keep-content arguments="PRICE" title="PRICE"><b>Skipped</b></template>
+			<template id="shop-offer" inherit="base-offer" arguments="COST: 8" with="PRICE: COST"></template>
+			<div id="slot"></div>
+			<wic-cloner id="create" template="shop-offer" location="#slot"></wic-cloner>
+		`);
+		click('create');
+		const clone = element('slot').firstElementChild!;
+		expect(clone.getAttribute('title')).toBe('8');
+		expect(clone.childNodes.length).toBe(0);
+		expect(errors).not.toHaveBeenCalled();
+	});
+
 	test.each([
 		['child', 'before', ['my-choice', 'i', 'b']],
 		['child', 'after', ['i', 'b', 'my-choice']],
@@ -976,7 +990,7 @@ describe('cloner clicks', () => {
 			<template id="my-root" scope force-select="true" contributions="gold += 1">
 				<wic-clipboard id="@rules" contributions-values="gold += 7" reward="gold += amount"></wic-clipboard>
 				<my-child force-select="true" contributions="gold += 3; @local += 2"></my-child>
-				<my-reward><arguments amount="7"></arguments></my-reward>
+				<my-reward with="amount: 7"></my-reward>
 				<wic-show class="local" expression="@local"></wic-show>
 			</template>
 			<div id="slot"></div>

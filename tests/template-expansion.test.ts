@@ -133,13 +133,12 @@ describe('expandInstance', () => {
 			<template id="tag-choice" arguments="Name;name;names;cost" title="Name, name, names" data-cost="cost">
 				<p data-name="Name" data-cost="cost">Name <p? for="name">name</p?></p>
 			</template>
-			<tag-choice id="name" data-cost="cost">
-				<arguments name="first" cost="1"></arguments>
-				<arguments NAME="John" names="name" cost="" extra="ignored"></arguments>
-				<div><arguments name="nested"></arguments></div>
+			<tag-choice id="name" data-cost="cost"
+				with="name: first; Name: John; 'name': Bob; names: name; cost: 1; cost:; extra: ignored">
+				<arguments name="ignored"></arguments>
 				<r! for="name"><i title="name">name</i></r!>
 			</tag-choice>
-			<tag-choice title=""><arguments name="second" cost="2"></arguments></tag-choice>
+			<tag-choice title="" with="Name: second; cost: 2"></tag-choice>
 			<tag-choice></tag-choice>
 		`);
 		const saved = discoverTemplates(document).get('tag-choice')!;
@@ -153,10 +152,10 @@ describe('expandInstance', () => {
 		// The placeholder matched its original name. Its replacement participates in substitution as a clone.
 		expect(first!.id).toBe('name');
 		expect(first!.getAttribute('data-cost')).toBe('cost');
-		expect(first!.getAttribute('title')).toBe('John, John, name');
+		expect(first!.getAttribute('title')).toBe('John, Bob, name');
 		expect(first!.querySelector('p')?.getAttribute('data-name')).toBe('John');
 		expect(first!.querySelector('p')?.getAttribute('data-cost')).toBe('');
-		expect(first!.querySelector('i')?.getAttribute('title')).toBe('John');
+		expect(first!.querySelector('i')?.getAttribute('title')).toBe('Bob');
 		expect(first!.querySelector('p')?.textContent).toBe('Name name');
 		expect(supplied.getAttribute('title')).toBe('name');
 		expect(first!.hasAttribute('arguments')).toBe(false);
@@ -171,35 +170,52 @@ describe('expandInstance', () => {
 		expect(errorSpy).not.toHaveBeenCalled();
 	});
 
+	test('reports malformed assignments on the instance and keeps the last valid decoded name', () => {
+		document.body.innerHTML = `
+			<template id="my-card" arguments="'item:cost': 5; label: local" title="item:cost|label"></template>
+			<my-card with="'item:cost': 4; label: ' a;b '; label; 'item:cost': '2'bad"></my-card>
+		`;
+		const card = document.querySelector('my-card')!;
+		const value = card.getAttribute('with');
+		expandInstance(card, discoverTemplates(document).get('my-card')!);
+		expect(card.getAttribute('title')).toBe('4| a;b ');
+		expect(errorSpy).toHaveBeenCalledTimes(2);
+		for (const offendingPart of ['label', "'item:cost': '2'bad"]) {
+			expect(errorSpy).toHaveBeenCalledWith(expect.objectContaining({
+				source: card, attributeName: 'with', attributeValue: value, offendingPart,
+			}));
+		}
+	});
+
 	test('applies defaults with each declaration’s incoming values and forwards surviving inputs', () => {
 		setTemplateMarkup(document.body, `
-			<template id="half-price" inherit="middle-choice" arguments="price;kind;note"
-				data-original-price="price" class="kind" title="note">
-				<arguments price="price / 3" note="earlier"></arguments>
-				<p? for="discount"><arguments price="price / 2" note=""></arguments></p?>
-				<div><arguments price="nested"></arguments></div>
-				<r! for="label"><em data-kind="kind" data-price="price"></em></r!>
+			<template id="half-price" inherit="middle-choice" arguments="FULL_PRICE: 8;kind;note: local"
+				data-original-price="FULL_PRICE" class="kind" title="note"
+				with="price: FULL_PRICE / 3; price: FULL_PRICE / 2; note:">
+				<r! for="label"><em data-kind="kind" data-price="FULL_PRICE"></em></r!>
 			</template>
-			<template id="middle-choice" inherit="base-choice" data-literal="price" $></template>
-			<template id="base-choice" arguments="price;note;kind;unit" class="base" title="base"
-				selectable="gold >= price" hide="soldOut" data-price="price" data-info="kind|note|unit">
+			<template id="middle-choice" inherit="base-choice" data-literal="price" $
+				with="price: 99; note: middle; unit: pc"></template>
+			<template id="base-choice" arguments="price;note;kind;unit;FULL_PRICE: base" class="base" title="base"
+				selectable="gold >= price" hide="soldOut" data-price="price" data-info="kind|note|unit"
+				data-full="FULL_PRICE">
 				<p? for="label"></p?>
 			</template>
-			<half-price>
-				<arguments price="10" kind="rope" unit="m"></arguments>
-			</half-price>
-			<half-price selectable="" class="">
-				<arguments price="20" kind="silk" unit="yd" note="initial"></arguments>
-				<r! for="discount"><arguments price="price / 4" note="later"></arguments></r!>
-			</half-price>
+			<half-price with="FULL_PRICE: 10; kind: rope; unit: m"></half-price>
+			<half-price selectable="" class=""
+				with="FULL_PRICE: 20; price: 1; price: 5; kind: silk; unit: yd; note: initial"></half-price>
+			<half-price></half-price>
+			<half-price with="price:; note:"></half-price>
 		`);
 		const saved = discoverTemplates(document).get('half-price')!;
-		const [first, second] = Array.from(document.querySelectorAll('half-price'));
+		const [first, second, missing, empty] = Array.from(document.querySelectorAll('half-price'));
 		const record = expandInstance(first!, saved);
 		expandInstance(second!, saved);
+		expandInstance(missing!, saved);
+		expandInstance(empty!, saved);
 
-		// An empty default blocks the base, and the intermediate declaration forwards arguments without using them.
-		expect(first!.getAttribute('title')).toBe('');
+		// The local note default controls the title. The base receives the explicitly forwarded empty note.
+		expect(first!.getAttribute('title')).toBe('local');
 		expect(first!.getAttribute('class')).toBe('rope');
 		expect(first!.getAttribute('data-original-price')).toBe('10');
 		expect(first!.getAttribute('data-literal')).toBe('price');
@@ -213,8 +229,13 @@ describe('expandInstance', () => {
 		expect(second!.getAttribute('selectable')).toBe('');
 		expect(second!.getAttribute('class')).toBe('');
 		expect(second!.getAttribute('title')).toBe('initial');
-		expect(second!.getAttribute('data-price')).toBe('20 / 4');
-		expect(second!.getAttribute('data-info')).toBe('silk|later|yd');
+		expect(second!.getAttribute('data-price')).toBe('5');
+		expect(second!.getAttribute('data-info')).toBe('silk|initial|yd');
+		expect(missing!.getAttribute('data-price')).toBe('8 / 2');
+		expect(missing!.getAttribute('data-full')).toBe('base');
+		expect(missing!.getAttribute('data-info')).toBe('||pc');
+		expect(empty!.getAttribute('data-price')).toBe('');
+		expect(empty!.getAttribute('title')).toBe('');
 		expect(errorSpy).not.toHaveBeenCalled();
 	});
 
@@ -426,11 +447,36 @@ describe('expandInstance', () => {
 		expect(nested.hasAttribute('id')).toBe(false);
 	});
 
+	test('takes the nearest supplied argument and replacement independently, including empty inputs', () => {
+		setTemplateMarkup(document.body, `
+			<template id="base-card" arguments="arg: base" title="arg"><p? for="text">Base</p?></template>
+			<template id="middle-card" inherit="base-card" with="arg: middle">
+				<r! for="text">Middle</r!>
+			</template>
+			<template id="top-card" inherit="middle-card" with="arg: earlier; arg: value1">
+				<r! for="text">Earlier</r!><r! for="text">Content 1</r!>
+			</template>
+			<top-card with="arg: ignored; arg: value2"><r! for="text">Earlier</r!><r! for="text">Content 2</r!></top-card>
+			<top-card with="arg:"><r! for="text"></r!></top-card>
+			<top-card></top-card>
+			<top-card with="arg: supplied"></top-card>
+		`);
+		const saved = discoverTemplates(document).get('top-card')!;
+		const results = Array.from(document.querySelectorAll('top-card'), card => {
+			expandInstance(card, saved);
+			return [card.getAttribute('title'), card.textContent];
+		});
+		expect(results).toEqual([
+			['value2', 'Content 2'], ['', ''], ['value1', 'Content 1'], ['supplied', 'Content 1'],
+		]);
+		expect(errorSpy).not.toHaveBeenCalled();
+	});
+
 	test('forwards replacements through specializations and promotes the last direct source', () => {
 		setTemplateMarkup(document.body, `
 			<template id="named-choice" inherit="Middle-Choice" class="">
 				<r! for="name">
-					<p? for="salutation">Mr.</p?> <p? for="name"></p?>
+					<strong><p? for="salutation">Mr.</p?> <p? for="given-name"></p?></strong>
 				</r!>
 			</template>
 			<template id="Middle-Choice" inherit="Base-Choice" title="Middle choice">
@@ -445,13 +491,13 @@ describe('expandInstance', () => {
 				<aside><p? for="note">Base note</p?></aside>
 			</template>
 			<named-choice>
-				<r! for="salutation">Dr.</r!><r! for="name">Bob</r!>
-				<r! for="value">10</r!><r! for="note">Instance note</r!>
+				<r! for="salutation">Dr.</r!><r! for="given-name">Bob</r!>
+				<r! for="value">10</r!>
 			</named-choice>
 			<named-choice title="">
-				<r! for="name">Rope</r!>
-				<r! for="note-source"><r! for="note"></r!></r!>
-				<r! for="note">Instance note</r!>
+				<r! for="name">Earlier</r!><r! for="name">Rope</r!>
+				<r! for="note-source"><r! for="note">Middle note</r!></r!>
+				<r! for="note">Instance note</r!><r! for="note"></r!>
 			</named-choice>
 		`);
 		const saved = discoverTemplates(document).get('named-choice')!;
@@ -463,7 +509,7 @@ describe('expandInstance', () => {
 		expect(fallback!.querySelector('h2 strong')?.textContent?.trim()).toBe('Dr. Bob');
 		expect(fallback!.querySelector('p')?.textContent).toBe('10');
 		expect(fallback!.querySelector('aside')?.textContent).toBe('Default note');
-		expect(overridden!.querySelector('h2 strong')?.textContent?.trim()).toBe('Mr. Rope');
+		expect(overridden!.querySelector('h2')?.textContent).toBe('Rope');
 		expect(overridden!.querySelector('aside')?.textContent).toBe('');
 		expect(templateElements(fallback!, 'r!')).toHaveLength(0);
 		expect(templateElements(fallback!, 'p?')).toHaveLength(0);
@@ -575,9 +621,79 @@ describe('traverseElements', () => {
 	});
 
 	function createState(keepConfigurations = false, nestingLimit?: number) {
-		initializeWicState(discoverTemplates(document), keepConfigurations, nestingLimit);
+		initializeWicState(discoverTemplates(document, keepConfigurations), keepConfigurations, nestingLimit);
 		return getWicState();
 	}
+
+	test.each([false, true])('keeps authored nodes in order and prepares their descendants (keep=%j)', keep => {
+		setTemplateMarkup(document.body, `
+			<template id="frame" arguments="PRICE" title="PRICE" keep-content="base">
+				<b>Discarded</b>
+			</template>
+			<template id="offer" inherit="frame" with="PRICE: COST" arguments="COST" class="COST">
+				<r! for="item">Skipped</r!>
+			</template>
+			<template id="leaf"><i>Expanded</i></template>
+			<offer id="box" with="COST: 7">Lead<!--comment--><p? for="item">Default</p?><r! for="item">Input</r!>
+				<leaf title="COST"></leaf><wic-show expression="PRICE"></wic-show>End</offer>
+			<offer></offer>
+			<leaf keep-content="false">Original</leaf>
+		`);
+		const [box, empty] = Array.from(document.querySelectorAll('offer'));
+		const original = Array.from(box!.childNodes);
+		const leaf = document.querySelector('leaf[keep-content]')!;
+		const frame = document.getElementById('frame')!;
+		const state = createState(keep);
+		const { wicElementsConfigurations } = traverseElements(document, state);
+
+		expect(box!.childNodes.length).toBe(original.length);
+		original.forEach((node, index) => expect(box!.childNodes[index]).toBe(node));
+		expect(box!.getAttribute('title')).toBe('7');
+		expect(box!.className).toBe('7');
+		expect(box!.hasAttribute('keep-content')).toBe(false);
+		expect(box!.getAttribute('with')).toBe(keep ? 'COST: 7' : null);
+		expect(templateElements(box!, 'p?')[0]?.textContent).toBe('Default');
+		expect(templateElements(box!, 'r!')[0]?.textContent).toBe('Input');
+		expect(box!.querySelector('leaf i')?.textContent).toBe('Expanded');
+		expect(box!.querySelector('leaf')?.getAttribute('title')).toBe('COST');
+		const expression = wicElementsConfigurations.get(box!.querySelector('wic-show')!)?.attributes.get('expression');
+		expect(expression?.originalValue).toBe('PRICE');
+		expect(expression?.templateArguments).toBeUndefined();
+		expect(empty!.childNodes.length).toBe(0);
+		expect(leaf.textContent).toBe('Original');
+		expect(leaf.getAttribute('keep-content')).toBe(keep ? '' : null);
+		if (keep) expect(frame.getAttribute('keep-content')).toBe('');
+		expect(warnings).toHaveLength(2);
+		for (const [source, attributeValue] of [[frame, 'base'], [leaf, 'false']]) {
+			expect(warnings).toContainEqual(expect.objectContaining({ source, attributeName: 'keep-content', attributeValue }));
+		}
+		expect(errors).toEqual([]);
+	});
+
+	test('promotes original nodes with unwrap and preserves the enclosing template’s substitutions', () => {
+		setTemplateMarkup(document.body, `
+			<template id="shell" unwrap arguments="INNER"><b>Discarded</b></template>
+			<template id="panel" inherit="shell" keep-content></template>
+			<template id="outer" arguments="OUT">
+				<panel with="INNER: ignored"><p? for="body"></p?></panel>
+			</template>
+			<section><shell keep-content>Before<!--middle--><em>After</em></shell></section>
+			<outer with="OUT: 3"><r! for="body"><wic-show title="OUT INNER" expression="OUT + INNER"></wic-show></r!></outer>
+		`);
+		const section = document.querySelector('section')!;
+		const original = Array.from(section.firstElementChild!.childNodes);
+		const { wicElementsConfigurations } = traverseElements(document, createState());
+
+		expect(section.childNodes.length).toBe(original.length);
+		original.forEach((node, index) => expect(section.childNodes[index]).toBe(node));
+		const display = document.querySelector('outer > wic-show')!;
+		expect(display.getAttribute('title')).toBe('3 INNER');
+		const passes = wicElementsConfigurations.get(display)?.attributes.get('expression')?.templateArguments;
+		expect(passes).toHaveLength(1);
+		expect(passes?.[0]?.values?.get('OUT')).toBe('3');
+		expect(errors).toEqual([]);
+		expect(warnings).toEqual([]);
+	});
 
 	test('visits authored markup under discarded template tags as ordinary content', () => {
 		document.body.innerHTML = `
@@ -625,16 +741,15 @@ describe('traverseElements', () => {
 			<template id="numbered-group" arguments="start" index="start">
 				<my-choice id="item$-$$"></my-choice>
 			</template>
-			<template id="inherited-group" inherit="numbered-group" arguments="offset">
-				<arguments start="offset"></arguments>
+			<template id="inherited-group" inherit="numbered-group" arguments="offset" with="start: offset">
 			</template>
 			<template id="fixed-group" inherit="numbered-group" index=" 005 "></template>
 			<section index="12">
-				<inherited-group id="inherited$" $><arguments offset="$"></arguments></inherited-group>
-				<inherited-group id="empty$" index $><arguments offset="17"></arguments></inherited-group>
-				<fixed-group id="fixed$" $><arguments start="19"></arguments></fixed-group>
+				<inherited-group id="inherited$" $ with="offset: $"></inherited-group>
+				<inherited-group id="empty$" index $ with="offset: 17"></inherited-group>
+				<fixed-group id="fixed$" $ with="start: 19"></fixed-group>
 				<numbered-group id="missing$"></numbered-group>
-				<numbered-group id="explicit$" index="3"><arguments start="99"></arguments></numbered-group>
+				<numbered-group id="explicit$" index="3" with="start: 99"></numbered-group>
 			</section>
 		`;
 		const state = createState(true);
@@ -698,19 +813,17 @@ describe('traverseElements', () => {
 
 	test('keeps forwarded arguments for configurations on promoted descendants', () => {
 		document.body.innerHTML = `
-			<template id="priced-label" arguments="cost" inherit="base-label" title="cost" lock="cost">
-				<arguments amount="cost + 1"></arguments>
+			<template id="priced-label" arguments="cost" inherit="base-label" title="cost" lock="cost" with="amount: cost + 1">
 			</template>
 			<template id="base-label" unwrap arguments="amount;target" class="wrapper">
-				<inner-label id="target" title="Cost amount">
-					<arguments value="amount"></arguments>
+				<inner-label id="target" title="Cost amount" with="value: amount">
 				</inner-label>
 			</template>
 			<template id="inner-label" arguments="value" title="value" selectable="value > 0">
 				<wic-show expression="value"></wic-show>
 			</template>
 			<section id="trip" scope index>
-				<priced-label id="wrapper"><arguments cost="2" target="@label$"></arguments></priced-label>
+				<priced-label id="wrapper" with="cost: 2; target: @label$"></priced-label>
 			</section>
 		`;
 		const wrapper = document.getElementById('wrapper')!;

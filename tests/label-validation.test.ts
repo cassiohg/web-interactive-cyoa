@@ -9,16 +9,22 @@ describe('readQuotedString', () => {
 		[String.raw`"tone:;\"bright"`, 'tone:;"bright'],
 		[String.raw`'it\'s;blue'`, "it's;blue"],
 		[String.raw`"path\\"`, 'path\\'],
-		[String.raw`"\b\f\n\r\t\v\0"`, '\b\f\n\r\t\v\0'],
-		[String.raw`"\x41\u0042\u{1F600}\141\8\9\q"`, 'AB😀a89q'],
-		['"a\\\nb"', 'ab'], ['"a\\\r\nb"', 'ab'], ["''", ''], ['"  spaced  "', '  spaced  '],
+		[String.raw`"C:\temp\\"`, 'C:\\temp\\'],
+		[String.raw`'\'\":;\\\''`, "'\":;\\'"],
+		["''", ''], ['"  spaced  "', '  spaced  '],
 	])('decodes %j as %j', (text, decoded) => {
 		expect(readQuotedString(text)).toBe(decoded);
 	});
 
 	test.each([
-		'unquoted', String.raw`"\xG0"`, String.raw`'\u12'`, String.raw`"\u{110000}"`,
-		'"a" trailing', '"a\nb"', '"unterminated', "'unterminated", '"trailing\\',
+		String.raw`\b\f\n\r\t\v\0`, String.raw`\x41\u0042\u{1F600}\141\8\9\q`, String.raw`\xZZ\u12\u{110000}\{\}`,
+		'a\\\nb', 'a\\\r\nb', 'a\nb',
+	])('preserves literal text %j', value => {
+		expect(readQuotedString(`"${value}"`)).toBe(value);
+	});
+
+	test.each([
+		'unquoted', '"a" trailing', '"unterminated', "'unterminated", '"trailing\\', String.raw`"escaped\"`,
 	])('rejects incomplete or malformed string %j', text => {
 		expect(() => readQuotedString(text)).toThrow(SyntaxError);
 	});
@@ -54,9 +60,9 @@ describe('readListLabel', () => {
 	);
 
 	test.each(['groups', 'colors'] as const)('decodes quoted labels for %s and reports malformed ones', kind => {
-		expect(readListLabel(kind, String.raw`"tone:;\x20é"`)).toEqual({ label: 'tone:; é' });
+		expect(readListLabel(kind, String.raw`"tone:;\x20é"`)).toEqual({ label: String.raw`tone:;\x20é` });
 		expect(readListLabel(kind, "''")).toEqual({ label: '' });
-		expect(readListLabel(kind, String.raw`"\xZZ"`)).toEqual({
+		expect(readListLabel(kind, '"unfinished')).toEqual({
 			reason: kind === 'groups' ? 'Invalid quoted group label.' : 'Invalid quoted color label.',
 		});
 	});
@@ -81,9 +87,8 @@ describe('readListLabel', () => {
 	});
 
 	test.each(['selected', 'unselectable', 'locked', 'forceSelected', 'frozen'])(
-		'rejects reserved color %s in authored or escaped spelling', name => {
-			const escaped = name.charCodeAt(0).toString(16).padStart(4, '0');
-			for (const spelling of [name, `"\\u${escaped}${name.slice(1)}"`]) {
+		'rejects reserved color %s in authored or quoted spelling', name => {
+			for (const spelling of [name, `"${name}"`]) {
 				expect(readListLabel('colors', spelling)).toEqual({
 					reason: `Color label "${name}" is reserved for an instance state.`,
 				});
@@ -91,7 +96,7 @@ describe('readListLabel', () => {
 		},
 	);
 
-	test.each(['error', String.raw`"\u0065rror"`])('rejects the reserved configuration error color %s', spelling => {
+	test.each(['error', '"error"'])('rejects the reserved configuration error color %s', spelling => {
 		expect(readListLabel('colors', spelling)).toEqual({
 			reason: 'Color label "error" is reserved for blocking configuration errors.',
 		});

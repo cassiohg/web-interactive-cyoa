@@ -81,10 +81,10 @@ describe('resolveConfigurationCopies', () => {
 
 	test('decodes quoted address fields, trims exterior spacing and leaves quoted copy text alone', () => {
 		const scope = extendScope(scopes, EMPTY_SCOPE, 'red');
-		clipboard('_red_rules', { 'price-(,;)': ' 3 ' });
+		clipboard(String.raw`_red_r'\u0075les`, { [String.raw`price-(\x2c;)`]: ' 3 ' });
 		const quoted = String.raw`selected("text\"{other:hide}") || copycat || '{a:"b"}'`;
 		const receiver = owner('receiver', {
-			hide: String.raw`2 * { '\u0040r\u0075les' : "price-(\x2c;)" } * 4`,
+			hide: String.raw`2 * { '@r\'\u0075les' : "price-(\x2c;)" } * 4`,
 			lock: quoted,
 		}, scope);
 		resolveConfigurationCopies(sources, [receiver]);
@@ -125,7 +125,7 @@ describe('resolveConfigurationCopies', () => {
 		clipboard('_red:2{part};_rules7', { 'value-_red:2{part};_7': '3 + ¶' });
 		const receiver = owner('receiver', {
 			hide: '{§rules¶:VALUE-§¶}',
-			lock: String.raw`{'\u00a7rules\u00b6':"value-\u00a7\u00b6"}` + ' + ¶',
+			lock: `{'§rules¶':"value-§¶"} + ¶`,
 			selectable: "'§' === '_red:2{part};_'",
 		}, scope);
 		resolveConfigurationCopies(sources, [receiver], parameters);
@@ -140,7 +140,7 @@ describe('resolveConfigurationCopies', () => {
 		const receivers = ['2', '5', '{parts:cost}'].map((price, index) => {
 			const receiver = owner('choice' + index, { hide: '{parts:cost}' });
 			receiver.attributes.get('hide')!.templateArguments = [{
-				matcher: prepareTemplateArguments('price')!, values: new Map([['price', price]]),
+				matcher: prepareTemplateArguments(['price']), values: new Map([['price', price]]),
 			}];
 			return receiver;
 		});
@@ -153,8 +153,7 @@ describe('resolveConfigurationCopies', () => {
 
 	test.each([
 		'{target}', '{a:hide:extra}', "{'a' + suffix:hide}", "{a:'hide' + suffix}", '{a:{b:hide}}', '{a;b:hide}',
-		'{a:hide;extra}', '{a:bad name}', String.raw`{a:'bad\u002fattribute'}`, String.raw`{a:'bad\u0000attribute'}`,
-		String.raw`{a:'bad\uFFFFattribute'}`, String.raw`{a:'bad\u{110000}'}`, String.raw`{'\xZ1':hide}`,
+		'{a:hide;extra}', '{a:bad name}', "{a:'bad/attribute'}", "{a:'bad\0attribute'}", "{a:'bad\uFFFFattribute'}",
 		"{a:''}", '{a: }', '{:hide}', '{ :hide}', '{}', '{a:hide',
 	])('marks a bad address once and preserves later entries: %s', bad => {
 		const value = 'gold += ' + bad + '; wood += 3';
@@ -212,7 +211,7 @@ describe('resolveConfigurationCopies', () => {
 		});
 		for (const attribute of receiver.attributes.values()) {
 			attribute.templateArguments = [{
-				matcher: prepareTemplateArguments('more;a  b')!,
+				matcher: prepareTemplateArguments(['more', 'a  b']),
 				values: new Map([['more', 'wood += 2; water += 4'], ['a  b', 'true']]),
 			}];
 		}

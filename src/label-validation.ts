@@ -5,66 +5,20 @@ import { diagnostics } from './diagnostics';
 
 /** Directly written Unicode identifier characters, before WIC reserved-name checks; escapes are unsupported. */
 export const IDENTIFIER_NAME = /^[$_\p{ID_Start}][$\u200c\u200d\p{ID_Continue}]*$/u;
-/** Tokenizes complete strings; readQuotedString also checks escape and line-terminator syntax. */
+/** Match complete WIC strings, skipping backslash pairs when locating the closing quote. */
 export const QUOTED_STRING_PATTERN = String.raw`(?:"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*')`;
 const RESERVED_COLORS = new Set(['selected', 'unselectable', 'locked', 'forceSelected', 'frozen']);
-const STRING_ESCAPES: Readonly<Record<string, string>> = { b: '\b', f: '\f', n: '\n', r: '\r', t: '\t', v: '\v' };
-
-function invalidQuotedString(): never {
-	throw new SyntaxError('Invalid quoted string.');
-}
+const WHOLE_QUOTED_STRING = new RegExp(`^${QUOTED_STRING_PATTERN}$`);
 
 /**
- * Decodes one whole quoted JavaScript string without evaluating designer text.
+ * Decodes one complete WIC string, preserving backslashes except before quotes and other backslashes.
  * @param text Single- or double-quoted source text with its delimiters.
  * @returns Decoded string value.
  * @throws SyntaxError if the text is an invalid string literal.
  */
 export function readQuotedString(text: string): string {
-	const quote = text[0];
-	if (quote !== '"' && quote !== "'") invalidQuotedString();
-
-	// Consume the complete literal so a closing quote cannot conceal concatenation or trailing text.
-	let value = '';
-	let index = 1;
-	while (index < text.length) {
-		let character = text[index++]!;
-		if (character === quote) {
-			if (index !== text.length) invalidQuotedString();
-			return value;
-		}
-		if (character === '\n' || character === '\r') invalidQuotedString();
-		if (character !== '\\') {
-			value += character;
-			continue;
-		}
-		if (index === text.length) invalidQuotedString();
-		character = text[index++]!;
-
-		// Line continuations contribute no characters, and CRLF is one continuation.
-		if (character === '\r' && text[index] === '\n') index++;
-		if ('\n\r\u2028\u2029'.includes(character)) continue;
-		if (character === 'x' || character === 'u') {
-			const braced = character === 'u' && text[index] === '{';
-			const start = braced ? ++index : index;
-			const end = braced ? text.indexOf('}', start) : start + (character === 'x' ? 2 : 4);
-			const digits = text.slice(start, end);
-			if (end < start || end >= text.length || !/^[\da-f]+$/i.test(digits)) invalidQuotedString();
-			const point = Number.parseInt(digits, 16);
-			if (point > 0x10ffff) invalidQuotedString();
-			value += String.fromCodePoint(point);
-			index = braced ? end + 1 : end;
-		} else if (/[0-7]/.test(character)) {
-			// Ordinary JavaScript string literals accept legacy octal escapes of up to three digits.
-			let digits = character;
-			const maximum = character <= '3' ? 3 : 2;
-			while (digits.length < maximum && /[0-7]/.test(text[index] ?? '')) digits += text[index++];
-			value += String.fromCharCode(Number.parseInt(digits, 8));
-		} else {
-			value += STRING_ESCAPES[character] ?? character;
-		}
-	}
-	return invalidQuotedString();
+	if (!WHOLE_QUOTED_STRING.test(text)) throw new SyntaxError('Invalid quoted string.');
+	return text.slice(1, -1).replace(/\\(['"\\])/g, '$1');
 }
 
 /**

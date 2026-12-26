@@ -187,17 +187,14 @@ describe('initializeElements', () => {
 				selectable="{bridge:rule}" contributions="{offer:contributions}"
 				hide="{shop-choice:hide}" colors="{label-choice:colors}"></template>
 			<section id="red" scope index>
-				<shop-choice id="offer">
-					<arguments price="@floor$" reward="@gold$" soldout="false" tagged="red-tag"></arguments>
+				<shop-choice id="offer" with="price: @floor$; reward: @gold$; soldOut: false; tagged: red-tag">
 				</shop-choice>
 			</section>
 			<section id="blue" scope index>
 				<span $></span>
-				<reader-choice id="buyer">
-					<arguments price="@target$" reward="@silver$" soldout="true" tagged="blue-tag"></arguments>
+				<reader-choice id="buyer" with="price: @target$; reward: @silver$; soldOut: true; tagged: blue-tag">
 				</reader-choice>
-				<reader-choice id="peer" hide="{offer:hide}">
-					<arguments price="4" reward="@gold$" soldout="true" tagged="peer-tag"></arguments>
+				<reader-choice id="peer" hide="{offer:hide}" with="price: 4; reward: @gold$; soldOut: true; tagged: peer-tag">
 				</reader-choice>
 			</section>
 			<wic-clipboard id="bridge" rule="{offer:selectable}"></wic-clipboard>
@@ -237,20 +234,40 @@ describe('initializeElements', () => {
 		expect(errorSpy).not.toHaveBeenCalled();
 	});
 
+	test('forwards whole lists through parsed assignments and evaluates copied text in the retained receiver scope', () => {
+		document.body.innerHTML = `
+			<template id="base-reward" arguments="ITEMS" force-select="true" contributions="{rules:list}"></template>
+			<template id="reward" inherit="base-reward" arguments="REWARDS; LABEL" with="ITEMS: REWARDS" title="LABEL"></template>
+			<template id="bundle" arguments="ITEMS;LABEL">
+				<reward keep-content with="REWARDS: ITEMS; LABEL: original">
+					<wic-show expression="@gold$ + @wood$"></wic-show>
+				</reward>
+			</template>
+			<wic-clipboard id="rules" list="ITEMS"></wic-clipboard>
+			<section id="trip" scope index>
+				<bundle with="ITEMS: '@gold$ += 2; @wood$ += 3'; LABEL: title"></bundle>
+			</section>
+		`;
+		initializeWicState(discoverTemplates(document, true), true);
+		initializeElements(document);
+		const reward = document.querySelector('reward')!;
+		expect(reward.getAttribute('title')).toBe('original');
+		expect(reward.getAttribute('contributions')).toBe('_trip_gold0 += 2; _trip_wood0 += 3');
+		expect(reward.querySelector('wic-show')?.textContent).toBe('5');
+		expect(errorSpy).not.toHaveBeenCalled();
+	});
+
 	test('validates defaults after argument substitution for empty, invalid, overridden and valid instances', () => {
 		document.body.innerHTML = `
 			<template id="base-choice" selectable="false" contributions="base += 1" lock="true"></template>
 			<template id="item-choice" inherit="base-choice" arguments="gate;items;target"
 				selectable="gate" contributions="items" lock="(" hide="{target:flag}"></template>
 			<item-choice id="missing"></item-choice>
-			<item-choice id="invalid">
-				<arguments gate="{rules:gate}" items="bad; gold += 1"></arguments>
+			<item-choice id="invalid" with="gate: {rules:gate}; items: 'bad; gold += 1'">
 			</item-choice>
-			<item-choice id="overridden" selectable contributions>
-				<arguments gate="{bad}" items="bad"></arguments>
+			<item-choice id="overridden" selectable contributions with="gate: {bad}; items: bad">
 			</item-choice>
-			<item-choice id="valid">
-				<arguments gate="true" items="gold += 2; wood += 1" target="rules"></arguments>
+			<item-choice id="valid" with="gate: true; items: 'gold += 2; wood += 1'; target: rules">
 			</item-choice>
 			<wic-clipboard id="target" flag="false"></wic-clipboard>
 			<wic-clipboard id="rules" gate="true" flag="true"></wic-clipboard>
@@ -295,11 +312,9 @@ describe('initializeElements', () => {
 	test('applies late arguments in expansion order across a forwarded replacement and an unwrap', () => {
 		setTemplateMarkup(document.body, `
 			<template id="wrapper-base" unwrap arguments="forwarded"><p? for="content"></p?></template>
-			<template id="wrapper-choice" inherit="wrapper-base" arguments="parent;slug">
-				<arguments forwarded="@amount$"></arguments>
+			<template id="wrapper-choice" inherit="wrapper-base" arguments="parent;slug" with="forwarded: @amount$">
 				<r! for="content">
-					<child-choice id="@slug$" colors="{parts:colors}">
-						<arguments child="@bonus$"></arguments>
+					<child-choice id="@slug$" colors="{parts:colors}" with="child: @bonus$">
 						<r! for="view"><p? for="caller-view"></p?></r!>
 					</child-choice>
 				</r!>
@@ -311,8 +326,7 @@ describe('initializeElements', () => {
 				value="parent * child + @bonus$"></wic-clipboard>
 			<section id="trip" scope index>
 				<child-choice selectable="" force-select="true" contributions="@amount$ += 5; @bonus$ += 4"></child-choice>
-				<wrapper-choice id="discarded">
-					<arguments parent="forwarded" slug="card"></arguments>
+				<wrapper-choice id="discarded" with="parent: forwarded; slug: card">
 					<r! for="caller-view">
 						<wic-show id="@slug$-text" expression="{parts:value}"></wic-show>
 					</r!>
@@ -574,14 +588,14 @@ describe('initializeElements', () => {
 		expect(errorSpy).not.toHaveBeenCalled();
 	});
 
-	test('decodes index parameters in copy addresses and advances each scope selected by a bare marker', () => {
+	test('binds index parameters in copy addresses and advances each scope selected by a bare marker', () => {
 		document.body.innerHTML = String.raw`
 			<template id="my-choice"></template>
 			<wic-clipboard id="gate0" expression-check0="true"></wic-clipboard>
 			<wic-clipboard id="bridge" expression-check="{missing$$:expression-check}"></wic-clipboard>
 			<div index>
 				<div index>
-					<my-choice id="receiver" $$ hide="{'gate$\u0024':'EXPRESSION-CHECK$\u0024'}"></my-choice>
+					<my-choice id="receiver" $$ hide="{'gate$$':'EXPRESSION-CHECK$$'}"></my-choice>
 					<my-choice id="missing" $$ hide="{bridge:expression-check}"></my-choice>
 					<my-choice id="inner$"></my-choice>
 				</div>

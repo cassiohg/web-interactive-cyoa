@@ -316,12 +316,12 @@
 								<p? for="amount-picker"></p?>
 							</div>
 						</template>
-						<template id="discout-option" inherit="base-option" arguments="COLOR" contributions="COLOR += 1" exclusive="discount">
+						<template id="discount-option" inherit="base-option" arguments="COLOR" contributions="COLOR += 1" exclusive="discount">
 							<r! for="name">
-								<p? for="name"></p?> discount
+								<p? for="color-name"></p?> discount
 							</r!>
 							<r! for="description">
-								<p? for="name"></p?> options become 50% cheaper.
+								<p? for="color-name"></p?> options become 50% cheaper.
 							</r!>
 						</template>
 						<template id="cost-option" inherit="base-option" arguments="COLOR;VALUE" colors="shine: COLOR > 0" force-select="amount$ > 0" $>
@@ -329,7 +329,7 @@
 								<p class="cost">cost: <wic-show id="show$" expression="VALUE/(1+COLOR)"></wic-show></p>
 							</r!>
 							<r! for="description">
-								<p? for="description"> </p?> option.
+								<p? for="quality"> </p?> option.
 							</r!>
 							<r! for="amount-picker">
 								<div class="amount-picker">
@@ -342,18 +342,15 @@
 
 						<p>Pick one discount type.</p>
 						<div class="choices">
-							<discout-option>
-								<arguments color="red"></arguments>
-								<r! for="name">Red</r!>
-							</discout-option>
-							<discout-option>
-								<arguments color="blue"></arguments>
-								<r! for="name">Blue</r!>
-							</discout-option>
-							<discout-option>
-								<arguments color="green"></arguments>
-								<r! for="name">Green</r!>
-							</discout-option>
+							<discount-option with="COLOR: red">
+								<r! for="color-name">Red</r!>
+							</discount-option>
+							<discount-option with="COLOR: blue">
+								<r! for="color-name">Blue</r!>
+							</discount-option>
+							<discount-option with="COLOR: green">
+								<r! for="color-name">Green</r!>
+							</discount-option>
 						</div>
 
 						<p>Increase the amount of each option you like.</p>
@@ -362,35 +359,29 @@
 						<my-budget></my-budget>
 
 						<div class="choices" index>
-							<cost-option>
-								<arguments color="red" value="10"></arguments>
+							<cost-option with="COLOR: red; VALUE: 10">
 								<r! for="name">Option A</r!>
-								<r! for="description">Cheap</r!>
+								<r! for="quality">Cheap</r!>
 							</cost-option>
-							<cost-option>
-								<arguments color="blue" value="10"></arguments>
+							<cost-option with="COLOR: blue; VALUE: 10">
 								<r! for="name">Option B</r!>
-								<r! for="description">Cheap</r!>
+								<r! for="quality">Cheap</r!>
 							</cost-option>
-							<cost-option>
-								<arguments color="green" value="10"></arguments>
+							<cost-option with="COLOR: green; VALUE: 10">
 								<r! for="name">Option C</r!>
-								<r! for="description">Cheap</r!>
+								<r! for="quality">Cheap</r!>
 							</cost-option>
-							<cost-option>
-								<arguments color="red" value="20"></arguments>
+							<cost-option with="COLOR: red; VALUE: 20">
 								<r! for="name">Option D</r!>
-								<r! for="description">Expensive</r!>
+								<r! for="quality">Expensive</r!>
 							</cost-option>
-							<cost-option>
-								<arguments color="blue" value="20"></arguments>
+							<cost-option with="COLOR: blue; VALUE: 20">
 								<r! for="name">Option E</r!>
-								<r! for="description">Expensive</r!>
+								<r! for="quality">Expensive</r!>
 							</cost-option>
-							<cost-option>
-								<arguments color="green" value="20"></arguments>
+							<cost-option with="COLOR: green; VALUE: 20">
 								<r! for="name">Option F</r!>
-								<r! for="description">Expensive</r!>
+								<r! for="quality">Expensive</r!>
 							</cost-option>
 						</div>
 
@@ -407,7 +398,7 @@
 					<pre tabindex="0" role="region" aria-labelledby="htmlcaption3"><code class="language-html" data-example="example2"></code></pre>
 				</figure>
 				<p>WIC can modify parameters inside attribute values by using a <code>@</code> or <code>$</code> in parameter names, in order to make instance's parameters unique. This examples uses <code>$</code>. When an element has attribute <code>index</code> WIC start a numeric value at 0 and each time it finds <code>$</code> inside any attribute value, it replaces it with the current numeric value. When an element has the attribute named <code>$</code> WIC advances that numeric value by 1. The order elements are found are children first siblings next. This way, every children can use the same numeric index value in their parameters.</p>
-				<p>WIC can define parameters inside attribute values by listing them in attribute <code>arguments</code> in templates. This example use <code>color</code> and <code>value</code>. Every occurrence of string color or value, inside any attribute of any element directly defined inside the template where <code>arguments</code> is declared, is replaced by the values of attributes color and value from an <code>&lt;arguments&gt;</code> element declared inside the instance receiving the template's content. An instance's <code>&lt;arguments&gt;</code> is passed along the inheritance chain. This way it is not necessary to redefine replacement elements just to change parameters inside element's attributes.</p>
+				<p>Each instance supplies <code>COLOR</code> through <code>with</code>. Both the specialization and <code>base-option</code> use that value. The cost choices also supply <code>VALUE</code> for the price calculation. The discount template turns <code>color-name</code> into a longer <code>name</code>, and the cost template turns <code>quality</code> into a full <code>description</code>. An instance that supplies <code>name</code> or <code>description</code> directly takes priority over the corresponding template replacement.</p>
 			</section>
 
 			<section id="example-3">
@@ -427,40 +418,40 @@
 						<div class="board-row">
 							<div class="square">
 								<strong>Start</strong>
-								<board-move><arguments from="0" to="1" extra="1"></arguments></board-move>
-								<board-move><arguments from="0" to="2" extra="2"></arguments></board-move>
+								<board-move with="FROM: 0; TO: 1; EXTRA: 1"></board-move>
+								<board-move with="FROM: 0; TO: 2; EXTRA: 2"></board-move>
 							</div>
 						</div>
 
 						<div class="board-row">
 							<div class="square">
 								<strong>Square 1</strong>
-								<board-move><arguments from="1" to="3" extra="1"></arguments></board-move>
-								<board-move><arguments from="1" to="4" extra="2"></arguments></board-move>
+								<board-move with="FROM: 1; TO: 3; EXTRA: 1"></board-move>
+								<board-move with="FROM: 1; TO: 4; EXTRA: 2"></board-move>
 							</div>
 							<div class="square">
 								<strong>Square 2</strong>
-								<board-move><arguments from="2" to="5" extra="1"></arguments></board-move>
-								<board-move><arguments from="2" to="6" extra="2"></arguments></board-move>
+								<board-move with="FROM: 2; TO: 5; EXTRA: 1"></board-move>
+								<board-move with="FROM: 2; TO: 6; EXTRA: 2"></board-move>
 							</div>
 						</div>
 
 						<div class="board-row">
 							<div class="square">
 								<strong>Square 3</strong>
-								<board-move><arguments from="3" to="0" extra="4"></arguments></board-move>
+								<board-move with="FROM: 3; TO: 0; EXTRA: 4"></board-move>
 							</div>
 							<div class="square">
 								<strong>Square 3</strong>
-								<board-move><arguments from="4" to="0" extra="4"></arguments></board-move>
+								<board-move with="FROM: 4; TO: 0; EXTRA: 4"></board-move>
 							</div>
 							<div class="square">
 								<strong>Square 5</strong>
-								<board-move><arguments from="5" to="0" extra="4"></arguments></board-move>
+								<board-move with="FROM: 5; TO: 0; EXTRA: 4"></board-move>
 							</div>
 							<div class="square">
 								<strong>Square 6</strong>
-								<board-move><arguments from="6" to="0" extra="4"></arguments></board-move>
+								<board-move with="FROM: 6; TO: 0; EXTRA: 4"></board-move>
 							</div>
 						</div>
 
@@ -474,7 +465,7 @@
 					<figcaption id="htmlcaption2" wic-dynamic="id">HTML</figcaption>
 					<pre tabindex="0" role="region" aria-labelledby="htmlcaption2"><code class="language-html" data-example="example3"></code></pre>
 				</figure>
-				<p>As HTML element's attributes are case insensitive, <code>&lt;arguments name=""&gt;</code> matches a template's <code>arguments="NaMe"</code> but, when searching for the word to substitute, <code>NaMe</code> needs an exact match.</p>
+				<p>Argument names are case-sensitive. Use <code>with="FROM: 0; TO: 1; EXTRA: 1"</code> to match <code>arguments="FROM;TO;EXTRA"</code>. A lowercase <code>from</code> would leave <code>FROM</code> empty.</p>
 			</section>
 
 			<section id="example-4">
@@ -497,31 +488,26 @@
 						</template>
 						<template id="roll-option" arguments="OPTION;P1;P2">
 							<p><p? for="option-name"></p?></p>
-							<roll-option-choice>
-								<arguments option="OPTION" choice="1" points="P1"></arguments>
+							<roll-option-choice with="OPTION: OPTION; CHOICE: 1; POINTS: P1">
 								<r! for="choice-name"><p? for="choice1-name"></p?></r!>
 							</roll-option-choice>
-							<roll-option-choice>
-								<arguments option="OPTION" choice="2" points="P2"></arguments>
+							<roll-option-choice with="OPTION: OPTION; CHOICE: 2; POINTS: P2">
 								<r! for="choice-name"><p? for="choice2-name"></p?></r!>
 							</roll-option-choice>
 						</template>
 
 						<div class="choices">
-							<roll-option>
-								<arguments option="1" p1="2" p2="2"></arguments>
+							<roll-option with="OPTION: 1; P1: 2; P2: 2">
 								<r! for="option-name">Option 1</r!>
 								<r! for="choice1-name">Choice 1</r!>
 								<r! for="choice2-name">Choice 2</r!>
 							</roll-option>
-							<roll-option>
-								<arguments option="2" p1="4" p2="1"></arguments>
+							<roll-option with="OPTION: 2; P1: 4; P2: 1">
 								<r! for="option-name">Second option</r!>
 								<r! for="choice1-name">Choice A</r!>
 								<r! for="choice2-name">Choice B</r!>
 							</roll-option>
-							<roll-option>
-								<arguments option="3" p1="1" p2="5"></arguments>
+							<roll-option with="OPTION: 3; P1: 1; P2: 5">
 								<r! for="option-name">3rd option</r!>
 								<r! for="choice1-name">First choice</r!>
 								<r! for="choice2-name">Second choice</r!>

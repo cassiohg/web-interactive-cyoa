@@ -123,13 +123,30 @@ test('updates selector menus and styles, supports repeated picks and blocks froz
 	expect(errors).not.toHaveBeenCalled();
 });
 
+test('keeps generated options and menu-empty instances empty while applying defaults', async () => {
+	start(`
+		<template id="player" keep-content selectable arguments="role: keeper" title="role">Player</template>
+		<template id="empty-menu" keep-content class="empty">No players</template>
+		<wic-picker id="field" template="player"></wic-picker>
+		<player id="bench" keep-content></player>
+		<wic-picker id="vacant" selector="#bench" menu-empty="empty-menu"></wic-picker>
+	`);
+	await click('#field');
+	const option = element('#field wic-picker-options > player');
+	expect(option.getAttribute('title')).toBe('keeper');
+	expect(option.childNodes.length).toBe(0);
+	await click('#vacant');
+	expect(element('#vacant wic-picker-options > empty-menu.empty').childNodes.length).toBe(0);
+	expect(errors).not.toHaveBeenCalled();
+});
+
 test('updates an open roster when players and selector-only pickers are cloned or removed', async () => {
 	start(`
 		<template id="player" class="player" selectable force-select="true" arguments="position" data-position="position"
 			contributions="roster_count += 1">Player</template>
 		<template id="roster-slot"><wic-picker id="roster-picker" selector="#roster > .keeper"></wic-picker></template>
 		<div id="roster">
-			<player id="a" class="player keeper" force-select="false"><arguments position="keeper"></arguments></player>
+			<player id="a" class="player keeper" force-select="false" with="position: keeper"></player>
 			<player id="b" force-select="false"></player>
 		</div>
 		<wic-cloner id="add-player" template="player" location="#roster"></wic-cloner>
@@ -178,8 +195,7 @@ test('replaces locked template options with inherited unwrapped fallback and kee
 		</template>
 		<template id="lineup" scope arguments="team">
 			<lineup-options><r! for="player">
-				<match-player id="@original" lock="selected('lock-options')" data-team="team">
-					<arguments position="keeper"></arguments>
+				<match-player id="@original" lock="selected('lock-options')" data-team="team" with="position: keeper">
 				</match-player>
 			</r!></lineup-options>
 		</template>

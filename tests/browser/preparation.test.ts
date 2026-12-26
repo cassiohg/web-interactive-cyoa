@@ -196,11 +196,9 @@ function labelItems(kind: string) {
 	const item = (labelText: string, expressionText: string | null = '1', reason?: string) => ({ labelText, expressionText, reason });
 	if (kind === 'colors') return [
 		item('before'),
-		...[
-			["'sel\\x65cted'", 'selected'], ["'unselecta\\u0062le'", 'unselectable'],
-			["'lo\\143ked'", 'locked'], ["'force\\u{53}elected'", 'forceSelected'], ['frozen', 'frozen'],
-		].map(([label, name]) => item(label!, 'unknown(@bad)',
-			`Color label "${name}" is reserved for an instance state.`)),
+		...['selected', 'unselectable', 'locked', 'forceSelected', 'frozen'].map(name =>
+			item(`'${name}'`, 'unknown(@bad)', `Color label "${name}" is reserved for an instance state.`)),
+		item("'sel\\x65cted'"), item("'unselecta\\u0062le'"), item("'lo\\143ked'"), item("'force\\u{53}elected'"),
 		item("'two'junk", 'unknown(@bad)', 'Invalid quoted color label.'),
 		item("bad'quote'", 'unknown(@bad)', 'Invalid quoted color label.'),
 		item('two words'), item("'quote\\'s'"), item("'control\\n\\t'"), item("'line\\\ncontinued'"),
@@ -322,12 +320,10 @@ const fixtures = [
 	{
 		name: 'forwarded-arguments',
 		markup: `
-<template id="priced-label" arguments="cost" inherit="base-label">
-	<arguments amount="cost + 1"></arguments>
+<template id="priced-label" arguments="cost" inherit="base-label" with="amount: cost + 1">
 </template>
 <template id="base-label" unwrap arguments="amount;target">
-	<inner-label id="target">
-		<arguments value="amount"></arguments>
+	<inner-label id="target" with="value: amount">
 		<r! for="note"><p? for="note"></p?></r!>
 	</inner-label>
 </template>
@@ -335,8 +331,7 @@ const fixtures = [
 	<wic-show expression="value"></wic-show><p? for="note"></p?>
 </template>
 <section id="trip" scope index>
-	<priced-label>
-		<arguments cost="2" target="@label$"></arguments>
+	<priced-label with="cost: 2; target: @label$">
 		<r! for="note"><b title="amount">amount</b></r!>
 	</priced-label>
 </section>`,
@@ -1108,7 +1103,7 @@ function expectedDiagnostics(name: string) {
 			}
 		}
 		for (const [address, reason] of [
-			[String.raw`{'bad\xZ1':value}`, 'Invalid quoted string in copy address.'],
+			[String.raw`{'bad\xZ1':value}`, String.raw`Copy target is missing. (bad\xZ1.value)`],
 			['{:value}', invalidCopy], ['{other:bad;name}', invalidCopy], ['{other:bad', invalidCopy],
 		]) {
 			expected.push(copyError('copy-clipboard', 'contributions-errors', listCopyGeneric, address!, reason));
