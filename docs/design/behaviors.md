@@ -58,22 +58,22 @@ At discovery, WIC saves each template's ID, attributes, and unexpanded content. 
 An instance or provided element that uses an expression or [list attribute](#list-attributes) is its **receiver**. A [copy](#copying) written as `{id:attribute}` inserts the saved value of the named attribute into the receiver's text. A template can then substitute its arguments anywhere in the resulting text. In this example, the choice gets its entire `selectable` expression from two strings on a [`wic-clipboard`](#wic-clipboard).
 
 ```html
-<wic-clipboard id="rules" affordable="@gold >= {rules:cost}" cost="price + @fee"></wic-clipboard>
+<wic-clipboard id="rules" affordable="@_gold >= {rules:cost}" cost="price + @_fee"></wic-clipboard>
 <template id="shop-choice" arguments="price" selectable="{rules:affordable}"></template>
-<section id="red" scope index>
-	<shop-choice with="price: @cost$"></shop-choice>
+<section id="team-red" scope index>
+	<shop-choice with="price: @_cost$"></shop-choice>
 </section>
 ```
 
-The section gives the choice a [scope prefix](#scope-parameters) of `_red_` for `@` and an [index](#index-parameters) of `0` for `$`. Copying `affordable` gives `_red_gold >= {rules:cost}`. Copying `cost` gives `_red_gold >= price + _red_fee`. Only now does WIC substitute the `price` argument, resolving `@cost$` to `_red_cost0`. WIC validates `_red_gold >= _red_cost0 + _red_fee` as the choice's `selectable` expression.
+Copying `affordable` and then `cost` gives `@_gold >= price + @_fee`. Substituting the `price` argument gives `@_gold >= @_cost$ + @_fee`. The section supplies the [scope ID](#scope-parameters) `team-red` and the [index](#index-parameters) `0`. WIC uses `team_red` in counter labels and validates `team_red_gold >= team_red_cost0 + team_red_fee` as the choice's `selectable` expression.
 
 WIC prepares expressions and lists in this order during each initialization, including when creating clones.
 
 1. Expand templates, apply [attribute precedence](#template-attribute-defaults), and establish IDs, scopes, and indexes. Save each receiver's enclosing scope IDs and index values at its visit. Finish traversal before looking up copies so a target can appear after its receiver.
-2. Identify [copy addresses](#copy-addresses) outside quoted strings. Substitute [dynamic parameters](#dynamic-parameters) in the receiver's text and in both fields of each address using the receiver's saved values.
-3. For each copy, look up the target's saved string and apply step 2 to it using the original receiver's saved values.
-4. Resolve nested copies in the same way. Replace each copy with the resulting text or [mark it as failed](#copy-failures). Previously processed text keeps its substitutions.
-5. Substitute the [template arguments](#template-arguments) that apply to this attribute throughout the resulting text. Resolve dynamic parameters in each supplied or default argument value using the same receiver's saved values. This step does not start another round of copying.
+2. Identify [copy addresses](#copy-addresses) outside quoted strings. Resolve [dynamic parameters](#dynamic-parameters) in both fields of each address using the original receiver's exact scope IDs and saved index values. Leave parameters outside addresses for step 5.
+3. Look up each target's saved string and resolve its nested copies in the same way, always using the original receiver's values. Replace each copy with the resulting text or [mark it as failed](#copy-failures).
+4. Substitute the [template arguments](#template-arguments) that apply to this attribute throughout the assembled text. Argument names can match across copies and take precedence over the remaining dynamic parameters. Substitution cannot introduce another copy.
+5. Match scope and index parameter runs together in the resulting text, including any supplied or default argument values. Consecutive occurrences of the same substitution string form one run even when copies or arguments bring them together. Resolve each run using the original receiver's saved values and the parameter's position in the receiving attribute.
 6. Interpret the result according to the receiving attribute. Split [lists](#list-attributes) into items, discard expressions or items with [failed copies](#copy-failures), validate the remaining labels and [expressions](#expressions), and apply list precedence.
 
 ## Placeholder replacement
@@ -174,7 +174,7 @@ WIC parses `with` before substitution and substitutes only in the values of the 
 
 The nested `reward-choice` receives `gold += 2; wood += 1` as the value of `items`. WIC splits the list when it reads `contributions`.
 
-For expressions and [list attributes](#list-attributes), WIC keeps the declarations and values that apply at each expansion and uses them in the same order [after copying](#preparing-expressions-and-lists). When inserting an argument value, WIC resolves [dynamic parameters](#dynamic-parameters) such as `@` and `$` using the receiver's saved scopes and indexes.
+For expressions and [list attributes](#list-attributes), WIC keeps the declarations and values that apply at each expansion and uses them in the same order [after copying](#preparing-expressions-and-lists). WIC completes all argument substitutions before resolving [dynamic parameters](#dynamic-parameters) in the assembled text.
 
 For other attributes, including IDs and values forwarded through `with`, WIC substitutes arguments during expansion after any placeholder replacement. It resolves dynamic parameters when it visits the element that uses the resulting value in a supported attribute.
 
@@ -382,12 +382,16 @@ Example:
 
 ### Exclusive
 
-The list of mutually exclusive groups is defined in attribute `exclusive`.
-Each item names a group in which the instance participates. A group name must be an unquoted WIC identifier or a [quoted string](#quoted-strings). Quoted names may represent any string value, including an empty string or whitespace. WIC compares decoded names, so `hand`, `"hand"` and `'hand'` identify the same group. The literal name `"\u0068and"` identifies a different group.
+The `exclusive` attribute lists the mutually exclusive groups in which an instance participates. Each item gives a group name, optionally followed by a colon and a condition. The first unquoted colon separates the name from the condition.
+
+Group names follow the same quoting rules as [color class names](#colors). An unquoted name can be any nonempty text after trimming surrounding whitespace, except that names containing a colon, semicolon or quotation mark require a [quoted string](#quoted-strings). For example, `left-hand` and `team red` are valid unquoted names. Quoting also preserves surrounding whitespace and permits an empty name. Names reserved for color classes are available as group names.
+
+WIC compares decoded names, so `hand`, `"hand"` and `'hand'` identify the same group. The literal name `"\u0068and"` identifies a different group.
+
+An instance participates in a group while its condition is truthy, or always if the condition is omitted. An invalid condition evaluates as false. If WIC discards the condition, it discards the group entry.
+
 When the instance becomes selected, all other instances, belonging to each mutual exclusive group in the list, are to become deselected, but it happens in a lower precedence to their own `force-selected` and `freeze` behaviors. First the other instances are attempted to become deselected, deselecting them if possible, then this instance becomes selected, in order to try to maintain a maximum of only 1 choice currently selected, because deselection has to consider higher precedence behavior states of each instance in the group.
 Each deselection and the selection should happen inside the same solid2 callback, so the game signal changes are all seen at once, instead of a sequence of changes.
-If a group name is paired with an optional expression, added after a `:` following the group name, while the expression resolves to a not truthy value, the instance does not participate in that group anymore, so when another choice in the group gets selected it doesn't deselect or when itself becomes selected the other choices don't deselect.
-If the expression has been discarded, the group is discarded for the instance, as if wasn't in the list. Invalid or discarded expressions should be considered false.
 
 Example:
 ```html
@@ -468,22 +472,22 @@ Every copy address and incoming string in a chain uses the [original receiver's 
 
 ```html
 <template id="my-choice"></template>
-<section id="red" scope>
-  <my-choice id="@choice" hide="{@gate:hide} && @wood < 1"></my-choice>
+<section id="team-red" scope>
+  <my-choice id="@-choice" hide="{@-gate:hide} && @_wood < 1"></my-choice>
 </section>
-<section id="blue" scope>
-  <my-choice id="@choice" hide="{_red_choice:hide}"></my-choice>
-  <my-choice id="@gate" hide="@gold < 1"></my-choice>
+<section id="team-blue" scope>
+  <my-choice id="@-choice" hide="{team-red-choice:hide}"></my-choice>
+  <my-choice id="@-gate" hide="@_gold < 1"></my-choice>
 </section>
 ```
 
-When resolving `_red_choice.hide` for red, WIC looks for `_red_gate`. That target is missing, so WIC logs the failure and discards red's local `hide` expression. When blue copies the saved string, the nested copy finds `_blue_gate` and blue's `hide` resolves to `_blue_gold < 1 && _blue_wood < 1`.
+When preparing `hide` on `team-red-choice`, WIC looks for `team-red-gate`. That target is missing, so WIC logs the failure and discards the local expression. When `team-blue-choice` copies the saved string, the nested address `{@-gate:hide}` finds `team-blue-gate`. The assembled expression `@_gold < 1 && @_wood < 1` resolves to `team_blue_gold < 1 && team_blue_wood < 1`.
 
 ## Copy failures
 
 A copy fails if its address is invalid, the target or requested attribute is missing, or the copy participates in a cycle. A cycle occurs when a chain reaches the same resolved element ID and attribute name already active in that chain. WIC reports the whole cycle and marks each participating copy as failed. Separate copies can reuse the same attribute.
 
-WIC [logs the failure](#errors) when it occurs, identifying the source element, the resolved ID and attribute name when available, the copy chain, and the reason. WIC places an internal marker at the failed copy's position and continues processing the remaining copies and substitutions. Designers cannot create this marker through text. Substitutions cannot match, replace, or remove it. A successful copy of an empty string leaves no marker.
+WIC [logs the failure](#errors) when it occurs, identifying the source element, the resolved ID and attribute name when available, the copy chain, and the reason. WIC places an internal marker at the failed copy's position and continues processing the remaining copies and substitutions. Designers cannot create this marker through text. Substitutions cannot match, replace, or remove it. Neither an argument match nor a dynamic parameter run can span a marker. A successful copy of an empty string leaves no marker.
 
 At validation, WIC discards an expression attribute containing a marker. In a list, WIC discards only the items containing markers, wherever the failure occurred within each item. WIC skips syntax checks on the discarded expression or item so the marker produces no additional syntax error. Valid parts of a copied string remain available to the receiver.
 
@@ -511,65 +515,50 @@ For example, two `wic-roll` elements use `limit="locked('gate') ? 2 : 5"` in the
 
 # Dynamic parameters
 
-Dynamic parameters let designers reuse attribute values by resolving parts of them at the element's location. [Scope parameters](#scope-parameters) use an ancestor's ID, and [index parameters](#index-parameters) number elements within an enclosing index scope. An attribute value can use both independently. With the default substitution strings, `id="@choice$"` resolves to `_red_choice0` when the nearest `scope` has ID `red` and the current value of the nearest `index` scope is `0`.
+Dynamic parameters let designers reuse attribute values by resolving parts of them at the element's location. [Scope parameters](#scope-parameters) use an ancestor's ID, and [index parameters](#index-parameters) number elements within an enclosing index scope. An attribute value can use both independently. With the default substitution strings, `id="@-choice$"` resolves to `team-red-choice0` when the nearest `scope` has ID `team-red` and the current value of the nearest `index` scope is `0`.
 
-`@` is the default substitution string for scope parameters and `$` is the default for index parameters. The designer can set other strings with [`wic-settings`](#wic-settings). One occurrence refers to the nearest ancestor that establishes the corresponding kind of scope. A run of consecutive copies of the same string refers to the ancestor at that depth, so two copies refer to the second-nearest matching ancestor. The element's own attributes use its ancestors' scopes. WIC matches runs from left to right and treats replacement text as literal.
+`@` is the default substitution string for scope parameters and `$` is the default for index parameters. The designer can set other strings with [`wic-settings`](#wic-settings). One occurrence refers to the nearest ancestor that establishes the corresponding kind of scope. A run of consecutive copies of the same string refers to the ancestor at that depth, so two copies refer to the second-nearest matching ancestor. The element's own attributes use its ancestors' scopes. WIC matches both kinds of runs from left to right without scanning replacement text for further parameters.
 
 Both kinds of dynamic parameter apply to supported attributes, including IDs on instances and provided elements. An ordinary HTML element opts in with `wic-dynamic`, a list of attribute names separated by `;`. WIC excludes `wic-debug`, `wic-settings`, and attributes that expect a WIC-defined set of values from dynamic-parameter substitution.
 
-For IDs and other supported values needed during traversal, WIC resolves dynamic parameters when it visits the element, after any [template argument substitution](#template-arguments) in those attributes. Reusable configuration strings retain their dynamic parameters. When [preparing expressions and lists](#preparing-expressions-and-lists), WIC uses the original receiver's saved values for its own text, every incoming copy, and each argument value it inserts. Designers choose scope IDs, parameter names, and ID patterns that avoid unintended collisions after substitution.
+For IDs and other supported values needed during traversal, WIC resolves dynamic parameters when it visits the element, after any [template argument substitution](#template-arguments) in those attributes. Reusable configuration strings retain their dynamic parameters. When [preparing expressions and lists](#preparing-expressions-and-lists), WIC resolves parameters in copy addresses before lookup and those in the assembled text after argument substitution. Both use the original receiver's saved scope IDs and index values. For example, if `{rules:part}` supplies `@`, then `@{rules:part}_gold` becomes `@@_gold` and uses the second-nearest scope.
 
 ## Scope parameters
 
-`scope` is a [bare attribute](#bare-attributes) that establishes a scope with the element's ID. WIC replaces each hyphen in that ID with an underscore, adds one underscore on each side, and uses the resulting prefix for every scope parameter that refers to that scope.
+`scope` is a [bare attribute](#bare-attributes) that establishes a scope with the element's resolved ID. Designers supply any separators around a scope parameter. For example, in scope `team-red`, `id="@choice"` gives `team-redchoice` and `id="@-choice"` gives `team-red-choice`.
+
+When establishing a scope, WIC saves the exact ID and prepares its normalized form once. To normalize the ID, WIC replaces each Unicode code point that cannot appear after the first character of a [WIC identifier](#expressions) with one underscore. If the result starts with a digit or equals `true`, `false` or a WIC function name, WIC prepends one underscore. These checks apply to the scope ID alone. For example, `a-b%c+d` becomes `a_b_c_d`, `123` becomes `_123` and `selected` becomes `_selected`.
+
+WIC uses the normalized form in [expressions](#expressions) outside quoted strings, including counter references and tally lookups. It also uses this form for the labels in [`contributions`](#contributions) and [`tallies`](#tallies) and for the `counter` attribute of a [`wic-roll`](#wic-roll).
+
+Every other supported position uses the exact ID, including both fields of a [copy address](#copy-addresses), quoted strings in expressions, IDs, selectors, `for` references, `exclusive` group names, `colors` class names and `link` labels.
+
+| Scope ID | Authored attribute | Resolved attribute |
+| --- | --- | --- |
+| `team-red` | `selectable="selected('@') && @_gold > 0"` | `selectable="selected('team-red') && team_red_gold > 0"` |
+| `team-red` | `exclusive="@-hand: @_hits[3] > 0"` | `exclusive="team-red-hand: team_red_hits[3] > 0"` |
+| `team-red` | `selector="#@"` | `selector="#team-red"` |
+| `123` | `contributions="gold@ += 1"` | `contributions="gold_123 += 1"` |
+| `123` | `id="gold@"` | `id="gold123"` |
+
+In expressions and lists, WIC determines each parameter's position from the preceding text, including any quotes or separators introduced by earlier substitutions. These characters have the same meaning as if the designer had written them directly. In scope `team:red`, `exclusive="@_hand"` gives the group `team` with condition `red_hand`. Write `exclusive="'@_hand'"` to name the group `team:red_hand` without a condition.
+
+Designers choose scope IDs, parameter names and ID patterns that produce valid configurations and avoid unintended collisions. For example, `team-red` and `team_red` supply the same counter label for `@_gold`.
+
+An element with `scope` and no `id` attribute receives an [automatic ID](#automatic-id). A scope with an explicit `id=""` counts as an ancestor and supplies the empty string in both forms. If the requested enclosing scope is missing, WIC logs an error and substitutes `__` in every position.
+
+In nested scopes, each element uses its ancestors' scopes to resolve its own ID before establishing the scope for its children.
 
 ```html
 <my-month id="month1" scope>
-	<my-week id="@week1" scope>
-		<my-day id="@day1" contributions="@hours += 2"></my-day>
-		<my-day id="@day2" contributions="@hours += 2"></my-day>
-		<my-day id="@day3" contributions="@hours += 2"></my-day>
+	<my-week id="@-week1" scope>
+		<my-day id="@-day1" contributions="@_hours += 2"></my-day>
+		<my-day id="@@-day2" contributions="@@_hours += 2"></my-day>
 	</my-week>
 </my-month>
 ```
 
-The month's ID supplies `_month1_` to the week. The week's resolved ID, `_month1_week1`, then supplies `__month1_week1_` to its days.
-
-```html
-<my-month id="month1" scope>
-	<my-week id="_month1_week1" scope>
-		<my-day id="__month1_week1_day1" contributions="__month1_week1_hours += 2"></my-day>
-		<my-day id="__month1_week1_day2" contributions="__month1_week1_hours += 2"></my-day>
-		<my-day id="__month1_week1_day3" contributions="__month1_week1_hours += 2"></my-day>
-	</my-week>
-</my-month>
-```
-
-Using `@@` on the days refers to the month's scope for their IDs and counter labels.
-
-```html
-<my-month id="month1" scope>
-	<my-week id="@week1" scope>
-		<my-day id="@@day1" contributions="@@hours += 2"></my-day>
-		<my-day id="@@day2" contributions="@@hours += 2"></my-day>
-		<my-day id="@@day3" contributions="@@hours += 2"></my-day>
-	</my-week>
-</my-month>
-```
-
-Each day now uses the month's prefix `_month1_` for its ID and its contribution to `_month1_hours`.
-
-```html
-<my-month id="month1" scope>
-	<my-week id="_month1_week1" scope>
-		<my-day id="_month1_day1" contributions="_month1_hours += 2"></my-day>
-		<my-day id="_month1_day2" contributions="_month1_hours += 2"></my-day>
-		<my-day id="_month1_day3" contributions="_month1_hours += 2"></my-day>
-	</my-week>
-</my-month>
-```
-
-An element with `scope` and no `id` attribute receives an [automatic ID](#automatic-id). If the requested enclosing scope is missing, WIC logs an error and substitutes `__`, the result of using an empty scope ID.
+The week receives the ID `month1-week1`. The first day uses the week's scope for its ID `month1-week1-day1` and counter `month1_week1_hours`. The second day uses `@@` to reach the month's scope for its ID `month1-day2` and counter `month1_hours`.
 
 ## Index parameters
 
@@ -616,7 +605,7 @@ WIC saves each index scope with its element. A clone prepared later uses the nex
 
 # Automatic ID
 
-Automatic ID are in the format `<tag name>_<incrementalNumber>`, where incrementalNumber is shared across all tag names. Examples: `section_1`, `my-choice_2`, `h_3`.
+WIC forms an automatic ID by replacing every hyphen in the tag name with an underscore, then appending an underscore and the next number in a sequence shared across all tag names. For example, `section`, `my-choice` and `wic-roll` can receive `section_1`, `my_choice_2` and `wic_roll_3`.
 
 # Provided elements
 
@@ -1149,7 +1138,7 @@ With this setting active, WIC displays saved strings on templates and clipboards
 
 On retained templates and clipboards, WIC shows the strings available for copying, including their dynamic parameters and copy addresses. In the [template arguments example](#template-arguments), the template retains `colors="shine: color > 0"` while the instance `first` shows `colors="shine: red > 0"`.
 
-On each receiver, WIC writes the final accepted expression or list to its attribute after [all substitutions and validation](#preparing-expressions-and-lists), including list precedence. For example, a receiver in scope `blue` displays `_blue_gold < 1` for the expression `@gold < 1`.
+On each receiver, WIC writes the final accepted expression or list to its attribute after [all substitutions and validation](#preparing-expressions-and-lists), including list precedence. For example, a receiver in scope `team-blue` displays `team_blue_gold < 1` for the expression `@_gold < 1`.
 Discarding an expression that occupies an entire attribute removes that attribute. Discarding an expression within a list removes only its list item, preserving the remaining accepted items.
 
 ### `state-change`
