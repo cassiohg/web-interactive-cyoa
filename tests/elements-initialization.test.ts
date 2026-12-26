@@ -1,3 +1,4 @@
+import { setTemplateMarkup } from './fixtures/template-markup.ts';
 import { afterEach, beforeEach, describe, expect, spyOn, test, type Mock } from 'bun:test';
 import { flush } from '@solidjs/signals';
 import { Window } from 'happy-dom';
@@ -292,19 +293,19 @@ describe('initializeElements', () => {
 	});
 
 	test('applies late arguments in expansion order across a forwarded replacement and an unwrap', () => {
-		document.body.innerHTML = `
-			<template id="wrapper-base" unwrap arguments="forwarded"><placeholder for="content"></placeholder></template>
+		setTemplateMarkup(document.body, `
+			<template id="wrapper-base" unwrap arguments="forwarded"><p? for="content"></p?></template>
 			<template id="wrapper-choice" inherit="wrapper-base" arguments="parent;slug">
 				<arguments forwarded="@amount$"></arguments>
-				<replacement for="content">
+				<r! for="content">
 					<child-choice id="@slug$" colors="{parts:colors}">
 						<arguments child="@bonus$"></arguments>
-						<replacement for="view"><placeholder for="caller-view"></placeholder></replacement>
+						<r! for="view"><p? for="caller-view"></p?></r!>
 					</child-choice>
-				</replacement>
+				</r!>
 			</template>
 			<template id="child-choice" arguments="child" selectable="{parts:check}">
-				<placeholder for="view"></placeholder>
+				<p? for="view"></p?>
 			</template>
 			<wic-clipboard id="parts" colors="tag: parent === 5 && child === 0" check="child === 4"
 				value="parent * child + @bonus$"></wic-clipboard>
@@ -312,12 +313,12 @@ describe('initializeElements', () => {
 				<child-choice selectable="" force-select="true" contributions="@amount$ += 5; @bonus$ += 4"></child-choice>
 				<wrapper-choice id="discarded">
 					<arguments parent="forwarded" slug="card"></arguments>
-					<replacement for="caller-view">
+					<r! for="caller-view">
 						<wic-show id="@slug$-text" expression="{parts:value}"></wic-show>
-					</replacement>
+					</r!>
 				</wrapper-choice>
 			</section>
-		`;
+		`);
 		initializeWicState(discoverTemplates(document, true), true);
 		const { wicElementsConfigurations } = initializeElements(document);
 		const choice = document.querySelector<HTMLElement>('#_trip_card0')!;

@@ -1,3 +1,4 @@
+import { setTemplateMarkup } from './fixtures/template-markup.ts';
 import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test';
 import { createEffect, createRoot, flush } from '@solidjs/signals';
 import { Window } from 'happy-dom';
@@ -33,7 +34,7 @@ afterEach(async () => {
 });
 
 function start(markup: string): void {
-	document.body.innerHTML = markup;
+	setTemplateMarkup(document.body, markup);
 	initializeWicState(discoverTemplates(document, false), false);
 	const batch = initializeElements(document);
 	batches.push(batch);
@@ -1019,20 +1020,20 @@ test('applies constant DOM states once and updates mutable classes through click
 test('routes descendant clicks past ineligible instances and stops at locked eligible instances', () => {
 	using warnings = spyOn(console, 'warn');
 	start(`
-		<template id="my-choice"><placeholder for="body"></placeholder></template>
+		<template id="my-choice"><p? for="body"></p?></template>
 		<my-choice id="unlock" selectable></my-choice>
 		<my-choice id="force" selectable></my-choice>
 		<my-choice id="blocked" selectable="false" lock="!selected('unlock')"
 			force-select="selected('force')"></my-choice>
 		<my-choice id="parent" selectable contributions="gold += 1">
-			<replacement for="body">
+			<r! for="body">
 				<my-choice id="wrapper">
-					<replacement for="body"><span id="wrapper-target"></span></replacement>
+					<r! for="body"><span id="wrapper-target"></span></r!>
 				</my-choice>
 				<my-choice id="inner" selectable contributions="gold += 2" lock="!selected('unlock')">
-					<replacement for="body"><span id="locked-target"></span></replacement>
+					<r! for="body"><span id="locked-target"></span></r!>
 				</my-choice>
-			</replacement>
+			</r!>
 		</my-choice>
 		<wic-show id="total" expression="gold"></wic-show>
 	`);

@@ -234,7 +234,7 @@
 				<p>WIC reserves these names and <code>error</code>, which marks blocking configuration errors on applicable elements. If a <code>colors</code> entry uses a reserved name, WIC logs an error and skips that entry.</p>
 
 				<h3>Placeholder and replacement attributes</h3>
-				<p>A <code>&lt;placeholder&gt;</code> supplies default content. A direct <code>&lt;replacement&gt;</code> child of the instance supplies content for matching placeholders with the same <code>for</code> attribute value.</p>
+				<p>A <code>&lt;p?&gt;</code> supplies default content. A direct <code>&lt;r!&gt;</code> child of the instance supplies content for matching placeholders with the same <code>for</code> attribute value.</p>
 				<div class="example">
 					<div class="preview">
 						<h3>Live example</h3>
@@ -243,13 +243,13 @@
 							<template id="example-replacements">
 								<template id="choice-a" selectable contributions="points += 1">
 									<button type="button">
-										<placeholder for="name">Option 1</placeholder>
+										<p? for="name">Option 1</p?>
 									</button>
 								</template>
 
 								<choice-a></choice-a>
 								<choice-a contributions="points += 2">
-									<replacement for="name">Option 2</replacement>
+									<r! for="name">Option 2</r!>
 								</choice-a>
 								<p>Points: <wic-show expression="points"></wic-show></p>
 							</template>
@@ -271,7 +271,7 @@
 							<template id="example-template-arguments">
 								<template id="choice-a" arguments="x" selectable contributions="points += x">
 									<button type="button">
-										<placeholder for="name">Option 1</placeholder>
+										<p? for="name">Option 1</p?>
 										(+<wic-show expression="x"></wic-show>)
 									</button>
 								</template>
@@ -280,7 +280,7 @@
 									<arguments x="1"></arguments>
 								</choice-a>
 								<choice-a>
-									<replacement for="name">Option 2</replacement>
+									<r! for="name">Option 2</r!>
 									<arguments x="2"></arguments>
 								</choice-a>
 								<p>Points: <wic-show expression="points"></wic-show></p>
@@ -305,7 +305,7 @@
 							<template id="example-inheritance">
 								<template id="base-choice" arguments="x" selectable contributions="points += x">
 									<button type="button">
-										<placeholder for="name">Option 1</placeholder>
+										<p? for="name">Option 1</p?>
 										(+<wic-show expression="x"></wic-show>)
 									</button>
 								</template>
@@ -313,7 +313,7 @@
 									<arguments x="1"></arguments>
 								</template>
 								<template id="choice-b" inherit="base-choice">
-									<replacement for="name">Option 2</replacement>
+									<r! for="name">Option 2</r!>
 									<arguments x="2"></arguments>
 								</template>
 
@@ -456,13 +456,13 @@
 							<template id="example-scope-parameters">
 								<template id="scope-choice" selectable contributions="@value += 1">
 									<button type="button">Select me</button>
-									<p><placeholder for="what">A value</placeholder>: <wic-show expression="@value"></wic-show></p>
+									<p><p? for="what">A value</p?>: <wic-show expression="@value"></wic-show></p>
 								</template>
 								<div id="first-section" scope>
-									<scope-choice><replacement for="what">First value</replacement></scope-choice>
+									<scope-choice><r! for="what">First value</r!></scope-choice>
 								</div>
 								<div id="second-section" scope>
-									<scope-choice><replacement for="what">Second value</replacement></scope-choice>
+									<scope-choice><r! for="what">Second value</r!></scope-choice>
 								</div>
 							</template>
 						</div>
@@ -852,14 +852,14 @@
 						<div class="demo">
 							<template id="example-summary">
 								<template id="normal-choice" selectable>
-									<button type="button"><placeholder for="name"></placeholder></button>
+									<button type="button"><p? for="name"></p?></button>
 								</template>
 								<div id="available-choices">
-									<normal-choice><replacement for="name">Choice A</replacement></normal-choice>
-									<normal-choice><replacement for="name">Choice B</replacement></normal-choice>
-									<normal-choice><replacement for="name">Choice C</replacement></normal-choice>
-									<normal-choice><replacement for="name">Choice D</replacement></normal-choice>
-									<normal-choice><replacement for="name">Choice E</replacement></normal-choice>
+									<normal-choice><r! for="name">Choice A</r!></normal-choice>
+									<normal-choice><r! for="name">Choice B</r!></normal-choice>
+									<normal-choice><r! for="name">Choice C</r!></normal-choice>
+									<normal-choice><r! for="name">Choice D</r!></normal-choice>
+									<normal-choice><r! for="name">Choice E</r!></normal-choice>
 								</div>
 								<p>Selected choices</p>
 								<wic-summary selector="#available-choices > normal-choice"></wic-summary>
@@ -891,12 +891,12 @@
 						<div class="demo">
 							<template id="example-picker">
 								<template id="route-option" selectable>
-									<button type="button"><placeholder for="name"></placeholder></button>
+									<button type="button"><p? for="name"></p?></button>
 								</template>
 								<template id="route-options">
-									<route-option><replacement for="name">An option</replacement></route-option>
-									<route-option><replacement for="name">Second option</replacement></route-option>
-									<route-option><replacement for="name">Another possible option</replacement></route-option>
+									<route-option><r! for="name">An option</r!></route-option>
+									<route-option><r! for="name">Second option</r!></route-option>
+									<route-option><r! for="name">Another possible option</r!></route-option>
 								</template>
 								<wic-picker template="route-options">
 									<button type="button">Pick an option</button>

@@ -1,3 +1,4 @@
+import { setTemplateMarkup } from './fixtures/template-markup.ts';
 import { afterEach, beforeEach, expect, spyOn, test, type Mock } from 'bun:test';
 import { flush } from '@solidjs/signals';
 import { Window } from 'happy-dom';
@@ -32,7 +33,7 @@ afterEach(async () => {
 });
 
 function start(markup: string): void {
-	document.body.innerHTML = markup;
+	setTemplateMarkup(document.body, markup);
 	initializeWicState(discoverTemplates(document, false), false);
 	started = true;
 	initializeElements(document);
@@ -176,13 +177,13 @@ test('replaces locked template options with inherited unwrapped fallback and kee
 			<wic-show expression="roster_count"></wic-show>
 		</template>
 		<template id="lineup" scope arguments="team">
-			<lineup-options><replacement for="player">
+			<lineup-options><r! for="player">
 				<match-player id="@original" lock="selected('lock-options')" data-team="team">
 					<arguments position="keeper"></arguments>
 				</match-player>
-			</replacement></lineup-options>
+			</r!></lineup-options>
 		</template>
-		<template id="lineup-options"><placeholder for="player"></placeholder></template>
+		<template id="lineup-options"><p? for="player"></p?></template>
 		<template id="empty-lineup" inherit="empty-lineup-display"></template>
 		<template id="empty-lineup-display" unwrap>
 			<label class="message" for="fallback-input">No players <wic-show expression="7"></wic-show></label>
@@ -422,26 +423,26 @@ test('bounded template picker resets close menus, release repeated assignments a
 
 test('rejects ancestor and indirect recursive picker copies and recovers after a picker moves out of a cycle', async () => {
 	start(`
-		<template id="source-card"><span>Source</span><div><div><placeholder for="nested"></placeholder></div></div></template>
+		<template id="source-card"><span>Source</span><div><div><p? for="nested"></p?></div></div></template>
 		<source-card id="free" force-select="true" contributions="free_count += 1"></source-card>
 		<wic-show id="free-count" expression="free_count"></wic-show>
-		<source-card id="mixed-a" force-select="true"><replacement for="nested">
+		<source-card id="mixed-a" force-select="true"><r! for="nested">
 			<wic-picker id="mixed-picker" selector="#mixed-b, #free, #mixed-a">None</wic-picker>
-		</replacement></source-card>
-		<source-card id="mixed-b" force-select="true"><replacement for="nested">
+		</r!></source-card>
+		<source-card id="mixed-b" force-select="true"><r! for="nested">
 			<wic-summary id="mixed-summary" selector="#mixed-a"></wic-summary>
-		</replacement></source-card>
+		</r!></source-card>
 		<source-card id="move-a" force-select="true"></source-card>
-		<source-card id="move-b" force-select="true"><replacement for="nested">
+		<source-card id="move-b" force-select="true"><r! for="nested">
 			<wic-summary id="move-summary" selector="#move-a, #free"></wic-summary>
-		</replacement></source-card>
+		</r!></source-card>
 		<wic-picker id="move-picker" selector="#move-b">None</wic-picker>
-		<source-card id="peer-a" force-select="true"><replacement for="nested">
+		<source-card id="peer-a" force-select="true"><r! for="nested">
 			<wic-picker id="peer-first" selector="#peer-b">None</wic-picker>
-		</replacement></source-card>
-		<source-card id="peer-b" force-select="true"><replacement for="nested">
+		</r!></source-card>
+		<source-card id="peer-b" force-select="true"><r! for="nested">
 			<wic-picker id="peer-second" selector="#peer-a, #free">None</wic-picker>
-		</replacement></source-card>
+		</r!></source-card>
 	`);
 
 	expect(text('free-count')).toBe('1');

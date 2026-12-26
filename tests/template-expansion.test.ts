@@ -1,3 +1,4 @@
+import { setTemplateMarkup, templateElements } from './fixtures/template-markup.ts';
 import { afterEach, beforeEach, describe, expect, spyOn, test, type Mock } from 'bun:test';
 import { Window } from 'happy-dom';
 import { diagnostics, type ConfigurationDiagnostic } from '../src/diagnostics.ts';
@@ -128,19 +129,19 @@ describe('expandInstance', () => {
 	});
 
 	test('keeps arguments local and substitutes only defaults and cloned attribute values', () => {
-		document.body.innerHTML = `
+		setTemplateMarkup(document.body, `
 			<template id="tag-choice" arguments="Name;name;names;cost" title="Name, name, names" data-cost="cost">
-				<p data-name="Name" data-cost="cost">Name <placeholder for="name">name</placeholder></p>
+				<p data-name="Name" data-cost="cost">Name <p? for="name">name</p?></p>
 			</template>
 			<tag-choice id="name" data-cost="cost">
 				<arguments name="first" cost="1"></arguments>
 				<arguments NAME="John" names="name" cost="" extra="ignored"></arguments>
 				<div><arguments name="nested"></arguments></div>
-				<replacement for="name"><i title="name">name</i></replacement>
+				<r! for="name"><i title="name">name</i></r!>
 			</tag-choice>
 			<tag-choice title=""><arguments name="second" cost="2"></arguments></tag-choice>
 			<tag-choice></tag-choice>
-		`;
+		`);
 		const saved = discoverTemplates(document).get('tag-choice')!;
 		const [first, second, missing] = Array.from(document.querySelectorAll('tag-choice'));
 		const supplied = first!.querySelector('i')!;
@@ -171,27 +172,27 @@ describe('expandInstance', () => {
 	});
 
 	test('applies defaults with each declaration’s incoming values and forwards surviving inputs', () => {
-		document.body.innerHTML = `
+		setTemplateMarkup(document.body, `
 			<template id="half-price" inherit="middle-choice" arguments="price;kind;note"
 				data-original-price="price" class="kind" title="note">
 				<arguments price="price / 3" note="earlier"></arguments>
-				<placeholder for="discount"><arguments price="price / 2" note=""></arguments></placeholder>
+				<p? for="discount"><arguments price="price / 2" note=""></arguments></p?>
 				<div><arguments price="nested"></arguments></div>
-				<replacement for="label"><em data-kind="kind" data-price="price"></em></replacement>
+				<r! for="label"><em data-kind="kind" data-price="price"></em></r!>
 			</template>
 			<template id="middle-choice" inherit="base-choice" data-literal="price" $></template>
 			<template id="base-choice" arguments="price;note;kind;unit" class="base" title="base"
 				selectable="gold >= price" hide="soldOut" data-price="price" data-info="kind|note|unit">
-				<placeholder for="label"></placeholder>
+				<p? for="label"></p?>
 			</template>
 			<half-price>
 				<arguments price="10" kind="rope" unit="m"></arguments>
 			</half-price>
 			<half-price selectable="" class="">
 				<arguments price="20" kind="silk" unit="yd" note="initial"></arguments>
-				<replacement for="discount"><arguments price="price / 4" note="later"></arguments></replacement>
+				<r! for="discount"><arguments price="price / 4" note="later"></arguments></r!>
 			</half-price>
-		`;
+		`);
 		const saved = discoverTemplates(document).get('half-price')!;
 		const [first, second] = Array.from(document.querySelectorAll('half-price'));
 		const record = expandInstance(first!, saved);
@@ -219,23 +220,23 @@ describe('expandInstance', () => {
 
 	test('uses only direct sources, takes the last duplicate, and distinguishes missing from empty for', () => {
 		// Nested sources and a source without for must not compete with direct named or empty-name sources.
-		document.body.innerHTML = `
+		setTemplateMarkup(document.body, `
 			<template id="my-choice">
-				<h2><placeholder for="title">Title default</placeholder></h2>
-				<p><placeholder for="nested">Nested default</placeholder></p>
-				<footer><placeholder for="">Empty default</placeholder></footer>
-				<aside><placeholder for="empty-content">Content default</placeholder></aside>
+				<h2><p? for="title">Title default</p?></h2>
+				<p><p? for="nested">Nested default</p?></p>
+				<footer><p? for="">Empty default</p?></footer>
+				<aside><p? for="empty-content">Content default</p?></aside>
 			</template>
 			<my-choice>
-				<replacement for="title">First</replacement>
-				<div><replacement for="nested">Not a direct source</replacement></div>
-				<replacement for="title">Last</replacement>
-				<div><replacement for="title">Nested last</replacement></div>
-				<replacement for="">Empty name</replacement>
-				<replacement for="empty-content"></replacement>
-				<replacement>Missing name</replacement>
+				<r! for="title">First</r!>
+				<div><r! for="nested">Not a direct source</r!></div>
+				<r! for="title">Last</r!>
+				<div><r! for="title">Nested last</r!></div>
+				<r! for="">Empty name</r!>
+				<r! for="empty-content"></r!>
+				<r!>Missing name</r!>
 			</my-choice>
-		`;
+		`);
 		const saved = discoverTemplates(document).get('my-choice')!;
 		const instance = document.querySelector('my-choice')!;
 		expandInstance(instance, saved);
@@ -245,31 +246,53 @@ describe('expandInstance', () => {
 		expect(instance.querySelector('p')?.textContent).toBe('Nested default');
 		expect(instance.querySelector('footer')?.textContent).toBe('Empty name');
 		expect(instance.querySelector('aside')?.textContent).toBe('');
-		expect(instance.querySelector('replacement')).toBeNull();
-		expect(instance.querySelector('placeholder')).toBeNull();
+		expect(templateElements(instance, 'r!')).toHaveLength(0);
+		expect(templateElements(instance, 'p?')).toHaveLength(0);
+	});
+
+	test('recognizes the new element names and leaves the old names as ordinary markup', () => {
+		setTemplateMarkup(document.body, `
+			<template id="my-choice">
+				<header><p? for="title">Default</p?></header>
+				<placeholder for="title"><b>Ordinary content</b></placeholder>
+			</template>
+			<my-choice id="legacy"><replacement for="title">Old source</replacement></my-choice>
+			<my-choice id="current"><r! for="title">New source</r!></my-choice>
+		`);
+		const saved = discoverTemplates(document).get('my-choice')!;
+		const legacy = document.getElementById('legacy')!;
+		const current = document.getElementById('current')!;
+		expandInstance(legacy, saved);
+		expandInstance(current, saved);
+
+		expect(legacy.querySelector('header')?.textContent).toBe('Default');
+		expect(current.querySelector('header')?.textContent).toBe('New source');
+		for (const instance of [legacy, current]) {
+			expect(instance.querySelector('placeholder > b')?.textContent).toBe('Ordinary content');
+		}
 	});
 
 	test('deep-copies one source independently into repeated placeholders with distinct defaults', () => {
 		// The same saved definition supports both different defaults and a shared supplied source.
-		document.body.innerHTML = `
+		setTemplateMarkup(document.body, `
 			<template id="my-choice">
 				<header>
-					<placeholder for="title"><b>First default</b></placeholder>
+					<p? for="title"><b>First default</b></p?>
 				</header>
 				<footer>
-					<placeholder for="title"><i>Second default</i></placeholder>
+					<p? for="title"><i>Second default</i></p?>
 				</footer>
 			</template>
 			<my-choice></my-choice>
 			<my-choice>
-				<replacement for="title">
+				<r! for="title">
 					Before <span data-note="original"><b>Tent</b></span>
-				</replacement>
+				</r!>
 			</my-choice>
-		`;
+		`);
 		const saved = discoverTemplates(document).get('my-choice')!;
 		const [defaults, supplied] = Array.from(document.querySelectorAll('my-choice'));
-		const source = supplied!.querySelector('replacement')!;
+		const source = templateElements(supplied!, 'r!')[0]!;
 		const sourceMarkup = source.innerHTML;
 		expandInstance(defaults!, saved);
 		expandInstance(supplied!, saved);
@@ -287,51 +310,51 @@ describe('expandInstance', () => {
 		expect(source.querySelector('b')?.textContent).toBe('Tent');
 		expect(defaults!.querySelector('header')?.textContent?.trim()).toBe('First default');
 		expect(defaults!.querySelector('footer')?.textContent?.trim()).toBe('Second default');
-		expect(defaults!.querySelector('placeholder')).toBeNull();
+		expect(templateElements(defaults!, 'p?')).toHaveLength(0);
 	});
 
 	test('preserves an ignored missing-for placeholder and its own content', () => {
 		// Missing for is not equivalent to the valid empty name.
-		document.body.innerHTML = `
+		setTemplateMarkup(document.body, `
 			<template id="my-choice">
-				<placeholder class="ignored"><b>Retained</b></placeholder>
+				<p? class="ignored"><b>Retained</b></p?>
 			</template>
 			<my-choice>
-				<replacement for="">Empty source</replacement>
-				<replacement>Missing source</replacement>
+				<r! for="">Empty source</r!>
+				<r!>Missing source</r!>
 			</my-choice>
-		`;
+		`);
 		const saved = discoverTemplates(document).get('my-choice')!;
 		const instance = document.querySelector('my-choice')!;
 		expandInstance(instance, saved);
 
 		// Ignoring the placeholder retains its wrapper rather than promoting or replacing its children.
-		expect(instance.querySelector('placeholder')?.getAttribute('class')).toBe('ignored');
-		expect(instance.querySelector('placeholder b')?.textContent).toBe('Retained');
+		expect(templateElements(instance, 'p?')[0]?.getAttribute('class')).toBe('ignored');
+		expect(templateElements(instance, 'p?')[0]?.querySelector('b')?.textContent).toBe('Retained');
 	});
 
 	test('resolves promoted original defaults and leaves discarded default branches absent', () => {
 		// One outer default survives while another is replaced before its nested placeholder matters.
-		document.body.innerHTML = `
+		setTemplateMarkup(document.body, `
 			<template id="my-choice">
 				<section>
-					<placeholder for="outer">
+					<p? for="outer">
 						<b>Before</b>
-						<placeholder for="inner">Inner default</placeholder>
-					</placeholder>
+						<p? for="inner">Inner default</p?>
+					</p?>
 				</section>
 				<article>
-					<placeholder for="discard">
+					<p? for="discard">
 						<discarded-choice></discarded-choice>
-						<placeholder for="inner">Discarded default</placeholder>
-					</placeholder>
+						<p? for="inner">Discarded default</p?>
+					</p?>
 				</article>
 			</template>
 			<my-choice>
-				<replacement for="inner"><em>Promoted</em></replacement>
-				<replacement for="discard"><strong>Replacement</strong></replacement>
+				<r! for="inner"><em>Promoted</em></r!>
+				<r! for="discard"><strong>Replacement</strong></r!>
 			</my-choice>
-		`;
+		`);
 		const saved = discoverTemplates(document).get('my-choice')!;
 		const instance = document.querySelector('my-choice')!;
 		expandInstance(instance, saved);
@@ -342,93 +365,95 @@ describe('expandInstance', () => {
 		expect(instance.querySelector('article strong')?.textContent).toBe('Replacement');
 		expect(instance.querySelector('article em')).toBeNull();
 		expect(instance.querySelector('discarded-choice')).toBeNull();
-		expect(instance.querySelector('placeholder')).toBeNull();
+		expect(templateElements(instance, 'p?')).toHaveLength(0);
 	});
 
 	test.each([
-		{ name: 'title', extra: '<replacement for="title">Tent</replacement>' },
+		{ name: 'title', extra: '<r! for="title">Tent</r!>' },
 		{ name: 'title', extra: '' },
 		{ name: 'body', extra: '' },
 	])('preserves supplied $name placeholders with extra sources = $extra', scenario => {
 		// Supplied placeholder markup is content, including a placeholder matching its own source name.
-		document.body.innerHTML = `
+		setTemplateMarkup(document.body, `
 			<template id="my-choice">
-				<main><placeholder for="body">Default body</placeholder></main>
+				<main><p? for="body">Default body</p?></main>
 			</template>
 			<my-choice>
-				<replacement for="body">
-					<placeholder for="${scenario.name}"><b>Fallback title</b></placeholder>
-				</replacement>
+				<r! for="body">
+					<p? for="${scenario.name}"><b>Fallback title</b></p?>
+				</r!>
 				${scenario.extra}
 			</my-choice>
-		`;
+		`);
 		const saved = discoverTemplates(document).get('my-choice')!;
 		const instance = document.querySelector('my-choice')!;
 		expandInstance(instance, saved);
-		const placeholder = instance.querySelector('main > placeholder')!;
+		const placeholder = instance.querySelector('main')!.firstElementChild!;
+		expect(placeholder.localName).toBe('p?');
 
 		// Inserted placeholders survive even when a matching direct replacement could otherwise replace them.
 		expect(placeholder.getAttribute('for')).toBe(scenario.name);
 		expect(placeholder.querySelector('b')?.textContent).toBe('Fallback title');
-		expect(instance.querySelectorAll('placeholder')).toHaveLength(1);
+		expect(templateElements(instance, 'p?')).toHaveLength(1);
 	});
 
 	test('forwards parent content inside a nested replacement while keeping the nested instance unexpanded', () => {
 		// Original placeholders inside a nested replacement still belong to the current parent scope.
-		document.body.innerHTML = `
+		setTemplateMarkup(document.body, `
 			<template id="my-day">
 				<my-choice>
-					<replacement for="title"><placeholder for="first-title">Rope</placeholder></replacement>
+					<r! for="title"><p? for="first-title">Rope</p?></r!>
 				</my-choice>
 			</template>
 			<template id="my-choice" selectable>
-				<h2><placeholder for="title">Untitled</placeholder></h2>
+				<h2><p? for="title">Untitled</p?></h2>
 			</template>
 			<my-day>
-				<replacement for="first-title"><b>Tent</b></replacement>
+				<r! for="first-title"><b>Tent</b></r!>
 			</my-day>
-		`;
+		`);
 		const templates = discoverTemplates(document);
 		const instance = document.querySelector('my-day')!;
 		expandInstance(instance, templates.get('my-day')!);
 		const nested = instance.querySelector('my-choice')!;
 
 		// This helper prepares the next scope's source without applying its template or configuration.
-		expect(nested.querySelector('replacement[for="title"] > b')?.textContent).toBe('Tent');
-		expect(nested.querySelector('placeholder')).toBeNull();
+		expect(templateElements(nested, 'r!').find(element => element.getAttribute('for') === 'title')
+			?.querySelector(':scope > b')?.textContent).toBe('Tent');
+		expect(templateElements(nested, 'p?')).toHaveLength(0);
 		expect(nested.querySelector('h2')).toBeNull();
 		expect(nested.hasAttribute('selectable')).toBe(false);
 		expect(nested.hasAttribute('id')).toBe(false);
 	});
 
 	test('forwards replacements through specializations and promotes the last direct source', () => {
-		document.body.innerHTML = `
+		setTemplateMarkup(document.body, `
 			<template id="named-choice" inherit="Middle-Choice" class="">
-				<replacement for="name">
-					<placeholder for="salutation">Mr.</placeholder> <placeholder for="name"></placeholder>
-				</replacement>
+				<r! for="name">
+					<p? for="salutation">Mr.</p?> <p? for="name"></p?>
+				</r!>
 			</template>
 			<template id="Middle-Choice" inherit="Base-Choice" title="Middle choice">
-				<replacement for="name"><strong><placeholder for="name">Unnamed</placeholder></strong></replacement>
-				<replacement for="note">Earlier direct source</replacement>
-				<placeholder for="note-source"><replacement for="note">Default note</replacement></placeholder>
-				<div><replacement for="note">Nested source</replacement></div>
+				<r! for="name"><strong><p? for="name">Unnamed</p?></strong></r!>
+				<r! for="note">Earlier direct source</r!>
+				<p? for="note-source"><r! for="note">Default note</r!></p?>
+				<div><r! for="note">Nested source</r!></div>
 			</template>
 			<template id="Base-Choice" class="base" title="Base choice" data-source="base">
-				<h2><placeholder for="name">Base name</placeholder></h2>
-				<p><placeholder for="value">Base value</placeholder></p>
-				<aside><placeholder for="note">Base note</placeholder></aside>
+				<h2><p? for="name">Base name</p?></h2>
+				<p><p? for="value">Base value</p?></p>
+				<aside><p? for="note">Base note</p?></aside>
 			</template>
 			<named-choice>
-				<replacement for="salutation">Dr.</replacement><replacement for="name">Bob</replacement>
-				<replacement for="value">10</replacement><replacement for="note">Instance note</replacement>
+				<r! for="salutation">Dr.</r!><r! for="name">Bob</r!>
+				<r! for="value">10</r!><r! for="note">Instance note</r!>
 			</named-choice>
 			<named-choice title="">
-				<replacement for="name">Rope</replacement>
-				<replacement for="note-source"><replacement for="note"></replacement></replacement>
-				<replacement for="note">Instance note</replacement>
+				<r! for="name">Rope</r!>
+				<r! for="note-source"><r! for="note"></r!></r!>
+				<r! for="note">Instance note</r!>
 			</named-choice>
-		`;
+		`);
 		const saved = discoverTemplates(document).get('named-choice')!;
 		const [fallback, overridden] = Array.from(document.querySelectorAll('named-choice'));
 		expandInstance(fallback!, saved);
@@ -440,7 +465,8 @@ describe('expandInstance', () => {
 		expect(fallback!.querySelector('aside')?.textContent).toBe('Default note');
 		expect(overridden!.querySelector('h2 strong')?.textContent?.trim()).toBe('Mr. Rope');
 		expect(overridden!.querySelector('aside')?.textContent).toBe('');
-		expect(fallback!.querySelector('replacement, placeholder')).toBeNull();
+		expect(templateElements(fallback!, 'r!')).toHaveLength(0);
+		expect(templateElements(fallback!, 'p?')).toHaveLength(0);
 		expect(fallback!.getAttribute('title')).toBe('Middle choice');
 		expect(fallback!.getAttribute('class')).toBe('');
 		expect(fallback!.getAttribute('data-source')).toBe('base');
@@ -451,23 +477,23 @@ describe('expandInstance', () => {
 
 	test('copies native template content without resolving its inert placeholders or nested instances', () => {
 		// Both saved defaults and supplied content can carry native template boundaries.
-		document.body.innerHTML = `
+		setTemplateMarkup(document.body, `
 			<template id="my-choice">
 				<template data-kind="default">
-					<placeholder for="title"><b>Inert default</b></placeholder>
+					<p? for="title"><b>Inert default</b></p?>
 					<inner-choice></inner-choice>
 				</template>
-				<placeholder for="body">Default body</placeholder>
+				<p? for="body">Default body</p?>
 			</template>
 			<my-choice>
-				<replacement for="title">Tent</replacement>
-				<replacement for="body">
+				<r! for="title">Tent</r!>
+				<r! for="body">
 					<template data-kind="supplied">
-						<placeholder for="title">Inert supplied</placeholder>
+						<p? for="title">Inert supplied</p?>
 					</template>
-				</replacement>
+				</r!>
 			</my-choice>
-		`;
+		`);
 		const saved = discoverTemplates(document).get('my-choice')!;
 		const instance = document.querySelector('my-choice')!;
 		const sourceTemplate = instance.querySelector('template')!;
@@ -476,30 +502,30 @@ describe('expandInstance', () => {
 		const suppliedTemplate = instance.querySelector<HTMLTemplateElement>('template[data-kind="supplied"]')!;
 
 		// Native template fragments keep their original wrappers and remain independent copies.
-		expect(defaultTemplate.content.querySelector('placeholder b')?.textContent).toBe('Inert default');
+		expect(templateElements(defaultTemplate.content, 'p?')[0]?.querySelector('b')?.textContent).toBe('Inert default');
 		expect(defaultTemplate.content.querySelector('inner-choice')?.hasAttribute('id')).toBe(false);
-		expect(suppliedTemplate.content.querySelector('placeholder')?.textContent).toBe('Inert supplied');
-		suppliedTemplate.content.querySelector('placeholder')!.textContent = 'Changed';
-		expect(sourceTemplate.content.querySelector('placeholder')?.textContent).toBe('Inert supplied');
-		expect(instance.querySelector('placeholder')).toBeNull();
+		expect(templateElements(suppliedTemplate.content, 'p?')[0]?.textContent).toBe('Inert supplied');
+		templateElements(suppliedTemplate.content, 'p?')[0]!.textContent = 'Changed';
+		expect(templateElements(sourceTemplate.content, 'p?')[0]?.textContent).toBe('Inert supplied');
+		expect(templateElements(instance, 'p?')).toHaveLength(0);
 	});
 
 	test('keeps saved attributes and unexpanded content reusable across separate instances', () => {
 		// Save once, then remove the declaration so all expansions must use the retained definition.
-		document.body.innerHTML = `
+		setTemplateMarkup(document.body, `
 			<template id="my-choice" class="default">
 				<h2>
-					<placeholder for="title"><b>Default</b></placeholder>
+					<p? for="title"><b>Default</b></p?>
 				</h2>
 			</template>
 			<my-choice>
-				<replacement for="title"><i>First</i></replacement>
+				<r! for="title"><i>First</i></r!>
 			</my-choice>
 			<my-choice>
-				<replacement for="title"><i>Second</i></replacement>
+				<r! for="title"><i>Second</i></r!>
 			</my-choice>
 			<my-choice></my-choice>
-		`;
+		`);
 		const saved = discoverTemplates(document).get('my-choice')!;
 		const originalAttributes = Array.from(saved.attributes);
 		document.querySelector('template')!.remove();
@@ -516,7 +542,8 @@ describe('expandInstance', () => {
 		expect(defaults!.getAttribute('class')).toBe('default');
 		expect(defaults!.querySelector('b')?.textContent).toBe('Default');
 		expect(Array.from(saved.attributes)).toEqual(originalAttributes);
-		expect(saved.cloneContent().querySelector('placeholder[for="title"] b')?.textContent).toBe('Default');
+		expect(templateElements(saved.cloneContent(), 'p?').find(element => element.getAttribute('for') === 'title')
+			?.querySelector('b')?.textContent).toBe('Default');
 		expect(saved.cloneContent().querySelector('i')).toBeNull();
 	});
 });
@@ -625,17 +652,17 @@ describe('traverseElements', () => {
 	});
 
 	test('prepares unwrapped descendants in sibling order and ignores the removed instance attributes', () => {
-		document.body.innerHTML = [
+		setTemplateMarkup(document.body, [
 			'<template id="named-label" inherit="base-label" class="wrapper-default"></template>',
 			'<template id="base-label" unwrap>start<!--between-->',
-			'<label-choice id="@label$" $><replacement for="text"><placeholder for="text">Default</placeholder></replacement>',
+			'<label-choice id="@label$" $><r! for="text"><p? for="text">Default</p?></r!>',
 			'</label-choice><wic-show id="@second$" expression="2" $></wic-show>end</template>',
-			'<template id="label-choice"><b><placeholder for="text">Unnamed</placeholder></b></template>',
+			'<template id="label-choice"><b><p? for="text">Unnamed</p?></b></template>',
 			'<section id="trip" scope index><wic-show id="@before$" expression="1" $></wic-show>',
 			'<named-label id="wrapper$" scope="ignored" index="ignored" $="ignored" lock="(">',
-			'<replacement for="text">Rope</replacement></named-label>',
+			'<r! for="text">Rope</r!></named-label>',
 			'<wic-show id="@after$" expression="3" $></wic-show></section>',
-		].join('');
+		].join(''));
 		const section = document.querySelector('section')!;
 		const wrapper = document.querySelector('named-label')!;
 		const [before, , after] = Array.from(section.children);
@@ -849,19 +876,19 @@ describe('traverseElements', () => {
 	});
 
 	test('uses the expanded scope identity for supplied descendants and leaves expressions for later resolution', () => {
-		document.body.innerHTML = `
+		setTemplateMarkup(document.body, `
 			<template id="my-week" scope contributions="@tokens += 1">
 				<wic-show id="@display" expression="@tokens"></wic-show>
-				<placeholder for="link"><a href="#@default">Default</a></placeholder>
+				<p? for="link"><a href="#@default">Default</a></p?>
 			</template>
 			<section id="year-a" scope>
 				<my-week id="@week">
-					<replacement for="link">
+					<r! for="link">
 						<a href="#@tokens-@@goal" wic-dynamic="href">Supplied</a>
-					</replacement>
+					</r!>
 				</my-week>
 			</section>
-		`;
+		`);
 		const state = createState();
 		const { wicElementsConfigurations } = traverseElements(document, state);
 		const section = document.querySelector('section')!;
@@ -966,27 +993,27 @@ describe('traverseElements', () => {
 
 	test('forwards content through multiple levels of template expansion', () => {
 		// Each level resolves its own original placeholder before its nested instances read their sources.
-		document.body.innerHTML = `
+		setTemplateMarkup(document.body, `
 			<template id="my-day">
 				<my-group>
-					<replacement for="heading"><placeholder for="first-title">Rope</placeholder></replacement>
+					<r! for="heading"><p? for="first-title">Rope</p?></r!>
 				</my-group>
 			</template>
 			<template id="my-group">
 				<my-choice>
-					<replacement for="title"><placeholder for="heading">Group default</placeholder></replacement>
+					<r! for="title"><p? for="heading">Group default</p?></r!>
 				</my-choice>
 				<my-choice>
-					<replacement for="title"><placeholder for="heading">Other default</placeholder></replacement>
+					<r! for="title"><p? for="heading">Other default</p?></r!>
 				</my-choice>
 			</template>
 			<template id="my-choice" selectable="true">
-				<h2><placeholder for="title">Untitled</placeholder></h2>
+				<h2><p? for="title">Untitled</p?></h2>
 			</template>
 			<my-day>
-				<replacement for="first-title"><b>Tent</b></replacement>
+				<r! for="first-title"><b>Tent</b></r!>
 			</my-day>
-		`;
+		`);
 		const state = createState();
 		const records = traverseElements(document, state).wicElementsConfigurations;
 		const choices = Array.from(document.querySelectorAll('my-choice'));
@@ -1002,37 +1029,40 @@ describe('traverseElements', () => {
 		expect(document.querySelector('my-group')?.hasAttribute('id')).toBe(false);
 		expect(choices.every(choice => choice.hasAttribute('id'))).toBe(true);
 		expect(choices.map(choice => choice.querySelector('h2 b')?.textContent)).toEqual(['Tent', 'Tent']);
-		expect(document.querySelector('replacement, placeholder')).toBeNull();
+		expect(templateElements(document, 'r!')).toHaveLength(0);
+		expect(templateElements(document, 'p?')).toHaveLength(0);
 		expect(errors).toEqual([]);
 	});
 
 	test('expands instances introduced by supplied content after the parent discards its authored branches', () => {
 		// A supplied instance survives, while a nested invocation in an unused source must disappear untouched.
-		document.body.innerHTML = `
+		setTemplateMarkup(document.body, `
 			<template id="my-panel">
 				<main>
-					<placeholder for="body"><discarded-choice></discarded-choice></placeholder>
+					<p? for="body"><discarded-choice></discarded-choice></p?>
 				</main>
 			</template>
 			<template id="my-choice">
-				<h2><placeholder for="title">Default</placeholder></h2>
+				<h2><p? for="title">Default</p?></h2>
 			</template>
 			<template id="discarded-choice"><discarded-choice></discarded-choice></template>
 			<my-panel>
-				<replacement for="body">
+				<r! for="body">
 					<section>
 						<my-choice>
-							<replacement for="title"><b>Supplied</b></replacement>
+							<r! for="title"><b>Supplied</b></r!>
 						</my-choice>
 					</section>
-				</replacement>
-				<replacement for="unused">
+				</r!>
+				<r! for="unused">
 					<discarded-choice scope wic-dynamic="title" title="@untouched"></discarded-choice>
-				</replacement>
+				</r!>
 			</my-panel>
-		`;
+		`);
 		const state = createState();
-		const discarded = document.querySelector('my-panel > replacement[for="unused"] > discarded-choice')!;
+		const unused = Array.from(document.querySelector('my-panel')!.children)
+			.find(child => child.localName === 'r!' && child.getAttribute('for') === 'unused')!;
+		const discarded = unused.querySelector(':scope > discarded-choice')!;
 		const records = traverseElements(document, state).wicElementsConfigurations;
 
 		// Only content reached after parent resolution receives records.
@@ -1047,19 +1077,19 @@ describe('traverseElements', () => {
 	});
 
 	test('leaves native template content inert and skips provided elements in discarded defaults', () => {
-		document.body.innerHTML = `
+		setTemplateMarkup(document.body, `
 			<template id="my-panel">
 				<template id="late-choice" scope>
 					<wic-show id="@inert" expression="@tokens" scope></wic-show>
 					<my-panel></my-panel>
 				</template>
 				<late-choice>Authored content</late-choice>
-				<placeholder for="body">
+				<p? for="body">
 					<wic-show id="@discarded" scope></wic-show>
-				</placeholder>
+				</p?>
 			</template>
-			<my-panel><replacement for="body"><wic-reset></wic-reset></replacement></my-panel>
-		`;
+			<my-panel><r! for="body"><wic-reset></wic-reset></r!></my-panel>
+		`);
 		const state = createState();
 		const { wicElementsConfigurations } = traverseElements(document, state);
 		const panel = document.querySelector('my-panel')!;
@@ -1082,19 +1112,19 @@ describe('traverseElements', () => {
 	});
 
 	test('refuses a replacement-introduced invocation before preparing any of its subtree', () => {
-		document.body.innerHTML = `
-			<template id="my-panel"><placeholder for="body"></placeholder></template>
+		setTemplateMarkup(document.body, `
+			<template id="my-panel"><p? for="body"></p?></template>
 			<template id="Child-Choice" selectable="true"><p>Expanded</p></template>
 			<my-panel>
-				<replacement for="body">
+				<r! for="body">
 					<child-choice scope contributions="@tokens += 1">
 						<wic-show id="@display" expression="@tokens"></wic-show>
 						<a href="#@tokens" wic-dynamic="href">Untouched</a>
 					</child-choice>
-				</replacement>
+				</r!>
 			</my-panel>
 			<child-choice></child-choice>
-		`;
+		`);
 		const state = createState(false, 1);
 		const { wicElementsConfigurations } = traverseElements(document, state);
 		const panel = document.querySelector('my-panel')!;
@@ -1118,27 +1148,27 @@ describe('traverseElements', () => {
 
 	test.each([false, true])('terminates same-template defaults with a forwarded replacement list = %j', supplied => {
 		// The original default invokes the same template with a replacement that terminates its own default.
-		document.body.innerHTML = `
+		setTemplateMarkup(document.body, `
 			<template id="list-choice">
-				<placeholder for="body">
+				<p? for="body">
 					<list-choice>
-						<replacement for="body">
-							<placeholder for="rest"><b>Default end</b></placeholder>
-						</replacement>
+						<r! for="body">
+							<p? for="rest"><b>Default end</b></p?>
+						</r!>
 					</list-choice>
-				</placeholder>
+				</p?>
 			</template>
 			<list-choice></list-choice>
-		`;
+		`);
 		const root = document.querySelector('list-choice')!;
 		if (supplied) {
-			root.innerHTML = `
-				<replacement for="rest">
+			setTemplateMarkup(root, `
+				<r! for="rest">
 					<list-choice>
-						<replacement for="body"><i>Forwarded end</i></replacement>
+						<r! for="body"><i>Forwarded end</i></r!>
 					</list-choice>
-				</replacement>
-			`;
+				</r!>
+			`);
 		}
 		const state = createState();
 		const records = traverseElements(root, state).wicElementsConfigurations;
@@ -1147,7 +1177,8 @@ describe('traverseElements', () => {
 		expect(records.size).toBe(supplied ? 3 : 2);
 		expect(Array.from(records.keys()).every(element => element.localName === 'list-choice')).toBe(true);
 		expect(root.querySelector(supplied ? 'i' : 'b')?.textContent).toBe(supplied ? 'Forwarded end' : 'Default end');
-		expect(root.querySelector('placeholder, replacement')).toBeNull();
+		expect(templateElements(root, 'p?')).toHaveLength(0);
+		expect(templateElements(root, 'r!')).toHaveLength(0);
 		expect(errors).toEqual([]);
 	});
 });

@@ -86,11 +86,11 @@ function fixture(name: string) {
 		<wic-settings $="${indexToken}"></wic-settings>
 		<wic-settings $="🪙"></wic-settings>
 		<template id="runtime-choice" ${indexToken}>
-			<button type="button" id="pick${indexToken}" wic-dynamic="id"><placeholder for="title">Pick</placeholder></button>
+			<button type="button" id="pick${indexToken}" wic-dynamic="id"><p? for="title">Pick</p?></button>
 		</template>
 		<div index>
 			<runtime-choice id="runtime-instance" selectable contributions="gold += 3; picks += 1">
-				<replacement for="title"><strong>Authored title</strong></replacement>
+				<r! for="title"><strong>Authored title</strong></r!>
 			</runtime-choice>
 			<runtime-choice id="runtime-forced" force-select="true" contributions="gold += 5"></runtime-choice>
 		</div>
@@ -341,7 +341,7 @@ for (const name of cases) {
 				document.querySelector('#runtime-instance button')!.textContent = 'Edited title';
 				const later = document.createElement('runtime-choice');
 				later.id = 'later-choice';
-				later.innerHTML = '<replacement for="title"><strong>Later authored title</strong></replacement>';
+				later.innerHTML = '<r! for="title"><strong>Later authored title</strong></r!>';
 				document.body.append(later);
 			});
 			if (beforeNativeDcl) release(name, 'script');
@@ -392,7 +392,7 @@ for (const name of cases) {
 				compare(label + '.debug', value.debug, authoredDebug);
 				compare(label + '.settings', value.settings, [indexToken, '🪙']);
 				compare(label + '.template', value.template, {
-					tag: 'replacement', id: null, title: 'Authored title', sameInstance: true, sameFirstChild: true,
+					tag: 'r!', id: null, title: 'Authored title', sameInstance: true, sameFirstChild: true,
 				});
 				expect(value.forcedButtonId, label).toBeNull();
 				expect(value.later, label).toBeNull();
@@ -453,7 +453,7 @@ for (const name of cases) {
 				tag: 'button', id: 'pick0', title: 'Edited title', sameInstance: true, sameFirstChild: true,
 			});
 			compare('noSecondTemplatePassAfterEditsAndLoad', afterEditsAndLoad.later, {
-				tag: 'replacement', title: 'Later authored title',
+				tag: 'r!', title: 'Later authored title',
 			});
 			compare('nativeClickPublishesDisplay', afterClick, selected);
 			expect(publications.length, 'nativeClickPublishesDisplay').toBeGreaterThan(0);

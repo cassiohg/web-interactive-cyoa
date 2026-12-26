@@ -1,3 +1,4 @@
+import { setTemplateMarkup } from './fixtures/template-markup.ts';
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import { flush } from '@solidjs/signals';
 import { Window } from 'happy-dom';
@@ -26,7 +27,7 @@ describe('initializeClicks', () => {
 	});
 
 	function start(markup: string): void {
-		document.body.innerHTML = markup;
+		setTemplateMarkup(document.body, markup);
 		initializeWicState(discoverTemplates(document, false), false);
 		preparation = initializeElements(document);
 		initializeClicks(document);
@@ -34,9 +35,9 @@ describe('initializeClicks', () => {
 
 	test('handles reset descendants inside a choice and installs only one listener', () => {
 		start(`
-			<template id="my-choice"><placeholder for="body"></placeholder></template>
+			<template id="my-choice"><p? for="body"></p?></template>
 			<my-choice id="choice" selectable contributions="gold += 5">
-				<replacement for="body"><wic-reset><span id="reset-target">Reset</span></wic-reset></replacement>
+				<r! for="body"><wic-reset><span id="reset-target">Reset</span></wic-reset></r!>
 			</my-choice>
 			<wic-show id="total" expression="gold"></wic-show>
 		`);
@@ -77,15 +78,15 @@ describe('initializeClicks', () => {
 			return words;
 		});
 		start(`
-			<template id="my-choice" selectable><placeholder for="body"></placeholder></template>
+			<template id="my-choice" selectable><p? for="body"></p?></template>
 			<wic-roll id="roll" counter="rolled" min="1" max="6"></wic-roll>
 			<my-choice id="parent" contributions="gold += 5">
-				<replacement for="body">
+				<r! for="body">
 					<wic-reroll id="locked" for="roll"></wic-reroll>
 					<wic-reroll id="unpaired"></wic-reroll>
 					<wic-reroll id="invalid" for="roll" result="'1'"></wic-reroll>
 					<wic-reroll id="unmatched" for="roll" result="9"></wic-reroll>
-				</replacement>
+				</r!>
 			</my-choice>
 			<wic-show id="total" expression="gold"></wic-show>
 		`);
@@ -107,10 +108,10 @@ describe('initializeClicks', () => {
 	])('routes clicks past a child with $name contributions and no selectable', ({ name, template, instance }) => {
 		using errors = spyOn(diagnostics, 'error').mockImplementation(() => {});
 		start(`
-			<template id="my-choice"><placeholder for="body"></placeholder></template>
+			<template id="my-choice"><p? for="body"></p?></template>
 			<template id="child-choice" ${template}><span id="target"></span></template>
 			<my-choice id="parent" selectable contributions="gold += 5">
-				<replacement for="body"><child-choice id="child" ${instance}></child-choice></replacement>
+				<r! for="body"><child-choice id="child" ${instance}></child-choice></r!>
 			</my-choice>
 			<wic-show id="total" expression="gold"></wic-show>
 			<wic-show id="selectability" expression="selectable('child')"></wic-show>

@@ -67,6 +67,8 @@ bun run test:quiet tests/readiness.test.ts tests/elements-initialization.test.ts
 
 The quiet runner checks TypeScript automatically. The source suites use controlled DOM and event inputs. Picker behavior is covered by `tests/picker.test.ts`. Use the browser checks for native event timing, startup and representative interactions through the built script.
 
+Happy DOM does not parse `<p?>` and `<r!>` correctly or support their escaped type selectors. Source tests can use [`setTemplateMarkup(...)` and `templateElements(...)`](../tests/fixtures/template-markup.ts) to construct and inspect those elements. Browser tests use the authored tags directly to verify native parsing and selectors.
+
 ## Choose browser checks
 
 Run every browser suite with `bun run test:quiet tests/browser/*.test.ts`. Each suite uses Bun's test runner. The runtime, preparation and copy suites give each independent fixture a named test. Interactions that rely on earlier state run in order within a single test. The shared [browser fixture](../tests/fixtures/browser.ts) verifies the Chrome version and launch flags and provides a loopback server for distribution suites.

@@ -247,40 +247,40 @@
 					<div id="example1" class="demo">
 						<template id="my-choice" selectable contributions="mycost += 1" freeze="stop >= 1">
 							<div>
-								<p class="name"><placeholder for="name">Unnamed</placeholder></p>
-								<p class="cost">costs: <placeholder for="cost">0</placeholder></p>
+								<p class="name"><p? for="name">Unnamed</p?></p>
+								<p class="cost">costs: <p? for="cost">0</p?></p>
 							</div>
-							<p><placeholder for="description">Simple choice</placeholder></p>
+							<p><p? for="description">Simple choice</p?></p>
 						</template>
 
 						<div class="choices">
 							<my-choice id="choiceA">
-								<replacement for="name">Choice A</replacement>
-								<replacement for="cost">10</replacement>
+								<r! for="name">Choice A</r!>
+								<r! for="cost">10</r!>
 							</my-choice>
 							<my-choice id="choiceB" lock="!selected('choiceA')">
-								<replacement for="name">Choice B</replacement>
-								<replacement for="description">Requires Choice A</replacement>
-								<replacement for="cost">10</replacement>
+								<r! for="name">Choice B</r!>
+								<r! for="description">Requires Choice A</r!>
+								<r! for="cost">10</r!>
 							</my-choice>
 							<my-choice contributions="" force-select="selected('choiceB')" lock="true">
-								<replacement for="name">Choice C</replacement>
-								<replacement for="description">Always locked but auto selects when B is selected</replacement>
-								<replacement for="cost"> 0</replacement>
+								<r! for="name">Choice C</r!>
+								<r! for="description">Always locked but auto selects when B is selected</r!>
+								<r! for="cost"> 0</r!>
 							</my-choice>
 							<my-choice selectable="mycost < 4">
-								<replacement for="name">Choice D</replacement>
-								<replacement for="description">Selectable while total cost plus its own contribution is below 40</replacement>
-								<replacement for="cost">10</replacement>
+								<r! for="name">Choice D</r!>
+								<r! for="description">Selectable while total cost plus its own contribution is below 40</r!>
+								<r! for="cost">10</r!>
 							</my-choice>
 							<my-choice id="choiceE" contributions="mycost += 2">
-								<replacement for="name">Choice E</replacement>
-								<replacement for="cost">20</replacement>
+								<r! for="name">Choice E</r!>
+								<r! for="cost">20</r!>
 							</my-choice>
 							<my-choice hide="!selected('choiceE') | mycost <= 2" lock="!selected('choiceE')">
-								<replacement for="name">Choice F</replacement>
-								<replacement for="description">Hidden while choice E is not selected or total cost is 20 or less</replacement>
-								<replacement for="cost">10</replacement>
+								<r! for="name">Choice F</r!>
+								<r! for="description">Hidden while choice E is not selected or total cost is 20 or less</r!>
+								<r! for="cost">10</r!>
 							</my-choice>
 						</div>
 
@@ -291,7 +291,7 @@
 						</div>
 					</div>
 				</div>
-				<p>An instance is a custom element WIC will recognize when a template is defined with an id matching the instance tag name. WIC will copy the template content to each instance in the HTML document. To make each instance unique, templates can have one or more <code>&lt;placeholder for="x"&gt;</code> element that will be replaced with the contents of a matching <code>&lt;replacement for="x"&gt;</code> in the instance when filling it with a copy of its respective template. A counter total value can be displayed using an element provided by WIC called <code>&lt;wic-show&gt;</code> that updates its content according to the current value its <code>expression</code> attribute resolves to.</p>
+				<p>An instance is a custom element WIC will recognize when a template is defined with an id matching the instance tag name. WIC will copy the template content to each instance in the HTML document. To make each instance unique, templates can have one or more <code>&lt;p? for="x"&gt;</code> element that will be replaced with the contents of a matching <code>&lt;r! for="x"&gt;</code> in the instance when filling it with a copy of its respective template. A counter total value can be displayed using an element provided by WIC called <code>&lt;wic-show&gt;</code> that updates its content according to the current value its <code>expression</code> attribute resolves to.</p>
 				<figure class="source">
 					<figcaption id="htmlcaption1" wic-dynamic="id">HTML</figcaption>
 					<pre tabindex="0" role="region" aria-labelledby="htmlcaption1"><code class="language-html" data-example="example1"></code></pre>
@@ -301,58 +301,58 @@
 
 			<section id="example-2">
 				<h2>Example 2</h2>
-				<p>A template specialization can be created by defining <code>inherit="other-template"</code> and this can be chained. The replacements happen by looking for <code>&lt;placeholders&gt;</code> along the chain. In an expression, a <code>{id:attribute}</code> address inserts the saved expression from an attribute of another element.</p>
+				<p>A template specialization can be created by defining <code>inherit="other-template"</code> and this can be chained. The replacements happen by looking for <code>&lt;p?&gt;</code> placeholders along the chain. In an expression, a <code>{id:attribute}</code> address inserts the saved expression from an attribute of another element.</p>
 				<div class="preview">
 					<h3>Try it</h3>
 					<div id="example2" class="demo">
 						<template id="base-option" arguments="COLOR" selectable>
 							<div>
-								<p class="name"><placeholder for="name">Unnamed</placeholder></p>
+								<p class="name"><p? for="name">Unnamed</p?></p>
 								<p class="COLOR">⬤</p>
-								<placeholder for="cost"></placeholder>
+								<p? for="cost"></p?>
 							</div>
 							<div>
-								<p><placeholder for="description"></placeholder></p>
-								<placeholder for="amount-picker"></placeholder>
+								<p><p? for="description"></p?></p>
+								<p? for="amount-picker"></p?>
 							</div>
 						</template>
 						<template id="discout-option" inherit="base-option" arguments="COLOR" contributions="COLOR += 1" exclusive="discount">
-							<replacement for="name">
-								<placeholder for="name"></placeholder> discount
-							</replacement>
-							<replacement for="description">
-								<placeholder for="name"></placeholder> options become 50% cheaper.
-							</replacement>
+							<r! for="name">
+								<p? for="name"></p?> discount
+							</r!>
+							<r! for="description">
+								<p? for="name"></p?> options become 50% cheaper.
+							</r!>
 						</template>
 						<template id="cost-option" inherit="base-option" arguments="COLOR;VALUE" colors="shine: COLOR > 0" force-select="amount$ > 0" $>
-							<replacement for="cost">
-								<p class="cost">cost: <wic-show id="show$" expression="VALUE/(1+COLOR)"></placeholder></p>
-							</replacement>
-							<replacement for="description">
-								<placeholder for="description"> </placeholder> option.
-							</replacement>
-							<replacement for="amount-picker">
+							<r! for="cost">
+								<p class="cost">cost: <wic-show id="show$" expression="VALUE/(1+COLOR)"></wic-show></p>
+							</r!>
+							<r! for="description">
+								<p? for="description"> </p?> option.
+							</r!>
+							<r! for="amount-picker">
 								<div class="amount-picker">
 									<wic-decrement for="increment$">-</wic-decrement>
 									<wic-show expression="amount$"></wic-show>
 									<wic-increment id="increment$" max="99" contributions="amount$ += 1; count += 1; cost += {show$:expression}">+</wic-increment>
 								</div>
-							</replacement>
+							</r!>
 						</template>
 
 						<p>Pick one discount type.</p>
 						<div class="choices">
 							<discout-option>
 								<arguments color="red"></arguments>
-								<replacement for="name">Red</replacement>
+								<r! for="name">Red</r!>
 							</discout-option>
 							<discout-option>
 								<arguments color="blue"></arguments>
-								<replacement for="name">Blue</replacement>
+								<r! for="name">Blue</r!>
 							</discout-option>
 							<discout-option>
 								<arguments color="green"></arguments>
-								<replacement for="name">Green</replacement>
+								<r! for="name">Green</r!>
 							</discout-option>
 						</div>
 
@@ -364,33 +364,33 @@
 						<div class="choices" index>
 							<cost-option>
 								<arguments color="red" value="10"></arguments>
-								<replacement for="name">Option A</replacement>
-								<replacement for="description">Cheap</replacement>
+								<r! for="name">Option A</r!>
+								<r! for="description">Cheap</r!>
 							</cost-option>
 							<cost-option>
 								<arguments color="blue" value="10"></arguments>
-								<replacement for="name">Option B</replacement>
-								<replacement for="description">Cheap</replacement>
+								<r! for="name">Option B</r!>
+								<r! for="description">Cheap</r!>
 							</cost-option>
 							<cost-option>
 								<arguments color="green" value="10"></arguments>
-								<replacement for="name">Option C</replacement>
-								<replacement for="description">Cheap</replacement>
+								<r! for="name">Option C</r!>
+								<r! for="description">Cheap</r!>
 							</cost-option>
 							<cost-option>
 								<arguments color="red" value="20"></arguments>
-								<replacement for="name">Option D</replacement>
-								<replacement for="description">Expensive</replacement>
+								<r! for="name">Option D</r!>
+								<r! for="description">Expensive</r!>
 							</cost-option>
 							<cost-option>
 								<arguments color="blue" value="20"></arguments>
-								<replacement for="name">Option E</replacement>
-								<replacement for="description">Expensive</replacement>
+								<r! for="name">Option E</r!>
+								<r! for="description">Expensive</r!>
 							</cost-option>
 							<cost-option>
 								<arguments color="green" value="20"></arguments>
-								<replacement for="name">Option F</replacement>
-								<replacement for="description">Expensive</replacement>
+								<r! for="name">Option F</r!>
+								<r! for="description">Expensive</r!>
 							</cost-option>
 						</div>
 
@@ -492,39 +492,39 @@
 
 						<template id="roll-option-choice" arguments="OPTION;CHOICE;POINTS"
 						          force-select="rolls[OPTION] >= CHOICE" contributions="points4 += POINTS; choices4 += 1">
-							<p><placeholder for="choice-name"></placeholder></p>
+							<p><p? for="choice-name"></p?></p>
 							<p>points +<wic-show expression="POINTS"></wic-show></p>
 						</template>
 						<template id="roll-option" arguments="OPTION;P1;P2">
-							<p><placeholder for="option-name"></placeholder></p>
+							<p><p? for="option-name"></p?></p>
 							<roll-option-choice>
 								<arguments option="OPTION" choice="1" points="P1"></arguments>
-								<replacement for="choice-name"><placeholder for="choice1-name"></placeholder></replacement>
+								<r! for="choice-name"><p? for="choice1-name"></p?></r!>
 							</roll-option-choice>
 							<roll-option-choice>
 								<arguments option="OPTION" choice="2" points="P2"></arguments>
-								<replacement for="choice-name"><placeholder for="choice2-name"></placeholder></replacement>
+								<r! for="choice-name"><p? for="choice2-name"></p?></r!>
 							</roll-option-choice>
 						</template>
 
 						<div class="choices">
 							<roll-option>
 								<arguments option="1" p1="2" p2="2"></arguments>
-								<replacement for="option-name">Option 1</replacement>
-								<replacement for="choice1-name">Choice 1</replacement>
-								<replacement for="choice2-name">Choice 2</replacement>
+								<r! for="option-name">Option 1</r!>
+								<r! for="choice1-name">Choice 1</r!>
+								<r! for="choice2-name">Choice 2</r!>
 							</roll-option>
 							<roll-option>
 								<arguments option="2" p1="4" p2="1"></arguments>
-								<replacement for="option-name">Second option</replacement>
-								<replacement for="choice1-name">Choice A</replacement>
-								<replacement for="choice2-name">Choice B</replacement>
+								<r! for="option-name">Second option</r!>
+								<r! for="choice1-name">Choice A</r!>
+								<r! for="choice2-name">Choice B</r!>
 							</roll-option>
 							<roll-option>
 								<arguments option="3" p1="1" p2="5"></arguments>
-								<replacement for="option-name">3rd option</replacement>
-								<replacement for="choice1-name">First choice</replacement>
-								<replacement for="choice2-name">Second choice</replacement>
+								<r! for="option-name">3rd option</r!>
+								<r! for="choice1-name">First choice</r!>
+								<r! for="choice2-name">Second choice</r!>
 							</roll-option>
 						</div>
 

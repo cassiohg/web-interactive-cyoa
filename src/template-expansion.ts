@@ -72,7 +72,7 @@ interface TemplateInputs {
 /** Later direct children override earlier inputs in document order, including with empty content or values. */
 function collectTemplateInputs(parent: ParentNode, inputs: TemplateInputs): void {
 	for (const child of parent.children) {
-		if (child.localName === 'replacement') {
+		if (child.localName === 'r!') {
 			const name = child.getAttribute('for');
 			if (name !== null) (inputs.replacements ??= new Map()).set(name, child);
 		} else if (child.localName === 'arguments') {
@@ -111,9 +111,10 @@ function cloneReplacement(replacement: Element, expansion?: Expansion): Node[] {
 function replacePlaceholders(
 	content: DocumentFragment, replacements?: ReadonlyMap<string, Element>, expansion?: Expansion,
 ): void {
-	// Capture only original placeholders, including forwarding layers but excluding native template content.
-	const placeholders = content.querySelectorAll('placeholder[for]');
-	placeholders.forEach(placeholder => {
+	// Capture the original named elements, including forwarding layers but excluding native template content.
+	const namedElements = content.querySelectorAll('[for]');
+	namedElements.forEach(placeholder => {
+		if (placeholder.localName !== 'p?') return;
 		// An earlier replacement may have discarded this placeholder along with its enclosing default.
 		if (!content.contains(placeholder)) return;
 		const replacement = replacements?.get(placeholder.getAttribute('for')!);

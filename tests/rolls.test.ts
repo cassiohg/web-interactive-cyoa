@@ -1,3 +1,4 @@
+import { setTemplateMarkup } from './fixtures/template-markup.ts';
 import { afterEach, beforeEach, expect, spyOn, test, type Mock } from 'bun:test';
 import { flush } from '@solidjs/signals';
 import { Window } from 'happy-dom';
@@ -60,7 +61,7 @@ afterEach(async () => {
 });
 
 function start(markup: string, keepConfigurations = false): void {
-	document.body.innerHTML = markup;
+	setTemplateMarkup(document.body, markup);
 	initializeWicState(discoverTemplates(document, keepConfigurations), keepConfigurations);
 	initializeElements(document);
 	initializeClicks(document);
@@ -291,9 +292,9 @@ test.each([
 	['equal floating-point bounds', 'counter="gold" min="1.5" max="1.5" float'],
 ])('applies .error and ignores clicks for %s', (_description, settings) => {
 	start(`
-		<template id="my-choice" selectable><placeholder for="body"></placeholder></template>
+		<template id="my-choice" selectable><p? for="body"></p?></template>
 		<my-choice id="parent">
-			<replacement for="body"><wic-roll id="roll" ${settings}><span id="target">Roll</span></wic-roll></replacement>
+			<r! for="body"><wic-roll id="roll" ${settings}><span id="target">Roll</span></wic-roll></r!>
 		</my-choice>
 		<wic-show id="display" expression="gold"></wic-show>
 	`);

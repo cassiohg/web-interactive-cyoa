@@ -22,7 +22,7 @@ function suppliedChain(tag: string, count: number, prefix: string, terminal = '<
 	// The authoring helper wraps the terminal from the deepest instance outward, preserving each direct replacement source.
 	for (let depth = count; depth >= 1; depth -= 1) {
 		const replacement = depth < count || terminal !== ''
-			? `<replacement for="body">\n${content}\n</replacement>` : '';
+			? `<r! for="body">\n${content}\n</r!>` : '';
 		content = `<${tag} id="${prefix}-${depth}">\n${replacement}\n</${tag}>`;
 	}
 	return content;
@@ -38,12 +38,12 @@ function expansionMarkup(keep: boolean) {
 	contributions="@points += 2" exclusive="@club" colors="warm: @points > 0" selectable="@ready"
 	lock="@lock" force-select="@force" freeze="@freeze" hide="@hide">
 	<header>
-		<placeholder for="title"><b>First default</b></placeholder>
+		<p? for="title"><b>First default</b></p?>
 	</header>
 	<footer>
-		<placeholder for="title"><i>Second default</i></placeholder>
+		<p? for="title"><i>Second default</i></p?>
 	</footer>
-	<aside><placeholder for="empty">Empty default</placeholder></aside>
+	<aside><p? for="empty">Empty default</p?></aside>
 	<article id="@inner" scope wic-dynamic="id">
 		<a href="#@target/@@target/@@@target" title="@literal" wic-dynamic=" href ; HREF ; missing ; ">Link @text</a>
 	</article>
@@ -62,15 +62,15 @@ function expansionMarkup(keep: boolean) {
 	<template data-native scope wic-dynamic="id">
 		<sample-choice id="@inert" scope></sample-choice>
 		<wic-show expression="@@inert" scope></wic-show>
-		<placeholder for="title">Inert default</placeholder>
+		<p? for="title">Inert default</p?>
 	</template>
 </template>
 <section id="first-area" scope>
 	<sample-choice id="@choice" class="authored" title="" contributions="" data-literal="@unchanged">
-		<replacement for="title"><b>Earlier source</b></replacement>
-		<div><replacement for="title">Nested ignored source</replacement></div>
-		<replacement for="title"><b data-copy="original">Supplied</b></replacement>
-		<replacement for="empty"></replacement>
+		<r! for="title"><b>Earlier source</b></r!>
+		<div><r! for="title">Nested ignored source</r!></div>
+		<r! for="title"><b data-copy="original">Supplied</b></r!>
+		<r! for="empty"></r!>
 	</sample-choice>
 </section>
 <section id="second-area" scope>
@@ -302,6 +302,24 @@ const fixtures = [
 	{ name: 'controls-cleanup', markup: controlMarkup(false) },
 	{ name: 'controls-keep', markup: controlMarkup(true) },
 	{
+		name: 'template-element-names',
+		markup: `
+<wic-debug keep-configurations></wic-debug>
+<template id="syntax-choice">
+	<header><p? for="title">Default title</p?></header>
+	<aside><p? for="fallback"><i>Default content</i></p?></aside>
+	<section><p? class="without-for">Unchanged</p?></section>
+	<footer><placeholder for="title"><b>Ordinary markup</b></placeholder></footer>
+</template>
+<syntax-choice id="syntax-current">
+	<replacement for="title">Old source</replacement>
+	<r!>Unnamed source</r!>
+	<r! for="title">First source</r!>
+	<r! for="title" data-source="syntax-replacement"><strong>Last source</strong></r!>
+</syntax-choice>
+<syntax-choice id="syntax-legacy"><replacement for="title">Old source</replacement></syntax-choice>`,
+	},
+	{
 		name: 'forwarded-arguments',
 		markup: `
 <template id="priced-label" arguments="cost" inherit="base-label">
@@ -310,16 +328,16 @@ const fixtures = [
 <template id="base-label" unwrap arguments="amount;target">
 	<inner-label id="target">
 		<arguments value="amount"></arguments>
-		<replacement for="note"><placeholder for="note"></placeholder></replacement>
+		<r! for="note"><p? for="note"></p?></r!>
 	</inner-label>
 </template>
 <template id="inner-label" arguments="value">
-	<wic-show expression="value"></wic-show><placeholder for="note"></placeholder>
+	<wic-show expression="value"></wic-show><p? for="note"></p?>
 </template>
 <section id="trip" scope index>
 	<priced-label>
 		<arguments cost="2" target="@label$"></arguments>
-		<replacement for="note"><b title="amount">amount</b></replacement>
+		<r! for="note"><b title="amount">amount</b></r!>
 	</priced-label>
 </section>`,
 	},
@@ -328,20 +346,20 @@ const fixtures = [
 		markup: `
 <template id="forward-parent" scope>
 	<forward-child id="@child" scope>
-		<replacement for="body">
-			<placeholder for="forwarded">Parent default</placeholder>
-		</replacement>
+		<r! for="body">
+			<p? for="forwarded">Parent default</p?>
+		</r!>
 	</forward-child>
 </template>
 <template id="forward-child">
-	<main><placeholder for="body">Child default</placeholder></main>
+	<main><p? for="body">Child default</p?></main>
 </template>
 <section id="outer-area" scope>
 	<forward-parent id="@parent">
-		<replacement for="forwarded">
-			<placeholder for="body"><a id="@target" href="#@@target" wic-dynamic="id;href">Supplied @text</a></placeholder>
-		</replacement>
-		<replacement for="body"><b>Must not replace supplied placeholder</b></replacement>
+		<r! for="forwarded">
+			<p? for="body"><a id="@target" href="#@@target" wic-dynamic="id;href">Supplied @text</a></p?>
+		</r!>
+		<r! for="body"><b>Must not replace supplied placeholder</b></r!>
 	</forward-parent>
 </section>`,
 	},
@@ -355,14 +373,14 @@ const fixtures = [
 	<template id="Ordinary-Choice"><b>Ordinary declaration</b></template>
 </div>
 <template id="discard-shell">
-	<placeholder for="body"><unused-cycle></unused-cycle></placeholder>
+	<p? for="body"><unused-cycle></unused-cycle></p?>
 </template>
 <template id="unused-cycle"><unused-cycle></unused-cycle></template>
 <discard-shell id="shell">
-	<replacement for="unused">
+	<r! for="unused">
 		<template id="ReScUeD-Choice" title="Saved before discard"><b>Rescued declaration</b></template>
-	</replacement>
-	<replacement for="body"><strong>Surviving replacement</strong></replacement>
+	</r!>
+	<r! for="body"><strong>Surviving replacement</strong></r!>
 </discard-shell>
 <rescued-choice id="rescued-after"></rescued-choice>
 <template data-native-container>
@@ -376,13 +394,13 @@ const fixtures = [
 		markup: `
 <wic-debug keep-configurations></wic-debug>
 <template id="finite-choice" selectable="true">
-	<placeholder for="body">
+	<p? for="body">
 		<finite-choice>
-			<replacement for="body">
-				<placeholder for="rest"><b data-terminal>Default end</b></placeholder>
-			</replacement>
+			<r! for="body">
+				<p? for="rest"><b data-terminal>Default end</b></p?>
+			</r!>
 		</finite-choice>
-	</placeholder>
+	</p?>
 </template>
 ${suppliedChain('finite-choice', 99, 'finite', '')}`,
 	},
@@ -408,11 +426,11 @@ ${suppliedChain('finite-choice', 99, 'finite', '')}`,
 </template>
 <template id="growing-choice" selectable="true">
 	<growing-choice>
-		<replacement for="body">
+		<r! for="body">
 			<div>
-				<placeholder for="body"><b>Seed</b></placeholder>
+				<p? for="body"><b>Seed</b></p?>
 			</div>
-		</replacement>
+		</r!>
 	</growing-choice>
 </template>
 <direct-choice data-root="direct"></direct-choice>
@@ -435,16 +453,16 @@ ${suppliedChain('finite-choice', 99, 'finite', '')}`,
 		name: 'sibling-and-independent-branches',
 		markup: `
 <wic-debug keep-configurations></wic-debug>
-<template id="branch-choice" selectable="true"><placeholder for="body">Default end</placeholder></template>
+<template id="branch-choice" selectable="true"><p? for="body">Default end</p?></template>
 <branch-choice id="parent">
-	<replacement for="body">
+	<r! for="body">
 		<section>
 ${suppliedChain('branch-choice', 100, 'left')}
 		</section>
 		<section>
 ${suppliedChain('branch-choice', 100, 'right')}
 		</section>
-	</replacement>
+	</r!>
 </branch-choice>
 ${suppliedChain('branch-choice', 100, 'later')}`,
 	},
@@ -505,7 +523,21 @@ async function observe(page: Page, name: string) {
 		const retained = (element: Element | null | undefined, attribute: string, expected: string, keep: boolean) =>
 			attr(element, attribute) === (keep ? expected : null);
 		const all = (selector: string) => [...document.querySelectorAll(selector)];
-		if (name === 'expansion-cleanup' || name === 'expansion-keep') {
+		if (name === 'template-element-names') {
+			const template = document.querySelector<HTMLTemplateElement>('template#syntax-choice')!;
+			const placeholder = template.content.querySelector('p\\?[for="title"]');
+			const source = window.fixtureSources.get('syntax-replacement');
+			const current = document.getElementById('syntax-current')!;
+			const legacy = document.getElementById('syntax-legacy')!;
+			check('nativePlaceholderLocalName', placeholder?.localName, 'p?');
+			check('nativeReplacementLocalName', source?.localName, 'r!');
+			check('escapedReplacementSelector', source?.matches('r\\![for]'));
+			check('lastDirectReplacement', current.querySelector('header strong')?.textContent, 'Last source');
+			check('fallbackContent', current.querySelector('aside i')?.textContent, 'Default content');
+			check('missingForRetained', current.querySelector('section > p\\?')?.textContent, 'Unchanged');
+			check('oldPlaceholderIsOrdinaryMarkup', current.querySelector('footer > placeholder b')?.textContent, 'Ordinary markup');
+			check('oldReplacementIsIgnored', legacy.querySelector('header')?.textContent, 'Default title');
+		} else if (name === 'expansion-cleanup' || name === 'expansion-keep') {
 			const keep = name === 'expansion-keep';
 			const first = document.querySelector('section#first-area > sample-choice');
 			const second = document.querySelector('section#second-area > sample-choice');
@@ -591,8 +623,8 @@ async function observe(page: Page, name: string) {
 				check(`${outer}:nativeContentInert`, inert!.hasAttribute('scope'));
 				check(`${outer}:nativeContentInert`, !inert!.hasAttribute('class'));
 				check(`${outer}:nativeContentInert`, attr(native!.content.querySelector('wic-show'), 'expression'), '@@inert');
-				check(`${outer}:nativeContentInert`, native!.content.querySelector('placeholder')?.textContent, 'Inert default');
-				check(`${outer}:consumedWrappersRemoved`, !instance!.querySelector('replacement, placeholder'));
+				check(`${outer}:nativeContentInert`, native!.content.querySelector('p\\?')?.textContent, 'Inert default');
+				check(`${outer}:consumedWrappersRemoved`, !instance!.querySelector('r\\!, p\\?'));
 			}
 			check('initialDebugSettingSaved', all('[data-initial-debug]').length, Number(keep));
 			check('initialDebugSettingSaved', all('[data-copied-debug]').length, 2);
@@ -605,7 +637,7 @@ async function observe(page: Page, name: string) {
 			check('independentContentCopies first.querySelector(footer b@data-copy',
 				attr(first!.querySelector('footer b'), 'data-copy'), 'original');
 			check('independentContentCopies', second!.querySelector('header b')?.textContent, 'First default');
-			check('independentContentCopies', !keep || declaration?.content.querySelector('header placeholder b')?.textContent === 'First default');
+			check('independentContentCopies', !keep || declaration?.content.querySelector('header p\\? b')?.textContent === 'First default');
 			check('savedDeclarationPresentation', keep ? attr(declaration, 'contributions') === '@points += 2'
 				&& declaration!.content.querySelector('article')!.id === '@inner'
 				&& attr(declaration!.content.querySelector('article a'), 'href') === '#@target/@@target/@@@target'
@@ -813,16 +845,16 @@ async function observe(page: Page, name: string) {
 		} else if (name === 'forwarded-placeholders') {
 			const parent = document.querySelector('forward-parent');
 			const child = parent!.querySelector('forward-child');
-			const supplied = child!.querySelector('main > placeholder');
+			const supplied = child!.querySelector('main > p\\?');
 			const link = supplied?.querySelector('a');
 			check('forwardedScopeIds', parent!.id, '_outer_area_parent');
 			check('forwardedScopeIds', child!.id, '__outer_area_parent_child');
 			check('suppliedPlaceholderRetained supplied@for', attr(supplied, 'for'), 'body');
 			check('suppliedPlaceholderRetained', link?.textContent, 'Supplied @text');
-			check('suppliedPlaceholderRetained', child!.querySelectorAll('placeholder').length, 1);
+			check('suppliedPlaceholderRetained', child!.querySelectorAll('p\\?').length, 1);
 			check('forwardedDynamicContent', link?.id, '___outer_area_parent_child_target');
 			check('forwardedDynamicContent link@href', attr(link, 'href'), '#__outer_area_parent_target');
-			check('forwardingWrappersConsumed', !parent!.querySelector('replacement'));
+			check('forwardingWrappersConsumed', !parent!.querySelector('r\\!'));
 			check('forwardingWrappersConsumed', !parent!.querySelector('b'));
 			check('forwardingWrappersConsumed', !parent!.hasAttribute('scope'));
 			check('forwardingWrappersConsumed', !child!.hasAttribute('scope'));
@@ -836,7 +868,7 @@ async function observe(page: Page, name: string) {
 				attr(document.querySelector('#rescued-after'), 'title'), 'Saved before discard');
 			check('initialDeclarationsSaved', document.querySelector('#ordinary b')?.textContent, 'Ordinary declaration');
 			check('unusedAndDiscardedCyclesNotReached', document.querySelector('#shell strong')?.textContent, 'Surviving replacement');
-			check('unusedAndDiscardedCyclesNotReached', !document.querySelector('#shell unused-cycle, #shell replacement, #shell template'));
+			check('unusedAndDiscardedCyclesNotReached', !document.querySelector('#shell unused-cycle, #shell r\\!, #shell template'));
 			check('unusedAndDiscardedCyclesNotReached', !document.querySelector<HTMLTemplateElement>('template#ReScUeD-Choice'));
 			const native = document.querySelector<HTMLTemplateElement>('template[data-native-container]');
 			const cyclic = native!.content.querySelector('unused-cycle');
@@ -854,7 +886,7 @@ async function observe(page: Page, name: string) {
 			check('exactly100Accepted', instances.length, 100);
 			check('exactly100Accepted', instances.every(element => element.hasAttribute('id') && element.hasAttribute('selectable')));
 			check('finiteDefaultTerminates', instances[99]?.querySelector('[data-terminal]')?.textContent, 'Default end');
-			check('finiteDefaultTerminates', !document.querySelector('body replacement, body placeholder'));
+			check('finiteDefaultTerminates', !document.querySelector('body r\\!, body p\\?'));
 			check('suppliedPathPreserved', instances.slice(0, 99)
 				.every((element, index) => element.id === `finite-${index + 1}`));
 		} else if (name === 'finite-depth-101-distinct') {
@@ -889,7 +921,7 @@ async function observe(page: Page, name: string) {
 					check('directAuthoredRefusalPreserved', refused!.querySelector('b')?.textContent, 'Authored refusal content');
 					check('directAuthoredRefusalPreserved', instances.slice(0, 100).every(element => element.firstElementChild?.textContent === 'Started'));
 				} else {
-					check('replacementGrowthBounded', refused!.querySelectorAll('replacement > div').length, 1);
+					check('replacementGrowthBounded', refused!.querySelectorAll('r\\! > div').length, 1);
 					check('replacementGrowthBounded', refused!.querySelectorAll('div').length, 100);
 					check('replacementGrowthBounded', refused!.querySelector('b')?.textContent, 'Seed');
 				}
@@ -914,13 +946,13 @@ async function observe(page: Page, name: string) {
 				check(`${branch}:ancestorConsumesOneSlot`, instances.length, 100);
 				check(`${branch}:ancestorConsumesOneSlot`, instances.slice(0, 99).every(element => element.hasAttribute('selectable')));
 				check(`${branch}:ancestorConsumesOneSlot`, !refused!.hasAttribute('selectable'));
-				check(`${branch}:ancestorConsumesOneSlot`, refused!.querySelector('replacement b')?.textContent, 'Finite end');
+				check(`${branch}:ancestorConsumesOneSlot`, refused!.querySelector('r\\! b')?.textContent, 'Finite end');
 			}
 			const later = all('#later-1, #later-1 branch-choice');
 			check('independentRootRetainsFullAllowance', later.length, 100);
 			check('independentRootRetainsFullAllowance', later.every(element => element.hasAttribute('selectable')));
 			check('independentRootRetainsFullAllowance', document.querySelector('#later-100 > b')?.textContent, 'Finite end');
-			check('independentRootRetainsFullAllowance', !document.querySelector('#later-1 replacement'));
+			check('independentRootRetainsFullAllowance', !document.querySelector('#later-1 r\\!'));
 			check('activeAncestorRetained', document.getElementById('parent')!.hasAttribute('selectable'));
 		} else if (name === 'scope-diagnostics') {
 			const ordinary = document.querySelector('[data-source="ordinary"]');
@@ -1260,7 +1292,7 @@ for (const fixture of fixtures) {
 					later.setAttribute('data-later', '');
 					later.setAttribute('scope', '');
 					later.setAttribute('contributions', '@later');
-					later.innerHTML = '<replacement for="title"><b>Later authored content</b></replacement>';
+					later.innerHTML = '<r! for="title"><b>Later authored content</b></r!>';
 					document.getElementById('first-area')!.append(later);
 				});
 				await page.evaluate(() => new Promise<void>(resolve => {
@@ -1276,7 +1308,7 @@ for (const fixture of fixtures) {
 					const later = document.querySelector('[data-later]');
 					return !later!.hasAttribute('id') && !later!.hasAttribute('class') && later!.hasAttribute('scope')
 						&& later!.getAttribute('contributions') === '@later'
-						&& later!.querySelector('replacement b')?.textContent === 'Later authored content';
+						&& later!.querySelector('r\\! b')?.textContent === 'Later authored content';
 				}), 'later lookalike remains uninitialized').toBe(true);
 			}
 			expect(requests.length, 'only fixture and script').toBe(2);

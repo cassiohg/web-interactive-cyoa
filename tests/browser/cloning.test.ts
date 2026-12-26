@@ -26,12 +26,12 @@ const fixture = `<!doctype html>
 <wic-summary id="summary" selector="#guard-source"></wic-summary>
 <template id="guard-source-choice"><div id="mirrored-placement"></div></template>
 <guard-source-choice id="guard-source" force-select="true"></guard-source-choice>
-<template id="live-control"><placeholder for="label"></placeholder></template>
+<template id="live-control"><p? for="label"></p?></template>
 <template id="live-choice" force-select="true" contributions="liveClones += 1"><span>Live clone</span></template>
 <live-control id="raise-limit" selectable contributions="extraCapacity += 2">
-  <replacement for="label">Raise limit</replacement>
+  <r! for="label">Raise limit</r!>
 </live-control>
-<live-control id="freeze-live" selectable><replacement for="label">Freeze cloner</replacement></live-control>
+<live-control id="freeze-live" selectable><r! for="label">Freeze cloner</r!></live-control>
 <wic-cloner id="live-create" template="live-choice" location="#live-destination" limit="2 + extraCapacity"
   freeze="selected('freeze-live')">Create with live limit</wic-cloner>
 <wic-cloner-remover id="live-remove" for="live-create">Remove live clone</wic-cloner-remover>

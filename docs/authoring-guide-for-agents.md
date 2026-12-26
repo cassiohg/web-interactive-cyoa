@@ -29,7 +29,7 @@ Put the script tag in `<head>` as shown. A plain `<script>` there holds the firs
 </head>
 <body>
   <template id="gear-choice" class="gear-option" selectable="weight &lt;= 3">
-    <button type="button"><placeholder for="name">Unnamed gear</placeholder></button>
+    <button type="button"><p? for="name">Unnamed gear</p?></button>
   </template>
 
   <main>
@@ -37,10 +37,10 @@ Put the script tag in `<head>` as shown. A plain `<script>` there holds the firs
     <p>Weight <wic-show expression="weight"></wic-show> / 3</p>
     <section id="gear" aria-label="Available gear">
       <gear-choice id="rope" contributions="weight += 2">
-        <replacement for="name">Rope (2)</replacement>
+        <r! for="name">Rope (2)</r!>
       </gear-choice>
       <gear-choice id="lantern" contributions="weight += 2">
-        <replacement for="name">Lantern (2)</replacement>
+        <r! for="name">Lantern (2)</r!>
       </gear-choice>
     </section>
     <wic-reset><button type="button">Start over</button></wic-reset>
@@ -49,7 +49,7 @@ Put the script tag in `<head>` as shown. A plain `<script>` there holds the firs
 </html>
 ```
 
-1. Each `gear-choice` instance uses the template's button and supplies its own text through a `replacement` whose `for` matches the `placeholder`.
+1. Each `gear-choice` instance uses the template's button and supplies its own text through a `<r!>` replacement whose `for` matches the `<p?>` placeholder.
 2. The counter starts at `0`. Selecting Rope adds `2` to `weight` and gives the Rope instance the `selected` class.
 3. Lantern would raise the total to `4`, so WIC gives Lantern the `unselectable` class and ignores a click on it. Each unselected choice's `selectable` expression already sees the total that would result from adding its own contribution.
 4. Clicking Rope again withdraws its contribution and makes Lantern available. Start over clears the selection and returns the total to `0`.
@@ -73,7 +73,9 @@ For each prerequisite, decide what happens to a choice that was already selected
 
 Declare each template with `<template id="…">` and use its ID as the instance tag name. Use lowercase, hyphenated names such as `gear-choice` and leave the `wic-` prefix for WIC's provided elements. You can declare templates before or after their instances. Place each declaration outside the contents of any other `template` so WIC can find it when the page starts.
 
-An instance receives the template's content. Put instance-specific content inside direct `<replacement for="name">…</replacement>` children. Every matching `<placeholder for="name">…</placeholder>` receives that content. When the replacement is absent, WIC uses the placeholder's children as fallback content. If several direct replacements use the same name, the last wins. Give repeated HTML unique IDs or use [dynamic parameters](#reuse-sections-with-dynamic-parameters).
+An instance receives the template's content. Put instance-specific content inside direct `<r! for="name">…</r!>` replacement children. Every matching `<p? for="name">…</p?>` placeholder receives that content. When the replacement is absent, WIC uses the placeholder's children as fallback content. If several direct replacements use the same name, the last wins. Give repeated HTML unique IDs or use [dynamic parameters](#reuse-sections-with-dynamic-parameters).
+
+CSS type selectors for these elements must escape the punctuation: `p\?` and `r\!`. In JavaScript selector strings, escape each backslash as well, for example `querySelector('p\\?')`.
 
 Templates can contain instances of other templates. To pass content from a parent to a nested instance, place the parent's placeholder inside a direct replacement on the nested instance. The parent fills its placeholder first, then the nested instance uses the resulting replacement. WIC allows up to 100 template invocations along one nesting path.
 
@@ -88,13 +90,13 @@ Use template arguments to supply one value to several attributes in an expansion
 ```html
 <template id="weighted-gear" arguments="item-weight" selectable contributions="weight += item-weight" hide="soldOut">
   <button type="button" title="Weight item-weight">
-    <placeholder for="name">Unnamed gear</placeholder> (<wic-show expression="item-weight"></wic-show>)
+    <p? for="name">Unnamed gear</p?> (<wic-show expression="item-weight"></wic-show>)
   </button>
 </template>
 
 <weighted-gear id="weighted-rope">
   <arguments item-weight="2"></arguments>
-  <replacement for="name">Rope</replacement>
+  <r! for="name">Rope</r!>
 </weighted-gear>
 ```
 
@@ -114,15 +116,15 @@ Use `inherit` to name the exact ID of a base template. At each step, the templat
 
 ```html
 <template id="gear-label" arguments="label-class" unwrap>
-  <strong class="label-class"><placeholder for="text">Gear</placeholder></strong>
+  <strong class="label-class"><p? for="text">Gear</p?></strong>
 </template>
 <template id="travel-label" inherit="gear-label" arguments="kind-class">
-  <replacement for="text"><placeholder for="kind">Travel</placeholder> gear</replacement>
+  <r! for="text"><p? for="kind">Travel</p?> gear</r!>
   <arguments label-class="kind-class"></arguments>
 </template>
 
 <travel-label>
-  <replacement for="kind">Climbing</replacement>
+  <r! for="kind">Climbing</r!>
   <arguments kind-class="climbing"></arguments>
 </travel-label>
 ```
@@ -153,14 +155,14 @@ WIC applies `.selected` to a selected instance. On an unfrozen instance, WIC app
 
 ```html
 <template id="route-choice" selectable>
-  <button type="button"><placeholder for="name">Unnamed route</placeholder></button>
+  <button type="button"><p? for="name">Unnamed route</p?></button>
 </template>
 
 <route-choice id="trail" exclusive="route">
-  <replacement for="name">Take the trail</replacement>
+  <r! for="name">Take the trail</r!>
 </route-choice>
 <route-choice id="river" exclusive="route">
-  <replacement for="name">Follow the river</replacement>
+  <r! for="name">Follow the river</r!>
 </route-choice>
 ```
 
@@ -225,7 +227,7 @@ An inert `wic-clipboard` stores strings for other elements to copy. Give it an `
 <gear-choice id="canteen"
   selectable="{bag-rules:fits}"
   contributions="weight += {bag-rules:supplies}; weight += 2">
-  <replacement for="name">Canteen (2)</replacement>
+  <r! for="name">Canteen (2)</r!>
 </gear-choice>
 <p>Items <wic-show expression="items"></wic-show></p>
 ```
@@ -253,7 +255,7 @@ Use bare `scope` on an element to give its descendants a local prefix. In suppor
 ```html
 <section id="camp-west" scope>
   <gear-choice id="@tent" selectable="@weight <= 3" contributions="@weight += 2">
-    <replacement for="name">Tent (2)</replacement>
+    <r! for="name">Tent (2)</r!>
   </gear-choice>
   <p>Camp weight <wic-show expression="@weight"></wic-show></p>
 </section>
@@ -315,7 +317,7 @@ Use a cloner for a row or card that contains its own HTML and choices. Its `temp
 ```html
 <template id="cargo-crate" scope>
   <gear-choice id="@contents" selectable contributions="cargo += 1">
-    <replacement for="name">Pack this crate</replacement>
+    <r! for="name">Pack this crate</r!>
   </gear-choice>
 </template>
 
@@ -417,10 +419,10 @@ A picker with `template` set to an exact template ID offers choices from an expa
 ```html
 <template id="travel-options">
   <route-choice contributions="speed += 2">
-    <replacement for="name">Take the trail</replacement>
+    <r! for="name">Take the trail</r!>
   </route-choice>
   <route-choice contributions="speed += 1">
-    <replacement for="name">Follow the river</replacement>
+    <r! for="name">Follow the river</r!>
   </route-choice>
 </template>
 <template id="no-travel-options">

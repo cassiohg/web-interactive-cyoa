@@ -23,9 +23,9 @@ function fixture(keep: boolean, receiverFirst: boolean) {
 	const blue = `
 <section id="blue" scope>
 	<my-choice id="@choice" hide="{_red_choice:HIDE}">
-		<replacement for="body">
+		<r! for="body">
 			<section scope id="@panel" wic-dynamic="id"><a href="#@gate" wic-dynamic="href">Link</a></section>
-		</replacement>
+		</r!>
 	</my-choice>
 	<my-choice id="@gate" hide="@gold &lt; 1"></my-choice>
 	<my-choice id="@credit" force-select="true" contributions="@base += 3"></my-choice>
@@ -78,7 +78,7 @@ function fixture(keep: boolean, receiverFirst: boolean) {
 	</wic-roll>
 	<my-choice id="@size_seed" force-select="true" contributions="@size += 1"></my-choice>
 	<my-choice id="@size_more" selectable contributions="@size += 1">
-		<replacement for="body"><button type="button">Increase size</button></replacement>
+		<r! for="body"><button type="button">Increase size</button></r!>
 	</my-choice>
 	<wic-show id="@tally_total"
 		expression="@hits[2] + ':' + @recent[2] + ':' + @dup[2] + ':' + @tail[2] + ':' + @ok[2]"></wic-show>
@@ -114,7 +114,7 @@ function fixture(keep: boolean, receiverFirst: boolean) {
 <script defer src="/wic.min.js"></script></head>
 <body>
 <wic-debug keep-configurations="${keep}"></wic-debug>
-<template id="my-choice"><placeholder for="body"></placeholder></template>
+<template id="my-choice"><p? for="body"></p?></template>
 <template id="my-choice_1" hide="7"></template>
 <my-choice data-generated hide="{my-choice_1:hide}"></my-choice>
 <template id="kit-choice" lock="1 +"

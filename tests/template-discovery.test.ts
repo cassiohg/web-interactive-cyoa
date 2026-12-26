@@ -1,3 +1,4 @@
+import { setTemplateMarkup, templateElements } from './fixtures/template-markup.ts';
 import { afterEach, beforeEach, describe, expect, spyOn, test, type Mock } from 'bun:test';
 import { Window } from 'happy-dom';
 import { diagnostics, type ConfigurationDiagnostic } from '../src/diagnostics.ts';
@@ -36,18 +37,18 @@ describe('discoverTemplates', () => {
 	});
 
 	test('finds document descendants in ordinary and replacement markup', () => {
-		document.body.innerHTML = `
+		setTemplateMarkup(document.body, `
 			<outer-choice>Authored content</outer-choice>
 			<section hidden>
 				<template id="outer-choice"><inner-choice></inner-choice></template>
 			</section>
-			<replacement for="unused">
+			<r! for="unused">
 				<div>
 					<template id="inner-choice"><p>Inner definition</p></template>
 				</div>
-			</replacement>
+			</r!>
 			<inner-choice></inner-choice>
-		`;
+		`);
 		const originalMarkup = document.body.innerHTML;
 		const templates = discoverTemplates(document);
 
@@ -219,13 +220,13 @@ describe('discoverTemplates', () => {
 
 	test('preserves saved attributes and content after declaration mutation and removal', () => {
 		// Save authored values, including empty attribute presence, dynamic parameters, and unexpanded markup.
-		document.body.innerHTML = `
+		setTemplateMarkup(document.body, `
 			<template id="gear-choice" contributions="@gold += -2" selectable class="default" data-note="  authored  ">
 				<p>Original <b>content</b></p>
-				<placeholder for="title">Default title</placeholder>
+				<p? for="title">Default title</p?>
 				<inner-choice></inner-choice>
 			</template>
-		`;
+		`);
 		const declaration = document.querySelector('template')!;
 		const templates = discoverTemplates(document);
 		const saved = templates.get('gear-choice')!;
@@ -252,7 +253,8 @@ describe('discoverTemplates', () => {
 		expect(saved.attributes.has('data-later')).toBe(false);
 		const content = saved.cloneContent();
 		expect(content.querySelector('p')?.textContent).toBe('Original content');
-		expect(content.querySelector('placeholder[for="title"]')?.textContent).toBe('Default title');
+		expect(templateElements(content, 'p?').find(element => element.getAttribute('for') === 'title')?.textContent)
+			.toBe('Default title');
 		expect(content.querySelector('inner-choice')).not.toBeNull();
 		expect(templates.has('changed-choice')).toBe(false);
 		expect(errors).toEqual([]);
@@ -279,14 +281,14 @@ describe('discoverTemplates', () => {
 
 	test('returns independent deep content copies, including nested native template content', () => {
 		// Saved content includes ordinary descendants and an inert nested template that must also be copied deeply.
-		document.body.innerHTML = `
+		setTemplateMarkup(document.body, `
 			<template id="my-choice">
 				<article class="original">
-					<placeholder for="title"><b>Original</b></placeholder>
+					<p? for="title"><b>Original</b></p?>
 				</article>
 				<template id="nested-only"><i>Nested original</i></template>
 			</template>
-		`;
+		`);
 		const declaration = document.querySelector('template')!;
 		const saved = discoverTemplates(document).get('my-choice')!;
 		const first = saved.cloneContent();
@@ -303,7 +305,8 @@ describe('discoverTemplates', () => {
 		expect(first.querySelector('b')).not.toBe(second.querySelector('b'));
 		for (const content of [second, saved.cloneContent(), declaration.content]) {
 			expect(content.querySelector('article')?.getAttribute('class')).toBe('original');
-			expect(content.querySelector('placeholder[for="title"] b')?.textContent).toBe('Original');
+			expect(templateElements(content, 'p?').find(element => element.getAttribute('for') === 'title')
+				?.querySelector('b')?.textContent).toBe('Original');
 			expect(content.querySelector('template')?.content.querySelector('i')?.textContent).toBe('Nested original');
 			expect(content.querySelector('footer')).toBeNull();
 		}
