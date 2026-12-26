@@ -1808,3 +1808,45 @@ test('pairs a wic-reroll by saved ID with a prepared wic-roll in a detached pick
 	expect(element('display').textContent).toBe('4');
 	expect(errors).not.toHaveBeenCalled();
 });
+
+test.each([false, true])('captures bare roll animation and requires a visible original with retention %j', keep => {
+	const warnings = spyOn(diagnostics, 'warn').mockImplementation(() => {});
+	try {
+		start(`
+			<wic-roll id="roll" animate="hold" min="1" max="6"></wic-roll>
+			<div style="display:none"><wic-show id="result" for="roll"></wic-show></div>
+		`, keep);
+		expect(element('roll').getAttribute('animate')).toBe(keep ? '' : null);
+		expect(warnings).toHaveBeenCalledWith(expect.objectContaining({
+			source: element('roll'), attributeName: 'animate', attributeValue: 'hold',
+		}));
+	} finally {
+		warnings.mockRestore();
+	}
+	candidates.push(3);
+	click('roll');
+	expect(element('result').textContent).toBe('4');
+	expect(getWicState().rollAnimation).toBeUndefined();
+});
+
+test('replacing the WIC lifetime cancels an animated roll after one actual draw', () => {
+	candidates.push(0);
+	start(`
+		<wic-roll id="die" animate min="1" max="2" unique different></wic-roll>
+		<wic-show for="die"></wic-show>
+	`);
+	const state = getWicState();
+	const cancel = spyOn(globalThis, 'clearInterval');
+	try {
+		click('die');
+		const timer = state.rollAnimation!.timer;
+		expect(state.rolls.get(element('die'))!.results).toEqual([1]);
+		expect(randomValues).toHaveBeenCalledTimes(1);
+		removeElements(state, [element('die'), ...document.querySelectorAll('wic-show')]);
+		initializeWicState(new Map(), false);
+		expect(cancel).toHaveBeenCalledWith(timer);
+		expect(getWicState().rollAnimation).toBeUndefined();
+	} finally {
+		cancel.mockRestore();
+	}
+});

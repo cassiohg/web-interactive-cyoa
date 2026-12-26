@@ -372,6 +372,18 @@ Supply both bounds. WIC reads each bound with JavaScript's `Number()`, so a pres
 
 WIC skips local validation of `tallies` on `wic-roll` elements that generate floating-point numbers and removes the attribute even with `keep-configurations` active. Another `wic-roll` can still copy the saved string. For example, `tallies="{die:tallies}"` on a `wic-roll` that generates integers prepares the list in that element's scope even if `die` uses `float`.
 
+Add bare `animate` to a `wic-roll` to show temporary numbers on its paired displays and their copies. For example, click Attack and compare the two values.
+
+```html
+<wic-roll id="attack" min="1" max="6" counter="damage" animate><button type="button">Attack</button></wic-roll>
+<p>Attack <wic-show for="attack"></wic-show></p>
+<p>Damage <wic-show expression="damage"></wic-show></p>
+```
+
+The attack changes immediately and every 30 ms through 270 ms. Each temporary number differs from the preceding one and uses the roll's bounds and numeric mode. Temporary numbers leave history, generation restrictions and state-change logs alone. At 300 ms the attack and damage show the actual result. Only that assignment can play CSS via `wic-show` with its own `animate`, using the preceding actual value. CSS playback can continue after WIC accepts clicks again.
+
+An ordinary roll, re-roll or change to either limit animates once when it generates the last considered result, even if that number repeats. Saved results return immediately. At least one original paired display must be connected with no `display: none` on itself or an ancestor. Each eligible linked roll animates independently within one shared interval. WIC ignores clicks across the game and pauses expression and freeze evaluation. All participants' counts, contributions, tallies and locks take effect together at the end.
+
 Use bare `unique` on a `wic-roll` that generates integers to draw each number in its range once per pool. The next generation after exhaustion starts a fresh pool. Any generated number consumes its place, including one later skipped or outside the considered limit. Use bare `different` to prevent consecutive generated numbers from being equal, including across pools when both settings are present. For example, a `wic-roll` with `min="1" max="2" different` alternates between one and two. Floating-point mode ignores `unique` and honors `different`.
 
 `limit` caps the number of considered results. `reroll-limit` caps the considered skips shared by all `wic-reroll` elements paired with the `wic-roll`. Both use the reactive integer limit rules described above. WIC saves generated results and skips in generation order and keeps them through changes to either limit. The capped totals of successful rolls and re-rolls determine the minimum saved length. Raising a limit can cause automatic generation if earlier successful clicks require a longer history. A cap of zero or less on `limit` withdraws the `wic-roll`'s counter and tally contributions, including those for `wic-reroll` elements. A `wic-roll` locks when its own `lock` expression is truthy or its considered result count reaches its limit.

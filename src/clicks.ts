@@ -18,7 +18,7 @@ export function initializeClicks(document: Document): void {
 
 	// The first eligible element receives the click, including when its action is unavailable.
 	document.addEventListener('click', event => {
-		if (!wic.clicksEnabled) return;
+		if (!wic.clicksEnabled || wic.rollAnimation) return;
 		const path = event.composedPath();
 		if (path.some(target => wic.summaries.mirrorRoots.has(target))) return;
 		const copyIndex = path.findLastIndex(target => wic.displayCopies.roots.has(target));

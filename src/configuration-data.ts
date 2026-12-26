@@ -135,6 +135,7 @@ export const PROVIDED_ATTRIBUTES = {
 	'wic-roll': [
 		['id', undefined, true], ['counter', undefined, true], ['tallies', 'tallies', true], ['link', 'link', true],
 		['min', undefined, true, { required: true }], ['max', undefined, true, { required: true }],
+		['animate', undefined, false, { bare: true }],
 		['float', undefined, false, { bare: true }], ['unique', undefined, false, { bare: true }],
 		['different', undefined, false, { bare: true }], ['limit', 'expression', true], ['reroll-limit', 'expression', true],
 		['lock', 'expression', true], ['freeze', 'expression', true], ['contributions', 'contributions', true],

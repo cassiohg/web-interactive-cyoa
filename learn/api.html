@@ -580,38 +580,33 @@
 				</div>
 				<div class="example">
 					<div class="preview">
-						<h3>Animate a roll</h3>
-						<p>Roll a six-sided die. The animation uses the previous and current results to cycle through shuffled faces before revealing the new result, even when successive rolls produce the same number.</p>
+						<h3>Animate a value</h3>
+						<p>Add a point to replay the spark burst. Click again during playback to restart it.</p>
 						<div class="demo">
 							<template id="example-show-animation">
 								<style>
-									.die-result {
-										--previous-face: var(--wic-previous-number, 1);
-										--face-offset: 0;
-										counter-reset: die-face calc(1 + mod(var(--wic-current-number, 1) -
-										                             1 + var(--face-offset), 6));
-										font-size: 0;
-										animation: rolling 500ms steps(1, end) 1ms paused forwards;
+									.spark {
+										display: inline-grid;
+										place-items: center;
+										min-width: 2em;
+										min-height: 2em;
+										border-radius: 50%;
+										animation: sparks 420ms ease-out paused;
 									}
-									.die-result:not(:empty)::after {
-										content: counter(die-face);
-										font-size: 0.9375rem;
-									}
-									@keyframes rolling {
-										/* Nonzero offsets show other die faces. Zero reveals the result. */
-										0%   { --face-offset: calc(1 + mod(var(--previous-face) + 2, 5)); }
-										8%   { --face-offset: calc(1 + mod(var(--previous-face) + 4, 5)); }
-										17%  { --face-offset: calc(1 + mod(var(--previous-face) + 1, 5)); }
-										26%  { --face-offset: calc(1 + mod(var(--previous-face) + 3, 5)); }
-										37%  { --face-offset: calc(1 + mod(var(--previous-face), 5)); }
-										49%  { --face-offset: calc(1 + mod(var(--previous-face) + 4, 5)); }
-										63%  { --face-offset: calc(1 + mod(var(--previous-face) + 2, 5)); }
-										80%  { --face-offset: calc(1 + mod(var(--previous-face) + 1, 5)); }
-										100% { --face-offset: 0; }
+									@keyframes sparks {
+										from { box-shadow: none; }
+										25% {
+											box-shadow: 0 -1em 0 -.88em orange, 0 1em 0 -.88em orange,
+											            1em 0 0 -.88em coral, -1em 0 0 -.88em coral;
+										}
+										to {
+											box-shadow: 0 -1.6em 0 -1em orange, 0 1.6em 0 -1em orange,
+											            1.6em 0 0 -1em coral, -1.6em 0 0 -1em coral;
+										}
 									}
 								</style>
-								<wic-roll id="die" min="1" max="6"><button type="button">Roll</button></wic-roll>
-								<p>Result: <wic-show for="die" class="die-result" animate></wic-show></p>
+								<wic-increment id="score"><button type="button">Add a point</button></wic-increment>
+								<p>Score: <wic-show for="score" class="spark" animate></wic-show></p>
 							</template>
 						</div>
 					</div>
@@ -657,7 +652,7 @@
 				</table>
 				<p>Text uses JavaScript's <code>String(value)</code> representation. Number properties preserve finite numbers and use <code>2147483647</code> for <code>Infinity</code>, <code>-2147483648</code> for <code>-Infinity</code>, and zero for <code>NaN</code>, strings and booleans. An expression failure is an assignment of the empty string. For example, <code>10</code>, an error, then <code>14</code> animates from <code>10</code> to empty text and then from empty text to <code>14</code>.</p>
 				<p>WIC checks each <code>wic-show</code> independently, including nested <code>wic-summary</code> mirrors and <code>wic-picker</code> copies. Each <code>wic-show</code> that animates receives the same four values. If a hidden <code>wic-show</code> changes from <code>1</code> to <code>2</code> and then to <code>3</code>, it shows <code>3</code> when revealed. The next change to <code>4</code> animates from <code>3</code> to <code>4</code>.</p>
-				<p>When <code>for</code> names a <code>wic-roll</code>, the last considered result animates only if it is generated it in the same update. A re-roll or limit change can bring back a saved result. WIC then stops playback and shows that result immediately without animation.</p>
+				<p>Temporary numbers from <a href="#wic-roll"><code>wic-roll animate</code></a> bypass CSS playback. The final assignment uses the preceding actual result as the previous value. When <code>for</code> names a <code>wic-roll</code>, the last considered result animates only if WIC generates it in the same update. A re-roll or limit change can bring back a saved result. WIC then stops playback and shows that result immediately without animation.</p>
 				<p>If CSS draws a counter in place of the text, the paused first frame can appear when a saved result returns or a hidden <code>wic-show</code> becomes visible. For a count starting at zero, use <code>var(--wic-current-number, 0)</code> as the underlying value with <code>animation-delay: 1ms</code> and <code>animation-fill-mode: forwards</code>. The paused delay shows the current number even when the first keyframe uses the previous number.</p>
 			</section>
 
@@ -773,6 +768,27 @@
 				<p>Players roll by clicking a <code>wic-roll</code>, which generates and saves random numbers. The <code>wic-roll</code> can contribute to a counter, count occurrences of individual results in tallies or supply its last considered result directly to a <code>wic-show</code>. Players re-roll by clicking a paired <code>wic-reroll</code> to skip a result and bring another into consideration.</p>
 				<div class="example">
 					<div class="preview">
+						<h3>Animate a roll</h3>
+						<p>Watch the attack change every 30 ms. Damage updates after 300 ms when the attack settles.</p>
+						<div class="demo">
+							<template id="example-roll-animation">
+								<wic-roll id="attack" min="1" max="6" counter="damage" animate>
+									<button type="button">Roll attack</button>
+								</wic-roll>
+								<p>Attack: <wic-show for="attack"></wic-show></p>
+								<p>Damage: <wic-show expression="damage"></wic-show></p>
+							</template>
+						</div>
+					</div>
+					<figure class="source">
+						<figcaption>HTML</figcaption>
+						<pre><code class="language-html" data-example="example-roll-animation"></code></pre>
+					</figure>
+				</div>
+				<p>Ordinary rolls, re-rolls and changes to either limit animate when WIC generates the last considered result, even when it repeats. A saved result returns immediately. At least one original paired <code>wic-show</code> must be connected and have no <code>display: none</code> on itself or its ancestors. Copies alone cannot start the animation.</p>
+				<p>Each eligible linked roll shows its own temporary numbers on all paired displays and copies. All participants share one 300 ms interval. WIC ignores clicks throughout the game and pauses expressions and freeze evaluation. Counts, locks, tallies and counters update together at the end.</p>
+				<div class="example">
+					<div class="preview">
 						<h3>Live example</h3>
 						<p>Roll a six-sided die up to three times. Re-roll the last result once. The <code>wic-show</code> elements show the current result, the counts of rolls and re-rolls, and the amount of sixes among the results.</p>
 						<div class="demo">
@@ -805,6 +821,7 @@
 						<tr><th scope="row"><code>reroll-limit</code></th><td>An optional reactive expression that caps the number of considered re-rolls across all <code>wic-reroll</code> elements paired with this <code>wic-roll</code>. It follows the same cap validation and fallback as <code>limit</code>. When <code>reroll-limit</code> decreases below the amount of re-rolls, only the first re-rolls are considered but the others are kept saved so they can be reconsidered if this limit increases again.</td></tr>
 						<tr><th scope="row"><code>counter</code></th><td>Optional. An unquoted counter label that receives the last considered result. WIC discards an invalid label and logs the error. Any <code>wic-roll</code> may generate without a counter, tallies or a paired <code>wic-show</code>.</td></tr>
 						<tr><th scope="row"><code>min</code>, <code>max</code></th><td>Required finite numeric bounds. The minimum must be strictly less than the maximum and a blank value becomes zero.</td></tr>
+						<tr><th scope="row"><code>animate</code></th><td>Bare. Shows temporary numbers in the roll's range and numeric mode for 300 ms. Consecutive temporary numbers differ. They leave history and the unique pool intact.</td></tr>
 						<tr><th scope="row"><code>float</code></th><td>Bare. Uses floating-point draws even with integer bounds. By default, two integer bounds give integer draws that include both endpoints. A <code>wic-roll</code> that generates floating-point numbers ignores <code>unique</code> and <code>tallies</code>, removing <code>tallies</code> even with <code>keep-configurations</code> active. Other elements can still copy the saved string.</td></tr>
 						<tr><th scope="row"><code>unique</code></th><td>Bare. Draws each integer from the configured range once per pool. Every generated number is consumed, even when re-rolled. The next generation after pool exhaustion starts a fresh pool. Ignored in floating-point mode.</td></tr>
 						<tr><th scope="row"><code>different</code></th><td>Bare. Excludes the immediately preceding generated number from the next generation, including the first draw of a fresh unique pool and floating-point draws.</td></tr>

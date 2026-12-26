@@ -53,7 +53,7 @@ const fixture = `<!doctype html>
 </template>
 <template id="summary-clone"><wic-summary id="late-summary" selector="#fresh-source"></wic-summary></template>
 <template id="private-card" selectable>
-  <wic-roll id="private-die" min="4" max="5" link="private-team">Private die</wic-roll>
+  <wic-roll id="private-die" animate min="4" max="5" link="private-team">Private die</wic-roll>
   <wic-show id="private-show" for="private-die" class="pulse" animate></wic-show>
 </template>
 
@@ -551,3 +551,122 @@ test('show assignments, animated copies and playback transitions', async () => {
 		await context.close();
 	}
 }, 90000);
+
+test('animated linked results, copies, repeated results, freeze and CSS replay', async () => {
+	const { browser, origin } = suite;
+	const page = await browser.newPage();
+	try {
+		routes.set('/roll-animation.html', { type: 'text/html', body: `<!doctype html>
+			<script defer src="/wic.min.js"></script>
+			<style> @keyframes blink { to { opacity: .5 } } .pulse { animation: blink 2s paused } </style>
+			<template id="my-card"><wic-show for="attack"></wic-show></template>
+			<template id="my-choice">Choice</template>
+			<my-choice id="choice" selectable force-select="gold > 0" freeze="gold > 0"
+				contributions="points += 1"></my-choice>
+			<wic-roll id="attack" animate limit="1" min="4" max="5" link="team" counter="gold" tallies="hits">Roll</wic-roll>
+			<wic-roll id="other" min="1" max="2" link="team" counter="otherValue">Other</wic-roll>
+			<wic-roll id="third" animate min="7" max="8" link="team">Third</wic-roll>
+			<wic-show id="thirdValue" for="third" hidden></wic-show>
+			<wic-show id="otherResult" for="other"></wic-show>
+			<wic-show id="result" class="pulse" for="attack" animate></wic-show>
+			<my-card id="card" force-select="true"></my-card>
+			<wic-summary id="mirror" selector="#card"></wic-summary>
+			<wic-show id="total" expression="gold + otherValue + hits[4] + points"></wic-show>
+			<wic-reroll id="again" for="attack">Again</wic-reroll>
+			<wic-show id="skips" for="again"></wic-show>
+			<wic-increment id="add"></wic-increment><wic-show id="added" for="add"></wic-show>` });
+		await page.clock.install({ time: new Date(0) });
+		await page.addInitScript(() => {
+			Object.defineProperty(crypto, 'getRandomValues', { value: (array: Uint32Array) => array.fill(0) });
+		});
+		await page.goto(origin + '/roll-animation.html');
+		await page.clock.pauseAt(new Date(10000));
+		const press = (id: string) => page.evaluate(id => document.getElementById(id)!.click(), id);
+		const read = () => page.locator('wic-show').allTextContents();
+		await press('attack');
+		let previous = '';
+		for (let step = 0; step < 10; step++) {
+			if (step) await page.clock.runFor(30);
+			const values = await read();
+			const current = values[2]!;
+			expect(current).toMatch(/^[45]$/);
+			expect(current).not.toBe(previous);
+			previous = current;
+			expect(values).toEqual(['', '', current, current, current, '0', '0', '0']);
+			await press('add');
+		}
+		expect((await inspect(page, ['result']))[0]!.animation?.state).toBe('paused');
+		expect(await page.locator('#attack').getAttribute('class') ?? '').not.toContain('locked');
+		await page.clock.runFor(29);
+		expect((await read())[5]).toBe('0');
+		await page.clock.runFor(1);
+		expect(await read()).toEqual(['7', '1', '4', '4', '4', '6', '0', '0']);
+		expect(await page.locator('#attack').getAttribute('class') ?? '').toContain('locked');
+		expect(await page.locator('#choice').getAttribute('class')).toContain('frozen');
+		await press('again');
+		expect((await read())[6]).toBe('0');
+		await page.clock.runFor(300);
+		expect((await read())[6]).toBe('1');
+		expect(await page.locator('#result').evaluate(el => el.getAnimations().some(a =>
+			a instanceof CSSAnimation && a.playState === 'running'))).toBe(true);
+		expect((await inspect(page, ['result']))[0]!.values).toEqual(values('4', '4', 4, 4));
+		await press('add');
+		expect((await read())[7]).toBe('1');
+	} finally {
+		await page.close();
+	}
+});
+
+test('limit changes animate only newly generated end positions', async () => {
+	const { browser, origin } = suite;
+	const page = await browser.newPage();
+	try {
+		routes.set('/animated-limits.html', { type: 'text/html', body: `<!doctype html>
+			<script defer src="/wic.min.js"></script>
+			<template id="my-switch" selectable>Toggle</template>
+			<my-switch id="reduce"></my-switch>
+			<my-switch id="restrict"></my-switch>
+			<wic-roll id="die" animate min="1" max="6" unique limit="selected('reduce') ? 1 : 3"
+				reroll-limit="selected('restrict') ? 0 : 3" contributions="counted += 1">Roll</wic-roll>
+			<wic-reroll id="skip" for="die">Skip</wic-reroll>
+			<wic-show for="die"></wic-show>
+			<wic-show for="skip"></wic-show>
+			<wic-show expression="counted"></wic-show>` });
+		await page.clock.install({ time: new Date(0) });
+		await page.addInitScript(() => {
+			Object.defineProperty(crypto, 'getRandomValues', { value: (array: Uint32Array) => array.fill(0) });
+		});
+		await page.goto(origin + '/animated-limits.html');
+		await page.clock.pauseAt(new Date(10000));
+		const press = (id: string) => page.evaluate(id => document.getElementById(id)!.click(), id);
+		const counts = async () => (await page.locator('wic-show').allTextContents()).slice(1);
+		for (let i = 0; i < 3; i++) {
+			await press('die');
+			await page.clock.runFor(300);
+		}
+		await press('reduce');
+		await press('skip');
+		await press('skip');
+		expect(await counts()).toEqual(['2', '1']);
+		await press('restrict');
+		expect(await counts()).toEqual(['0', '1']);
+		await press('reduce');
+		expect(await counts()).toEqual(['0', '3']);
+		await press('restrict');
+		await page.clock.runFor(299);
+		expect(await counts()).toEqual(['0', '3']);
+		await page.clock.runFor(1);
+		expect(await counts()).toEqual(['2', '3']);
+		await press('reduce');
+		expect(await counts()).toEqual(['2', '1']);
+		await press('skip');
+		expect(await counts()).toEqual(['3', '1']);
+		await press('reduce');
+		await page.clock.runFor(299);
+		expect(await counts()).toEqual(['3', '1']);
+		await page.clock.runFor(1);
+		expect(await counts()).toEqual(['3', '3']);
+	} finally {
+		await page.close();
+	}
+});

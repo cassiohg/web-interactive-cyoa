@@ -75,6 +75,11 @@ export interface WicState {
 	readonly readTallyCount: (label: string, value: number) => number;
 	clicksInitialized: boolean;
 	clicksEnabled: boolean;
+	rollAnimation?: {
+		timer: ReturnType<typeof setInterval>;
+		numbers: Map<Roll, number>;
+		finish: (() => void)[];
+	};
 	reactivity?: ReactivityControls;
 }
 
@@ -93,6 +98,7 @@ export function initializeWicState(
 	templateNestingLimit = TEMPLATE_NESTING_LIMIT,
 	parameters = DEFAULT_DYNAMIC_PARAMETERS,
 ): void {
+	if (state?.rollAnimation) clearInterval(state.rollAnimation.timer);
 	for (const observer of state?.displayCopies.observers.values() ?? []) observer.disconnect();
 	// Register saved definitions so copies can find them even after their declarations are removed.
 	const sources = new Map<string, WicElementConfiguration>();

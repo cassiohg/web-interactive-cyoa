@@ -14,6 +14,8 @@ import {
 } from './roll-contributions';
 import { createUniqueRollPool, type RollGenerationSettings, type UniqueRollPool } from './roll-generation';
 import { clearRollHistory, recordRerollClick, recordRollClick, updateConsideredHistory } from './roll-history';
+import { synchronizeDisplayCopies } from './display-copies';
+import { isRenderable } from './show-css-animations';
 import { publishPairedShows } from './shows';
 import { appendRollTallies, applyRollTallies, clearTallyTotals, withdrawRollTallies, type RollTally } from './tallies';
 import { getOptionalAttribute, rejectSavedAttribute } from './wic-elements-with-targets';
@@ -219,6 +221,83 @@ function publishRollShows(state: WicState, roll: Roll, savedCount: number): void
 	}
 }
 
+/** Only an original paired display can start a roll animation. */
+function canAnimateRoll(state: WicState, roll: Roll): boolean {
+	if (!roll.configuration.attributes.has('animate')) return false;
+	const target = roll.configuration.element;
+	for (const show of state.showTargets.get(target)?.receivers ?? []) {
+		if (show.target === target && isRenderable(show.element)) return true;
+	}
+	return false;
+}
+
+/** Temporary text bypasses paired assignments so CSS retains the preceding actual value. */
+function displayTemporaryNumber(state: WicState, roll: Roll, previous?: number): number {
+	const { min, max, float } = roll.configuration.settings!;
+	const fraction = Math.random();
+	// Skip the preceding integer's slot. Rounding can collapse even distinct fractions to the same float.
+	let value: number;
+	if (float) {
+		value = Math.min(max, Math.max(min, min + fraction * (max - min)));
+		if (value === previous) value = previous === min ? max : min;
+	} else {
+		value = min + Math.floor(fraction * (max - min + (previous === undefined ? 1 : 0)));
+		if (previous !== undefined && value >= previous) value++;
+	}
+	const target = roll.configuration.element;
+	for (const show of state.showTargets.get(target)?.receivers ?? []) {
+		if (show.target === target) show.element.textContent = String(value);
+	}
+	return value;
+}
+
+/** WIC resumes both phases in one update so freeze can hold selection as the results take effect. */
+function finishRollAnimation(state: WicState): void {
+	const { timer, finish } = state.rollAnimation!;
+	clearInterval(timer);
+	state.rollAnimation = undefined;
+	const { clicksEnabled } = state;
+	state.clicksEnabled = false;
+	try {
+		const controls = state.reactivity!;
+		controls.enableEvaluation(true);
+		controls.enableFreeze(true);
+		for (const publish of finish) publish();
+		settleReactivity(state);
+		synchronizeDisplayCopies(state);
+	} finally {
+		state.clicksEnabled = clicksEnabled;
+	}
+}
+
+/** Linked participants share one timer. Limit effects in the same flush can queue updates before evaluation stops. */
+function animateRolls(state: WicState, rolls: readonly Roll[], apply: () => void): void {
+	const animated = rolls.filter(roll => canAnimateRoll(state, roll));
+	if (!animated.length && !state.rollAnimation) return apply();
+
+	// Disable both evaluations without flushing inside a running limit effect. Click dispatch checks the timer
+	// independently because the enclosing click or initialization can restore its own click flag.
+	if (!state.rollAnimation) {
+		const controls = state.reactivity!;
+		controls.enableEvaluation(false);
+		controls.enableFreeze(false);
+		const numbers = new Map<Roll, number>();
+		let step = 0;
+		const timer = setInterval(() => {
+			if (++step === 10) return finishRollAnimation(state);
+			for (const [roll, previous] of numbers) numbers.set(roll, displayTemporaryNumber(state, roll, previous));
+			synchronizeDisplayCopies(state);
+		}, 30);
+		state.rollAnimation = { timer, numbers, finish: [] };
+	}
+
+	// Display the first number immediately. The timer uses each preceding number to exclude a consecutive repeat.
+	const { finish, numbers } = state.rollAnimation;
+	finish.push(apply);
+	for (const roll of animated) numbers.set(roll, displayTemporaryNumber(state, roll));
+	synchronizeDisplayCopies(state);
+}
+
 /**
  * A new skip or a limit change can alter any part of the considered history, including previously recorded skips.
  * WIC recomputes the counts before staging their contributions and the corresponding locks.
@@ -227,10 +306,16 @@ function applyRollHistory(state: WicState, roll: Roll): void {
 	// WIC can append several results in one update. The old length separates saved positions from new ones.
 	const savedCount = roll.results.length;
 	updateConsideredHistory(roll);
-	applyRollCounterContributions(state, [roll]);
-	applyRollTallies(state, roll);
-	applyRollLocks(roll);
-	publishRollShows(state, roll, savedCount);
+	const apply = () => {
+		if (state.rolls.get(roll.configuration.element) !== roll) return;
+		applyRollCounterContributions(state, [roll]);
+		applyRollTallies(state, roll);
+		applyRollLocks(roll);
+		publishRollShows(state, roll, savedCount);
+	};
+	const end = roll.consideredResultPositions.at(-1);
+	if (end !== undefined && end >= savedCount) animateRolls(state, [roll], apply);
+	else apply();
 }
 
 /** Determines whether a live wic-roll can participate in an ordinary click using its settled settings and states. */
@@ -272,10 +357,12 @@ export function handleRollClick(state: WicState, configuration: RollConfiguratio
 	state.clicksEnabled = false;
 	try {
 		for (const participant of participants) recordRollClick(participant);
-		applyRollCounterContributions(state, participants);
-		for (const participant of participants) appendRollTallies(state, participant);
-		for (const participant of participants) applyRollLocks(participant);
-		for (const participant of participants) publishRollResult(state, participant);
+		animateRolls(state, participants, () => {
+			applyRollCounterContributions(state, participants);
+			for (const participant of participants) appendRollTallies(state, participant);
+			for (const participant of participants) applyRollLocks(participant);
+			for (const participant of participants) publishRollResult(state, participant);
+		});
 	} finally {
 		state.clicksEnabled = clicksEnabled;
 	}
