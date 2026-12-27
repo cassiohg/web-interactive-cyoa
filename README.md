@@ -2,7 +2,7 @@
 
 Web Interactive CYOA (WIC) is a browser library that allows designers to build reusable HTML structures and configure relationship behaviors between them. The designer owns the HTML and CSS, allowing them to produce any webpage layout and style they envision. WIC is an invitation to enter the world of HTML design, so designers could steer away of static image design using image editors, which will give them the possibility to add interactivity without having to write code.
 
-Learn to use WIC with the files in [learn](learn/), including the [API reference](learn/api.html). Github hosts them in [github pages](https://cassiohg.github.com/web-interactive-cyoa/api.html) or [build the pages](#build) locally.
+Learn to use WIC with the files in [learn](learn/), including the [API reference](learn/index.html). Github hosts them in [github pages](https://cassiohg.github.io/web-interactive-cyoa/) or [build the pages](#build) locally.
 
 If you want a agent helping you in how to use WIC, provide [Authoring Guide for Agents](docs/authoring-guide-for-agents.md) to their context.
 
@@ -51,16 +51,16 @@ bun run build
 The build checks TypeScript and writes the release files under `dist/`.
 
 - `dist/wic.min.js` is the minified WIC bundle for designers to include in their own pages.
-- `dist/learn/examples.html` is a set of working examples.
-- `dist/learn/api.html` is the API reference.
-- `dist/learn/learn.css` is the stylesheet used by both pages.
-- `dist/learn/footballteam.html` is a fully working standalone example cyoa.
+- `dist/examples.html` is a set of working examples.
+- `dist/index.html` is the API reference.
+- `dist/css/learn.css` is the stylesheet used by both pages.
+- `dist/footballteam.html` is a fully working standalone example cyoa.
 
-Keep `learn.css` next to the HTML files to open either page directly in your browser offline. Build from the release tag and attach the bundle and all three files from `dist/learn/` as GitHub Release assets.
+Keep the `css/` directory next to the HTML files to open the pages offline.
 
 ### Examples and API reference
 
-The Vite build publishes the HTML and CSS files from `learn/` to `dist/learn/`. It copies CSS files as authored and highlights code blocks in HTML files. Put an empty `<script id="wic-bundle"></script>` in the page’s `<head>`. The build replaces it with a plain inline `<script>` containing the WIC bundle.
+The Vite build publishes the contents of `learn/` directly to `dist/`, preserving subdirectories. It copies non-HTML files as authored and highlights code blocks in HTML files. Put an empty `<script id="wic-bundle"></script>` in the page’s `<head>`. The build replaces it with a plain inline `<script>` containing the WIC bundle.
 
 Write each live demo as ordinary HTML inside an element with an ID. Set `data-example` on the `<code class="language-html">` block inside `<pre>` to that ID. The build copies and highlights the demo element’s contents. For a standalone snippet, put escaped HTML directly inside `<code class="language-html">`. The shared stylesheet colors the generated tokens.
 

@@ -111,7 +111,6 @@ const buildLearnPages: Plugin = {
 
 		// Build the release copies alongside the bundle, preserving the source directory structure.
 		const code = bundle.code.trimEnd();
-		const outputDirectory = join(options.dir, 'learn');
 		const entries = await readdir(learnDirectory, { recursive: true, withFileTypes: true })
 			.catch((error: NodeJS.ErrnoException) => {
 				if (error.code === 'ENOENT') return [];
@@ -119,7 +118,7 @@ const buildLearnPages: Plugin = {
 			});
 		for (const entry of entries) {
 			const isHtml = entry.name.endsWith('.html');
-			if (!entry.isFile() || (!isHtml && !entry.name.endsWith('.css'))) continue;
+			if (!entry.isFile()) continue;
 			const path = join(entry.parentPath, entry.name);
 			let contents: Buffer | string = await readFile(path);
 			if (isHtml) {
@@ -128,7 +127,7 @@ const buildLearnPages: Plugin = {
 			}
 
 			// Publish the file at its destination only after its contents have been written in full.
-			const destination = join(outputDirectory, relative(learnDirectory, path));
+			const destination = join(options.dir, relative(learnDirectory, path));
 			await mkdir(dirname(destination), { recursive: true });
 			const temporaryPath = `${destination}.${randomUUID()}.tmp`;
 			try {
